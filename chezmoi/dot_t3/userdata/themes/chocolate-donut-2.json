@@ -66,5 +66,6 @@
     "terminalSelection": "#27221f",
     "terminalScrollbar": "#27221f",
     "terminalScrollbarHover": "#8e8e8e"
-  }
+  },
+  "css": ".diff-render-surface{--code-background:var(--app-theme-code-background)!important}"
 }

@@ -46,6 +46,9 @@ write_t3_theme() {
   warning_surface=$(mix_hex "$(pal base0A)" "$canvas" 12)
   accent_surface=$(mix_hex "$accent" "$canvas" 15)
   search_match=$(mix_hex "$(pal base0A)" "$canvas" 35)
+  # T3's diff view (PR code tab, diff panel) pins --code-background to the canvas.
+  # Restore the codeBackground role so diffs match chat code blocks.
+  local css='.diff-render-surface{--code-background:var(--app-theme-code-background)!important}'
 
   cat > "$out" <<T3_THEME
 {
@@ -116,7 +119,8 @@ write_t3_theme() {
     "terminalSelection": "#${overlay}",
     "terminalScrollbar": "#${overlay}",
     "terminalScrollbarHover": "#$(pal base03)"
-  }
+  },
+  "css": "${css}"
 }
 T3_THEME
 }

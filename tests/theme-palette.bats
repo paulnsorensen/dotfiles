@@ -174,6 +174,10 @@ T3_ROLES="canvas chrome toolbar toolbarForeground toolbarBorder toolbarControl
           ((.colors | keys) == ($roles | [splits("\\s+")] | map(select(length > 0)) | sort)) and
           (.colors | to_entries | all(.value | test("^#[0-9a-f]{6}$")))' "$f"
         [ "$(wc -c < "$f")" -lt 32768 ]
+        # T3's diff view pins --code-background to the canvas. The theme CSS must
+        # restore the code surface, and that surface must differ from the canvas.
+        jq -e '.colors.codeBackground != .colors.canvas and
+          .css == ".diff-render-surface{--code-background:var(--app-theme-code-background)!important}"' "$f"
     done
 
     jq -e '.colors as $c | .name == "Brownfield" and
