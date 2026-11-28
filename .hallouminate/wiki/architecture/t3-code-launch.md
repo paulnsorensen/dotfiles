@@ -324,6 +324,13 @@ Keep the device code, OAuth token, and `secrets/` files out of Git.
   both are T3-owned keys in `lib/t3-settings-ignore.txt`. `t3 theme show`
   lists the default and the published themes. Later palette changes reach
   clients live because the server watches the directory.
+- T3 0.1.13 `StyledDiffCodeView` (PR code tab, diff panel) adds the class
+  `[--code-background:var(--background)]`. Diffs therefore paint with the
+  canvas and ignore the `codeBackground` role. `theme/lib-t3.sh` writes a
+  theme `css` rule that sets `.diff-render-surface` back to
+  `var(--app-theme-code-background)`. Diffs then match chat code blocks.
+  `.diff-render-surface` is not a stable T3 selector. After a T3 upgrade,
+  check that PR diffs still use the code surface.
 
 ### Model reasoning defaults (T3 0.1.6)
 
