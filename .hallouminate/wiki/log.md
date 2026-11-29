@@ -135,3 +135,5 @@
 2026-11-22 · wiki-harvest-auto/dotfiles-20261122 · curated · harnesses/pi.md · Record the Pi CLI pin-test literal trap and the Pi 1.6.0 model and thinking-level limits.
 
 2026-11-25 · 563f01987f0def44 · merged · architecture/cross-harness-guards.md · Documented why jq binding analysis adds file operands without changing command or program recognition.
+
+2026-11-29 · wiki-harvest-auto/dotfiles-20261129 · curated · architecture/harness-climb.md · Recorded the optional gate field `intervention`, why round harness-r1 needs it, and its soak-check and revert side effects.
