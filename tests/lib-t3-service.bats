@@ -44,6 +44,9 @@ write_manifest() {
 # `update` copies itself to the new version and leaves the state stale, as
 # t3 0.0.44 does. `install` marks the service installed.
 # UPDATE_EXIT and INSTALL_EXIT force failures.
+# The stub prints a Memory protection line only when
+# $T3CODE_HOME/protection exists, as on Linux. `service protect` sets it to
+# on; PROTECT_EXIT forces a failure.
 write_runtime() {
     local dir="$T3CODE_HOME/runtime/versions/$1"
     mkdir -p "$dir"
@@ -57,7 +60,12 @@ case "$1 $2" in
 "service status")
     echo "T3 Code service"
     echo "  Status: $(cat "$T3CODE_HOME/status") · t3@x"
+    [[ -f "$T3CODE_HOME/protection" ]] && echo "  Memory protection: $(cat "$T3CODE_HOME/protection")"
     exit "${STATUS_EXIT:-0}"
+    ;;
+"service protect")
+    [[ -n "${PROTECT_EXIT:-}" ]] && exit "$PROTECT_EXIT"
+    echo "on, user.slice grants 2G" > "$T3CODE_HOME/protection"
     ;;
 "service install")
     [[ -n "${INSTALL_EXIT:-}" ]] && exit "$INSTALL_EXIT"
@@ -164,4 +172,58 @@ EOF
     [ "$status" -eq 0 ]
     [ "$(grep -cx 'service install' "$CALLS")" -eq 2 ]
     [[ "$stderr" == *"WARN t3 0.0.44 installed but the service is unhealthy"* ]]
+}
+
+@test "sync_t3_service protects an unprotected Linux service once" {
+    write_manifest 0.0.42
+    write_runtime 0.0.42 installed
+    echo "off, user.slice grants none. Run \`t3 service protect\`." > "$T3CODE_HOME/protection"
+    run sync_t3_service "$MANIFEST"
+    [ "$status" -eq 0 ]
+    [ "$(grep -cx 'service protect --yes' "$CALLS")" -eq 1 ]
+    [[ "$output" == *"OK t3 service protected"* ]]
+
+    run sync_t3_service "$MANIFEST"
+    [ "$status" -eq 0 ]
+    [ "$(grep -cx 'service protect --yes' "$CALLS")" -eq 1 ]
+}
+
+@test "sync_t3_service protects the service after an update" {
+    write_manifest 0.0.44
+    write_runtime 0.0.42 installed
+    echo "off, user.slice grants none." > "$T3CODE_HOME/protection"
+    run sync_t3_service "$MANIFEST"
+    [ "$status" -eq 0 ]
+    [ "$(tail -n1 "$CALLS")" = 'service protect --yes' ]
+    [[ "$output" == *"OK t3 service updated to 0.0.44"* ]]
+}
+
+@test "sync_t3_service skips protect when the status has no protection line" {
+    write_manifest 0.0.42
+    write_runtime 0.0.42 installed
+    run sync_t3_service "$MANIFEST"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^service protect' "$CALLS")" -eq 0 ]
+}
+
+@test "sync_t3_service skips protect when no service is installed" {
+    write_manifest 0.0.42
+    write_runtime 0.0.42 "not installed"
+    echo "off, user.slice grants none." > "$T3CODE_HOME/protection"
+    run sync_t3_service "$MANIFEST"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^service protect' "$CALLS")" -eq 0 ]
+}
+
+@test "sync_t3_service warns and continues under errexit when protect fails" {
+    write_manifest 0.0.42
+    write_runtime 0.0.42 installed
+    echo "off, user.slice grants none." > "$T3CODE_HOME/protection"
+    # shellcheck disable=SC2016  # $1 and $2 expand inside the child shell.
+    PROTECT_EXIT=1 run --separate-stderr bash -euo pipefail -c '
+        log_info() { :; }; log_success() { :; }; log_warning() { echo "WARN $1" >&2; }
+        source "$1"; sync_t3_service "$2"; echo reached' _ "$LIB" "$MANIFEST"
+    [ "$status" -eq 0 ]
+    [ "${lines[${#lines[@]}-1]}" = reached ]
+    [[ "$stderr" == *"WARN t3 service protect failed"* ]]
 }

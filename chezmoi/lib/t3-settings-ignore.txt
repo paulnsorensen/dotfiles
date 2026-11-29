@@ -11,6 +11,11 @@ defaultThreadEnvMode
 # Environment theme default; `t3 theme set` writes both keys.
 defaultTheme
 defaultThemeSetAt
+# Storage cleanup sub-keys that the registry does not pin; T3 keeps their
+# defaults or the values set in its UI.
+storageCleanup.worktreeKeepWhen
+storageCleanup.worktreeAfterDays
+storageCleanup.worktreeOnMerge
 # Provider instances: enable toggles, credentials, and custom model lists.
 # The registry owns each instance driver, the claudeAgent launchArgs, and the
 # claudeAgent, codex, opencode, and antigravity binaryPath leaves.

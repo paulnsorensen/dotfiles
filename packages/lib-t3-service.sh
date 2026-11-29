@@ -13,6 +13,9 @@
 # loop until systemd hits its start limit. `t3 service install` from the new
 # version rewrites the state, so sync repairs with it after every update.
 #
+# On Linux, `t3 service status` also reports the OOM memory protection. When
+# it is off, sync runs `t3 service protect --yes`, which asks for sudo.
+#
 # Contract: the sourcing script must define log_info/log_success/log_warning.
 ############################
 
@@ -56,6 +59,30 @@ t3_repair_service() {
     [[ "$(t3_service_status "$bin")" == installed ]]
 }
 
+# Print the first word of the `Memory protection:` status line ("off" when
+# unprotected), or nothing when the status has no such line (macOS).
+#   t3_memory_protection <t3_bin>
+t3_memory_protection() {
+    { "$1" service status </dev/null 2>/dev/null || true; } |
+        sed -n 's/^[[:space:]]*Memory protection:[[:space:]]*\([^,[:space:]]*\).*/\1/p' | head -n1
+}
+
+# Run `t3 service protect --yes` when memory protection is off. `--yes` also
+# protects SSH and Tailscale. The protection applies at the next service
+# restart; sync does not restart, because a restart stops running threads.
+# A failure only warns.
+#   t3_protect_service <t3_home> <t3_bin>
+t3_protect_service() {
+    local home="$1" bin="$2"
+    [[ "$(t3_memory_protection "$bin")" == off ]] || return 0
+    log_info "Protecting the t3 service from the OOM killer (asks for sudo)..."
+    if T3CODE_HOME="$home" "$bin" service protect --yes </dev/null; then
+        log_success "t3 service protected; it applies after: t3 service restart"
+    else
+        log_warning "t3 service protect failed; run: t3 service protect"
+    fi
+}
+
 # Update the installed T3 service to the manifest pin, then repair its state.
 # Skip when no service is installed or when the service already runs a newer
 # version (a manual `t3 update`). A failure only warns.
@@ -77,6 +104,7 @@ sync_t3_service() {
     if [[ "$active" == "$pin" ]]; then
         if t3_repair_service "$home" "$bin"; then
             echo "  + t3 service already at $pin"
+            t3_protect_service "$home" "$bin"
         else
             log_warning "t3 service $pin needs repair; run: t3 service install"
         fi
@@ -84,6 +112,7 @@ sync_t3_service() {
     fi
     if [[ "$(printf '%s\n%s\n' "$pin" "$active" | sort -V | tail -n1)" == "$active" ]]; then
         log_info "t3 service runs $active, newer than pin $pin — leaving it"
+        t3_protect_service "$home" "$bin"
         return 0
     fi
 
@@ -97,4 +126,5 @@ sync_t3_service() {
         return 0
     fi
     log_success "t3 service updated to $pin"
+    t3_protect_service "$home" "$home/runtime/versions/$pin/t3"
 }

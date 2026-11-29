@@ -214,6 +214,104 @@ JSON
     [ "$status" -eq 0 ]
 }
 
+# Server keys that the registry owns on every OS, as T3 writes them.
+COMMON_SERVER_KEYS='{"defaultRuntimeMode":"auto","idleCompaction":"beforeCacheExpires","compactIdleThreads":true,"defaultAutoPull":true,"sidebarAutoSettleOnMerge":false,"fallbackModelSelection":{"instanceId":"codex","model":"gpt-6.1-sol","options":[{"id":"reasoningEffort","value":"high"},{"id":"serviceTier","value":"default"}]}}'
+LINUX_BACKGROUND='{"backgroundActivityProfile":"performance","backgroundActivity":{"schemaVersion":1,"profile":"performance","overrides":{}},"automaticGitFetchInterval":15000,"providerHealthRefreshInterval":60000,"workflowsEnabled":true}'
+
+# A crabbot-like live file: T3 wrote the server keys from its UI, with an
+# older favorites list and a T3-owned storageCleanup sub-key.
+linux_live() {
+    cat <<'JSON'
+{
+  "automaticGitFetchInterval": 15000,
+  "backgroundActivity": {"schemaVersion": 1, "profile": "performance", "overrides": {}},
+  "backgroundActivityProfile": "performance",
+  "compactIdleThreads": true,
+  "defaultAutoPull": true,
+  "defaultRuntimeMode": "auto",
+  "defaultThreadEnvMode": "worktree",
+  "fallbackModelSelection": {"instanceId":"codex","model":"gpt-6.1-sol","options":[{"id":"reasoningEffort","value":"high"},{"id":"serviceTier","value":"default"}]},
+  "favorites": [{"provider":"codex","model":"gpt-6-luna"},{"provider":"antigravity","model":"gemini-4-neon"}],
+  "idleCompaction": "beforeCacheExpires",
+  "projectSettingsFolded": true,
+  "providerHealthRefreshInterval": 60000,
+  "sidebarAutoSettleAfterDays": null,
+  "sidebarAutoSettleOnMerge": false,
+  "storageCleanup": {"worktreeKeepWhen": "never", "worktreeSettledAfterDays": 5, "worktreeOnDelete": true, "worktreeUnchanged": true, "browserArtifactsAfterDays": 8, "logsAfterDays": 8}
+}
+JSON
+}
+
+# A Mac-like live file: the same server keys, plus UI state and a theme.
+darwin_live() {
+    linux_live | jq '. + {"defaultTheme": "dotfiles-theme", "defaultThemeSetAt": "2026-11-02T05:42:26.255Z"} | del(.fallbackModelSelection)'
+}
+
+# render_t3 OS: run the guard for one OS on the live JSON from stdin.
+render_t3() {
+    env CHEZMOI_SOURCE_DIR="$CZ_SRC" CHEZMOI_OS="$1" HOME=/home/tester DOTFILES_STATE_DIR="$TEST_HOME/state" sh "$SCRIPT"
+}
+
+@test "t3 linux settings pin the performance profile and workflows without drift" {
+    run --separate-stderr render_t3 linux < <(linux_live)
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    local rendered="$output"
+    run jq -e --argjson c "$COMMON_SERVER_KEYS" --argjson b "$LINUX_BACKGROUND" \
+        '. as $o | ($c + $b) | to_entries | all(.value == $o[.key])' <<<"$rendered"
+    [ "$status" -eq 0 ]
+    run jq -c '.storageCleanup' <<<"$rendered"
+    [ "$output" = '{"worktreeSettledAfterDays":5,"worktreeOnDelete":true,"worktreeUnchanged":true,"browserArtifactsAfterDays":8,"logsAfterDays":8,"worktreeKeepWhen":"never"}' ]
+    run jq -c '[.projectSettingsFolded, .sidebarAutoSettleAfterDays, .defaultThreadEnvMode]' <<<"$rendered"
+    [ "$output" = '[true,null,"worktree"]' ]
+}
+
+@test "t3 darwin settings delete the background pins so T3 applies balanced" {
+    run --separate-stderr render_t3 darwin < <(darwin_live)
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    local rendered="$output"
+    run jq -e --argjson c "$COMMON_SERVER_KEYS" \
+        '. as $o | $c | to_entries | all(.value == $o[.key])' <<<"$rendered"
+    [ "$status" -eq 0 ]
+    run jq -c '[has("backgroundActivityProfile"), has("backgroundActivity"), has("automaticGitFetchInterval"), has("providerHealthRefreshInterval"), has("workflowsEnabled")]' <<<"$rendered"
+    [ "$output" = '[false,false,false,false,false]' ]
+    run jq -c '[.defaultTheme, .defaultThemeSetAt, .storageCleanup.worktreeKeepWhen]' <<<"$rendered"
+    [ "$output" = '["dotfiles-theme","2026-11-02T05:42:26.255Z","never"]' ]
+}
+
+@test "t3 favorites come from the registry as provider and model pairs" {
+    local want
+    want=$(yq -o=json -I=0 '.t3.settings.favorites' "$REGISTRY")
+    run jq -e 'length >= 6 and all(.[]; (keys == ["model","provider"]) and (.provider | IN("claudeAgent","codex")))' <<<"$want"
+    [ "$status" -eq 0 ]
+    for os in linux darwin; do
+        run --separate-stderr render_t3 "$os" < <(linux_live)
+        [ "$status" -eq 0 ]
+        [ "$(jq -c '.favorites' <<<"$output")" = "$want" ]
+    done
+}
+
+@test "t3 server settings are stable and hold no T3 default values" {
+    # T3 strips keys equal to its defaults. A pinned default would come back
+    # on every sync, so the rendered file must be a fixed point.
+    local defaults='{"backgroundActivityProfile":"balanced","defaultRuntimeMode":"full-access","compactIdleThreads":false,"defaultAutoPull":false,"sidebarAutoSettleOnMerge":true,"workflowsEnabled":false,"favorites":null}'
+    local os first
+    for os in linux darwin; do
+        run --separate-stderr render_t3 "$os" </dev/null
+        [ "$status" -eq 0 ]
+        first="$output"
+        run jq -e --argjson d "$defaults" 'to_entries | all(.[]; . as $e | ($d | has($e.key) | not) or $d[$e.key] != $e.value)' <<<"$first"
+        [ "$status" -eq 0 ]
+        run jq -e '.backgroundActivity // {} | .profile != "balanced"' <<<"$first"
+        [ "$status" -eq 0 ]
+        run --separate-stderr render_t3 "$os" <<<"$first"
+        [ "$status" -eq 0 ]
+        [ -z "$stderr" ]
+        [ "$output" = "$first" ]
+    done
+}
+
 @test "chezmoi deploys T3 settings without replacing runtime state" {
     command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
     local cfg="$TEST_HOME/chezmoi.toml"
@@ -239,4 +337,38 @@ TOML
     [ "${lines[0]}" = "worktree" ]
     [ "${lines[1]}" = "false" ]
     [ "${lines[2]}" = "--permission-mode auto --settings $destination/.t3/userdata/claude-settings.json" ]
+    if [ "$(uname -s)" = Linux ]; then
+        grep -qx 'T3CODE_TELEMETRY_ENABLED=false' "$destination/.t3/service.env"
+    else
+        [ ! -e "$destination/.t3/service.env" ]
+    fi
+}
+
+SERVICE_ENV_SCRIPT_REL=dot_t3/modify_private_service.env
+
+@test "t3 service env adds the managed keys to a missing file" {
+    run --separate-stderr env CHEZMOI_SOURCE_DIR="$CZ_SRC" sh "$CZ_SRC/$SERVICE_ENV_SCRIPT_REL" </dev/null
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    [ "$output" = 'T3CODE_TELEMETRY_ENABLED=false' ]
+}
+
+@test "t3 service env sets managed keys in place and keeps T3 and operator lines" {
+    run --separate-stderr env CHEZMOI_SOURCE_DIR="$CZ_SRC" sh "$CZ_SRC/$SERVICE_ENV_SCRIPT_REL" <<'ENV'
+# operator note
+T3CODE_LAN=true
+T3CODE_TELEMETRY_ENABLED=true
+OTHER="a # b"
+T3CODE_TELEMETRY_ENABLED=1
+ENV
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    [ "$output" = $'# operator note\nT3CODE_LAN=true\nT3CODE_TELEMETRY_ENABLED=false\nOTHER="a # b"' ]
+}
+
+@test "t3 service env leaves a file that already matches unchanged" {
+    local want=$'T3CODE_LAN=true\nT3CODE_TELEMETRY_ENABLED=false\n'
+    local got
+    got=$(printf '%s' "$want" | env CHEZMOI_SOURCE_DIR="$CZ_SRC" sh "$CZ_SRC/$SERVICE_ENV_SCRIPT_REL"; printf x)
+    [ "${got%x}" = "$want" ]
 }
