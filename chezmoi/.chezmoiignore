@@ -76,6 +76,4 @@ Library/LaunchAgents/com.dotfiles.bin-doctor-clean.plist
 .config/systemd/user/bin-doctor-clean.timer
 # The T3 background service is a systemd user unit on Linux only.
 .config/systemd/user/t3code.service.d
-# Its environment file is managed on Linux only, like the drop-in.
-.t3/service.env
 {{- end }}

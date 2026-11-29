@@ -56,9 +56,10 @@ os=${CHEZMOI_OS:-$(uname -s | tr '[:upper:]' '[:lower:]')}
 os_settings=$(T3_OS=$os yq -o=json '(.t3.settings_by_os // {})[strenv(T3_OS)] // {}' "$registry")
 unset_paths=$(printf '%s' "$os_settings" | jq -c '[paths(. == null)]')
 desired=$(yq -o=json '.t3.settings' "$registry" \
-    | jq --argjson os "$os_settings" --argjson unset "$unset_paths" '. * $os | delpaths($unset)' \
-    | jq --arg home "$home" --arg dotfiles "$dotfiles" \
-        'walk(if type == "string" then gsub("\\$DOTFILES"; $dotfiles) | gsub("\\$HOME"; $home) else . end)')
+    | jq --argjson os "$os_settings" --argjson unset "$unset_paths" \
+        --arg home "$home" --arg dotfiles "$dotfiles" \
+        '. * $os | delpaths($unset)
+         | walk(if type == "string" then gsub("\\$DOTFILES"; $dotfiles) | gsub("\\$HOME"; $home) else . end)')
 if ! printf '%s' "$desired" | jq -e 'type == "object"' >/dev/null 2>&1; then
     echo "modify_settings.json: t3.settings must be a map" >&2
     exit 1
