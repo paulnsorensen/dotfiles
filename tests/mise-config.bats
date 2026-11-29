@@ -65,7 +65,7 @@ CONFIG="$DOTFILES_DIR/chezmoi/dot_config/mise/config.toml"
         'aqua:openai/codex' \
         'aqua:google-antigravity/antigravity-cli'; do
         version="$(yq -p=toml -o=json '.tools' "$CONFIG" | jq -r --arg tool "$tool" '.[$tool]')"
-        [[ "$version" =~ ^(v|rust-v)?[0-9]+\.[0-9]+\.[0-9]+$ ]]
+        [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]
     done
 }
 
@@ -97,6 +97,24 @@ tool_version() {
 @test "non-semver tag shapes are kept raw (rust-analyzer date-stamp, tmux v3.7x)" {
     [[ "$(tool_version 'aqua:rust-lang/rust-analyzer')" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
     [[ "$(tool_version 'aqua:tmux/tmux-builds')" =~ ^v3\.[0-9]+[a-z]?$ ]]
+}
+
+@test "aqua pins carry no tag prefix other than v (mise ls-remote lists bare versions)" {
+    # A pin such as jq-1.8.2 matches no `mise ls-remote` entry, so
+    # `mise upgrade --bump` skips it with a warning and exits 0.
+    local pins line
+    pins=$(yq -p=toml -o=json '.tools | to_entries | map(select(.key | test("^aqua:")))' "$CONFIG" |
+        jq -r '.[] | "\(.key)=\(.value)"')
+    [[ -n "$pins" ]]
+    while IFS= read -r line; do
+        case "${line#*=}" in
+            v[0-9]*|[0-9]*) ;;
+            *)
+                echo "tag-prefixed aqua pin: $line" >&2
+                return 1
+                ;;
+        esac
+    done <<<"$pins"
 }
 
 @test "core-plugin tools (node, bun) are stripped of git-tag prefixes" {

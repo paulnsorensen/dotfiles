@@ -1335,7 +1335,7 @@ harness_pin() {
 
 @test "sync Codex verification reads the mise pin" {
     local managed
-    managed=$(sed -n 's/^"aqua:openai\/codex" = "rust-v\([^"]*\)"$/\1/p' \
+    managed=$(sed -n 's/^"aqua:openai\/codex" = "\([^"]*\)"$/\1/p' \
         "$REAL_DOTFILES_DIR/chezmoi/dot_config/mise/config.toml")
     [[ -n "$managed" ]]
     [[ "$(harness_pin codex)" == "$managed" ]]

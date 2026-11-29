@@ -20,7 +20,7 @@ setup_file() {
     # The mock codex version must track the mise manifest pin. A manifest
     # bump without a matching .sync gate bump must fail CI (ref: codex
     # 0.146->0.151 drift, #818).
-    export CODEX_VER="$(sed -n 's/^"aqua:openai\/codex"[[:space:]]*=[[:space:]]*"rust-v\([^"]*\)".*/\1/p' "$REAL_DOTFILES_DIR/chezmoi/dot_config/mise/config.toml")"
+    export CODEX_VER="$(sed -n 's/^"aqua:openai\/codex"[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$REAL_DOTFILES_DIR/chezmoi/dot_config/mise/config.toml")"
     [[ -n "$CODEX_VER" ]] || { echo "could not derive CODEX_VER from chezmoi/dot_config/mise/config.toml codex pin" >&2; return 1; }
 
     export PI_VER="$(yq -r '.packages[] | select(has("pi")) | .pi.version' "$REAL_DOTFILES_DIR/packages/packages.yaml")"
@@ -353,7 +353,7 @@ MOCK
     local root="$TEST_HOME/pins"
     mkdir -p "$root/packages" "$root/chezmoi/dot_config/mise"
     printf 'OMP_PIN="v%s"\n' "$OMP_VER" > "$root/packages/sync.sh"
-    printf '"aqua:openai/codex" = "rust-v%s"\n' "$CODEX_VER" > "$root/chezmoi/dot_config/mise/config.toml"
+    printf '"aqua:openai/codex" = "%s"\n' "$CODEX_VER" > "$root/chezmoi/dot_config/mise/config.toml"
     printf '  - pi: { source: npm, pkg: "p", version: "9.9.9", flags: [] }\n' > "$root/packages/packages.yaml"
 
     run bash -c 'source "$1/.sync-lib.sh"; HARNESS_PIN_ROOT="$2" verify_harness_versions "after package convergence"' \

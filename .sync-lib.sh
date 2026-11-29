@@ -1085,7 +1085,7 @@ harness_pin_omp() {
 }
 
 harness_pin_codex() {
-    sed -n 's/^"aqua:openai\/codex"[[:space:]]*=[[:space:]]*"rust-v\([^"]*\)".*/\1/p' \
+    sed -n 's/^"aqua:openai\/codex"[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
         "$1/chezmoi/dot_config/mise/config.toml" 2>/dev/null
 }
 

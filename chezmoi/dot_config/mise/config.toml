@@ -2,8 +2,13 @@
 #
 # Every tool is pinned to an exact version (no `latest`, no `^`/`~` ranges).
 # Version-string convention:
-#   - `aqua:` entries use the researched raw GitHub release tag; Aqua applies
-#     per-tool prefix/filter normalization from its registry metadata.
+#   - `aqua:` entries use the version as `mise ls-remote` lists it. Aqua
+#     strips the tag prefix (`jq-`, `cargo-nextest-`, `rust-v`), so pin
+#     `1.8.2`, not `jq-1.8.2`. A prefixed pin has no match in that list,
+#     and `mise upgrade --bump` skips it with "no latest version found".
+#     A leading `v` is the one prefix mise accepts on either side.
+#     Exception: mergiraf (codeberg) has no repo_owner in the aqua registry,
+#     so mise cannot list its versions. Bump its pin by hand.
 #   - core-plugin entries (node, bun): the plain semver the tool
 #     itself reports, stripped of any git-tag prefix (mise core plugins
 #     query the tool's own version scheme, not a GitHub tag).
@@ -50,7 +55,7 @@
 # registry paths (verified against aquaproj/aqua-registry@main).
 
 [tools]
-"aqua:jqlang/jq" = "jq-1.8.2"
+"aqua:jqlang/jq" = "1.8.2"
 "aqua:mikefarah/yq" = "v4.54.3"
 "aqua:junegunn/fzf" = "v0.75.0"
 "aqua:cli/cli" = "v2.106.0"
@@ -85,7 +90,7 @@
 "aqua:jdx/usage" = "v7.4.1"
 
 "aqua:mozilla/sccache" = "v0.20.1"
-"aqua:nextest-rs/nextest/cargo-nextest" = "cargo-nextest-0.9.140"
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.140"
 "aqua:protocolbuffers/protobuf/protoc" = "v36.2"
 "aqua:astral-sh/uv" = "0.13.10"
 "aqua:rust-lang/rust-analyzer" = "2026-11-23"
@@ -94,7 +99,7 @@
 "aqua:axodotdev/cargo-dist" = "v0.34.0"
 "aqua:rust-lang/mdBook" = "v0.5.4"
 "aqua:anthropics/claude-code" = "v2.1.332"
-"aqua:openai/codex" = "rust-v0.166.0"
+"aqua:openai/codex" = "0.166.0"
 "aqua:google-antigravity/antigravity-cli" = "1.5.20"
 
 node = "26.13.1"
