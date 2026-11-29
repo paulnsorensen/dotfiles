@@ -58,7 +58,7 @@
 "aqua:bats-core/bats-core" = "v1.14.0"
 "aqua:BurntSushi/ripgrep" = "16.0.0"
 "aqua:sharkdp/fd" = "v10.5.2"
-"aqua:sharkdp/bat" = "v0.26.1"
+"aqua:sharkdp/bat" = "v0.27.0"
 "aqua:charmbracelet/glow" = "v3.0.0"
 "aqua:ast-grep/ast-grep" = "0.51.3"
 "aqua:dandavison/delta" = "0.22.0"
