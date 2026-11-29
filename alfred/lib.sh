@@ -8,7 +8,16 @@
 : "${ALFRED_DIR:=$(cd "${BASH_SOURCE[0]%/*}" && pwd)}"
 : "${ALFRED_PREFS_JSON:=$HOME/Library/Application Support/Alfred/prefs.json}"
 : "${ALFRED_APP:=/Applications/Alfred.app}"
-: "${ALFRED_APP_5:=/Applications/Alfred 5.app}"
+
+# Succeed when $ALFRED_APP or a versioned bundle beside it exists.
+# Each major release renames the bundle, for example "Alfred 6.app".
+alfred_installed() {
+    local app
+    for app in "$ALFRED_APP" "${ALFRED_APP%/*}"/Alfred\ [0-9]*.app; do
+        [[ -d "$app" ]] && return 0
+    done
+    return 1
+}
 
 # Echo the configured sync-folder path from Alfred's prefs.json.
 #
@@ -35,7 +44,7 @@ alfred_sync() {
         echo "alfred/.sync: skipping (not macOS)" >&2
         return 0
     fi
-    if ! [[ -d "$ALFRED_APP" || -d "$ALFRED_APP_5" ]]; then
+    if ! alfred_installed; then
         echo "alfred/.sync: Alfred not installed - install via: brew install --cask alfred" >&2
         return 0
     fi
