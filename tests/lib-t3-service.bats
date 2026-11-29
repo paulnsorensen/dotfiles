@@ -27,12 +27,13 @@ setup() {
     MANIFEST="$TEST_HOME/config.toml"
 
     # Never touch the real user systemd manager. The stub reports the unit
-    # slice from T3_TEST_SLICE; the systemd default is app.slice.
+    # slice from T3_TEST_SLICE; the systemd default is app.slice. An empty
+    # value makes the stub print no slice.
     mkdir -p "$TEST_HOME/stubs"
     cat > "$TEST_HOME/stubs/systemctl" <<'EOF'
 #!/bin/sh
 echo "systemctl $*" >> "$CALLS"
-case "$*" in *"-p Slice --value"*) echo "${T3_TEST_SLICE:-app.slice}" ;; esac
+case "$*" in *"-p Slice --value"*) echo "${T3_TEST_SLICE-app.slice}" ;; esac
 EOF
     chmod +x "$TEST_HOME/stubs/systemctl"
     export PATH="$TEST_HOME/stubs:$PATH"
@@ -229,6 +230,24 @@ EOF
     [ "$(grep -c '^service protect' "$CALLS")" -eq 0 ]
     [ -z "$stderr" ]
     [[ "$output" == *"agents.slice owns the service"* ]]
+}
+
+@test "sync_t3_protect runs when systemd reports no slice" {
+    write_runtime 0.0.42 installed
+    echo "off, user.slice grants none." > "$T3CODE_HOME/protection"
+    T3_TEST_SLICE='' run sync_t3_protect
+    [ "$status" -eq 0 ]
+    [ "$(grep -cx 'service protect --yes' "$CALLS")" -eq 1 ]
+}
+
+@test "sync_t3_protect skips sudo when it cannot record the attempt" {
+    write_runtime 0.0.42 installed
+    echo "off, user.slice grants none." > "$T3CODE_HOME/protection"
+    printf 'not a directory\n' > "$TEST_HOME/state-file"
+    DOTFILES_STATE_DIR="$TEST_HOME/state-file" run --separate-stderr sync_t3_protect
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^service protect' "$CALLS")" -eq 0 ]
+    [[ "$stderr" == *"WARN cannot record the t3 protect attempt"* ]]
 }
 
 @test "sync_t3_protect skips when the status has no protection line" {

@@ -171,9 +171,12 @@ sync_t3_protect() {
         return 0
     fi
 
+    # Record the attempt first. Without the record, each sync asks for sudo.
+    if ! { mkdir -p "${marker%/*}" && printf '%s\n' "$active" > "$marker"; } 2>/dev/null; then
+        log_warning "cannot record the t3 protect attempt; run: t3 service protect"
+        return 0
+    fi
     log_info "Protecting the t3 service from the OOM killer (asks for sudo)..."
-    mkdir -p "${marker%/*}"
-    printf '%s\n' "$active" > "$marker"
     if T3CODE_HOME="$home" "$bin" service protect --yes </dev/null; then
         log_success "t3 service protected; it applies after: t3 service restart"
     else
