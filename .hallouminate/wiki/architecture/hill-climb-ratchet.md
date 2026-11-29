@@ -15,7 +15,7 @@ The article names it "a guardrail in CI with ratcheting thresholds". It is how a
 - `tighten` moves thresholds to better values. A worse value makes it refuse and write nothing, even for the other metrics in the same call. It also writes nothing when no metric improved.
 - `measure` runs the benchmark N times and fails when the spread exceeds the tolerance.
 
-Exit codes match `ci_optimize.py`: 0 pass, 1 gate failure, 2 input error.
+Exit codes match the git-gouda `ci-optimize` helper (`ci_optimize.py`): 0 pass, 1 gate failure, 2 input error.
 
 ## Decisions
 

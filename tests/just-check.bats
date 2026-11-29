@@ -76,7 +76,7 @@ NPROC
     args="$(<"$BATS_ARGS")"
     [[ "$args" == *"--jobs 7"* ]] || return 1
     local wrapper
-    for wrapper in check-affected.bats ci-optimize.bats hill-climb.bats junit-to-weights.bats; do
+    for wrapper in check-affected.bats hill-climb.bats junit-to-weights.bats; do
         [[ "$args" == *"$wrapper"* ]] || return 1
     done
 }
