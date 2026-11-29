@@ -137,3 +137,5 @@
 2026-11-25 · 563f01987f0def44 · merged · architecture/cross-harness-guards.md · Documented why jq binding analysis adds file operands without changing command or program recognition.
 
 2026-11-29 · wiki-harvest-auto/dotfiles-20261129 · curated · architecture/harness-climb.md · Recorded the optional gate field `intervention`, why round harness-r1 needs it, and its soak-check and revert side effects.
+
+2026-11-29 · pr-1715-t3-server-settings · new-page · architecture/t3-server-settings.md · Moved the T3 server settings decisions out of t3-code-launch. Recorded the live model catalog source, the protect guards for crabbot, and the rejected service.env channel.

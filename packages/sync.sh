@@ -477,6 +477,7 @@ sync_mise() {
 
     bump_mise_manifest "$mise_config"
     sync_t3_service "$mise_config"
+    sync_t3_protect
 
     export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
     hash -r 2>/dev/null || true
