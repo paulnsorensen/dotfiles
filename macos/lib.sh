@@ -1,12 +1,14 @@
 #!/bin/bash
 # Typed preference updates used by macos/.sync.
 
+# shellcheck source=alfred/lib.sh
+source "${BASH_SOURCE[0]%/*}/../alfred/lib.sh"
+
 # Echo the Spotlight (ID 64) modifier mask. Alfred owns ⌘Space when it is
 # installed, so Spotlight moves to ⌃⌘Space (1310720); otherwise ⌘Space
 # (1048576) opens Spotlight.
 macos_spotlight_modifiers() {
-    if [[ -d "${ALFRED_APP:-/Applications/Alfred.app}" ||
-        -d "${ALFRED_APP_5:-/Applications/Alfred 5.app}" ]]; then
+    if alfred_installed; then
         printf '1310720\n'
     else
         printf '1048576\n'

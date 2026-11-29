@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# Unit tests for settle_mise_pin_bump in packages/lib-mise-pins.sh
+# Unit tests for settle_mise_pin_bump and publish_mise_pin_bump in
+# packages/lib-mise-pins.sh
 #
 # `dots sync` publishes a mise pin bump as an auto-merge PR and leaves the
 # bumped manifest dirty. After the PR merges, the next `dots sync` must
@@ -211,6 +212,20 @@ push_pin_branch() {
     [[ "$(git -C "$WORK" rev-parse HEAD)" == "$head" ]]
     [[ "$(git -C "$WORK" status --porcelain)" == " M mise-config.toml" ]]
     [[ "$(cat "$MANIFEST")" == "$(printf '%s' "$BUMPED")" ]]
+}
+
+@test "publish with a parent attributes symlink pushes the bump without a warning" {
+    local pre_blob
+    pre_blob="$(git -C "$WORK" rev-parse origin/main:mise-config.toml)"
+    dirty_bump
+    printf "# fixture\n" > "$TEST_HOME/attributes"
+    ln -s "$TEST_HOME/attributes" "$TEST_HOME/.gitattributes"
+    gh() { return 1; }
+
+    run publish_mise_pin_bump "$MANIFEST" "$pre_blob"
+    assert_success
+    [[ "$output" != *"unable to access"* ]]
+    [[ "$(git -C "$ORIGIN" show chore/mise-pins:mise-config.toml)" == "$(printf '%s' "$BUMPED")" ]]
 }
 
 @test "a dropped stale bump comes back when local edits block the fast-forward" {
