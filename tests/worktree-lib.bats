@@ -12,7 +12,7 @@ DOTFILES_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)"
 
 setup() {
   source "$DOTFILES_DIR/bin/lib/worktree.sh"
-  SCAN=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/wtlib.XXXXXX")" && pwd)
+  SCAN=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/wtlib.XXXXXX")" && pwd -P)
 }
 
 teardown() {
