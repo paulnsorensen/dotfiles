@@ -16,7 +16,9 @@ DOTFILES_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)"
 
 setup() {
   source "$DOTFILES_DIR/bin/lib/npm-nightly.sh"
-  SCAN=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/npmnightly.XXXXXX")" && pwd)
+  # -P: the library canonicalizes prefixes (macOS /var -> /private/var), so the
+  # fixture paths must be canonical for the stub npm and log checks to match.
+  SCAN=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/npmnightly.XXXXXX")" && pwd -P)
   PKG="@paulnsorensen/tilth-nightly"
   RM_LOG="$SCAN/rm.log"
   # The prune also scans mise's node installs. Point it at a sandbox so no
