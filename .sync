@@ -145,6 +145,9 @@ run_sync() {
 
     unset DOTFILES_DEV
 
+    # A failed sync can still install a new tilth build, so record it first.
+    record_tilth_history
+
     if (( ${#SYNC_FAILURES[@]} > 0 )); then
         echo
         log_error "Sync completed with FAILURES in: ${SYNC_FAILURES[*]}"

@@ -43,6 +43,18 @@ done
     grep -q 'candidate=n/a' "$SKILL"
 }
 
+@test "skill and field-gate reference describe the tilth target" {
+    local reference="$REPO_ROOT/skills/harness-climb/references/field-gate.md"
+    # shellcheck disable=SC2016 # literal backticks in the expected text
+    grep -q '`--target tilth` applies the tilth policy' "$SKILL"
+    grep -q 'ledger comparison-check --target tilth' "$SKILL"
+    grep -q -- '--replay-cmd' "$SKILL"
+    grep -qx '## Tilth target' "$reference"
+    grep -qx '### Confounding' "$reference"
+    grep -q 'tilth-history.log' "$reference"
+    grep -q 'tilth-history.log' "$REPO_ROOT/.sync-lib.sh"
+}
+
 @test "no merge" {
     grep -q '/plate' "$SKILL"
     run grep -nE 'gh pr merge|git merge|git revert|dots sync|--admin|--auto([^a-z]|$)' "$SKILL"

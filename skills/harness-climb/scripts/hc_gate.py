@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import hc_git
+import hc_policy
 from hc_stats import GUARD_COMPOSITE_VERSION
 
 GATE_DIR = "harness-climb/gates"
@@ -61,6 +62,15 @@ def normalize_gate(raw: dict[str, Any]) -> dict[str, Any]:
         not isinstance(intervention, str) or not _SHA.match(intervention)
     ):
         raise ValueError("gate intervention must be a full 40-character commit sha")
+    if "target" in gate:
+        # Only a gate of another repository names its target; a dotfiles gate has no key.
+        target = gate["target"]
+        if not isinstance(target, str) or target not in hc_policy.TARGETS:
+            raise ValueError(
+                f"gate target must be one of {', '.join(hc_policy.TARGETS)}"
+            )
+        if gate["component"] not in hc_policy.TARGETS[target].components:
+            raise ValueError(f"gate component is not a {target} component")
     return gate
 
 

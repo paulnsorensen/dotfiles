@@ -45,6 +45,23 @@ record_sync_history() {
     return 0
 }
 
+# Append "<epoch> <tilth commit>" to the tilth deploy log.
+# The commit is the short SHA that `tilth --version` prints after the plus sign.
+# Skip with a warning when the installed tilth names no commit. Never fail the sync.
+record_tilth_history() {
+    local version sha
+    version=$(tilth --version 2>/dev/null) || version=""
+    sha="${version##*+}"
+    if [[ "$version" != *+* || ! "$sha" =~ ^[0-9a-f]{7,40}$ ]]; then
+        log_warning "Cannot read the tilth build commit; skipping tilth history entry"
+        return 0
+    fi
+    mkdir -p "${DOTFILES_STATE_DIR}" || return 0
+    printf '%s %s\n' "$(date +%s)" "$sha" >> "${DOTFILES_STATE_DIR}/tilth-history.log" ||
+        log_warning "Cannot write tilth history entry"
+    return 0
+}
+
 bootstrap_chezmoi_linux() {
     [[ "$(uname -s)" == "Linux" ]] || return 0
     command -v chezmoi &>/dev/null && return 0

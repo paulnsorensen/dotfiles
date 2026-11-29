@@ -9,8 +9,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import hc_deploy
 import hc_gate
 import hc_git
+import hc_policy
 import hc_stats
 from hc_core import emit, repo_root
 from hc_db import (
@@ -37,19 +39,74 @@ def _early_verdict(
     sync: tuple[int, str] | None,
     grace_end: float,
     now: float,
+    late: str = "sync-late",
 ) -> dict[str, Any] | None:
     """A verdict that timing alone settles, or None when the soak window is over."""
     if sync is None:
         if now <= grace_end:
             return {**out, "status": "not-due", "due": grace_end}
-        return {**out, **_both("sync-late")}
+        return {**out, **_both(late)}
     after_start = float(sync[0])
     if after_start > grace_end:
-        return {**out, **_both("sync-late")}
+        return {**out, **_both(late)}
     due = after_start + gate["soak_days"] * hc_stats.DAY
     if now < due:
         return {**out, "status": "not-due", "due": due}
     return None
+
+
+def _deploy_verdict(
+    out: dict[str, Any],
+    gate: dict[str, Any],
+    repo: Path,
+    anchor: str,
+    merge: str,
+    history_text: str,
+    now: float,
+) -> tuple[dict[str, Any] | None, float]:
+    """The verdict that the deploy log settles, or None with the start of the after window.
+
+    The log names the build that the host ran. A build that git cannot
+    resolve, a log that starts inside the before window, a build without the
+    change, and another change to the same component each give `inconclusive`.
+    """
+    target = hc_policy.TARGETS[gate["target"]]
+    builds = hc_deploy.resolve(repo, hc_deploy.parse(history_text))
+    soak = gate["soak_days"] * hc_stats.DAY
+    grace_end = (
+        hc_git.commit_time(repo, anchor) + gate["sync_grace_days"] * hc_stats.DAY
+    )
+    try:
+        sync = hc_deploy.first_containing(repo, anchor, builds)
+        if sync is not None:
+            out["sync"] = {"epoch": sync[0], "sha": sync[1]}
+        early = _early_verdict(out, gate, sync, grace_end, now, late="deploy-late")
+        if early is not None:
+            return early, 0.0
+        after_start = float(sync[0])
+        baseline, inside = hc_deploy.window_builds(
+            builds, after_start - soak, after_start + soak
+        )
+    except hc_deploy.UnknownBuild:
+        return {**out, **_both("deploy-unknown")}, 0.0
+    if baseline is None:
+        return {**out, **_both("deploy-history-short")}, 0.0
+    if any(
+        epoch > after_start and not hc_git.is_ancestor(repo, anchor, sha)
+        for epoch, sha in inside
+    ):
+        return {**out, **_both("deploy-regressed")}, 0.0
+    own = hc_deploy.own_commits(repo, anchor) | hc_deploy.own_commits(repo, merge)
+    others = hc_deploy.confounders(
+        repo,
+        baseline,
+        [sha for _, sha in inside],
+        own,
+        lambda path: target.classify(path) == gate["component"],
+    )
+    if others:
+        return {**out, **_both("confounded", confounders=others)}, 0.0
+    return None, after_start
 
 
 def _judge_rows(
@@ -126,6 +183,13 @@ def field_gate(
     if gate["guard_composite_version"] not in hc_stats.GUARD_COMPOSITE:
         return {**out, **_both("guard-version-unknown")}
     anchor = _anchor(repo, gate, merge)
+    if hc_policy.TARGETS[gate.get("target", hc_policy.DOTFILES.name)].deploy_log:
+        settled, after_start = _deploy_verdict(
+            out, gate, repo, anchor, merge, history_text, now
+        )
+        if settled is not None:
+            return settled
+        return _judge_rows(out, gate, rows, db, after_start)
     history = hc_git.parse_sync_history(history_text)
     sync = hc_git.first_sync_containing(repo, anchor, history)
     if sync is not None:
@@ -144,9 +208,22 @@ def field_gate(
     return _judge_rows(out, gate, rows, db, after_start)
 
 
+def _history_path(repo: Path, args: argparse.Namespace) -> Path:
+    """The deploy log of the gate's target, unless `--history` names one."""
+    if args.history:
+        return Path(args.history)
+    raw = hc_gate.read_gate_at(
+        repo, args.merge, hc_gate.gate_path(args.thread, args.round)
+    )
+    named = raw.get("target")
+    target = hc_policy.TARGETS.get(named) if isinstance(named, str) else None
+    name = target.deploy_log if target and target.deploy_log else "sync-history.log"
+    return hc_git.default_history_path(name=name)
+
+
 def cmd_field_gate(args: argparse.Namespace) -> int:
     repo = repo_root(args.repo)
-    history = Path(args.history) if args.history else hc_git.default_history_path()
+    history = _history_path(repo, args)
     history_text = history.read_text() if history.is_file() else ""
     rows = json.loads(Path(args.rows).read_text()) if args.rows else None
     now = args.now if args.now is not None else time.time()

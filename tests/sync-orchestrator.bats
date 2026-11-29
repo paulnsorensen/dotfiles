@@ -236,6 +236,48 @@ MOCK
     [[ ! -e "$TEST_HOME/.local/state/dotfiles/sync-history.log" ]]
 }
 
+mock_tilth_version() {
+    rm -f "$MOCK_BIN/tilth"
+    cat > "$MOCK_BIN/tilth" <<MOCK
+#!/bin/bash
+[[ "\$1" == "--version" ]] && echo "$1"
+exit 0
+MOCK
+    chmod +x "$MOCK_BIN/tilth"
+}
+
+@test "tilth history appends the epoch and the build commit of the installed tilth" {
+    mock_tilth_version "tilth 0.0.0-experimental+742b612"
+    run call-sync-fn record_tilth_history
+    assert_success
+    run call-sync-fn record_tilth_history
+    assert_success
+    local log="$TEST_HOME/.local/state/dotfiles/tilth-history.log"
+    [[ "$(wc -l < "$log" | tr -d ' ')" == "2" ]]
+    [[ "$(head -n1 "$log")" =~ ^[0-9]+\ 742b612$ ]]
+}
+
+@test "tilth history skips with a warning when the version names no commit" {
+    local version
+    for version in "tilth 0.0.0-experimental" "tilth 0.8.4+not-a-sha" ""; do
+        mock_tilth_version "$version"
+        run call-sync-fn record_tilth_history
+        assert_success
+        assert_output_contains "skipping tilth history entry"
+    done
+    [[ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]]
+}
+
+@test "tilth history skips with a warning when tilth is not installed" {
+    rm -f "$MOCK_BIN/tilth"
+    printf '#!/bin/bash\nexit 127\n' > "$MOCK_BIN/tilth"
+    chmod +x "$MOCK_BIN/tilth"
+    run call-sync-fn record_tilth_history
+    assert_success
+    assert_output_contains "skipping tilth history entry"
+    [[ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]]
+}
+
 @test "sync history: successful sync run appends one line" {
     mock_git_head
     cd "$FAKE_DOTFILES"

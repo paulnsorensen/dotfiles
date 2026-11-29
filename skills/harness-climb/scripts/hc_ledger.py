@@ -9,6 +9,7 @@ from typing import Any
 
 import hc_gate
 import hc_git
+import hc_policy
 import hc_stats
 from hc_core import InputError, emit, repo_root, state_root
 
@@ -16,6 +17,8 @@ LEDGER_KEYS = ("round", "change", "pr", "lab", "claude", "codex", "candidate", "
 LEDGER_VERDICTS = (*hc_stats.VERDICTS, "pending", "rejected", "n/a")
 STOP_STREAK = 3
 STOP_REASON = "diminishing-returns"
+# The outcomes of the decision rule of a powered comparison. `blocked` is its accuracy guard.
+COMPARISON_VERDICTS = ("costs-less", "parity", "costs-more", "inconclusive", "blocked")
 
 
 def _clean(value: Any) -> str:
@@ -142,6 +145,79 @@ def stop_if_diminishing(root: Path, thread: str) -> dict[str, Any]:
     return {"status": "ok", "stop": True, "reason": STOP_REASON}
 
 
+def comparison_append(
+    repo: Path, root: Path, thread: str, verdict: str | None, commit: str | None
+) -> dict[str, Any]:
+    """Record the verdict of a powered comparison that a human ran on the build `commit`.
+
+    The line has no `round` key, so no round reader counts it.
+    """
+    if verdict not in COMPARISON_VERDICTS:
+        raise InputError(
+            f"comparison --verdict must be one of {', '.join(COMPARISON_VERDICTS)}"
+        )
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit or ""):
+        raise InputError(
+            "comparison --commit must be a commit sha of 7 to 40 hex digits"
+        )
+    probe = hc_git.git(
+        repo, "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}", check=False
+    )
+    if probe.returncode != 0:
+        raise InputError(
+            f"comparison --commit {commit} is not a commit of this repository"
+        )
+    line = f"comparison={verdict} | commit={probe.stdout.strip()}"
+    path = ledger_path(root, thread)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as fh:
+        fh.write(line + "\n")
+    return {"status": "appended", "ledger": str(path), "line": line}
+
+
+def comparison_status(
+    repo: Path, root: Path, main_ref: str, every: int | None
+) -> dict[str, Any]:
+    """Whether a powered comparison is due: `every` merged rounds have no recorded verdict.
+
+    A merged round is a gate file on `main_ref`. A comparison covers a round
+    when its commit contains the round's merge commit. Every ledger under
+    `root` counts, so the rounds of two threads share one comparison.
+    """
+    if every is None:
+        return {"status": "ok", "due": False}
+    compared = [
+        fields["commit"]
+        for ledger in sorted(root.glob("*/ledger.md"))
+        for fields in map(parse_ledger_line, ledger.read_text().splitlines())
+        if "comparison" in fields and "commit" in fields
+    ]
+    names = hc_git.git(
+        repo, "ls-tree", "-r", "--name-only", main_ref, "--", hc_gate.GATE_DIR,
+        check=False,
+    ).stdout.split()  # fmt: skip
+    uncovered = []
+    for name in names:
+        added = hc_gate.gate_merge(repo, main_ref, name)
+        if (
+            hc_gate.parse_gate_path(name)
+            and added
+            and not any(
+                hc_git.is_ancestor(repo, added[0], commit) for commit in compared
+            )
+        ):
+            uncovered.append({"gate": name, "merge": added[0]})
+    out: dict[str, Any] = {"status": "ok", "due": False, "every": every}
+    if len(uncovered) >= every:
+        gates = ", ".join(row["gate"] for row in uncovered)
+        out.update(
+            status="needs-human",
+            due=True,
+            reason=f"powered comparison due: {len(uncovered)} merged rounds have no recorded verdict ({gates})",
+        )
+    return {**out, "uncovered": uncovered}
+
+
 def _pending_payload(
     repo: Path, root: Path, args: argparse.Namespace
 ) -> dict[str, Any]:
@@ -175,8 +251,16 @@ def cmd_ledger(args: argparse.Namespace) -> int:
     if args.action == "stop-check":
         emit(stop_if_diminishing(root, args.thread))
         return 0
-    fields = {k: getattr(args, k) for k in LEDGER_KEYS}
+    if args.action == "comparison-check":
+        every = hc_policy.TARGETS[args.target].comparison_every
+        status = comparison_status(repo, root, args.main_ref, every)
+        emit(status)
+        return 1 if status["due"] else 0
     try:
+        if args.action == "comparison":
+            emit(comparison_append(repo, root, args.thread, args.verdict, args.commit))
+            return 0
+        fields = {k: getattr(args, k) for k in LEDGER_KEYS}
         emit(ledger_append(repo, root, args.thread, fields))
     except (InputError, hc_git.GitError) as exc:
         emit({"status": "refused", "error": str(exc)})
