@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import hc_git
 import hc_policy
 
-DEPLOY_LINE = re.compile(r"^(\d+) ([0-9a-f]{7,40})$")
+UNKNOWN = "unknown"  # the sync installed a build that reports no commit
+DEPLOY_LINE = re.compile(rf"^(\d+) ([0-9a-f]{{7,40}}|{UNKNOWN})$")
 
 Build = tuple[
     int, str | None
@@ -26,7 +28,7 @@ class UnknownBuild(Exception):
 
 
 def parse(text: str) -> list[tuple[int, str]]:
-    """(epoch, sha as written) per well-formed log line."""
+    """(epoch, sha as written) per well-formed log line. An unknown build keeps its line."""
     entries = []
     for line in text.splitlines():
         match = DEPLOY_LINE.match(line.strip())
@@ -37,7 +39,7 @@ def parse(text: str) -> list[tuple[int, str]]:
 
 def resolve(repo: str | Path, entries: list[tuple[int, str]]) -> list[Build]:
     """Each entry with its full commit SHA. An unknown or ambiguous SHA resolves to None."""
-    known: dict[str, str | None] = {}
+    known: dict[str, str | None] = {UNKNOWN: None}
     for _, sha in entries:
         if sha not in known:
             probe = hc_git.git(
@@ -109,9 +111,14 @@ def production_change(
         "--no-renames", commit, "--", path,
     )  # fmt: skip
     added, removed = hc_policy.parse_changed_lines(diff)
-    old = hc_git.file_at(repo, f"{commit}^", path)
-    new = hc_git.file_at(repo, commit, path)
-    return not hc_policy.only_tests(path, old, new, added, removed, target)
+    return not hc_policy.only_tests(
+        path,
+        partial(hc_git.file_at, repo, f"{commit}^", path),
+        partial(hc_git.file_at, repo, commit, path),
+        added,
+        removed,
+        target,
+    )
 
 
 def confounders(

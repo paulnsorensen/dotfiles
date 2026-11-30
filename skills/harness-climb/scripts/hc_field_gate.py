@@ -97,8 +97,13 @@ def _deploy_verdict(
         return {**out, **_both("deploy-unknown")}, 0.0
     if baseline is None:
         return {**out, **_both("deploy-history-short")}, 0.0
-    later = {sha for epoch, sha in inside if epoch > after_start}
-    if any(not hc_git.is_ancestor(repo, anchor, sha) for sha in later):
+    # Read every entry after the first containing one, in log order. Two
+    # entries of one second have the same epoch, so the epoch cannot order them.
+    position = builds.index((sync[0], sync[1]))
+    later = {
+        sha for epoch, sha in builds[position + 1 :] if epoch <= after_start + soak
+    }
+    if any(not hc_git.is_ancestor(repo, anchor, str(sha)) for sha in later):
         return {**out, **_both("deploy-regressed")}, 0.0
     own = hc_deploy.own_commits(repo, anchor) | hc_deploy.own_commits(repo, merge)
     others = hc_deploy.confounders(

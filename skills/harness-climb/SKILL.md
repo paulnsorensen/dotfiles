@@ -91,7 +91,7 @@ The gate files live in the tracked directory `harness-climb/gates/`. Each file i
 
 - Three rounds in a row with no `keep` verdict: run `ledger stop-check`. It writes `STOP` with `diminishing-returns` after three field verdicts without `keep` or `keep-cheaper`.
 - A trade-off needs human taste: write `STOP` with `needs-human` and the evidence.
-- A tilth thread has four merged rounds with no powered-comparison verdict: `ledger comparison-check` and `freeze` return `needs-human`. This stop writes no `STOP` file.
+- A tilth thread has four merged rounds with no powered-comparison verdict. `ledger comparison-check` returns status `needs-human`. `freeze` returns status `refused` with a reason that starts with `needs-human:`. This stop writes no `STOP` file.
 - The session database is missing or a gate breaks for an unrelated cause: write `STOP` with `blocked`.
 - The human owner asks to stop.
 

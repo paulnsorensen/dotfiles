@@ -64,7 +64,10 @@ def changed_files(repo: str | Path, span: str) -> list[tuple[str, str]]:
 
 
 def file_at(repo: str | Path, rev: str, path: str) -> str:
-    """The text of `path` at `rev`, or an empty string when the revision has no such file."""
+    """The text of `path` at `rev`. A read that fails raises `GitError`.
+
+    Read only a side that the diff changes: an empty text would hide the failure.
+    """
     shown = subprocess.run(
         ["git", "-C", str(repo), "show", f"{rev}:{path}"],
         capture_output=True,
@@ -72,7 +75,11 @@ def file_at(repo: str | Path, rev: str, path: str) -> str:
         errors="replace",
         check=False,
     )
-    return shown.stdout if shown.returncode == 0 else ""
+    if shown.returncode != 0:
+        raise GitError(
+            f"git show {rev}:{path}: {shown.stderr.strip() or shown.returncode}"
+        )
+    return shown.stdout
 
 
 def commit_time(repo: str | Path, rev: str) -> int:

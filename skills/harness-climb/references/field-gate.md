@@ -81,7 +81,7 @@ The field gate resolves each SHA in the tilth checkout. Run `git fetch origin ma
 - An unresolved line inside the before window or the after window gives `inconclusive` with reason `deploy-unknown`. The gate does not guess what an unknown build contains.
 - No log line at or before the start of the before window gives `inconclusive` with reason `deploy-history-short`. The gate cannot know which build ran then.
 - A line inside the after window whose build lacks the merge commit gives `inconclusive` with reason `deploy-regressed`.
-- A tilth build that reports no commit writes no line. The gate then finds no build and ends with `deploy-late`.
+- A tilth build that reports no commit writes the line `<epoch> unknown`. The gate reads it as a build that git cannot resolve, so it never assumes that the last known build still runs.
 
 The gate file is a frozen record, so the field gate reads it with the policy of today.
 A target that the policy does not have gives `inconclusive` with reason `target-unknown`.
@@ -102,7 +102,7 @@ The freeze refuses a second unmeasured round on one component, so two rounds do 
 
 - The confounding check reads paths, not behavior. A `tilth-core` commit can change the output of every tool, and the gate does not count it against a `tilth-search` round.
 - A component that changes often on `main` gives `confounded` often. Keep other work on that component off `main` for the two windows, or accept the verdict.
-- An in-source test module is the lines after its `#[cfg(test)]` guard: more attribute lines, then `mod tests {`. A change to the guard line is production code. The module ends at the first `}` in column 0. A test fixture with such a line ends the module early, and the later test lines count as production code.
+- An in-source test module is the lines after its `#[cfg(test)]` guard: lines that hold only attributes, then `mod tests {`. A change to the guard line is production code. The module ends at the first line that starts with `}` in column 0. A test fixture with such a line ends the module early, and the later test lines count as production code.
 - An `inconclusive` verdict counts toward the stop after three rounds without a `keep`.
 - The log records a build only at a sync. A manual install between two syncs is not in the log.
 - The log names the `tilth` on the PATH of the sync. A harness that starts another binary is not covered.

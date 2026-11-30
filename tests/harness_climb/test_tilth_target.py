@@ -325,15 +325,91 @@ class PolicyTests(TilthRepoCase):
         open_module = "#[cfg(test)]\nmod tests {\n    fn open() {}\n"
         self.assertIsNone(hc_policy.test_span(open_module, tilth), "no closing brace")
         self.assertIsNone(hc_policy.test_span("mod tests {\n    fn open() {}\n", tilth))
+        commented = MCP_RS.replace("\n}\n", "\n} // end tests\nfn after() {\n}\n")
+        self.assertEqual(hc_policy.test_span(commented, tilth), (4, 9))
+        item = "#[cfg(test)]\n#[inline] fn prod() {}\nmod tests {\n}\n"
+        self.assertIsNone(hc_policy.test_span(item, tilth), "the item takes the guard")
         inside = {"f.rs": [(7, "        assert_eq!(LEN, 9);")]}
         outside = {"f.rs": [(1, "fn serve() { init(); }")]}
+
+        def text() -> str:
+            return MCP_RS
+
+        def unread() -> str:
+            raise AssertionError("a side with no changed line was read")
+
         only = hc_policy.only_tests
-        self.assertTrue(only("f.rs", MCP_RS, MCP_RS, inside, inside, tilth))
-        self.assertFalse(only("f.rs", MCP_RS, MCP_RS, outside, {}, tilth))
-        self.assertFalse(only("f.rs", MCP_RS, MCP_RS, inside, outside, tilth))
-        self.assertFalse(only("f.rs", MCP_RS, MCP_RS, {}, {}, tilth))
-        self.assertFalse(only("f.rs", "", "fn serve() {}\n", outside, {}, tilth))
-        self.assertFalse(only("f.rs", MCP_RS, MCP_RS, inside, {}, hc_policy.DOTFILES))
+        self.assertTrue(only("f.rs", text, text, inside, inside, tilth))
+        self.assertTrue(only("f.rs", unread, text, inside, {}, tilth))
+        self.assertTrue(only("f.rs", text, unread, {}, inside, tilth))
+        self.assertFalse(only("f.rs", unread, text, outside, {}, tilth))
+        self.assertFalse(only("f.rs", text, text, inside, outside, tilth))
+        self.assertFalse(only("f.rs", unread, unread, {}, {}, tilth))
+        self.assertFalse(only("f.rs", unread, text, inside, {}, hc_policy.DOTFILES))
+
+    def on_main(self, files: dict[str, str]) -> None:
+        self.git("checkout", "-q", "main")
+        self.commit(files, "base")
+        self.git("checkout", "-q", "harness-climb/t1/r1")
+        self.git("rebase", "-q", "main")
+
+    def test_prompt_round_cannot_stretch_the_test_module_over_production_code(
+        self,
+    ) -> None:
+        base = MCP_RS + "\nfn after() {\n    one();\n}\n"
+        self.on_main({"src/mcp/mod.rs": base})
+        stretched = base.replace("\n}\n\nfn after", "\n} // end tests\n\nfn after")
+        files = {
+            "prompts/mcp.md": "new text\n",
+            "src/mcp/mod.rs": stretched.replace(
+                "    one();\n", "    one();\n    two();\n"
+            ),
+        }
+        rc, out = self.critic(files, "tilth-instructions")
+        self.assertEqual(rc, 1)
+        self.assertEqual(
+            self.categories(out), {"src/mcp/mod.rs": "support-outside-tests"}
+        )
+
+    def test_changed_test_line_without_an_assert_is_a_warning(self) -> None:
+        base = MCP_RS.replace(
+            "        assert_eq!(LEN, 1570);\n",
+            "        let expected = 1570;\n        assert_eq!(LEN, expected);\n",
+        )
+        self.on_main({"src/mcp/mod.rs": base})
+        files = {
+            "prompts/mcp.md": "new text\n",
+            "src/mcp/mod.rs": base.replace("expected = 1570", "expected = 1568"),
+        }
+        rc, out = self.critic(files, "tilth-instructions")
+        self.assertEqual((rc, out["status"]), (0, "pass"), out)
+        self.assertEqual(
+            out["warnings"],
+            ["test change: the diff changes 1 existing test line(s) in src/mcp/mod.rs"],
+        )
+
+    def test_failed_read_of_a_support_file_is_an_error_not_a_critic_strike(
+        self,
+    ) -> None:
+        files = {
+            "prompts/mcp.md": "new text\n",
+            "src/mcp/mod.rs": MCP_RS.replace("1570", "1568"),
+        }
+        broken = hc_critic.hc_git.GitError("git show: unreadable object")
+        with mock.patch.object(hc_critic.hc_git, "file_at", side_effect=broken):
+            rc, out = self.critic(files, "tilth-instructions")
+        self.assertEqual((rc, out["status"]), (2, "error"), out)
+        self.assertFalse((self.state / "t1/rounds/r1/critic.json").exists())
+
+    def test_patch_header_of_a_quoted_path_matches_the_literal_name(self) -> None:
+        diff = (
+            'diff --git "a/src/a\\"b.rs" "b/src/a\\"b.rs"\n'
+            '--- "a/src/a\\"b.rs"\n+++ "b/src/a\\"b.rs"\n'
+            "@@ -3 +3 @@\n-    assert!(old);\n+    assert!(new);\n"
+        )
+        added, removed = hc_policy.parse_changed_lines(diff)
+        self.assertEqual(added, {'src/a"b.rs': [(3, "    assert!(new);")]})
+        self.assertEqual(removed, {'src/a"b.rs': [(3, "    assert!(old);")]})
 
     def test_tag_of_another_component_is_a_mismatch(self) -> None:
         _rc, out = self.critic({"src/search/mod.rs": "fn search() { }\n"}, "tilth-read")
@@ -378,8 +454,16 @@ class PolicyTests(TilthRepoCase):
 
 
 class IdentityTests(RepoCase):
+    def test_cargo_package_name_marks_the_repository(self) -> None:
+        _name, marked = hc_policy.TILTH.identity
+        other_bin = '[package]\nname = "other"\n\n[[bin]]\nname = "tilth"\n'
+        self.assertTrue(marked(CARGO))
+        for text in (other_bin, "[package]\n", 'name = "tilth"\n', "[package\n"):
+            self.assertFalse(marked(text), text)
+
     def test_tilth_policy_applies_only_to_the_tilth_repository(self) -> None:
-        self.commit({"prompts/tools/search.md": "Find.\n", "Cargo.toml": "[package]\n"})
+        manifest = '[package]\nname = "other"\n\n[[bin]]\nname = "tilth"\n'
+        self.commit({"prompts/tools/search.md": "Find.\n", "Cargo.toml": manifest})
         self.git("checkout", "-q", "-b", "harness-climb/t1/r1")
         self.commit({"prompts/tools/search.md": "Find more.\n"}, "propose")
         tags = {"prompts/tools/search.md": "tilth-tool-desc"}
@@ -645,6 +729,19 @@ class DeployCase(RepoCase):
             f"1 abcdef0\n2 {'a' * 40}\n3 abc\n4 abcdef0 dirty\nx abcdef0\n5 ABCDEF0\n"
         )
         self.assertEqual(hc_deploy.parse(text), [(1, "abcdef0"), (2, "a" * 40)])
+        self.assertEqual(hc_deploy.parse("6 unknown\n7 Unknown\n"), [(6, "unknown")])
+
+    def test_build_that_reports_no_commit_inside_the_window_is_inconclusive(
+        self,
+    ) -> None:
+        got = self.run_gate(self.history + f"{AFTER + DAY} unknown\n")
+        self.assertEqual(self.reasons(got), {"deploy-unknown"})
+
+    def test_rollback_in_the_same_second_as_the_deploy_is_deploy_regressed(
+        self,
+    ) -> None:
+        history = self.history + self.log((AFTER, self.base))
+        self.assertEqual(self.reasons(self.run_gate(history)), {"deploy-regressed"})
 
 
 class TilthFreezeCase(TilthRepoCase):

@@ -7,6 +7,7 @@ import json
 import shlex
 import subprocess
 import tempfile
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -138,9 +139,9 @@ def _identity_violations(
     """A target with an identity mark applies only to the repository that holds the mark."""
     if target.identity is None:
         return []
-    name, mark = target.identity
+    name, marked = target.identity
     shown = hc_git.git(repo, "show", f"{base}:{name}", check=False)
-    if shown.returncode == 0 and mark.search(shown.stdout):
+    if shown.returncode == 0 and marked(shown.stdout):
         return []
     return [{"check": "target", "category": "target-mismatch", "target": target.name}]
 
@@ -166,8 +167,8 @@ def run_critic_checks(
             paths,
             tags,
             lambda path: (
-                hc_git.file_at(repo, start, path),
-                hc_git.file_at(repo, "HEAD", path),
+                partial(hc_git.file_at, repo, start, path),
+                partial(hc_git.file_at, repo, "HEAD", path),
             ),
             added,
             removed,
@@ -185,16 +186,24 @@ def run_critic_checks(
     return violations, paths
 
 
-def _warnings(args: argparse.Namespace, repo: Path, paths: list[str]) -> list[str]:
-    """The changes that the PR body must show: executable code and existing tests."""
+def _warnings(
+    args: argparse.Namespace, repo: Path, paths: list[str], head: str
+) -> list[str]:
+    """The changes that the PR body must show: executable code and existing tests.
+
+    The span ends at `head`, the commit that the pass record names.
+    """
     target = hc_policy.TARGETS[args.target]
     warnings = hc_policy.executable_warnings(paths, target)
     if not target.tests:
         return warnings
-    span = f"{args.base}...HEAD"
+    span = f"{args.base}...{head}"
+    start = hc_git.git_out(repo, "merge-base", args.base, head)
     statuses = {path: status for _, status, path in hc_git.changed_entries(repo, span)}
     added, removed = hc_policy.parse_changed_lines(_diff(repo, span))
-    return warnings + hc_policy.test_warnings(statuses, added, removed, target)
+    return warnings + hc_policy.test_warnings(
+        statuses, added, removed, target, partial(hc_git.file_at, repo, start)
+    )
 
 
 def _record_failure(
@@ -243,7 +252,7 @@ def cmd_critic(args: argparse.Namespace) -> int:
         emit({"status": status, "attempt": state["failures"], "violations": violations})
         return 1
     components = sorted({hc_policy.tag_of(tags, p)[0] for p in paths})
-    warnings = _warnings(args, repo, paths)
+    warnings = _warnings(args, repo, paths, head)
     state.update(passed=True, head=head, components=components, warnings=warnings)
     state_file.write_text(json.dumps(state, indent=2))
     emit(

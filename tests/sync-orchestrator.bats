@@ -257,25 +257,27 @@ MOCK
     [[ "$(head -n1 "$log")" =~ ^[0-9]+\ 742b612$ ]]
 }
 
-@test "tilth history skips with a warning when the version names no commit" {
-    local version
+@test "tilth history records an unknown build when the version names no commit" {
+    local version log="$TEST_HOME/.local/state/dotfiles/tilth-history.log"
     for version in "tilth 0.0.0-experimental" "tilth 0.8.4+not-a-sha" ""; do
         mock_tilth_version "$version"
         run call-sync-fn record_tilth_history
         assert_success
-        assert_output_contains "skipping tilth history entry"
+        assert_output_contains "recording an unknown tilth build"
     done
-    [[ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]]
+    [[ "$(wc -l < "$log" | tr -d ' ')" == "3" ]]
+    run grep -cE '^[0-9]+ unknown$' "$log"
+    [[ "$output" == "3" ]]
 }
 
-@test "tilth history skips with a warning when the version command fails" {
+@test "tilth history records an unknown build when the version command fails" {
     rm -f "$MOCK_BIN/tilth"
     printf '#!/bin/bash\nexit 127\n' > "$MOCK_BIN/tilth"
     chmod +x "$MOCK_BIN/tilth"
     run call-sync-fn record_tilth_history
     assert_success
-    assert_output_contains "skipping tilth history entry"
-    [[ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]]
+    assert_output_contains "recording an unknown tilth build"
+    [[ "$(cat "$TEST_HOME/.local/state/dotfiles/tilth-history.log")" =~ ^[0-9]+\ unknown$ ]]
 }
 
 @test "tilth history is silent when tilth is not installed" {

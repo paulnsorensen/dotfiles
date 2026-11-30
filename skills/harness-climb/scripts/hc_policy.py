@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import posixpath
 import re
 from collections.abc import Callable, Iterable
@@ -50,6 +51,24 @@ def _runtime(path: str) -> bool:
     return path.startswith(RUNTIME_PREFIXES)
 
 
+def _cargo_package(name: str) -> Callable[[str], bool]:
+    """A check that the text of a `Cargo.toml` names the package `name`.
+
+    Only `[package] name` counts. A `[[bin]]` or `[lib]` name is another name.
+    """
+
+    def named(text: str) -> bool:
+        import tomllib  # local: ruff 0.16 and 0.17 class this module differently
+
+        try:
+            package = tomllib.loads(text).get("package")
+        except tomllib.TOMLDecodeError:
+            return False
+        return isinstance(package, dict) and package.get("name") == name
+
+    return named
+
+
 @dataclass(frozen=True)
 class Target:
     """The policy of one target repository.
@@ -70,7 +89,8 @@ class Target:
     test_module: re.Pattern[str] | None = None
     inline_test: re.Pattern[str] | None = None  # a removed line of an in-source test
     inline_skip: re.Pattern[str] | None = None  # an added line that turns a test off
-    identity: tuple[str, re.Pattern[str]] | None = None  # (file at base, its mark)
+    # (file at base, a check of its text) that marks the repository of this policy
+    identity: tuple[str, Callable[[str], bool]] | None = None
     budget_cmd: str | None = None
     base_text_exempt: bool = (
         False  # a prompt n-gram of a changed file's base text cannot leak
@@ -179,14 +199,15 @@ TILTH = Target(
         ),
         "tilth-tool-desc": (re.compile(r"^src/mcp/mod\.rs$"),),
     },
-    # A fixture string can hold `mod tests {`, so the attribute line must come first.
-    # More attribute lines can follow it.
+    # A fixture string can hold `mod tests {`, so the guard line must come first.
+    # Lines that hold only attributes can follow it. A line with an item takes the guard.
     test_module=re.compile(
-        r"^#\[cfg\(test\)\]\n((?:#\[[^\n]*\n)*mod tests\s*\{[^\n]*)$", re.MULTILINE
+        r"^#\[cfg\(test\)\]\n((?:#\[[^\n]*\][ \t]*\n)*mod tests\s*\{[^\n]*)$",
+        re.MULTILINE,
     ),
     inline_test=re.compile(r"\bassert\w*!|#\[(test|should_panic|cfg\(test\))"),
     inline_skip=re.compile(r"#\[ignore"),
-    identity=("Cargo.toml", re.compile(r'^name = "tilth"$', re.MULTILINE)),
+    identity=("Cargo.toml", _cargo_package("tilth")),
     lab=(("check", "just check"), ("ratchet", "python3 scripts/ratchet_gate.py")),
     replay_components=("tilth-read", "tilth-search", "tilth-write", "tilth-core"),
     deploy_log="tilth-history.log",
@@ -351,11 +372,14 @@ def test_warnings(
     added: dict[str, list[tuple[int, str]]],
     removed: dict[str, list[tuple[int, str]]],
     target: Target,
+    old_text: Callable[[str], str] | None = None,
 ) -> list[str]:
     """One warning per existing test that the diff changes. A new test file gives none.
 
     `statuses` maps each changed path to its git status letter. An in-source
-    test counts when the diff removes one of its lines or adds a skip mark.
+    test counts when the diff removes a line of the test module, removes a
+    line that `inline_test` matches, or adds a skip mark. `old_text` gives the
+    base text of a path; without it only the line patterns apply.
     """
     warnings = []
     for path, status in statuses.items():
@@ -368,13 +392,15 @@ def test_warnings(
             continue
         if status == "A":
             continue
-        lines = 0
-        if target.inline_test:
-            lines += sum(
-                1
-                for _, text in removed.get(path, [])
-                if target.inline_test.search(text)
-            )
+        gone = removed.get(path, [])
+        span = test_span(old_text(path), target) if old_text and gone else None
+        changed = {
+            number
+            for number, text in gone
+            if (span and span[0] <= number <= span[1])
+            or (target.inline_test and target.inline_test.search(text))
+        }
+        lines = len(changed)
         if target.inline_skip:
             lines += sum(
                 1 for _, text in added.get(path, []) if target.inline_skip.search(text)
@@ -391,9 +417,10 @@ def test_span(text: str, target: Target) -> tuple[int, int] | None:
 
     The module starts at group 1 of the `test_module` match: the lines after the
     guard line. So a change to the guard itself is a change to production code.
-    The module ends at the next `}` in column 0. A test fixture that holds such
-    a line ends the span early. The lines after it then count as production code,
-    which is the safe side.
+    The module ends at the next line that starts with `}` in column 0, with or
+    without a comment after it. A test fixture that holds such a line ends the
+    span early. The lines after it then count as production code, which is the
+    safe side.
     """
     match = target.test_module.search(text) if target.test_module else None
     if match is None:
@@ -402,29 +429,30 @@ def test_span(text: str, target: Target) -> tuple[int, int] | None:
     opened = text.count("\n", 0, match.end()) + 1
     lines = text.split("\n")
     for number in range(opened + 1, len(lines) + 1):
-        if lines[number - 1].rstrip() == "}":
+        if lines[number - 1].startswith("}"):
             return start, number
     return None
 
 
 def only_tests(
     path: str,
-    old: str,
-    new: str,
+    old: Callable[[], str],
+    new: Callable[[], str],
     added: dict[str, list[tuple[int, str]]],
     removed: dict[str, list[tuple[int, str]]],
     target: Target,
 ) -> bool:
     """True when every line that a diff changes in `path` is inside its test module.
 
-    `old` and `new` hold the file text on each side of the diff. Added lines
-    count against `new`, and removed lines count against `old`.
+    `old` and `new` read the file text on each side of the diff. Added lines
+    count against `new`, and removed lines count against `old`. A side with no
+    changed line is not read, so a file that the diff adds or deletes is valid.
     """
     sides = ((new, added.get(path, [])), (old, removed.get(path, [])))
     if not any(lines for _, lines in sides):
         return False
-    for text, lines in sides:
-        span = test_span(text, target) if lines else (0, 0)
+    for read, lines in sides:
+        span = test_span(read(), target) if lines else (0, 0)
         if span is None or any(not span[0] <= number <= span[1] for number, _ in lines):
             return False
     return True
@@ -433,15 +461,16 @@ def only_tests(
 def support_violations(
     paths: Iterable[str],
     tags: dict[str, Any],
-    texts: Callable[[str], tuple[str, str]],
+    texts: Callable[[str], tuple[Callable[[], str], Callable[[], str]]],
     added: dict[str, list[tuple[int, str]]],
     removed: dict[str, list[tuple[int, str]]],
     target: Target,
 ) -> list[dict[str, str]]:
     """A round can change a path of another component only inside its test module.
 
-    `texts` gives the base text and the head text of a path. A path that the
-    tag does not accept is a `check_tags` violation, not one of these.
+    `texts` gives a reader of the base text and a reader of the head text of a
+    path. A path that the tag does not accept is a `check_tags` violation, not
+    one of these.
     """
     violations = []
     for path in paths:
@@ -605,6 +634,21 @@ def check_leakage(
 _HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
+def _header_path(raw: str, prefix: str) -> str | None:
+    """The path that a `--- ` or `+++ ` patch header names, or None for `/dev/null`.
+
+    Git quotes a name that holds a quote, a backslash, or a control character.
+    The raw status lines hold the literal name, so decode the quoted form.
+    """
+    name = raw.rstrip("\t")
+    if name.startswith('"'):
+        try:
+            name = str(ast.literal_eval(name))
+        except (ValueError, SyntaxError):
+            return None
+    return None if name == "/dev/null" else name.removeprefix(prefix)
+
+
 def parse_changed_lines(
     diff: str,
 ) -> tuple[dict[str, list[tuple[int, str]]], dict[str, list[tuple[int, str]]]]:
@@ -640,11 +684,9 @@ def parse_changed_lines(
         if line.startswith("diff --git "):
             path = old_path = None
         elif line.startswith("--- "):
-            target = line[4:].rstrip("\t")
-            old_path = None if target == "/dev/null" else target.removeprefix("a/")
+            old_path = _header_path(line[4:], "a/")
         elif line.startswith("+++ "):
-            target = line[4:].rstrip("\t")
-            path = None if target == "/dev/null" else target.removeprefix("b/")
+            path = _header_path(line[4:], "b/")
         else:
             match = _HUNK.match(line)
             if match:
