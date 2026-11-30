@@ -301,6 +301,22 @@ protection step have their own page: [[architecture/t3-server-settings]].
 - T3 reads `settings.json` at thread start. Restart T3 or open a new thread
   after `dots sync`.
 - The T3 provider instance key is `claudeAgent`, not `claude`.
+- T3 stops an idle Claude process after 120 seconds. The next message
+  relaunches it with `--resume`, so SessionStart hooks and MCP servers start
+  again after each pause. T3 0.1.13 hard-codes `DEFAULT_IDLE_TIMEOUT_MS = 12e4`
+  for providers with native resume and `18e5` (30 minutes) for the others. No
+  setting or environment variable changes it. A delegated task pins its
+  session longer (`idle-release-deferred`, `pinnedForMs`). On crabbot on
+  2026-11-30, about 45% of `t3code-claude-*.scope` units lived 4 minutes or
+  less. No OOM kill occurred, and the rate was the same before PR #1715.
+  The behavior started with the T3 0.1.13 auto-update on 2026-11-27 07:27
+  UTC. Before it, at most 10% of scopes per day were that short; the 0.0.42
+  binary has no idle-release code. The prompt cache mostly survives a
+  restart, because the server-side cache keys on the prompt prefix and
+  Claude writes 1-hour entries. Over three days of T3 transcripts, the
+  first call after a restart read 94.1% of its prompt from cache, against
+  97.4% for a same-process call after a pause. A restart costs about 8k
+  more cache-write tokens, and 6 of 90 restarts read nothing from cache.
 - The registry owns `defaultModelSelection`, `fallbackModelSelection`,
   `favorites`, the server-behavior keys (see [[architecture/t3-server-settings]]),
   each instance `driver`, the four `binaryPath` leaves, and the claudeAgent
