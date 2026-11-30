@@ -126,6 +126,34 @@ Look for other single tests that wrap a whole suite before you tune `--jobs`. `c
 
 [^16]: Local benchmark, 2026-10-21, macOS 15-core host: `./tests/run-tests.sh --timings DIR` JUnit report; `bats --jobs 15 --timing tests/harness-climb.bats`; interleaved `nice -n 10 just check-all` on revisions fc03b007 and fd2ebdcb.
 
+## Symlinked `agent-profile` and the uv environment (2026-11-29)
+
+`make_isolated_chezmoi_source` symlinks the real `agent-profile` directory into the sandbox of the chezmoi end-to-end test.
+The `install-agent-profile` run_onchange script then runs `uv sync --project` through that symlink.
+uv does not resolve the symlink.
+It created `.venv` in the real checkout, and the entry points and `direct_url.json` named the sandbox path.
+Teardown deleted the sandbox, so `just test-python` failed afterwards.
+The `pytest` entry point named a missing interpreter (exit 127), or a different `pytest` ran without the project dependencies (`ModuleNotFoundError: No module named 'tomlkit'`).
+The defect needed an absent or out-of-date real `.venv`, because `uv sync` changes nothing in a current environment.
+A fresh worktree always meets that condition.[^uv-env-20261129]
+
+**Fix.** `setup()` in `tests/chezmoi-wiring.bats` exports `UV_PROJECT_ENVIRONMENT="$TEST_HOME/agent-profile-venv"`.
+An absolute value puts the project environment outside the project directory.
+The end-to-end test asserts that the sandbox environment exists and that no file in the real `.venv` names the sandbox.
+
+**Accepted cost.** The end-to-end test now runs a cold `uv sync` on each run: about 7 seconds on a 24-core Linux host.
+`HOME` is the sandbox, so the uv cache is empty and uv builds `pyyaml` and `regex` from source.
+Before the fix, a current real `.venv` made that step a no-op.
+The reason matches the `git-hooks.bats` `PREK_HOME` decision: a reused ambient environment makes the test depend on machine state.
+
+Rules:
+
+- Do not move the pin into `setup_test_env`. `agent-instruction-budget.bats` and `sync-codex-sources.bats` run `uv run` against the real project environment.
+- Do not assert that the real `.venv` stays absent. Those files create it at the real path in parallel jobs. Assert on the sandbox path.
+- To repair a damaged environment, delete `agent-profile/.venv`. The next `uv run` creates it again.
+
+[^uv-env-20261129]: tests/chezmoi-wiring.bats, `setup()` and the `chezmoi apply deploys the assembled ~/.claude payload` test; chezmoi/.chezmoiscripts/run_onchange_after_install-agent-profile.sh.tmpl:13-25. Local probe, 2026-11-29, uv 0.13.10.
+
 ## Benchmarking protocol
 
 Use at least three warm runs and report the median. Bats supports `-T/--timing`; use JUnit output to aggregate testcase duration by `classname`, but validate suspected files alone because parallel resource contention inflates individual test durations. Compare the existing CPU-count job setting with one lower and one oversubscribed value before changing it.
