@@ -418,10 +418,14 @@ def test_span(text: str, target: Target) -> tuple[int, int] | None:
     return target.test_module(text) if target.test_module else None
 
 
-def _outside(text: str, span: tuple[int, int]) -> list[str]:
-    """The lines of a file that are not in its test module."""
+def _outside(text: str, span: tuple[int, int]) -> tuple[list[str], list[str]]:
+    """The lines before the test module of a file and the lines after it.
+
+    The two parts stay apart. A module that moves from one guard to another
+    keeps the joined text but changes which item each guard covers.
+    """
     lines = text.split("\n")
-    return lines[: span[0] - 1] + lines[span[1] :]
+    return lines[: span[0] - 1], lines[span[1] :]
 
 
 def only_tests(old: str | None, new: str | None, target: Target) -> bool:

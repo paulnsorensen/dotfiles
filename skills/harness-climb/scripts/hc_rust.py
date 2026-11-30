@@ -11,7 +11,7 @@ import re
 
 _GUARD = re.compile(r"^#\[cfg\(test\)\][ \t]*(?://[^\n]*)?$", re.MULTILINE)
 _MODULE = re.compile(r"mod tests\s*\{")
-_RAW_STRING = re.compile(r'b?r(#*)"')
+_RAW_STRING = re.compile(r'[bc]?r(#*)"')
 _CLOSERS = {"{": "}", "[": "]"}
 
 
@@ -50,12 +50,13 @@ def _skip(text: str, i: int) -> int | None:
                 i += 1
         return i
     char = text[i]
-    if char in "rb" and not (i and (text[i - 1].isalnum() or text[i - 1] == "_")):
+    # A string can have the prefix `r`, `b`, `br`, `c`, or `cr`.
+    if char in "rbc" and not (i and (text[i - 1].isalnum() or text[i - 1] == "_")):
         raw = _RAW_STRING.match(text, i)
         if raw:
             end = text.find('"' + raw.group(1), raw.end())
             return len(text) if end < 0 else end + 1 + len(raw.group(1))
-        if text.startswith(('b"', "b'"), i):
+        if text.startswith(('b"', "b'", 'c"'), i):
             i, char = i + 1, text[i + 1]
     if char == '"':
         return _quoted_end(text, i)

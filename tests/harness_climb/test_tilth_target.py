@@ -38,6 +38,16 @@ MCP_RS = (
 )
 # A production function, then an in-source test module.
 RANK_RS = "fn rank() {}\n\n#[cfg(test)]\nmod tests {\n    fn ranks() {}\n}\n"
+# A test module behind the first of two guards, then the same module behind the second.
+# The move puts `release` behind a guard and takes `helper` out from behind one.
+TWO_GUARDS = (
+    "#[cfg(test)]\nmod tests {\n    fn t() {}\n}\npub fn release() {}\n"
+    "#[cfg(test)]\nfn helper() {}\n"
+)
+MOVED_MODULE = (
+    "#[cfg(test)]\npub fn release() {}\n"
+    "#[cfg(test)]\nmod tests {\n    fn t() {}\n}\nfn helper() {}\n"
+)
 QUERY = "SELECT harness, sessionId, 1.0 AS value FROM sessions"
 needs_duckdb = skipUnless(HAVE_DUCKDB, "duckdb CLI not installed")
 
@@ -350,6 +360,13 @@ class PolicyTests(TilthRepoCase):
         )
         self.assertIsNotNone(hc_policy.test_span(swallowed, tilth))
         self.assertFalse(only(before, swallowed, tilth))
+        # A module that moves to another guard keeps the joined text outside it.
+        self.assertFalse(only(TWO_GUARDS, MOVED_MODULE, tilth))
+        self.assertEqual(hc_policy.test_span(TWO_GUARDS, tilth), (2, 4))
+        self.assertEqual(hc_policy.test_span(MOVED_MODULE, tilth), (4, 6))
+        # A change of the closing-brace line alone puts production text on it.
+        injected = MCP_RS.replace("\n}\n", "\n} pub fn injected() {}\n")
+        self.assertFalse(only(MCP_RS, injected, tilth))
 
     def on_main(self, files: dict[str, str]) -> None:
         self.git("checkout", "-q", "main")
@@ -378,6 +395,29 @@ class PolicyTests(TilthRepoCase):
                 closer,
             )
             self.git("reset", "-q", "--hard", "main")
+
+    def test_prompt_round_cannot_put_code_on_the_closing_brace_line(self) -> None:
+        files = {
+            "prompts/mcp.md": "new text\n",
+            "src/mcp/mod.rs": MCP_RS.replace("\n}\n", "\n} pub fn injected() {}\n"),
+        }
+        self.assertEqual(self.git("diff", "--stat", "main"), "")
+        rc, out = self.critic(files, "tilth-instructions")
+        self.assertEqual(rc, 1)
+        self.assertEqual(
+            self.categories(out), {"src/mcp/mod.rs": "support-outside-tests"}
+        )
+        changed = self.git("diff", "--numstat", "main", "--", "src/mcp/mod.rs")
+        self.assertEqual(changed.split()[:2], ["1", "1"], "only the brace line changes")
+
+    def test_prompt_round_cannot_move_the_test_module_to_another_guard(self) -> None:
+        self.on_main({"src/mcp/mod.rs": TWO_GUARDS})
+        files = {"prompts/mcp.md": "new text\n", "src/mcp/mod.rs": MOVED_MODULE}
+        rc, out = self.critic(files, "tilth-instructions")
+        self.assertEqual(rc, 1)
+        self.assertEqual(
+            self.categories(out), {"src/mcp/mod.rs": "support-outside-tests"}
+        )
 
     def test_prompt_round_cannot_move_production_code_into_the_test_module(
         self,
@@ -441,6 +481,10 @@ class PolicyTests(TilthRepoCase):
                 None,
             ),
             "a module in another file": ("#[cfg(test)]\nmod tests;\n", None),
+            "a raw C string with a quote and a brace": (
+                '#[cfg(test)]\nmod tests {\n    const C: &CStr = cr#"a"}"#;\n}\nfn after() {}\n',
+                (2, 4),
+            ),
             "production text after the closing brace": (
                 "#[cfg(test)]\nmod tests {\n} pub fn injected() {}\n",
                 None,
