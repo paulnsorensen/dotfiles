@@ -182,7 +182,7 @@ TILTH = Target(
     # A fixture string can hold `mod tests {`, so the attribute line must come first.
     # More attribute lines can follow it.
     test_module=re.compile(
-        r"^#\[cfg\(test\)\]\n(?:#\[[^\n]*\n)*mod tests\s*\{[^\n]*$", re.MULTILINE
+        r"^#\[cfg\(test\)\]\n((?:#\[[^\n]*\n)*mod tests\s*\{[^\n]*)$", re.MULTILINE
     ),
     inline_test=re.compile(r"\bassert\w*!|#\[(test|should_panic|cfg\(test\))"),
     inline_skip=re.compile(r"#\[ignore"),
@@ -389,16 +389,19 @@ def test_warnings(
 def test_span(text: str, target: Target) -> tuple[int, int] | None:
     """The first and last line of the in-source test module of a file, or None.
 
-    The module starts at the last line of the `test_module` match and ends at the
-    next `}` in column 0. A test fixture that holds such a line ends the span
-    early. The lines after it then count as production code, which is the safe side.
+    The module starts at group 1 of the `test_module` match: the lines after the
+    guard line. So a change to the guard itself is a change to production code.
+    The module ends at the next `}` in column 0. A test fixture that holds such
+    a line ends the span early. The lines after it then count as production code,
+    which is the safe side.
     """
     match = target.test_module.search(text) if target.test_module else None
     if match is None:
         return None
-    start = text.count("\n", 0, match.end()) + 1
+    start = text.count("\n", 0, match.start(1)) + 1
+    opened = text.count("\n", 0, match.end()) + 1
     lines = text.split("\n")
-    for number in range(start + 1, len(lines) + 1):
+    for number in range(opened + 1, len(lines) + 1):
         if lines[number - 1].rstrip() == "}":
             return start, number
     return None

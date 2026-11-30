@@ -28,7 +28,7 @@ import hc_ledger
 import hc_policy
 import hc_stats
 import soak_check
-from hc_core import emit, repo_root, stopped
+from hc_core import InputError, emit, repo_root, stopped
 from hc_db import IN_SCOPE, duck, resolve_db
 
 HARNESS_IN_LIST = re.compile(r"harness\s+IN\s*\(([^)]*)\)", re.IGNORECASE)
@@ -296,16 +296,16 @@ def _resolve_refs(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.command == "freeze":
-        components = hc_policy.TARGETS[args.target].components
-        if args.component not in components:
-            parser.error(
-                f"--component {args.component} is not a {args.target} component: "
-                f"{', '.join(components)}"
-            )
+    args = build_parser().parse_args(argv)
     try:
+        if args.command == "freeze":
+            # The parser takes the components of every target, so check this one first.
+            components = hc_policy.TARGETS[args.target].components
+            if args.component not in components:
+                raise InputError(
+                    f"--component {args.component} is not a {args.target} component: "
+                    f"{', '.join(components)}"
+                )
         if hasattr(args, "thread") and stopped(args, repo_root(args.repo)):
             return 0
         _resolve_refs(args)

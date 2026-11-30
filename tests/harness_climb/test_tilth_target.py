@@ -280,6 +280,28 @@ class PolicyTests(TilthRepoCase):
             )
             self.git("reset", "-q", "--hard", "main")
 
+    def test_prompt_round_can_change_an_attribute_of_the_test_module(self) -> None:
+        attributed = MCP_RS.replace(
+            "#[cfg(test)]\nmod tests", "#[cfg(test)]\n#[allow(dead_code)]\nmod tests"
+        )
+        files = {"prompts/mcp.md": "new text\n", "src/mcp/mod.rs": attributed}
+        rc, out = self.critic(files, "tilth-instructions")
+        self.assertEqual((rc, out["status"]), (0, "pass"), out)
+
+    def test_prompt_round_cannot_change_the_guard_of_the_test_module(self) -> None:
+        for guard in ('#[cfg(any(test, feature = "x"))]', ""):
+            unguarded = MCP_RS.replace("#[cfg(test)]\n", f"{guard}\n" if guard else "")
+            files = {
+                "prompts/mcp.md": f"text {len(guard)}\n",
+                "src/mcp/mod.rs": unguarded,
+            }
+            rc, out = self.critic(files, "tilth-instructions")
+            self.assertEqual(rc, 1, guard)
+            self.assertEqual(
+                self.categories(out), {"src/mcp/mod.rs": "support-outside-tests"}, guard
+            )
+            self.git("reset", "-q", "--hard", "main")
+
     def test_in_source_test_file_takes_the_tag_of_the_round(self) -> None:
         files = {
             "src/search/rank.rs": "fn rank() {}\n",
@@ -299,7 +321,7 @@ class PolicyTests(TilthRepoCase):
         fixture = 'const F: &str = r#"\nmod tests {\n}\n"#;\nfn serve() {}\n'
         self.assertIsNone(hc_policy.test_span(fixture, tilth), "no attribute line")
         allowed = "fn f() {}\n#[cfg(test)]\n#[allow(clippy::all)]\nmod tests {\n}\n"
-        self.assertEqual(hc_policy.test_span(allowed, tilth), (4, 5))
+        self.assertEqual(hc_policy.test_span(allowed, tilth), (3, 5))
         open_module = "#[cfg(test)]\nmod tests {\n    fn open() {}\n"
         self.assertIsNone(hc_policy.test_span(open_module, tilth), "no closing brace")
         self.assertIsNone(hc_policy.test_span("mod tests {\n    fn open() {}\n", tilth))
@@ -812,10 +834,11 @@ class LabTests(TilthFreezeCase):
         )
 
     def test_dotfiles_component_is_an_error_for_the_tilth_target(self) -> None:
-        with self.assertRaises(SystemExit) as raised, mock.patch("sys.stderr"):
-            self.freeze(component="skill")
-        self.assertEqual(raised.exception.code, 2)
+        rc, out = self.freeze(component="skill")
+        self.assertEqual((rc, out["status"]), (2, "error"))
+        self.assertIn("--component skill is not a tilth component", out["error"])
         self.assertEqual(self.ledger_lines(), [])
+        self.assertFalse(self.gate_file().exists())
 
 
 class DotfilesGateTests(RepoCase):
