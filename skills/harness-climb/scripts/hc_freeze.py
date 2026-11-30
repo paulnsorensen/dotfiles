@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 from typing import Any
 
 import hc_gate
 import hc_git
+import hc_lab
 import hc_policy
 import hc_stats
 from hc_core import (
@@ -20,7 +22,9 @@ from hc_core import (
 )
 from hc_db import DbError, duck, resolve_db
 from hc_denylist import load_denylist
-from hc_ledger import append_note, measured_rounds
+from hc_ledger import append_note, comparison_status, measured_rounds
+
+LAB_ENV = "HARNESS_CLIMB_TEST_LAB"  # test-only: enables freeze --lab-cmd
 
 
 def touched_skills(repo: Path, base: str) -> set[str]:
@@ -48,8 +52,8 @@ def has_contract(repo: Path, base: str, names: set[str]) -> bool:
     )
 
 
-def leakage_problem(query: str, repo: Path) -> str | None:
-    """Why the targeted query cannot go to the public repo, or None. It never echoes the query."""
+def leakage_problem(text: str, repo: Path, what: str = "targeted query") -> str | None:
+    """Why `text` cannot go to the public repo, or None. It never echoes the text."""
     try:
         deny, _ = load_denylist(None, repo)
     except DbError as exc:
@@ -58,11 +62,11 @@ def leakage_problem(query: str, repo: Path) -> str | None:
         return "session database query failed; leakage denylist unavailable"
     if deny is None:
         return "leakage denylist unavailable"
-    added = {"targeted_query": list(enumerate(query.splitlines(), 1))}
+    added = {what: list(enumerate(text.splitlines(), 1))}
     hits = hc_policy.check_leakage(added, deny)
     if not hits:
         return None
-    return "targeted query leaks denylisted text: " + ", ".join(
+    return f"{what} leaks denylisted text: " + ", ".join(
         sorted({hit["category"] for hit in hits})
     )
 
@@ -118,9 +122,12 @@ def in_flight(
 
 
 def _refusal(
-    args: argparse.Namespace, repo: Path, root: Path
+    args: argparse.Namespace, repo: Path, root: Path, target: hc_policy.Target
 ) -> tuple[str | None, dict[str, str]]:
-    """Why the freeze must refuse, or None, with the lab result when it may go on."""
+    """Why the freeze must refuse, or None, with the lab result when it may go on.
+
+    A target with its own lab gets an empty lab here; `_target_lab` runs it later.
+    """
     state = read_json(round_dir(root, args.thread, args.round) / "critic.json", {})
     if not state.get("passed") or state.get("head") != hc_git.git_out(
         repo, "rev-parse", "HEAD"
@@ -137,6 +144,16 @@ def _refusal(
             f"component {args.component} has a merged unmeasured candidate: {', '.join(pending)}",
             {},
         )
+    due = comparison_status(repo, root, args.base, target.comparison_every)
+    if due["due"]:
+        return f"needs-human: {due['reason']}", {}
+    if target.lab:
+        if args.component in target.replay_components and not args.replay_cmd:
+            return (
+                f"component {args.component} changes tool output; the lab needs --replay-cmd",
+                {},
+            )
+        return None, {}
     names = touched_skills(repo, args.base)
     if args.component == "skill" and len(names) > 1:
         return (
@@ -150,27 +167,72 @@ def _refusal(
         return str(exc), {}
 
 
-def _gate_from_args(args: argparse.Namespace, query: str) -> dict[str, Any]:
-    return hc_gate.normalize_gate(
-        {
-            "thread": args.thread,
-            "round": args.round,
-            "component": args.component,
-            "targeted_query": query,
-            "direction": args.direction,
-            "guard_composite_version": hc_stats.GUARD_COMPOSITE_VERSION,
-            "min_sessions": args.min_sessions,
-            "soak_days": args.soak_days,
-            "sync_grace_days": args.sync_grace_days,
-            "token_per_gain": args.token_per_gain,
+def _replays(args: argparse.Namespace, target: hc_policy.Target) -> bool:
+    return bool(target.lab) and args.component in target.replay_components
+
+
+def _target_lab(
+    args: argparse.Namespace, repo: Path, root: Path, target: hc_policy.Target
+) -> dict[str, Any]:
+    """Run the target's lab checks, and replay for a component that changes tool output.
+
+    The caller writes the replay command, so the lab records it in `commands`
+    and the gate file shows it to the reviewer. A test override of a check is
+    recorded in `override`. The full result goes to `lab.json` in the round state.
+    """
+    checks = dict(target.lab)
+    overridden = []
+    for override in args.lab_cmd or []:
+        name, _, command = override.partition("=")
+        checks[name] = command
+        overridden.append(name)
+    if _replays(args, target):
+        checks[hc_lab.REPLAY] = args.replay_cmd
+    lab = hc_lab.run_lab(repo, list(checks.items()))
+    if _replays(args, target):
+        lab["commands"] = {hc_lab.REPLAY: args.replay_cmd}
+    if overridden:
+        lab["override"] = sorted(overridden)
+    rdir = round_dir(root, args.thread, args.round)
+    rdir.mkdir(parents=True, exist_ok=True)
+    (rdir / "lab.json").write_text(json.dumps(lab, indent=2))
+    return lab
+
+
+def _gate_from_args(
+    args: argparse.Namespace, query: str, lab: dict[str, Any]
+) -> dict[str, Any]:
+    gate = {
+        "thread": args.thread,
+        "round": args.round,
+        "component": args.component,
+        "targeted_query": query,
+        "direction": args.direction,
+        "guard_composite_version": hc_stats.GUARD_COMPOSITE_VERSION,
+        "min_sessions": args.min_sessions,
+        "soak_days": args.soak_days,
+        "sync_grace_days": args.sync_grace_days,
+        "token_per_gain": args.token_per_gain,
+    }
+    if args.target != hc_policy.DOTFILES.name:
+        # A dotfiles gate keeps its old keys. Another target names itself.
+        gate["target"] = args.target
+    if "checks" in lab:
+        # A lab that freeze ran: exit codes, the caller-written commands, and any override.
+        record = {
+            "verdict": lab["verdict"],
+            "checks": {check["name"]: check["exit"] for check in lab["checks"]},
         }
-    )
+        record.update({k: lab[k] for k in ("commands", "override") if k in lab})
+        gate["lab"] = record
+    return hc_gate.normalize_gate(gate)
 
 
 def cmd_freeze(args: argparse.Namespace) -> int:
     repo = repo_root(args.repo)
     root = state_root(args, repo)
-    refusal, lab = _refusal(args, repo, root)
+    target = hc_policy.TARGETS[args.target]
+    refusal, lab = _refusal(args, repo, root, target)
     query = ""
     if not refusal:
         query = (
@@ -182,13 +244,23 @@ def cmd_freeze(args: argparse.Namespace) -> int:
         if not query:
             raise InputError("freeze needs a targeted query")
         refusal = leakage_problem(query, repo) or query_problem(query)
+    if not refusal and _replays(args, target):
+        # The gate file shows the replay command, so it gets the same leakage check.
+        refusal = leakage_problem(args.replay_cmd, repo, "replay command")
+    if not refusal and target.lab:
+        lab = _target_lab(args, repo, root, target)
+        if lab["verdict"] != "pass":
+            refusal = hc_lab.failure(lab)
     if refusal:
         append_note(
             repo, root, args.thread, args.round, f"freeze refused: {refusal}", "n/a"
         )
-        emit({"status": "refused", "reason": refusal})
+        out: dict[str, Any] = {"status": "refused", "reason": refusal}
+        if target.lab and lab:
+            out["lab"] = lab
+        emit(out)
         return 1
-    gate = _gate_from_args(args, query)
+    gate = _gate_from_args(args, query, lab)
     rel = hc_gate.write_gate(repo, gate)
     hc_git.git(repo, "add", "--", rel)
     message = f"chore(harness-climb): freeze gate {args.thread}-r{args.round}"
