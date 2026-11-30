@@ -57,11 +57,11 @@ The state of every target stays in the dotfiles clone. For another target, pass 
 
 - **Components:** `tilth-instructions`, `tilth-tool-desc`, `tilth-preamble`, `tilth-hook`, `tilth-read`, `tilth-search`, `tilth-write`, and `tilth-core`. Each one owns paths below `prompts/` or `src/`.
 - **Refused paths:** `benchmark/`, `perf/ratchet/`, `.github/`, the version files, `build.rs`, and `CLAUDE.md`. Every other path outside `prompts/`, `src/`, and `tests/` is outside the allowlist.
-- **Tests:** a new file below `tests/` takes the tag of the round. A change to an existing test gives a critic warning.
-- **Instructions:** a `tilth-instructions` round can also change `AGENTS.md` and the test module of `src/mcp/mod.rs`. Give them the same tag.
+- **Tests:** a new file below `tests/` takes the tag of the round. A Rust test file in `src/` (`tests.rs` or `*_tests.rs`) counts as a test too. A change to an existing test gives a critic warning.
+- **Instructions:** a `tilth-instructions` round can also change `AGENTS.md`. A `tilth-instructions` or `tilth-tool-desc` round can also change the test module of `src/mcp/mod.rs`. Give each file the tag of the round. The critic refuses a change outside the test module.
 - **Evidence:** start from the weekly tool sentinel findings when they exist. Each finding still needs a query and counts.
-- **Comparison:** before step 3, run `ledger comparison-check --target tilth`. Status `needs-human` means that four merged rounds have no powered-comparison verdict. End the round and the loop, and report that the comparison is due. Do not write `STOP`, because due field gates must still run. Never start a benchmark cell. After the owner runs the comparison, record it with `ledger comparison --verdict <costs-less|parity|costs-more|inconclusive|blocked> --commit <tilth sha>`.
-- **Lab:** the freeze runs `just check` and the ratchet gate itself. For `tilth-read`, `tilth-search`, `tilth-write`, and `tilth-core` it also runs the command from `--replay-cmd`. Find the replay CLI in the checkout with `git ls-files '*replay.py'`; do not assume its path. Give it stored benchmark rows of a local fixture task, the base binary, and the candidate binary. A failed lab refuses the freeze, and you open no PR.
+- **Comparison:** before step 3, run `ledger comparison-check --target tilth`. Status `needs-human` means that four merged rounds have no powered-comparison verdict. A reverted round still counts. End the round and the loop. Report that the comparison is due. Do not write `STOP`, because due field gates must still run. Never start a benchmark cell. After the owner runs the comparison, record it with `ledger comparison --verdict <costs-less|parity|costs-more|inconclusive|blocked> --commit <tilth sha>`.
+- **Lab:** the freeze runs `just check` and the ratchet gate itself. For `tilth-read`, `tilth-search`, `tilth-write`, and `tilth-core` it also runs the command from `--replay-cmd`. Find the replay CLI in the checkout with `git ls-files '*replay.py'`. Do not assume its path. Give it stored benchmark rows of a local fixture task, the base binary, and the candidate binary. Use repository-relative paths, because the gate file records the command for the reviewer. A failed lab refuses the freeze, and you open no PR.
 - **Gate file:** the freeze commits `harness-climb/gates/<thread>-r<n>.json` in the tilth repository, in the PR of the change.
 - **Field gate:** the windows start when the host runs a tilth build that contains the merge commit. Another commit to the same component inside the windows gives `inconclusive`.
 
@@ -84,7 +84,7 @@ The gate files live in the tracked directory `harness-climb/gates/`. Each file i
 5. Run `critic --round <n>`. For a scratch tags file, add `--tags <file>`. Only the critic reads the tags. The freeze reads `critic.json`. Its `--base` defaults to `origin/main` and falls back to the local `main`. On `fail`, repair the diff and run it again. The third failure returns `rejected`: the script writes the ledger line, and you open no PR.
 6. Record the lab. A `skill` with `evals/autoimprove.json` has run `autoimprove` in step 4. Pass `--autoimprove-verdict <verdict>` to the freeze. The freeze reads the contract from that file, not from a flag. Freeze holds the lab for every other dotfiles component. A tilth freeze runs its own lab.
 7. Run `freeze --round <n> --component <c> --targeted-query-file <file> --direction <lower|higher>`. Its `--base` has the same default as the critic. The freeze needs the passing critic verdict. It refuses while a merged gate of the same component has no field verdict. It dry-runs the query on the session database and refuses a `;` or a query without `harness`, `sessionId`, and `value`. It commits the gate file. A refused freeze appends a `candidate=n/a` ledger line with the reason and ends the round.
-8. Publish the branch through `/plate`. Put the evidence counts, the lab result, and the gate file path in the PR body. Copy each entry of the critic `warnings` list into the PR body. Put an `executable change` entry under an "Executable change" heading and a `test change` entry under a "Test change" heading; the reviewer must approve each one. Stop at the PR.
+8. Publish the branch through `/plate`. Put the evidence counts, the lab result, and the gate file path in the PR body. Copy each entry of the critic `warnings` list into the PR body. Put an `executable change` entry under an "Executable change" heading. Put a `test change` entry under a "Test change" heading. The reviewer must approve each entry. Stop at the PR.
 9. Append a ledger line with `candidate=pending`, `claude=pending`, `codex=pending`, and `merge=none`. After the human merge, step 2 of a later round finds the merge commit with `ledger pending`. It appends the field verdict line with the merge SHA. The ledger never changes an older line.
 
 ## Stop conditions
@@ -105,7 +105,7 @@ The gate files live in the tracked directory `harness-climb/gates/`. Each file i
 ## Loop drivers
 
 Claude Code, self-paced: `/loop /harness-climb <thread>`.
-Run a tilth thread from a schedule: its comparison stop writes no `STOP`, so the shell loop below does not end on it.
+Run a tilth thread from a schedule. Its comparison stop writes no `STOP`, so the shell loop below does not end.
 Codex has no loop command. Drive it from the shell:
 
 ```bash

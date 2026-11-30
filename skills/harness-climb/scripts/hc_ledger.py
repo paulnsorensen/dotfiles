@@ -180,9 +180,10 @@ def comparison_status(
 ) -> dict[str, Any]:
     """Whether a powered comparison is due: `every` merged rounds have no recorded verdict.
 
-    A merged round is a gate file on `main_ref`. A comparison covers a round
-    when its commit contains the round's merge commit. Every ledger under
-    `root` counts, so the rounds of two threads share one comparison.
+    A merged round is a gate file that `main_ref` ever added, so a reverted
+    round still counts. A comparison covers a round when its commit contains
+    the round's merge commit. Every ledger under `root` counts, so the rounds
+    of two threads share one comparison.
     """
     if every is None:
         return {"status": "ok", "due": False}
@@ -192,21 +193,11 @@ def comparison_status(
         for fields in map(parse_ledger_line, ledger.read_text().splitlines())
         if "comparison" in fields and "commit" in fields
     ]
-    names = hc_git.git(
-        repo, "ls-tree", "-r", "--name-only", main_ref, "--", hc_gate.GATE_DIR,
-        check=False,
-    ).stdout.split()  # fmt: skip
-    uncovered = []
-    for name in names:
-        added = hc_gate.gate_merge(repo, main_ref, name)
-        if (
-            hc_gate.parse_gate_path(name)
-            and added
-            and not any(
-                hc_git.is_ancestor(repo, added[0], commit) for commit in compared
-            )
-        ):
-            uncovered.append({"gate": name, "merge": added[0]})
+    uncovered = [
+        {"gate": name, "merge": merge}
+        for name, merge in hc_gate.merged_gates(repo, main_ref).items()
+        if not any(hc_git.is_ancestor(repo, merge, commit) for commit in compared)
+    ]
     out: dict[str, Any] = {"status": "ok", "due": False, "every": every}
     if len(uncovered) >= every:
         gates = ", ".join(row["gate"] for row in uncovered)

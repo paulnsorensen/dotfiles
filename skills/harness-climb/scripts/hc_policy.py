@@ -57,6 +57,7 @@ class Target:
     `classes` maps each component tag to the paths that the deployed tool reads.
     `refused` holds (check, category, test) entries; the first hit wins.
     `tests` paths and the `support` paths of a tag can change beside a component.
+    A support path that another component owns can change only inside `test_module`.
     """
 
     name: str
@@ -65,6 +66,8 @@ class Target:
     executable: tuple[str, ...] = ()
     tests: tuple[re.Pattern[str], ...] = ()
     support: dict[str, tuple[re.Pattern[str], ...]] = field(default_factory=dict)
+    # The opening lines of an in-source test module; the match ends on its first line.
+    test_module: re.Pattern[str] | None = None
     inline_test: re.Pattern[str] | None = None  # a removed line of an in-source test
     inline_skip: re.Pattern[str] | None = None  # an added line that turns a test off
     identity: tuple[str, re.Pattern[str]] | None = None  # (file at base, its mark)
@@ -74,7 +77,9 @@ class Target:
     )
     lab: tuple[tuple[str, str], ...] = ()  # (name, command) checks that freeze runs
     replay_components: tuple[str, ...] = ()  # tags that change tool output
-    deploy_log: str | None = None  # None: sync-history.log holds this repository's SHAs
+    deploy_log: str = "sync-history.log"  # the log in the dotfiles state directory
+    # True: the log holds build commits of an installed binary, and other commits deploy with it.
+    build_log: bool = False
     comparison_every: int | None = None  # merged rounds between powered comparisons
 
     @property
@@ -82,6 +87,9 @@ class Target:
         return tuple(self.classes)
 
     def classify(self, path: str) -> str | None:
+        """The component that owns a deployed path. A test path has no component."""
+        if self.is_test(path):
+            return None
         for tag, patterns in self.classes.items():
             if any(p.match(path) for p in patterns):
                 return tag
@@ -157,7 +165,11 @@ TILTH = Target(
         ("scope", "fork-law", re.compile(r"^CLAUDE\.md$").match),
     ),
     executable=("tilth-hook",),
-    tests=(re.compile(r"^tests/.+"),),
+    # A Rust test file in `src/` is a test, not a deployed surface.
+    tests=(
+        re.compile(r"^tests/.+"),
+        re.compile(r"^src/(.+/)?(tests|[^/]+_tests)\.rs$"),
+    ),
     # `AGENTS.md` is the generated copy of `prompts/mcp.md`. The test module of
     # `src/mcp/mod.rs` holds its byte lock and the phrase pins of the tool descriptions.
     support={
@@ -167,12 +179,18 @@ TILTH = Target(
         ),
         "tilth-tool-desc": (re.compile(r"^src/mcp/mod\.rs$"),),
     },
+    # A fixture string can hold `mod tests {`, so the attribute line must come first.
+    # More attribute lines can follow it.
+    test_module=re.compile(
+        r"^#\[cfg\(test\)\]\n(?:#\[[^\n]*\n)*mod tests\s*\{[^\n]*$", re.MULTILINE
+    ),
     inline_test=re.compile(r"\bassert\w*!|#\[(test|should_panic|cfg\(test\))"),
     inline_skip=re.compile(r"#\[ignore"),
     identity=("Cargo.toml", re.compile(r'^name = "tilth"$', re.MULTILINE)),
     lab=(("check", "just check"), ("ratchet", "python3 scripts/ratchet_gate.py")),
     replay_components=("tilth-read", "tilth-search", "tilth-write", "tilth-core"),
     deploy_log="tilth-history.log",
+    build_log=True,
     comparison_every=4,
     # A tool description is one long line, so an edit adds the whole text again.
     base_text_exempt=True,
@@ -331,7 +349,7 @@ def executable_warnings(paths: Iterable[str], target: Target = DOTFILES) -> list
 def test_warnings(
     statuses: dict[str, str],
     added: dict[str, list[tuple[int, str]]],
-    removed: dict[str, list[str]],
+    removed: dict[str, list[tuple[int, str]]],
     target: Target,
 ) -> list[str]:
     """One warning per existing test that the diff changes. A new test file gives none.
@@ -353,7 +371,9 @@ def test_warnings(
         lines = 0
         if target.inline_test:
             lines += sum(
-                1 for text in removed.get(path, []) if target.inline_test.search(text)
+                1
+                for _, text in removed.get(path, [])
+                if target.inline_test.search(text)
             )
         if target.inline_skip:
             lines += sum(
@@ -364,6 +384,77 @@ def test_warnings(
                 f"test change: the diff changes {lines} existing test line(s) in {path}"
             )
     return warnings
+
+
+def test_span(text: str, target: Target) -> tuple[int, int] | None:
+    """The first and last line of the in-source test module of a file, or None.
+
+    The module starts at the last line of the `test_module` match and ends at the
+    next `}` in column 0. A test fixture that holds such a line ends the span
+    early. The lines after it then count as production code, which is the safe side.
+    """
+    match = target.test_module.search(text) if target.test_module else None
+    if match is None:
+        return None
+    start = text.count("\n", 0, match.end()) + 1
+    lines = text.split("\n")
+    for number in range(start + 1, len(lines) + 1):
+        if lines[number - 1].rstrip() == "}":
+            return start, number
+    return None
+
+
+def only_tests(
+    path: str,
+    old: str,
+    new: str,
+    added: dict[str, list[tuple[int, str]]],
+    removed: dict[str, list[tuple[int, str]]],
+    target: Target,
+) -> bool:
+    """True when every line that a diff changes in `path` is inside its test module.
+
+    `old` and `new` hold the file text on each side of the diff. Added lines
+    count against `new`, and removed lines count against `old`.
+    """
+    sides = ((new, added.get(path, [])), (old, removed.get(path, [])))
+    if not any(lines for _, lines in sides):
+        return False
+    for text, lines in sides:
+        span = test_span(text, target) if lines else (0, 0)
+        if span is None or any(not span[0] <= number <= span[1] for number, _ in lines):
+            return False
+    return True
+
+
+def support_violations(
+    paths: Iterable[str],
+    tags: dict[str, Any],
+    texts: Callable[[str], tuple[str, str]],
+    added: dict[str, list[tuple[int, str]]],
+    removed: dict[str, list[tuple[int, str]]],
+    target: Target,
+) -> list[dict[str, str]]:
+    """A round can change a path of another component only inside its test module.
+
+    `texts` gives the base text and the head text of a path. A path that the
+    tag does not accept is a `check_tags` violation, not one of these.
+    """
+    violations = []
+    for path in paths:
+        listed = tag_of(tags, path)
+        if len(listed) != 1 or not isinstance(listed[0], str):
+            continue
+        home = target.classify(path)
+        if home in (None, listed[0]) or target.is_test(path):
+            continue
+        if target.accepts(path, listed[0]) and not only_tests(
+            path, *texts(path), added, removed, target
+        ):
+            violations.append(
+                {"check": "scope", "category": "support-outside-tests", "path": path}
+            )
+    return violations
 
 
 def check_tags(
@@ -508,22 +599,23 @@ def check_leakage(
     return violations
 
 
-_HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
 def parse_changed_lines(
     diff: str,
-) -> tuple[dict[str, list[tuple[int, str]]], dict[str, list[str]]]:
-    """Added lines with new-file line numbers, and removed lines, per file of `git diff -U0`.
+) -> tuple[dict[str, list[tuple[int, str]]], dict[str, list[tuple[int, str]]]]:
+    """Added and removed lines per file of `git diff -U0`, each with its line number.
 
+    An added line has its new-file number, and a removed line has its old-file number.
     A `+++ ` or `--- ` line is a file header only outside a hunk. Hunk line
     counts from the `@@` header decide where the hunk ends.
     """
     added: dict[str, list[tuple[int, str]]] = {}
-    removed: dict[str, list[str]] = {}
+    removed: dict[str, list[tuple[int, str]]] = {}
     path: str | None = None
     old_path: str | None = None
-    lineno = old_left = new_left = 0
+    lineno = old_lineno = old_left = new_left = 0
     for line in diff.split("\n"):
         if old_left > 0 or new_left > 0:
             if line.startswith("+"):
@@ -534,11 +626,13 @@ def parse_changed_lines(
             elif line.startswith("-"):
                 old_left -= 1
                 if old_path:
-                    removed.setdefault(old_path, []).append(line[1:])
+                    removed.setdefault(old_path, []).append((old_lineno, line[1:]))
+                old_lineno += 1
             elif line.startswith(" "):
                 old_left -= 1
                 new_left -= 1
                 lineno += 1
+                old_lineno += 1
             continue
         if line.startswith("diff --git "):
             path = old_path = None
@@ -551,9 +645,10 @@ def parse_changed_lines(
         else:
             match = _HUNK.match(line)
             if match:
-                old_left = int(match.group(1) or 1)
-                lineno = int(match.group(2))
-                new_left = int(match.group(3) or 1)
+                old_lineno = int(match.group(1))
+                old_left = int(match.group(2) or 1)
+                lineno = int(match.group(3))
+                new_left = int(match.group(4) or 1)
     return added, removed
 
 

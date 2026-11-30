@@ -78,12 +78,18 @@ def _deploy_verdict(
     )
     try:
         sync = hc_deploy.first_containing(repo, anchor, builds)
-        if sync is not None:
-            out["sync"] = {"epoch": sync[0], "sha": sync[1]}
-        early = _early_verdict(out, gate, sync, grace_end, now, late="deploy-late")
-        if early is not None:
-            return early, 0.0
-        after_start = float(sync[0])
+    except hc_deploy.UnknownBuild:
+        # A fetch can still resolve the build, so the grace decides when to give up.
+        if now <= grace_end:
+            return {**out, "status": "not-due", "due": grace_end}, 0.0
+        return {**out, **_both("deploy-unknown")}, 0.0
+    if sync is not None:
+        out["sync"] = {"epoch": sync[0], "sha": sync[1]}
+    early = _early_verdict(out, gate, sync, grace_end, now, late="deploy-late")
+    if early is not None:
+        return early, 0.0
+    after_start = float(sync[0])
+    try:
         baseline, inside = hc_deploy.window_builds(
             builds, after_start - soak, after_start + soak
         )
@@ -91,10 +97,8 @@ def _deploy_verdict(
         return {**out, **_both("deploy-unknown")}, 0.0
     if baseline is None:
         return {**out, **_both("deploy-history-short")}, 0.0
-    if any(
-        epoch > after_start and not hc_git.is_ancestor(repo, anchor, sha)
-        for epoch, sha in inside
-    ):
+    later = {sha for epoch, sha in inside if epoch > after_start}
+    if any(not hc_git.is_ancestor(repo, anchor, sha) for sha in later):
         return {**out, **_both("deploy-regressed")}, 0.0
     own = hc_deploy.own_commits(repo, anchor) | hc_deploy.own_commits(repo, merge)
     others = hc_deploy.confounders(
@@ -102,7 +106,10 @@ def _deploy_verdict(
         baseline,
         [sha for _, sha in inside],
         own,
-        lambda path: target.classify(path) == gate["component"],
+        lambda commit, path: (
+            target.classify(path) == gate["component"]
+            and hc_deploy.production_change(repo, commit, path, target)
+        ),
     )
     if others:
         return {**out, **_both("confounded", confounders=others)}, 0.0
@@ -182,8 +189,17 @@ def field_gate(
     }
     if gate["guard_composite_version"] not in hc_stats.GUARD_COMPOSITE:
         return {**out, **_both("guard-version-unknown")}
+    target = hc_policy.TARGETS.get(gate.get("target", hc_policy.DOTFILES.name))
+    if target is None:
+        return {**out, **_both("target-unknown")}
     anchor = _anchor(repo, gate, merge)
-    if hc_policy.TARGETS[gate.get("target", hc_policy.DOTFILES.name)].deploy_log:
+    if target.build_log:
+        # The gate is a frozen record. A tag that the policy no longer has gives a verdict, not an error.
+        if gate["component"] not in target.components:
+            return {**out, **_both("component-unknown")}
+        lab = gate.get("lab")
+        if isinstance(lab, dict) and lab.get("override"):
+            return {**out, **_both("lab-override")}
         settled, after_start = _deploy_verdict(
             out, gate, repo, anchor, merge, history_text, now
         )
@@ -215,10 +231,9 @@ def _history_path(repo: Path, args: argparse.Namespace) -> Path:
     raw = hc_gate.read_gate_at(
         repo, args.merge, hc_gate.gate_path(args.thread, args.round)
     )
-    named = raw.get("target")
+    named = raw.get("target", hc_policy.DOTFILES.name)
     target = hc_policy.TARGETS.get(named) if isinstance(named, str) else None
-    name = target.deploy_log if target and target.deploy_log else "sync-history.log"
-    return hc_git.default_history_path(name=name)
+    return hc_git.default_history_path(name=(target or hc_policy.DOTFILES).deploy_log)
 
 
 def cmd_field_gate(args: argparse.Namespace) -> int:

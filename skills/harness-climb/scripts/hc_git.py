@@ -63,6 +63,18 @@ def changed_files(repo: str | Path, span: str) -> list[tuple[str, str]]:
     return [(mode, path) for mode, _, path in changed_entries(repo, span)]
 
 
+def file_at(repo: str | Path, rev: str, path: str) -> str:
+    """The text of `path` at `rev`, or an empty string when the revision has no such file."""
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "show", f"{rev}:{path}"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    return shown.stdout if shown.returncode == 0 else ""
+
+
 def commit_time(repo: str | Path, rev: str) -> int:
     return int(git_out(repo, "show", "-s", "--format=%ct", rev))
 

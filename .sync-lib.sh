@@ -47,9 +47,11 @@ record_sync_history() {
 
 # Append "<epoch> <tilth commit>" to the tilth deploy log.
 # The commit is the short SHA that `tilth --version` prints after the plus sign.
+# Write nothing when tilth is not installed.
 # Skip with a warning when the installed tilth names no commit. Never fail the sync.
 record_tilth_history() {
     local version sha
+    command -v tilth >/dev/null 2>&1 || return 0
     version=$(tilth --version 2>/dev/null) || version=""
     sha="${version##*+}"
     if [[ "$version" != *+* || ! "$sha" =~ ^[0-9a-f]{7,40}$ ]]; then

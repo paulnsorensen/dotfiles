@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 import hc_git
-import hc_policy
 from hc_stats import GUARD_COMPOSITE_VERSION
 
 GATE_DIR = "harness-climb/gates"
@@ -62,15 +61,11 @@ def normalize_gate(raw: dict[str, Any]) -> dict[str, Any]:
         not isinstance(intervention, str) or not _SHA.match(intervention)
     ):
         raise ValueError("gate intervention must be a full 40-character commit sha")
-    if "target" in gate:
-        # Only a gate of another repository names its target; a dotfiles gate has no key.
-        target = gate["target"]
-        if not isinstance(target, str) or target not in hc_policy.TARGETS:
-            raise ValueError(
-                f"gate target must be one of {', '.join(hc_policy.TARGETS)}"
-            )
-        if gate["component"] not in hc_policy.TARGETS[target].components:
-            raise ValueError(f"gate component is not a {target} component")
+    # Only a gate of another repository names its target; a dotfiles gate has no key.
+    # The field gate checks the name against the policy, so a renamed tag gives a verdict.
+    target = gate.get("target", "dotfiles")
+    if not isinstance(target, str) or not target:
+        raise ValueError("gate target must be the name of a repository")
     return gate
 
 
@@ -111,3 +106,21 @@ def gate_merge(repo: str | Path, ref: str, gate_file: str) -> tuple[str, int] | 
         return None
     sha, ctime = log.split()
     return sha, int(ctime)
+
+
+def merged_gates(repo: str | Path, ref: str) -> dict[str, str]:
+    """Each gate file that `ref` ever added, with its newest first-parent add commit.
+
+    The list comes from history, so a reverted round still counts. The oldest add is first.
+    """
+    log = hc_git.git_out(
+        repo, "log", "--first-parent", "--diff-filter=A", "--name-only",
+        "--format=%x00%H", ref, "--", GATE_DIR,
+    )  # fmt: skip
+    newest: dict[str, str] = {}
+    for block in log.split("\0")[1:]:
+        commit, *paths = (line for line in block.splitlines() if line)
+        for path in paths:
+            if parse_gate_path(path):
+                newest.setdefault(path, commit)
+    return dict(reversed(newest.items()))

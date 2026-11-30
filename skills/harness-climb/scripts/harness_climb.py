@@ -296,7 +296,15 @@ def _resolve_refs(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "freeze":
+        components = hc_policy.TARGETS[args.target].components
+        if args.component not in components:
+            parser.error(
+                f"--component {args.component} is not a {args.target} component: "
+                f"{', '.join(components)}"
+            )
     try:
         if hasattr(args, "thread") and stopped(args, repo_root(args.repo)):
             return 0

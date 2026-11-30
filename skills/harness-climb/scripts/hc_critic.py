@@ -159,6 +159,20 @@ def run_critic_checks(
     listing = hc_git.git_out(repo, "ls-tree", "-d", "--name-only", args.base, "skills/")
     scope = hc_policy.check_scope(paths, hc_policy.local_skill_names(listing), target)
     violations += scope + hc_policy.check_tags(paths, tags, target)
+    if target.support:
+        start = hc_git.git_out(repo, "merge-base", args.base, "HEAD")
+        added, removed = hc_policy.parse_changed_lines(_diff(repo, span))
+        violations += hc_policy.support_violations(
+            paths,
+            tags,
+            lambda path: (
+                hc_git.file_at(repo, start, path),
+                hc_git.file_at(repo, "HEAD", path),
+            ),
+            added,
+            removed,
+            target,
+        )
     violations += [
         {"check": "scope", "category": "symlink", "path": path}
         for mode, path in changed

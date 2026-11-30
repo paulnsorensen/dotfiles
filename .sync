@@ -54,6 +54,9 @@ record_sync_time() {
 # Main sync function
 run_sync() {
     record_sync_time
+    # A sync that fails or aborts can still install a new tilth build.
+    # So record the installed build when the script exits, on every path.
+    trap record_tilth_history EXIT
     parse_sync_args "$@"
 
     # Export the package-policy decision before packages/sync.sh runs. Explicit
@@ -144,9 +147,6 @@ run_sync() {
     fi
 
     unset DOTFILES_DEV
-
-    # A failed sync can still install a new tilth build, so record it first.
-    record_tilth_history
 
     if (( ${#SYNC_FAILURES[@]} > 0 )); then
         echo

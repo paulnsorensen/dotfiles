@@ -268,7 +268,7 @@ MOCK
     [[ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]]
 }
 
-@test "tilth history skips with a warning when tilth is not installed" {
+@test "tilth history skips with a warning when the version command fails" {
     rm -f "$MOCK_BIN/tilth"
     printf '#!/bin/bash\nexit 127\n' > "$MOCK_BIN/tilth"
     chmod +x "$MOCK_BIN/tilth"
@@ -276,6 +276,58 @@ MOCK
     assert_success
     assert_output_contains "skipping tilth history entry"
     [[ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]]
+}
+
+@test "tilth history is silent when tilth is not installed" {
+    rm -f "$MOCK_BIN/tilth"
+    PATH="$MOCK_BIN:/usr/bin:/bin" run call-sync-fn record_tilth_history
+    assert_success
+    [[ -z "$output" ]]
+    [[ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]]
+}
+
+@test "tilth history: successful sync run appends one line" {
+    mock_git_head
+    mock_tilth_version "tilth 0.0.0-experimental+742b612"
+    cd "$FAKE_DOTFILES"
+    printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
+    run bash "$SYNC_SCRIPT"
+    assert_success
+    [[ "$(cat "$TEST_HOME/.local/state/dotfiles/tilth-history.log")" =~ ^[0-9]+\ 742b612$ ]]
+}
+
+@test "tilth history: run with SYNC_FAILURES still appends one line" {
+    mock_git_head
+    mock_tilth_version "tilth 0.0.0-experimental+742b612"
+    cd "$FAKE_DOTFILES"
+    printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
+    rm -f "$MOCK_BIN/pi"
+    cat > "$MOCK_BIN/pi" <<'MOCK'
+#!/bin/bash
+case "$1" in
+    --version) printf '%s\n' "$PI_VER" ;;
+    update) exit 1 ;;
+esac
+MOCK
+    chmod +x "$MOCK_BIN/pi"
+    run bash "$SYNC_SCRIPT"
+    assert_failure
+    assert_output_contains "Sync completed with FAILURES in: pi-packages"
+    [[ "$(cat "$TEST_HOME/.local/state/dotfiles/tilth-history.log")" =~ ^[0-9]+\ 742b612$ ]]
+}
+
+@test "tilth history: a sync that aborts in the package step still appends one line" {
+    mock_git_head
+    mock_tilth_version "tilth 0.0.0-experimental+742b612"
+    cd "$FAKE_DOTFILES"
+    printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
+    rm -f "$FAKE_DOTFILES/packages/sync.sh"
+    printf '#!/bin/bash\nexit 1\n' > "$FAKE_DOTFILES/packages/sync.sh"
+    chmod +x "$FAKE_DOTFILES/packages/sync.sh"
+    run bash "$SYNC_SCRIPT"
+    assert_failure
+    [[ "$output" != *"Sync completed"* ]]
+    [[ "$(cat "$TEST_HOME/.local/state/dotfiles/tilth-history.log")" =~ ^[0-9]+\ 742b612$ ]]
 }
 
 @test "sync history: successful sync run appends one line" {

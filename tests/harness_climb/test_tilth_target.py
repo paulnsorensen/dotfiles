@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import json
 import os
-import unittest
 from typing import Any
-from unittest import mock
+from unittest import main, mock, skipUnless
 
 from .support import (
     DAY,
@@ -31,8 +30,15 @@ hc_lab = hc_freeze.hc_lab
 
 CARGO = '[package]\nname = "tilth"\nversion = "0.0.0-experimental"\n'
 SEARCH_RS = "fn search() {}\n#[test]\nfn finds() {\n    assert_eq!(search(), ());\n}\n"
+# A production function, then an in-source test module that holds a byte lock.
+MCP_RS = (
+    "fn serve() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n"
+    "    fn byte_lock() {\n        assert_eq!(LEN, 1570);\n    }\n}\n"
+)
+# A production function, then an in-source test module.
+RANK_RS = "fn rank() {}\n\n#[cfg(test)]\nmod tests {\n    fn ranks() {}\n}\n"
 QUERY = "SELECT harness, sessionId, 1.0 AS value FROM sessions"
-needs_duckdb = unittest.skipUnless(HAVE_DUCKDB, "duckdb CLI not installed")
+needs_duckdb = skipUnless(HAVE_DUCKDB, "duckdb CLI not installed")
 
 
 BASE = {
@@ -43,7 +49,8 @@ BASE = {
     "prompts/tools/search.md": "Find symbols and text.\n",
     "src/search/mod.rs": SEARCH_RS,
     "src/hook/rules.rs": "fn deny() {}\n",
-    "src/mcp/mod.rs": "fn serve() {}\n",
+    "src/hook/tests.rs": "fn corpus() {}\n",
+    "src/mcp/mod.rs": MCP_RS,
     "tests/mcp_v2/test_search.py": "def test_search():\n    assert True\n",
     "benchmark/run.py": "REPS = 3\n",
 }
@@ -248,10 +255,63 @@ class PolicyTests(TilthRepoCase):
         files = {
             "prompts/mcp.md": "short instructions\n",
             "AGENTS.md": "short instructions\n",
-            "src/mcp/mod.rs": "fn serve() {}\n// lock\n",
+            "src/mcp/mod.rs": MCP_RS.replace("1570", "1568"),
         }
         rc, out = self.critic(files, "tilth-instructions")
         self.assertEqual((rc, out["status"]), (0, "pass"), out)
+        self.assertEqual(
+            out["warnings"],
+            ["test change: the diff changes 1 existing test line(s) in src/mcp/mod.rs"],
+        )
+
+    def test_prompt_round_cannot_change_production_code_of_the_server_module(
+        self,
+    ) -> None:
+        for tag, prompt in (
+            ("tilth-instructions", "prompts/mcp.md"),
+            ("tilth-tool-desc", "prompts/tools/search.md"),
+        ):
+            mixed = MCP_RS.replace("fn serve() {}", "fn serve() { init(); }")
+            files = {prompt: "new text\n", "src/mcp/mod.rs": mixed.replace("1570", "9")}
+            rc, out = self.critic(files, tag)
+            self.assertEqual(rc, 1, tag)
+            self.assertEqual(
+                self.categories(out), {"src/mcp/mod.rs": "support-outside-tests"}, tag
+            )
+            self.git("reset", "-q", "--hard", "main")
+
+    def test_in_source_test_file_takes_the_tag_of_the_round(self) -> None:
+        files = {
+            "src/search/rank.rs": "fn rank() {}\n",
+            "src/hook/tests.rs": "fn corpus() { more(); }\n",
+        }
+        rc, out = self.critic(files, "tilth-search")
+        self.assertEqual((rc, out["status"]), (0, "pass"), out)
+        self.assertEqual(
+            out["warnings"],
+            ["test change: the diff changes the existing test src/hook/tests.rs"],
+        )
+
+    def test_test_module_span_and_test_only_diffs(self) -> None:
+        tilth = hc_policy.TILTH
+        self.assertEqual(hc_policy.test_span(MCP_RS, tilth), (4, 9))
+        self.assertIsNone(hc_policy.test_span("fn serve() {}\n", tilth))
+        fixture = 'const F: &str = r#"\nmod tests {\n}\n"#;\nfn serve() {}\n'
+        self.assertIsNone(hc_policy.test_span(fixture, tilth), "no attribute line")
+        allowed = "fn f() {}\n#[cfg(test)]\n#[allow(clippy::all)]\nmod tests {\n}\n"
+        self.assertEqual(hc_policy.test_span(allowed, tilth), (4, 5))
+        open_module = "#[cfg(test)]\nmod tests {\n    fn open() {}\n"
+        self.assertIsNone(hc_policy.test_span(open_module, tilth), "no closing brace")
+        self.assertIsNone(hc_policy.test_span("mod tests {\n    fn open() {}\n", tilth))
+        inside = {"f.rs": [(7, "        assert_eq!(LEN, 9);")]}
+        outside = {"f.rs": [(1, "fn serve() { init(); }")]}
+        only = hc_policy.only_tests
+        self.assertTrue(only("f.rs", MCP_RS, MCP_RS, inside, inside, tilth))
+        self.assertFalse(only("f.rs", MCP_RS, MCP_RS, outside, {}, tilth))
+        self.assertFalse(only("f.rs", MCP_RS, MCP_RS, inside, outside, tilth))
+        self.assertFalse(only("f.rs", MCP_RS, MCP_RS, {}, {}, tilth))
+        self.assertFalse(only("f.rs", "", "fn serve() {}\n", outside, {}, tilth))
+        self.assertFalse(only("f.rs", MCP_RS, MCP_RS, inside, {}, hc_policy.DOTFILES))
 
     def test_tag_of_another_component_is_a_mismatch(self) -> None:
         _rc, out = self.critic({"src/search/mod.rs": "fn search() { }\n"}, "tilth-read")
@@ -286,6 +346,8 @@ class PolicyTests(TilthRepoCase):
             "src/mcp/tools/definitions.rs": "tilth-core",
             "src/main.rs": "tilth-core",
             "tests/mcp_v2/test_search.py": None,
+            "src/hook/tests.rs": None,
+            "src/search/edit_ready_tests.rs": None,
             "AGENTS.md": None,
             "benchmark/run.py": None,
         }
@@ -326,6 +388,7 @@ class DeployCase(RepoCase):
         files = {
             "Cargo.toml": CARGO,
             "src/search/mod.rs": "a\n",
+            "src/search/rank.rs": RANK_RS,
             "src/edit/mod.rs": "a\n",
         }
         self.base = self.commit(files, date=T0 - 20 * DAY)
@@ -469,10 +532,91 @@ class DeployCase(RepoCase):
         self.assertEqual((rc, out["candidate"]), (0, "keep"), out)
         self.assertEqual(out["sync"]["epoch"], AFTER)
 
-    def test_gate_with_an_unknown_target_or_component_is_an_error(self) -> None:
-        for bad in ({"target": "elsewhere"}, {"component": "skill"}, {"target": 7}):
-            with self.assertRaisesRegex(ValueError, "gate (target|component)"):
-                hc_gate.normalize_gate(json.loads(tilth_gate(**bad)))
+    def test_gate_target_must_be_a_string(self) -> None:
+        with self.assertRaisesRegex(ValueError, "gate target"):
+            hc_gate.normalize_gate(json.loads(tilth_gate(target=7)))
+
+    def frozen(self, rnd: int, **over: Any) -> dict[str, Any]:
+        """The field-gate result of a later gate file that holds `over`."""
+        merge = self.commit(
+            {f"harness-climb/gates/t1-r{rnd}.json": tilth_gate(rnd, **over)},
+            date=T0 + 3600,
+        )
+        return hc_field_gate.field_gate(
+            self.repo, "t1", rnd, merge, self.history, self.rows, AFTER + 9 * DAY
+        )
+
+    def test_frozen_gate_with_a_tag_that_the_policy_lacks_gets_a_verdict(self) -> None:
+        self.assertEqual(
+            self.reasons(self.frozen(2, component="tilth-renamed")),
+            {"component-unknown"},
+        )
+        self.assertEqual(
+            self.reasons(self.frozen(3, target="elsewhere")), {"target-unknown"}
+        )
+
+    def test_gate_of_an_overridden_lab_is_not_evidence(self) -> None:
+        lab = {"verdict": "pass", "checks": {"check": 0}, "override": ["check"]}
+        self.assertEqual(self.reasons(self.frozen(2, lab=lab)), {"lab-override"})
+
+    def test_unresolved_build_inside_the_grace_is_not_due(self) -> None:
+        unknown = self.log((T0 - 10 * DAY, self.base), (T0 + 3600, "abcdef0" * 2))
+        got = self.run_gate(unknown, now=T0 + DAY)
+        self.assertEqual((got["status"], got["due"]), ("not-due", T0 + 2 * DAY))
+        self.assertNotIn("candidate", got)
+        late = self.run_gate(unknown, now=T0 + 2 * DAY + 1)
+        self.assertEqual(self.reasons(late), {"deploy-unknown"})
+
+    def later_build(self, files: dict[str, str]) -> tuple[str, dict[str, Any]]:
+        """A commit that a later build deploys inside the after window, and the gate result."""
+        other = self.commit(files, date=T0 + 2 * DAY)
+        return other, self.run_gate(self.history + self.log((AFTER + 2 * DAY, other)))
+
+    def test_test_only_commit_to_the_component_is_not_a_confounder(self) -> None:
+        edited = RANK_RS.replace("fn ranks() {}", "fn ranks() { more(); }")
+        _other, got = self.later_build(
+            {"src/search/rank.rs": edited, "src/search/rank_tests.rs": "fn t() {}\n"}
+        )
+        self.assertEqual(got["candidate"], "keep", got)
+
+    def test_production_line_beside_a_test_change_is_a_confounder(self) -> None:
+        edited = RANK_RS.replace("fn rank() {}", "fn rank() { fast(); }")
+        other, got = self.later_build(
+            {
+                "src/search/rank.rs": edited.replace(
+                    "fn ranks() {}", "fn ranks() { x(); }"
+                )
+            }
+        )
+        self.assertEqual(self.reasons(got), {"confounded"})
+        self.assertEqual(got["confounders"], [other])
+
+    def test_round_merged_by_a_merge_commit_owns_its_side_commits(self) -> None:
+        self.git("checkout", "-q", "-b", "harness-climb/t1/r2")
+        first = self.commit({"src/search/a.rs": "1\n"}, date=T0 + 10 * DAY)
+        second = self.commit(
+            {
+                "src/search/b.rs": "2\n",
+                "harness-climb/gates/t1-r2.json": tilth_gate(rnd=2),
+            },
+            date=T0 + 10 * DAY + 60,
+        )
+        self.git("checkout", "-q", "main")
+        self.git(
+            "merge", "-q", "--no-ff", "-m", "merge r2", "harness-climb/t1/r2",
+            date=T0 + 11 * DAY,
+        )  # fmt: skip
+        merge = self.git("rev-parse", "HEAD")
+        self.assertEqual(
+            hc_deploy.own_commits(self.repo, merge), {merge, first, second}
+        )
+        start = T0 + 11 * DAY + 3600
+        history = self.log((T0 + 3 * DAY, self.merge), (start, merge))
+        got = hc_field_gate.field_gate(
+            self.repo, "t1", 2, merge, history, self.rows, start + 9 * DAY
+        )
+        self.assertNotIn("confounders", got)
+        self.assertEqual(got["sync"]["sha"], merge)
 
     def test_deploy_log_lines_need_an_epoch_and_a_hex_sha(self) -> None:
         text = (
@@ -562,7 +706,12 @@ class LabTests(TilthFreezeCase):
         gate = json.loads(self.gate_file().read_text())
         self.assertEqual(gate["target"], "tilth")
         self.assertEqual(
-            gate["lab"], {"verdict": "pass", "checks": {"check": 0, "ratchet": 0}}
+            gate["lab"],
+            {
+                "verdict": "pass",
+                "checks": {"check": 0, "ratchet": 0},
+                "override": ["check", "ratchet"],
+            },
         )
         self.assertEqual(out["lab"]["verdict"], "pass")
         self.assertEqual(
@@ -613,8 +762,39 @@ class LabTests(TilthFreezeCase):
             component="tilth-search",
         )
         self.assertEqual((rc, out["status"]), (0, "frozen"), out)
+        lab = json.loads(self.gate_file().read_text())["lab"]
+        self.assertEqual(lab["checks"], {"check": 0, "ratchet": 0, "replay": 0})
         self.assertEqual(
-            out["gate"]["lab"]["checks"], {"check": 0, "ratchet": 0, "replay": 0}
+            lab["commands"],
+            {
+                "replay": 'echo "candidate coverage=1.00 new_error_tools=[] files_match=True"'
+            },
+        )
+
+    def test_replay_command_that_leaks_is_refused_before_the_lab_runs(self) -> None:
+        self.commit({"src/search/rank.rs": "fn rank() {}\n"})
+        deny = {"prompt": set(), "project": set(), "path": {"/users/someone/work"}}
+        with mock.patch("hc_freeze.load_denylist", return_value=(deny, [])):
+            rc, out = self.freeze(
+                "--replay-cmd",
+                "python3 replay.py --rows /Users/someone/work/rows.jsonl",
+                component="tilth-search",
+                check="false",
+            )
+        self.assertEqual((rc, out["status"]), (1, "refused"))
+        self.assertEqual(out["reason"], "replay command leaks denylisted text: path")
+        self.assertNotIn("lab", out)
+
+    def test_lab_check_that_runs_past_the_time_limit_is_a_failed_lab(self) -> None:
+        with mock.patch.object(hc_lab, "LAB_TIMEOUT_S", 0.2):
+            lab = hc_lab.run_lab(self.repo, [("check", "sleep 5"), ("ratchet", "true")])
+        self.assertEqual(lab["verdict"], "fail")
+        self.assertEqual(
+            [(c["name"], c["exit"], c["problem"]) for c in lab["checks"]],
+            [("check", None, "did not finish: TimeoutExpired")],
+        )
+        self.assertEqual(
+            hc_lab.failure(lab), "lab failed: check: did not finish: TimeoutExpired"
         )
 
     def test_replay_report_rules(self) -> None:
@@ -632,9 +812,10 @@ class LabTests(TilthFreezeCase):
         )
 
     def test_dotfiles_component_is_an_error_for_the_tilth_target(self) -> None:
-        rc, out = self.freeze(component="skill")
-        self.assertEqual((rc, out["status"]), (2, "error"))
-        self.assertIn("not a tilth component", out["error"])
+        with self.assertRaises(SystemExit) as raised, mock.patch("sys.stderr"):
+            self.freeze(component="skill")
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(self.ledger_lines(), [])
 
 
 class DotfilesGateTests(RepoCase):
@@ -728,6 +909,16 @@ class ComparisonCase(TilthFreezeCase):
         rc, out = self.ledger("comparison-check")
         self.assertEqual((rc, len(out["uncovered"])), (0, 3))
 
+    def test_reverted_round_still_counts_toward_the_comparison(self) -> None:
+        merges = [self.merge_round(rnd) for rnd in (2, 3, 4, 5)]
+        self.git("checkout", "-q", "main")
+        self.git("revert", "--no-edit", merges[1])
+        self.assertFalse((self.repo / "harness-climb/gates/t1-r3.json").exists())
+        self.git("checkout", "-q", "harness-climb/t1/r1")
+        rc, out = self.ledger("comparison-check")
+        self.assertEqual((rc, out["status"]), (1, "needs-human"), out)
+        self.assertEqual([row["merge"] for row in out["uncovered"]], merges)
+
     def test_recorded_verdict_covers_the_rounds_that_its_build_contains(self) -> None:
         merges = [self.merge_round(rnd) for rnd in (2, 3, 4, 5)]
         rc, out = self.ledger(
@@ -792,4 +983,4 @@ class ComparisonCase(TilthFreezeCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main()

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import hc_git
+import hc_policy
 
 DEPLOY_LINE = re.compile(r"^(\d+) ([0-9a-f]{7,40})$")
 
@@ -92,15 +93,37 @@ def own_commits(repo: str | Path, commit: str) -> set[str]:
     return set(hc_git.git_out(repo, "rev-list", f"{line[1]}..{line[0]}").split())
 
 
+def production_change(
+    repo: str | Path, commit: str, path: str, target: hc_policy.Target
+) -> bool:
+    """True when `commit` changes deployed code in `path`, not only tests.
+
+    A test file and a change wholly inside an in-source test module deploy nothing.
+    """
+    if target.is_test(path):
+        return False
+    if target.test_module is None:
+        return True
+    diff = hc_git.git_out(
+        repo, "-c", "core.quotepath=false", "show", "--format=", "-U0", "--no-color",
+        "--no-renames", commit, "--", path,
+    )  # fmt: skip
+    added, removed = hc_policy.parse_changed_lines(diff)
+    old = hc_git.file_at(repo, f"{commit}^", path)
+    new = hc_git.file_at(repo, commit, path)
+    return not hc_policy.only_tests(path, old, new, added, removed, target)
+
+
 def confounders(
     repo: str | Path,
     baseline: str,
     deployed: list[str],
     own: set[str],
-    in_component: Callable[[str], bool],
+    changes_component: Callable[[str, str], bool],
 ) -> list[str]:
     """Commits, not in `own`, that change the component between `baseline` and a deployed build.
 
+    `changes_component` takes a commit and one of its paths.
     The range is symmetric, so a rollback to an older build counts too.
     """
     found: dict[str, None] = {}
@@ -113,6 +136,8 @@ def confounders(
         )  # fmt: skip
         for block in log.split("\0")[1:]:
             commit, *paths = (line for line in block.splitlines() if line)
-            if commit not in own and any(in_component(path) for path in paths):
+            if commit in own or commit in found:
+                continue
+            if any(changes_component(commit, path) for path in paths):
                 found[commit] = None
     return list(found)
