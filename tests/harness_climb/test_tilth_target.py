@@ -25,6 +25,7 @@ from .support import (
 from .test_field_gate import AFTER, side, window_rows
 
 hc_deploy = cli.hc_field_gate.hc_deploy
+hc_rust = hc_policy.hc_rust
 hc_freeze = cli.hc_freeze
 hc_lab = hc_freeze.hc_lab
 
@@ -358,18 +359,72 @@ class PolicyTests(TilthRepoCase):
     ) -> None:
         base = MCP_RS + "\nfn after() {\n    one();\n}\n"
         self.on_main({"src/mcp/mod.rs": base})
-        stretched = base.replace("\n}\n\nfn after", "\n} // end tests\n\nfn after")
-        files = {
-            "prompts/mcp.md": "new text\n",
-            "src/mcp/mod.rs": stretched.replace(
-                "    one();\n", "    one();\n    two();\n"
+        for closer in ("} // end tests", "    }"):
+            stretched = base.replace("\n}\n\nfn after", f"\n{closer}\n\nfn after")
+            files = {
+                "prompts/mcp.md": f"new text {len(closer)}\n",
+                "src/mcp/mod.rs": stretched.replace(
+                    "    one();\n", "    one();\n    two();\n"
+                ),
+            }
+            rc, out = self.critic(files, "tilth-instructions")
+            self.assertEqual(rc, 1, closer)
+            self.assertEqual(
+                self.categories(out),
+                {"src/mcp/mod.rs": "support-outside-tests"},
+                closer,
+            )
+            self.git("reset", "-q", "--hard", "main")
+
+    def test_rust_test_module_boundary_follows_the_braces(self) -> None:
+        span = hc_rust.test_module_span
+        cases = {
+            "an attribute with a trailing comment": (
+                (
+                    "#[cfg(test)]\n#[allow(clippy::unwrap_used)] // Fixtures may unwrap\n"
+                    "mod tests {\n}\n"
+                ),
+                (2, 4),
             ),
+            "a guard with a trailing comment": (
+                "#[cfg(test)] // only tests\nmod tests {\n}\n",
+                (2, 3),
+            ),
+            "an indented closing brace": (
+                "#[cfg(test)]\nmod tests {\n    // tests\n    }\nfn after() {\n    one();\n}\n",
+                (2, 4),
+            ),
+            "braces in a fixture, a string, a char, and a comment": (
+                (
+                    'fn f() {}\n#[cfg(test)]\nmod tests {\n    const SRC: &str = r#"\n'
+                    'fn x() {\n}\n"#;\n'
+                    "    fn t() { let c = '}'; let s = \"}\"; } // }\n}\nfn after() {}\n"
+                ),
+                (3, 9),
+            ),
+            "lifetimes and a block comment": (
+                (
+                    "#[cfg(test)]\nmod tests {\n    /* } */\n"
+                    "    fn f<'a>(x: &'a str) -> &'a str { x }\n}\n"
+                ),
+                (2, 5),
+            ),
+            "a guard inside a production string": (
+                'const F: &str = r#"\n#[cfg(test)]\nmod tests {\n}\n"#;\nfn serve() {}\n',
+                None,
+            ),
+            "a guard inside a block comment": (
+                "/*\n#[cfg(test)]\nmod tests {\n}\n*/\nfn serve() {}\n",
+                None,
+            ),
+            "a guard inside another module": (
+                "mod outer {\n#[cfg(test)]\nmod tests {\n}\n}\n",
+                None,
+            ),
+            "a module in another file": ("#[cfg(test)]\nmod tests;\n", None),
         }
-        rc, out = self.critic(files, "tilth-instructions")
-        self.assertEqual(rc, 1)
-        self.assertEqual(
-            self.categories(out), {"src/mcp/mod.rs": "support-outside-tests"}
-        )
+        for name, (text, want) in cases.items():
+            self.assertEqual(span(text), want, name)
 
     def test_changed_test_line_without_an_assert_is_a_warning(self) -> None:
         base = MCP_RS.replace(

@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import hc_rust
+
 # One path class per component tag. A path outside every class is not owned.
 _CLASSES: dict[str, tuple[re.Pattern[str], ...]] = {
     "global-doc": (
@@ -85,8 +87,8 @@ class Target:
     executable: tuple[str, ...] = ()
     tests: tuple[re.Pattern[str], ...] = ()
     support: dict[str, tuple[re.Pattern[str], ...]] = field(default_factory=dict)
-    # The opening lines of an in-source test module; the match ends on its first line.
-    test_module: re.Pattern[str] | None = None
+    # The first and last line of the in-source test module of a file text, or None.
+    test_module: Callable[[str], tuple[int, int] | None] | None = None
     inline_test: re.Pattern[str] | None = None  # a removed line of an in-source test
     inline_skip: re.Pattern[str] | None = None  # an added line that turns a test off
     # (file at base, a check of its text) that marks the repository of this policy
@@ -199,12 +201,7 @@ TILTH = Target(
         ),
         "tilth-tool-desc": (re.compile(r"^src/mcp/mod\.rs$"),),
     },
-    # A fixture string can hold `mod tests {`, so the guard line must come first.
-    # Lines that hold only attributes can follow it. A line with an item takes the guard.
-    test_module=re.compile(
-        r"^#\[cfg\(test\)\]\n((?:#\[[^\n]*\][ \t]*\n)*mod tests\s*\{[^\n]*)$",
-        re.MULTILINE,
-    ),
+    test_module=hc_rust.test_module_span,
     inline_test=re.compile(r"\bassert\w*!|#\[(test|should_panic|cfg\(test\))"),
     inline_skip=re.compile(r"#\[ignore"),
     identity=("Cargo.toml", _cargo_package("tilth")),
@@ -415,23 +412,10 @@ def test_warnings(
 def test_span(text: str, target: Target) -> tuple[int, int] | None:
     """The first and last line of the in-source test module of a file, or None.
 
-    The module starts at group 1 of the `test_module` match: the lines after the
-    guard line. So a change to the guard itself is a change to production code.
-    The module ends at the next line that starts with `}` in column 0, with or
-    without a comment after it. A test fixture that holds such a line ends the
-    span early. The lines after it then count as production code, which is the
-    safe side.
+    The target finds the module. A target with no `test_module` has no span,
+    so every changed line of its files is production code.
     """
-    match = target.test_module.search(text) if target.test_module else None
-    if match is None:
-        return None
-    start = text.count("\n", 0, match.start(1)) + 1
-    opened = text.count("\n", 0, match.end()) + 1
-    lines = text.split("\n")
-    for number in range(opened + 1, len(lines) + 1):
-        if lines[number - 1].startswith("}"):
-            return start, number
-    return None
+    return target.test_module(text) if target.test_module else None
 
 
 def only_tests(

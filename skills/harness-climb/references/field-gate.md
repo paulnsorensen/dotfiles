@@ -102,7 +102,7 @@ The freeze refuses a second unmeasured round on one component, so two rounds do 
 
 - The confounding check reads paths, not behavior. A `tilth-core` commit can change the output of every tool, and the gate does not count it against a `tilth-search` round.
 - A component that changes often on `main` gives `confounded` often. Keep other work on that component off `main` for the two windows, or accept the verdict.
-- An in-source test module is the lines after its `#[cfg(test)]` guard: lines that hold only attributes, then `mod tests {`. A change to the guard line is production code. The module ends at the first line that starts with `}` in column 0. A test fixture with such a line ends the module early, and the later test lines count as production code.
+- An in-source test module is a top-level `mod tests { ... }` behind a `#[cfg(test)]` guard line. `hc_rust.py` matches its braces and skips strings, comments, and char literals. It is not a Rust parser. A file that it cannot read with confidence has no test module, so every change to that file counts as production code.
 - An `inconclusive` verdict counts toward the stop after three rounds without a `keep`.
 - The log records a build only at a sync. A manual install between two syncs is not in the log.
 - The log names the `tilth` on the PATH of the sync. A harness that starts another binary is not covered.
