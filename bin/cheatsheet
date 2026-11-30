@@ -121,7 +121,6 @@ print_cheatsheet() {
     row "tree"                "eza --tree"
     row "cat"                 "bat (syntax highlight)"
     row "catn"                "bat --number"
-    row "diff"                "delta (syntax diff)"
     row "sg"                  "ast-grep"
     note "fzf keys: Ctrl+T file - Ctrl+R history - Alt+C cd"
 

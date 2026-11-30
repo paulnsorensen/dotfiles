@@ -80,37 +80,3 @@
 	remote = 148    # green (#a1cb2d)
 [init]
 	defaultBranch = main
-
-[pager]
-	diff = delta
-	log = delta
-	blame = delta
-	show = delta
-
-[interactive]
-	diffFilter = delta --color-only --features=interactive
-
-[delta]
-	navigate = true
-	line-numbers = true
-	light = false
-	features = chocolate-donut
-
-[delta "chocolate-donut"]
-	# Diff backgrounds: theme bg #211a16 blended with red/green
-	minus-style = syntax "#3f3330"
-	minus-emph-style = syntax "#554544"
-	plus-style = syntax "#3b3d1b"
-	plus-emph-style = syntax "#4e581e"
-	# Line numbers
-	line-numbers-minus-style = "#b69599"
-	line-numbers-plus-style = "#a1cb2d"
-	line-numbers-zero-style = "#8b8b8b"
-	# Decorations
-	commit-decoration-style = "#f5d710" box ul
-	file-style = "#f5d710" ul
-	file-decoration-style = none
-	hunk-header-decoration-style = "#799af9" box
-	hunk-header-style = file line-number "#799af9"
-	hunk-header-file-style = "#f5d710"
-	hunk-header-line-number-style = "#799af9"
