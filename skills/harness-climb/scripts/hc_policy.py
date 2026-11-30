@@ -418,43 +418,38 @@ def test_span(text: str, target: Target) -> tuple[int, int] | None:
     return target.test_module(text) if target.test_module else None
 
 
-def only_tests(
-    path: str,
-    old: Callable[[], str],
-    new: Callable[[], str],
-    added: dict[str, list[tuple[int, str]]],
-    removed: dict[str, list[tuple[int, str]]],
-    target: Target,
-) -> bool:
-    """True when every line that a diff changes in `path` is inside its test module.
+def _outside(text: str, span: tuple[int, int]) -> list[str]:
+    """The lines of a file that are not in its test module."""
+    lines = text.split("\n")
+    return lines[: span[0] - 1] + lines[span[1] :]
 
-    `old` and `new` read the file text on each side of the diff. Added lines
-    count against `new`, and removed lines count against `old`. A side with no
-    changed line is not read, so a file that the diff adds or deletes is valid.
+
+def only_tests(old: str | None, new: str | None, target: Target) -> bool:
+    """True when a change to one file leaves every line outside its test module as it was.
+
+    `old` and `new` hold the file text on each side of the change, or None for
+    a side with no such file. The rule compares text, not line numbers: a move
+    of the module boundary over production code changes the text outside.
     """
-    sides = ((new, added.get(path, [])), (old, removed.get(path, [])))
-    if not any(lines for _, lines in sides):
+    if old is None or new is None or old == new:
         return False
-    for read, lines in sides:
-        span = test_span(read(), target) if lines else (0, 0)
-        if span is None or any(not span[0] <= number <= span[1] for number, _ in lines):
-            return False
-    return True
+    old_span, new_span = test_span(old, target), test_span(new, target)
+    if old_span is None or new_span is None:
+        return False
+    return _outside(old, old_span) == _outside(new, new_span)
 
 
 def support_violations(
     paths: Iterable[str],
     tags: dict[str, Any],
-    texts: Callable[[str], tuple[Callable[[], str], Callable[[], str]]],
-    added: dict[str, list[tuple[int, str]]],
-    removed: dict[str, list[tuple[int, str]]],
+    texts: Callable[[str], tuple[str | None, str | None]],
     target: Target,
 ) -> list[dict[str, str]]:
     """A round can change a path of another component only inside its test module.
 
-    `texts` gives a reader of the base text and a reader of the head text of a
-    path. A path that the tag does not accept is a `check_tags` violation, not
-    one of these.
+    `texts` gives the base text and the head text of a path, or None for a
+    side with no such file. A path that the tag does not accept is a
+    `check_tags` violation, not one of these.
     """
     violations = []
     for path in paths:
@@ -464,9 +459,7 @@ def support_violations(
         home = target.classify(path)
         if home in (None, listed[0]) or target.is_test(path):
             continue
-        if target.accepts(path, listed[0]) and not only_tests(
-            path, *texts(path), added, removed, target
-        ):
+        if target.accepts(path, listed[0]) and not only_tests(*texts(path), target):
             violations.append(
                 {"check": "scope", "category": "support-outside-tests", "path": path}
             )

@@ -82,6 +82,21 @@ def file_at(repo: str | Path, rev: str, path: str) -> str:
     return shown.stdout
 
 
+def file_at_or_none(repo: str | Path, rev: str, path: str) -> str | None:
+    """The text of `path` at `rev`, or None when the revision has no such file.
+
+    A revision that does not exist, such as the parent of a root commit, has no
+    file. A read of a file that the revision lists still raises `GitError`.
+    """
+    probe = git(
+        repo, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False
+    )
+    if probe.returncode != 0:
+        return None
+    listed = git_out(repo, "ls-tree", "--name-only", rev, "--", path)
+    return file_at(repo, rev, path) if listed else None
+
+
 def commit_time(repo: str | Path, rev: str) -> int:
     return int(git_out(repo, "show", "-s", "--format=%ct", rev))
 

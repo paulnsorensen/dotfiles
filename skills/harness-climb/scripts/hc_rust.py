@@ -114,6 +114,11 @@ def _module_after(text: str, first: int) -> tuple[int, int] | None:
     close = _close(text, module.end() - 1)
     if close is None:
         return None
+    # The span holds whole lines, so nothing but a comment can follow the brace.
+    line_end = text.find("\n", close)
+    rest = text[close + 1 : len(text) if line_end < 0 else line_end].strip()
+    if rest and not rest.startswith("//"):
+        return None
     return text.count("\n", 0, first) + 1, text.count("\n", 0, close) + 1
 
 

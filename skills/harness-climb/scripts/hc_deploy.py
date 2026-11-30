@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 
 import hc_git
@@ -106,19 +105,9 @@ def production_change(
         return False
     if target.test_module is None:
         return True
-    diff = hc_git.git_out(
-        repo, "-c", "core.quotepath=false", "show", "--format=", "-U0", "--no-color",
-        "--no-renames", commit, "--", path,
-    )  # fmt: skip
-    added, removed = hc_policy.parse_changed_lines(diff)
-    return not hc_policy.only_tests(
-        path,
-        partial(hc_git.file_at, repo, f"{commit}^", path),
-        partial(hc_git.file_at, repo, commit, path),
-        added,
-        removed,
-        target,
-    )
+    old = hc_git.file_at_or_none(repo, f"{commit}^", path)
+    new = hc_git.file_at_or_none(repo, commit, path)
+    return not hc_policy.only_tests(old, new, target)
 
 
 def confounders(

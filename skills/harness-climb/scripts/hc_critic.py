@@ -162,16 +162,13 @@ def run_critic_checks(
     violations += scope + hc_policy.check_tags(paths, tags, target)
     if target.support:
         start = hc_git.git_out(repo, "merge-base", args.base, "HEAD")
-        added, removed = hc_policy.parse_changed_lines(_diff(repo, span))
         violations += hc_policy.support_violations(
             paths,
             tags,
             lambda path: (
-                partial(hc_git.file_at, repo, start, path),
-                partial(hc_git.file_at, repo, "HEAD", path),
+                hc_git.file_at_or_none(repo, start, path),
+                hc_git.file_at_or_none(repo, "HEAD", path),
             ),
-            added,
-            removed,
             target,
         )
     violations += [

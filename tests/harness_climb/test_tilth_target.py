@@ -330,23 +330,26 @@ class PolicyTests(TilthRepoCase):
         self.assertEqual(hc_policy.test_span(commented, tilth), (4, 9))
         item = "#[cfg(test)]\n#[inline] fn prod() {}\nmod tests {\n}\n"
         self.assertIsNone(hc_policy.test_span(item, tilth), "the item takes the guard")
-        inside = {"f.rs": [(7, "        assert_eq!(LEN, 9);")]}
-        outside = {"f.rs": [(1, "fn serve() { init(); }")]}
-
-        def text() -> str:
-            return MCP_RS
-
-        def unread() -> str:
-            raise AssertionError("a side with no changed line was read")
-
         only = hc_policy.only_tests
-        self.assertTrue(only("f.rs", text, text, inside, inside, tilth))
-        self.assertTrue(only("f.rs", unread, text, inside, {}, tilth))
-        self.assertTrue(only("f.rs", text, unread, {}, inside, tilth))
-        self.assertFalse(only("f.rs", unread, text, outside, {}, tilth))
-        self.assertFalse(only("f.rs", text, text, inside, outside, tilth))
-        self.assertFalse(only("f.rs", unread, unread, {}, {}, tilth))
-        self.assertFalse(only("f.rs", unread, text, inside, {}, hc_policy.DOTFILES))
+        tested = MCP_RS.replace("1570", "9")
+        served = MCP_RS.replace("fn serve() {}", "fn serve() { init(); }")
+        self.assertTrue(only(MCP_RS, tested, tilth))
+        self.assertFalse(only(MCP_RS, served, tilth))
+        self.assertFalse(only(MCP_RS, served.replace("1570", "9"), tilth))
+        self.assertFalse(only(MCP_RS, MCP_RS, tilth), "no change")
+        self.assertFalse(only(None, tested, tilth), "a new file")
+        self.assertFalse(only(MCP_RS, None, tilth), "a deleted file")
+        self.assertFalse(only(MCP_RS, tested, hc_policy.DOTFILES))
+        unguarded = tested.replace("#[cfg(test)]\n", "")
+        self.assertFalse(only(MCP_RS, unguarded, tilth), "the guard is production")
+        # A boundary that moves over production code changes the text outside.
+        before = MCP_RS + "\nfn after() {\n    one();\n}\n"
+        swallowed = before.replace(
+            "\n}\n\nfn after() {\n    one();\n}\n",
+            "\n\nfn after() {\n    one();\n}\n}\n",
+        )
+        self.assertIsNotNone(hc_policy.test_span(swallowed, tilth))
+        self.assertFalse(only(before, swallowed, tilth))
 
     def on_main(self, files: dict[str, str]) -> None:
         self.git("checkout", "-q", "main")
@@ -359,7 +362,7 @@ class PolicyTests(TilthRepoCase):
     ) -> None:
         base = MCP_RS + "\nfn after() {\n    one();\n}\n"
         self.on_main({"src/mcp/mod.rs": base})
-        for closer in ("} // end tests", "    }"):
+        for closer in ("} // end tests", "    }", "} pub fn injected() {}"):
             stretched = base.replace("\n}\n\nfn after", f"\n{closer}\n\nfn after")
             files = {
                 "prompts/mcp.md": f"new text {len(closer)}\n",
@@ -375,6 +378,22 @@ class PolicyTests(TilthRepoCase):
                 closer,
             )
             self.git("reset", "-q", "--hard", "main")
+
+    def test_prompt_round_cannot_move_production_code_into_the_test_module(
+        self,
+    ) -> None:
+        base = MCP_RS + "\nfn after() {\n    one();\n}\n"
+        self.on_main({"src/mcp/mod.rs": base})
+        swallowed = base.replace(
+            "\n}\n\nfn after() {\n    one();\n}\n",
+            "\n\nfn after() {\n    one();\n}\n}\n",
+        )
+        files = {"prompts/mcp.md": "new text\n", "src/mcp/mod.rs": swallowed}
+        rc, out = self.critic(files, "tilth-instructions")
+        self.assertEqual(rc, 1)
+        self.assertEqual(
+            self.categories(out), {"src/mcp/mod.rs": "support-outside-tests"}
+        )
 
     def test_rust_test_module_boundary_follows_the_braces(self) -> None:
         span = hc_rust.test_module_span
@@ -422,6 +441,10 @@ class PolicyTests(TilthRepoCase):
                 None,
             ),
             "a module in another file": ("#[cfg(test)]\nmod tests;\n", None),
+            "production text after the closing brace": (
+                "#[cfg(test)]\nmod tests {\n} pub fn injected() {}\n",
+                None,
+            ),
         }
         for name, (text, want) in cases.items():
             self.assertEqual(span(text), want, name)
