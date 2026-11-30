@@ -552,7 +552,8 @@ add_nested_child() {
   assert_success
   assert_contains "repo (1 worktree(s), default: main)"
   assert_contains "[SAFE] wt"
-  assert_contains "path: $HOME/elsewhere/wt"
+  # wt-sweep prints the physical path git reports; macOS TMPDIR crosses /var.
+  assert_contains "path: $(cd -P "$HOME" && pwd)/elsewhere/wt"
 }
 
 # ── Squash-merged PRs (per-repo gh cache) ──────────────────────────────────

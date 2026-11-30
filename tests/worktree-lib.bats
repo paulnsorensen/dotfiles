@@ -370,7 +370,8 @@ add_worktree() {
   git -C "$SCAN/repo" worktree add --quiet "$SCAN/far/wt" -b far
   run wt_main_checkout "$SCAN/far/wt"
   [[ $status -eq 0 ]]
-  [[ "$output" == "$SCAN/repo" ]]
+  # git reports physical paths; macOS TMPDIR crosses /var.
+  [[ "$output" == "$(cd -P "$SCAN" && pwd)/repo" ]]
 }
 
 @test "wt_main_checkout prints the bare repo dir for a worktree of a bare repo" {
@@ -379,7 +380,7 @@ add_worktree() {
   git -C "$SCAN/bare.git" worktree add --quiet "$SCAN/bare-wt" -b wt
   run wt_main_checkout "$SCAN/bare-wt"
   [[ $status -eq 0 ]]
-  [[ "$output" == "$SCAN/bare.git" ]]
+  [[ "$output" == "$(cd -P "$SCAN" && pwd)/bare.git" ]]
 }
 
 @test "wt_main_checkout fails outside a git repo" {
