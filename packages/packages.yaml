@@ -21,7 +21,6 @@ packages:
   - watch
   - parallel                                  # GNU parallel — run shell jobs concurrently
   - gettext
-  - taf2/tap/mdvi
   - mise                                      # tool-version manager; declared so upgrade mode moves the binary too
   - ffmpeg                                    # audio/video encoder; VHS (mise pin) records TUI demos through it
   - graphviz                                  # `dot` graph renderer
