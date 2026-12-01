@@ -22,10 +22,14 @@
 # them at server spawn; no secret is ever materialized here.
 
 # Canonicalize one registry entry to Claude's stored shape.
+# `alwaysLoad` passes through only when set; it exempts the server's tools
+# from tool-search deferral.
 # $1 = mcps JSON object, $2 = server name → JSON on stdout
 _claude_mcp_desired_json() {
     jq -c --arg name "$2" '
-        .[$name] | { type: "stdio", command, args: (.args // []), env: (.env // {}) }
+        .[$name]
+        | { type: "stdio", command, args: (.args // []), env: (.env // {}) }
+          + (if has("alwaysLoad") then { alwaysLoad } else {} end)
     ' <<<"$1"
 }
 

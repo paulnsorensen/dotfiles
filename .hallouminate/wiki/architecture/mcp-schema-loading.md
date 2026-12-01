@@ -20,6 +20,33 @@ Measured and sourced in the 2026-06 research artifact under
 **Claude Code is the outlier.** The other three `ap` render targets pay the
 configured schema cost on every request, whether or not the model calls a tool.
 
+### 2026-12 update: most harnesses now defer, and tilth loads up front
+
+The table above is the 2026-06 state. By 2026-12, most harnesses defer MCP
+tools behind a tool search. A deferred tilth tool caused schema errors: in 14
+days, 45 of 231 Claude sessions called a tilth tool before its schema loaded
+(244 errors). Every harness with a per-server or per-tool opt-out now loads
+the three tilth tools up front:
+
+| Harness | Defers? | tilth opt-out in this repo |
+|---|---|---|
+| Claude Code | yes | `alwaysLoad: true` in `chezmoi/.chezmoidata/claude.yaml`. `chezmoi/lib/claude-mcp-reconcile.sh` passes the key through. |
+| Codex | yes, when the model supports search | `omit_tools_from: ["deferred"]` in `codex.yaml`. Codex 0.166.0 rejects an unknown value. Strict third-party code-mode-only sessions ignore the key. |
+| Pi | configurable | `toolExposure: direct` per tool in `chezmoi/dot_pi/private_agent/mcp.json` |
+| Antigravity | yes | per-tool `tools.<tool>.eager: true` in `agy.yaml`; no per-server key |
+| Copilot CLI | yes | `"deferTools": "never"` in `chezmoi/private_dot_copilot/mcp-config.json.tmpl` |
+| OpenCode | no deferral found | none needed; tilth sets `codemode: false` |
+| Cursor CLI | yes, per a forum staff post | no opt-out found |
+| OMP | no | tilth is not an OMP MCP |
+
+Sources: Claude <https://code.claude.com/docs/en/mcp>; Codex
+`codex-rs/config/src/mcp_types.rs` and `codex-rs/core/src/tools/spec_plan.rs`;
+Pi `packages/coding-agent/docs/mcp.md`; Antigravity
+<https://antigravity.google/docs/mcp>; Copilot
+<https://docs.github.com/en/copilot/concepts/agents/copilot-cli/tool-search>.
+Up-front tools cost their schema tokens on every request. tilth runs in nearly
+every coding session, so that cost replaces the cost of a ToolSearch call.
+
 ## Why this drives registry membership
 
 Because three of four targets eager-load, an irrelevant MCP is dead weight on

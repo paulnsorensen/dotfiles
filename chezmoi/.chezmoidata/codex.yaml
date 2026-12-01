@@ -71,6 +71,9 @@ codex:
       command: tilth
       # `--edit` enables the tilth_write tool; without it tilth is read-only.
       args: ["--mcp", "--edit"]
+      # Keep the tilth tools in the initial tool list, not behind tool_search.
+      # Strict third-party code-mode-only sessions ignore this key.
+      omit_tools_from: ["deferred"]
       tools:
         tilth_write:
           approval_mode: approve
