@@ -16,8 +16,11 @@ USER_GEMINI_DIR="${AGY_USER_GEMINI_DIR:-$HOME/.gemini}"
 
 # Without the library, run agy unchanged so T3 keeps its version probe and
 # ACP launch.
+# The readability test comes first: bash 3.2 exits on a failed `source` under
+# `set -e` even inside `if`.
+AGY_LIB="${SCRIPT_DIR%/dotsagy}/lib/agy-wrapper.sh"
 # shellcheck source=bin/lib/agy-wrapper.sh
-if ! source "${SCRIPT_DIR%/dotsagy}/lib/agy-wrapper.sh" 2>/dev/null; then
+if [[ ! -r "$AGY_LIB" ]] || ! source "$AGY_LIB" 2>/dev/null; then
     echo "dotsagy: wrapper library missing; running agy without profile setup" >&2
     exec "$AGY_BIN" ${1+"$@"}
 fi
