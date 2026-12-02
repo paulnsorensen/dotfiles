@@ -280,16 +280,17 @@ d_token_economics() {
 # d_grounding — how agents call the hallouminate `ground` tool. The target is
 # ignored: the tool name pattern covers every harness spelling (claude
 # `mcp__plugin_hallouminate_hallouminate__ground`, omp `mcp__hallouminate_ground`).
-# Only claude and omp logs name MCP calls, so every query is limited to them.
+# A harness counts only when the scoped data holds at least one MCP call for it,
+# so a harness whose logs name no MCP calls never reads as "never grounds".
 d_grounding() {
     local g="tool_name LIKE '%hallouminate%ground'"
-    local obs="harness IN ('claude', 'omp')"
-    echo "## Grounding: hallouminate ground  (harness=$HARNESS; claude and omp only)"
+    local obs="harness IN (SELECT harness FROM mcp_calls)"
+    echo "## Grounding: hallouminate ground  (harness=$HARNESS; harnesses with recorded MCP calls only)"
     echo
-    if [[ "$HARNESS" != all && "$HARNESS" != claude && "$HARNESS" != omp ]]; then
-        echo "Insufficient signal: $HARNESS logs do not name MCP calls."
-        return 0
-    fi
+    echo "### Excluded harnesses: no MCP call recorded in scope (insufficient signal)"
+    run "SELECT DISTINCT harness FROM scoped_sessions
+         WHERE harness NOT IN (SELECT harness FROM mcp_calls) ORDER BY harness;"
+    echo
     echo "### Volume and session reach (all scoped sessions, with or without tool calls)"
     run "WITH g AS (SELECT harness, sessionId, count(*) AS n FROM tool_uses WHERE $g AND $obs GROUP BY harness, sessionId)
          SELECT s.harness, count(*) AS sessions,
