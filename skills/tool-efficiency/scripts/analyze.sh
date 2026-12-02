@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # analyze.sh <domain|all> <target> [harness] — tool-efficiency analytics digests.
 # Domains: tool-usage error-forensics fix-recommendations permission-friction
-#          mcp-health token-economics
+#          mcp-health token-economics grounding
 # Target: a tool name (Bash, Read), a Bash command prefix, an MCP server name
 #         for mcp-health, or '%' to scan everything.
 # Harness: all (default) | claude | codex | omp | cursor | copilot
@@ -29,7 +29,7 @@ T="${TARGET//\'/\'\'}" # SQL-quote the target
 hf() { [[ "$HARNESS" == all ]] || printf "AND %sharness = '%s'" "${1:-}" "${HARNESS//\'/\'\'}"; }
 
 case "$DOMAIN" in
-    tool-usage|error-forensics|fix-recommendations|permission-friction|mcp-health|token-economics|all) ;;
+    tool-usage|error-forensics|fix-recommendations|permission-friction|mcp-health|token-economics|grounding|all) ;;
     *) echo "Unknown domain: $DOMAIN" >&2; usage ;;
 esac
 
@@ -277,6 +277,67 @@ d_token_economics() {
     echo "Token volume only — never estimate dollars."
 }
 
+# d_grounding — how agents call the hallouminate `ground` tool. The target is
+# ignored: the tool name pattern covers every harness spelling (claude
+# `mcp__plugin_hallouminate_hallouminate__ground`, omp `mcp__hallouminate_ground`).
+d_grounding() {
+    local g="tool_name LIKE '%hallouminate%ground'"
+    echo "## Grounding: hallouminate ground  (harness=$HARNESS; codex logs name no MCP calls)"
+    echo
+    echo "### Volume and session reach"
+    run "WITH s AS (SELECT harness, sessionId, bool_or($g) AS grounds FROM tool_uses WHERE 1=1 $(hf) GROUP BY harness, sessionId)
+         SELECT s.harness, count(*) AS sessions,
+                count(*) FILTER (WHERE grounds) AS sessions_grounding,
+                round(count(*) FILTER (WHERE grounds) * 100.0 / count(*), 1) AS pct_grounding,
+                (SELECT count(*) FROM tool_uses t WHERE t.harness = s.harness AND t.$g) AS ground_calls
+         FROM s GROUP BY s.harness ORDER BY sessions DESC;"
+    echo
+    echo "### Concentration: calls per grounding session"
+    run "WITH g AS (SELECT harness, sessionId, count(*) AS n FROM tool_uses WHERE $g $(hf) GROUP BY harness, sessionId)
+         SELECT CASE WHEN n = 1 THEN '1' WHEN n <= 3 THEN '2-3' WHEN n <= 10 THEN '4-10' ELSE '11+' END AS calls_per_session,
+                count(*) AS sessions, sum(n) AS calls
+         FROM g GROUP BY 1 ORDER BY min(n);"
+    echo
+    echo "### Chaining: ground calls within 60s of the previous ground in the session"
+    run "WITH g AS (SELECT timestamp::TIMESTAMP AS t,
+                lag(timestamp::TIMESTAMP) OVER (PARTITION BY harness, sessionId ORDER BY timestamp) AS pt
+             FROM tool_uses WHERE $g $(hf))
+         SELECT count(*) AS calls,
+                count(*) FILTER (WHERE pt IS NOT NULL AND date_diff('second', pt, t) <= 60) AS within_60s
+         FROM g;"
+    echo
+    echo "### Output tuning: calls that set snippet_chars, and calls with no corpus"
+    run "SELECT count(*) AS calls,
+                count(*) FILTER (WHERE json_extract_string(input, '\$.snippet_chars') IS NOT NULL) AS set_snippet_chars,
+                count(*) FILTER (WHERE try_cast(json_extract_string(input, '\$.snippet_chars') AS INTEGER) <= 1) AS snippet_chars_le_1,
+                count(*) FILTER (WHERE json_extract_string(input, '\$.corpus') IS NULL) AS no_corpus
+         FROM tool_uses WHERE $g $(hf);"
+    echo
+    echo "### Next tool after a ground call (top 8)"
+    run "WITH t AS (SELECT tool_name, lead(tool_name) OVER (PARTITION BY harness, sessionId ORDER BY timestamp) AS nxt
+             FROM tool_uses WHERE 1=1 $(hf))
+         SELECT regexp_replace(nxt, '^mcp__(plugin_)?', '') AS next_tool, count(*) AS n
+         FROM t WHERE $g GROUP BY 1 ORDER BY n DESC LIMIT 8;"
+    echo
+    echo "### Order against the first edit in the session"
+    run "WITH s AS (SELECT min(timestamp) FILTER (WHERE $g) AS fg,
+                min(timestamp) FILTER (WHERE tool_name LIKE '%tilth_write' OR tool_name IN ('Edit', 'Write', 'apply_patch')) AS fe
+             FROM tool_uses WHERE 1=1 $(hf) GROUP BY harness, sessionId)
+         SELECT count(*) FILTER (WHERE fg < fe) AS ground_before_edit,
+                count(*) FILTER (WHERE fg > fe) AS ground_after_edit,
+                count(*) FILTER (WHERE fg IS NOT NULL AND fe IS NULL) AS ground_no_edit,
+                count(*) FILTER (WHERE fg IS NULL AND fe IS NOT NULL) AS edit_no_ground
+         FROM s;"
+    echo
+    echo "### Recurring ground errors"
+    run "SELECT substr(regexp_replace(tr.content, '/home/[^ ]*', '<path>', 'g'), 1, 140) AS error, count(*) AS occ
+         FROM tool_uses tu JOIN tool_results tr ON tu.harness = tr.harness AND tu.sessionId = tr.sessionId AND tu.tool_use_id = tr.tool_use_id
+         WHERE tu.$g AND tr.is_error = 'true' $(hf tu.)
+         GROUP BY error ORDER BY occ DESC LIMIT 10;"
+    echo
+    echo "Counts describe habits, not result quality: tool results are truncated to 500 chars. <5 calls = insufficient signal."
+}
+
 case "$DOMAIN" in
     tool-usage)           d_tool_usage ;;
     error-forensics)      d_error_forensics ;;
@@ -284,13 +345,15 @@ case "$DOMAIN" in
     permission-friction)  d_permission_friction ;;
     mcp-health)           d_mcp_health ;;
     token-economics)      d_token_economics ;;
+    grounding)            d_grounding ;;
     all)
         d_tool_usage; echo
         d_error_forensics; echo
         d_fix_recommendations; echo
         d_permission_friction; echo
         d_mcp_health; echo
-        d_token_economics
+        d_token_economics; echo
+        d_grounding
         ;;
     *) echo "Unknown domain: $DOMAIN" >&2; usage ;;
 esac

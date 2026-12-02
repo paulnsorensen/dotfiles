@@ -21,7 +21,8 @@ relevant domain — pick by target:
 - MCP server → `mcp-health` + `error-forensics` + `fix-recommendations`
 - Bash command → `tool-usage` + `permission-friction` + `error-forensics`
 - "how do I fix X" / high error rate → `error-forensics` + `fix-recommendations`
-- broad audit → `all` (also runs `token-economics`)
+- hallouminate grounding habits (reach, chaining, snippet tuning, order against the first edit) → `grounding` (target ignored; pass `%`)
+- broad audit → `all` (also runs `token-economics` and `grounding`)
 
 The script calls the public `agent-session-analytics` package for SQL and
 Markdown tables. Its default database follows package freshness rules.

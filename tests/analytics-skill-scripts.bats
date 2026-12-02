@@ -286,6 +286,21 @@ make_cohort_fixture() {
     assert_contains "$output" "tilth_read"
 }
 
+@test "grounding domain counts hallouminate ground calls and their order" {
+    make_fixture
+    printf '%s\n' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:00:00Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g1","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth","snippet_chars":1}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:00:10Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g2","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth again","corpus":"repo:proj:wiki"}}]}}' \
+        >> "$CLAUDE_CONFIG_DIR/projects/proj/session.jsonl"
+    "${PACKAGE_CLI[@]}" ingest --force >/dev/null
+    run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % claude
+    [ "$status" -eq 0 ] || { echo "$output"; false; }
+    assert_contains "$output" "## Grounding: hallouminate ground"
+    assert_contains "$output" '| 2 | 1 |'
+    assert_contains "$output" '| 2 | 1 | 1 | 1 |'
+    assert_contains "$output" '| 1 | 0 | 0 | 0 |'
+}
+
 @test "fix recommendations retain the signal caveat" {
     make_fixture
     run "$SKILLS/tool-efficiency/scripts/analyze.sh" fix-recommendations %
