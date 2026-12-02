@@ -5,7 +5,7 @@ The `harnesses` field on an `agents/mcp/registry.yaml` entry is not just a
 token-budget** lever. The reason is that harnesses differ in *when* they send
 an MCP server's tool schemas to the model.
 
-## The split: Claude defers; Codex, Cursor, and Copilot eager-load
+## June 2026: Claude deferred tool schemas
 
 Measured and sourced in the 2026-06 research artifact under
 `.cheese/research/mcp-schema-loading/`:
@@ -17,14 +17,49 @@ Measured and sourced in the 2026-06 research artifact under
 | **Cursor** | **Eager** + hard 40-tool cap (tools 41+ silently dropped). | Full cost + invisible tools past 40. |
 | **Copilot CLI** | **Eager** — compaction-based context mgmt, no deferral. | Full cost; large sets trigger compaction loops. |
 
-**Claude Code is the outlier.** The other three `ap` render targets pay the
-configured schema cost on every request, whether or not the model calls a tool.
+At the time, the other three `ap` render targets sent the configured schemas on
+every request, even when the model called no tools.
+
+### 2026-12 update: most harnesses now defer, and tilth loads up front
+
+The table above is the 2026-06 state. By 2026-12, most harnesses defer MCP
+tools behind a tool search. A deferred tilth tool caused schema errors: in 14
+days, 45 of 231 Claude sessions called a tilth tool before its schema loaded
+(244 errors). The registry opts Tilth out of deferral where the harness supports it:
+
+| Harness | Defers? | tilth opt-out in this repo |
+|---|---|---|
+| Claude Code | yes | `alwaysLoad: true` in `chezmoi/.chezmoidata/claude.yaml`. `chezmoi/lib/claude-mcp-reconcile.sh` passes the key through. |
+| Codex | yes, when the model supports search | `omit_tools_from: ["deferred"]` in `codex.yaml`. Codex 0.166.0 rejects an unknown value. Strict third-party code-mode-only sessions ignore the key. |
+| Pi | configurable | `toolExposure: direct` per tool in `chezmoi/dot_pi/private_agent/mcp.json` |
+| Antigravity | yes | per-tool `tools.<tool>.eager: true` in `agy.yaml`; no per-server key |
+| Copilot CLI | yes | `"deferTools": "never"` in `chezmoi/private_dot_copilot/mcp-config.json.tmpl` |
+| OpenCode | no deferral found | none needed; tilth sets `codemode: false` |
+| Cursor CLI | yes, per a forum staff post | no opt-out found |
+| OMP | no | tilth is not an OMP MCP |
+
+Sources: Claude <https://code.claude.com/docs/en/mcp>; Codex
+`codex-rs/config/src/mcp_types.rs` and `codex-rs/core/src/tools/spec_plan.rs`;
+Pi `packages/coding-agent/docs/mcp.md`; Antigravity
+<https://antigravity.google/docs/mcp>; Copilot
+<https://docs.github.com/en/copilot/concepts/agents/copilot-cli/tool-search>.
+Up-front tools use schema tokens on every request. Tilth runs in nearly every
+coding session, so that cost replaces a tool search.
+
+Antigravity names each eager tool separately. The installed Tilth binary
+(`0.0.0-experimental+654ca3b`) reports only `tilth_read`, `tilth_search`, and
+`tilth_write` over MCP with `--mcp --edit`. Check `tools/list` before adding or
+removing names in `agy.yaml`.
+
+T3 agents read the installed harness config, not the registry in the checkout.
+After deployment, start a new session to check the initial tool declarations.
+A successful read after discovery does not verify eager loading.
 
 ## Why this drives registry membership
 
-Because three of four targets eager-load, an irrelevant MCP is dead weight on
-those harnesses. The `harnesses` list is therefore both a compatibility and a
-token-budget decision.
+A harness that loads an unused MCP tool up front pays for its schema on every
+request. A harness that defers it still adds a candidate for discovery. The
+`harnesses` list controls both compatibility and token cost.
 
 Measured tool-schema footprint of the full MCP set, **after the 2026-06 tool-surface
 trim** (~55k tokens; the three trimmed servers carry their pre-trim count in parens):
@@ -38,9 +73,9 @@ trim** (~55k tokens; the three trimmed servers carry their pre-trim count in par
 | hallouminate | 8 (was 9)¹ | ~2,050 | 4% |
 | context7 | 2 | ~1,200 | 2% |
 
-The trims reduce the eager-harness coding set from roughly 22.8k to 17.05k
-tokens per request — about 5.75k saved on Codex, Cursor, and Copilot, in
-addition to the Todoist exclusion.
+In June 2026, the trims reduced the eager coding set on Codex, Cursor, and
+Copilot from about 22.8k to 17.05k tokens per request. This excludes the savings
+from removing Todoist.
 
 ¹ The hallouminate `globalize_markdown` drop (9→8, ~250 tokens) ships separately
 upstream and is **not** applied by this repo's config; the table row above already
@@ -74,12 +109,9 @@ coding harness sheds the 38k tokens.
 
 ## Takeaways for future edits
 
-- Adding an MCP to the default set taxes Codex, Cursor, and Copilot on every
-  request, not just when used.
-- For an MCP that is only occasionally relevant, prefer scoping it to a dedicated
-  profile (inline `mcps:`) over the default set — see Todoist / [[agents-dir]].
-- Claude Code's lazy behavior can mask the cost — a set that feels free in Claude
-  may be expensive everywhere else.
+- Check whether the target harness loads the server up front or defers it.
+- Put an MCP that you use infrequently in a dedicated profile with inline
+  `mcps:`. See the Todoist example and [[agents-dir]].
 
 See [[agents-dir]] for the registry's `harnesses` field, [[agent-profile]] for
 how renderers project it per harness, and [[../harnesses/index]] for each

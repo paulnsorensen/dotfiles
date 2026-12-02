@@ -37,6 +37,9 @@ claude:
     tilth:
       command: tilth
       args: ["--mcp", "--edit"]
+      # Load the tilth tool schemas up front. Deferred tilth tools caused
+      # schema errors when the agent called them before ToolSearch.
+      alwaysLoad: true
     context7:
       command: /usr/local/libexec/dotfiles/agent-secret-proxy
       args: ["--socket", "/var/run/dotfiles-agent-secrets/context7.sock"]
