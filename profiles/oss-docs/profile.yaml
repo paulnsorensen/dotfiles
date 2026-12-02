@@ -26,6 +26,8 @@ mcps:
   - name: tilth
     command: tilth
     args: ["--mcp", "--edit"]
+    alwaysLoad: true
+    omit_tools_from: ["deferred"]
   - name: tavily
     command: agent-secret-proxy
     args: ["--socket", "/var/run/dotfiles-agent-secrets/tavily.sock"]

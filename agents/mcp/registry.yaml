@@ -21,6 +21,10 @@
 #                  references is unset (instead of failing the sync). Use for
 #                  MCPs gated on a credential the user may not have configured.
 #   description  — human-readable purpose
+#   alwaysLoad   — claude-only: true loads the tool schemas up front instead
+#                  of behind ToolSearch
+#   omit_tools_from — codex-only: ["deferred"] keeps the tools in the initial
+#                  tool list instead of behind tool_search
 
 mcps:
   #
@@ -34,6 +38,8 @@ mcps:
     scope: user
     description: AST-aware code search/read/edit (Tree-sitter); backs cheez-* skills when cheese-flow is unavailable.
     gate_unless: CHEESE_FLOW
+    alwaysLoad: true
+    omit_tools_from: ["deferred"]
 
   # hallouminate (per-repo markdown wiki) migrated to agents/plugins/registry.yaml
   # as a cross-harness plugin — it bundles the MCP + 6 wiki skills. The plugin

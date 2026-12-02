@@ -27,7 +27,7 @@ import stat
 from pathlib import Path
 
 import pytest
-from agent_profile.parse import parse_manifest
+from agent_profile.parse import Manifest, parse_manifest
 from agent_profile.renderers.base import Renderer
 from agent_profile.renderers.claude import ClaudeRenderer
 
@@ -415,6 +415,34 @@ def test_mcptest_mcp_json_drops_non_claude_servers(rendered_mcptest):
         "command": "npx",
         "args": ["-y", "@upstash/context7-mcp"],
         "env": {"KEY": "VAL"},
+    }
+
+
+def test_mcp_json_carries_always_load_only(tmp_path):
+    """The plugin ``.mcp.json`` keeps Claude's deferral opt-out and drops the
+    Codex-only ``omit_tools_from`` key."""
+    target = tmp_path / "target"
+    target.mkdir()
+    manifest = Manifest(
+        name="eager",
+        isolated=True,
+        mcps=[{
+            "name": "tilth",
+            "command": "tilth",
+            "args": ["--mcp"],
+            "alwaysLoad": True,
+            "omit_tools_from": ["deferred"],
+            "_source_dir": str(tmp_path),
+        }],
+    )
+    ClaudeRenderer().render(manifest, target)
+    servers = json.loads(
+        (target / ".claude/plugins/local/eager/.mcp.json").read_text()
+    )["mcpServers"]
+    assert servers["tilth"] == {
+        "command": "tilth",
+        "args": ["--mcp"],
+        "alwaysLoad": True,
     }
 
 

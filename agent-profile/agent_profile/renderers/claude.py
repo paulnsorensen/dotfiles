@@ -49,6 +49,7 @@ from agent_profile.permissions import (
 from agent_profile.renderers.base import (
     agents_for,
     body_abs,
+    claude_mcp_opt_out,
     copy_hook_shared_assets,
     hook_env_prefix,
     hooks_for,
@@ -526,7 +527,10 @@ class ClaudeRenderer:
         if manifest.mcp_scope == "user":
             # Global user-scope registrations are chezmoi-owned now.
             return
-        servers = {mcp["name"]: mcp_server_entry(mcp) for mcp in mine}
+        servers = {
+            mcp["name"]: mcp_server_entry(mcp, extra=claude_mcp_opt_out(mcp))
+            for mcp in mine
+        }
         out_path = plugin_dir / ".mcp.json"
         _dump_json(out_path, {"mcpServers": servers})
         self._track(out, base, out_path)
