@@ -798,7 +798,7 @@ JSON
     jq -e --arg cmd "$DEVBOX_CMD" '.hooks.Stop[-1].hooks[0].command == $cmd' "$OUT" >/dev/null
 }
 
-@test "modify_settings: claude.settings authors autoCompactWindow 400000; live drift is wiped" {
+@test "modify_settings: authoritative autoCompactWindow 400000 wipes live drift" {
     run_modify '{"autoCompactWindow": 150000}'
     [ "$status" -eq 0 ]
     [ "$(jq -r '.autoCompactWindow' "$OUT")" = "400000" ]

@@ -157,15 +157,6 @@ claude:
             command: '"$HOME/.claude/hooks/permission-log.sh"'
             timeout: 5
 
-  # ── settings.json scalar top-level keys ─────────────────────────────────────
-  # modify_settings.json merges this map into settings.json over the static
-  # authoritative file. Add a key here to manage it from the registry.
-  # autoCompactWindow: fixed 400K tokens. Claude Code rolls out a 400K "auto"
-  # default on 1M models only from v2.1.334. Sub-agents keep their own value
-  # in agents/registry.yaml.
-  settings:
-    autoCompactWindow: 400000
-
   # ── settings.json plugin keys ───────────────────────────────────────────────
   # Base layer for enabledPlugins / extraKnownMarketplaces. modify_settings.json
   # is the single writer of these keys: it composes this base PLUS a gate-filtered
