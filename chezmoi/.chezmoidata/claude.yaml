@@ -46,6 +46,11 @@ claude:
     tavily:
       command: /usr/local/libexec/dotfiles/agent-secret-proxy
       args: ["--socket", "/var/run/dotfiles-agent-secrets/tavily.sock"]
+    # Doop design canvas (hosted). Remote MCP with OAuth: no secret here.
+    # Sign in once with /mcp in a Claude session.
+    doop:
+      type: http
+      url: https://doop.design/mcp
 
   # ── settings.json `hooks` key (authored wholesale) ─────────────────────────
   # Scripts live in ~/.claude/hooks (deployed via exact_hooks from
