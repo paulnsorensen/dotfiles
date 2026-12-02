@@ -117,6 +117,22 @@
       "groupName": "ast-grep"
     },
     {
+      "description": "Map prefixed aqua tags to the bare mise pins: the mise manager strips only a leading v",
+      "matchDepNames": ["aqua:jqlang/jq"],
+      "extractVersion": "^jq-(?<version>.+)$"
+    },
+    {
+      "description": "Map prefixed aqua tags to the bare mise pins: the mise manager strips only a leading v",
+      "matchDepNames": ["aqua:openai/codex"],
+      "extractVersion": "^rust-v(?<version>.+)$"
+    },
+    {
+      "description": "The aqua sub-package ID is not a GitHub repository; read the tags of the parent repository",
+      "matchDepNames": ["aqua:nextest-rs/nextest/cargo-nextest"],
+      "overridePackageName": "nextest-rs/nextest",
+      "extractVersion": "^cargo-nextest-(?<version>.+)$"
+    },
+    {
       "description": "Fast-moving agent tooling: shorten the soak so pins do not trail by days",
       "matchDepNames": [
         "aqua:anthropics/claude-code",
