@@ -151,6 +151,20 @@ live() { jq -r '.mcpServers | keys | join(",")' "$CJ"; }
     [ "$(jq -r '.mcpServers.alpha | has("alwaysLoad")' "$CJ")" = "false" ]
 }
 
+@test "reconcile: an http entry stores type/url only and converges" {
+    local reg='{"remote": {"type": "http", "url": "https://example.test/mcp"}}'
+    echo '{}' > "$CJ"
+    run bash -c "source '$LIB' && claude_mcp_reconcile '$reg' '$CJ' '$MANIFEST'"
+    [ "$status" -eq 0 ]
+    # Same shape `claude mcp add-json` stores for an http server.
+    [ "$(jq -c '.mcpServers.remote' "$CJ")" = '{"type":"http","url":"https://example.test/mcp"}' ]
+    # Converged: a second run makes no call.
+    : > "$CALLS"
+    run bash -c "source '$LIB' && claude_mcp_reconcile '$reg' '$CJ' '$MANIFEST'"
+    [ "$status" -eq 0 ]
+    [ ! -s "$CALLS" ]
+}
+
 @test "reconcile: idempotent — second run performs no mutations" {
     echo '{}' > "$CJ"
     run_reconcile

@@ -89,6 +89,10 @@ codex:
     hallouminate:
       command: hallouminate
       args: ["serve"]
+    # Doop design canvas (hosted). Streamable HTTP with OAuth: no secret here.
+    # Sign in once with `codex mcp login doop`.
+    doop:
+      url: https://doop.design/mcp
 
   # ── ~/.codex/agents selection (agents/agent_definitions/) ────────────────
   # Rendered to <name>.toml from agents/registry.yaml metadata at assembly
