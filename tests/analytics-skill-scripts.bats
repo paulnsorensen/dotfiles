@@ -291,6 +291,7 @@ make_cohort_fixture() {
     printf '%s\n' \
         '{"type":"assistant","timestamp":"2026-08-01T09:00:00Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g1","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth","snippet_chars":1}}]}}' \
         '{"type":"assistant","timestamp":"2026-08-01T09:00:10Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g2","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth again","corpus":"repo:proj:wiki"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:00:20Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"r1","name":"Read","input":{"file_path":"/work/proj/.hallouminate/wiki/auth.md"}}]}}' \
         '{"type":"user","timestamp":"2026-08-01T11:00:00Z","sessionId":"s9","cwd":"/work/proj","message":{"content":"text only, no tools"}}' \
         '{"type":"assistant","timestamp":"2026-08-01T11:00:05Z","sessionId":"s9","cwd":"/work/proj","message":{"content":[{"type":"text","text":"answer"}]}}' \
         >> "$CLAUDE_CONFIG_DIR/projects/proj/session.jsonl"
@@ -298,23 +299,28 @@ make_cohort_fixture() {
     run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % claude
     [ "$status" -eq 0 ] || { echo "$output"; false; }
     assert_contains "$output" "## Grounding: hallouminate ground"
-    # Reach counts every scoped session, including the tool-free session s9.
-    assert_contains "$output" '| claude | 3 | 1 | 33.3 | 2 |'
-    assert_contains "$output" '| 2 | 1 |'
-    assert_contains "$output" '| 2 | 1 | 1 | 1 |'
-    assert_contains "$output" '| 1 | 0 | 0 | 0 |'
+    # Reach lists every scoped session; the percentage uses sessions with tool calls.
+    assert_contains "$output" '| claude | 3 | 2 | 1 | 50.0 | 2 |'
+    assert_contains "$output" '| claude | main | 2 | 1 |'
+    # Two single-ground turns in a row: one ground turn follows another.
+    assert_contains "$output" '| claude | main | 2 | 0 | 1 |'
+    assert_contains "$output" '| claude | 2 | 0 | 1 | 1 | 1 |'
+    assert_contains "$output" '| claude | 1 | 1 | 1 | 0 |'
+    assert_contains "$output" '| claude | 1 | 0 | 0 | 0 | 0 |'
 }
 
-@test "grounding domain excludes harnesses without MCP calls and counts named codex calls" {
+@test "grounding domain counts codex code-mode calls nested in exec" {
     make_fixture
     add_codex_token_fixture
     run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % codex
     [ "$status" -eq 0 ] || { echo "$output"; false; }
-    assert_contains "$output" '| codex |'
+    # A codex log with no MCP call is excluded, not reported as "never grounds".
+    assert_contains "$output" $'| harness |\n| --- |\n| codex |'
     mkdir -p "$CODEX_HOME/sessions/2026/05/31"
     printf '%s\n' \
         '{"timestamp":"2026-05-31T11:00:00Z","type":"session_meta","payload":{"id":"cx2","cwd":"/work/proj"}}' \
-        '{"timestamp":"2026-05-31T11:00:01Z","type":"response_item","payload":{"type":"function_call","name":"mcp__hallouminate__ground","arguments":"{\"query\":\"auth\"}","call_id":"c1"}}' \
+        '{"timestamp":"2026-05-31T11:00:01Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"x1","input":"text(await tools.mcp__hallouminate__ground({query:\"a (b)\", top_files:3}))\ntext(await tools.mcp__hallouminate__ground({query:\"c\", corpus:\"repo:proj:wiki\"}))"}}' \
+        '{"timestamp":"2026-05-31T11:00:02Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"x2","input":"text(await tools.mcp__tilth__tilth_write({edits:[]}))"}}' \
         > "$CODEX_HOME/sessions/2026/05/31/rollout-ground.jsonl"
     unset SESSIONS_DB
     "${PACKAGE_CLI[@]}" ingest --force >/dev/null
@@ -322,7 +328,12 @@ make_cohort_fixture() {
     SESSIONS_DB="$(package_fixture_db)"
     run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % codex
     [ "$status" -eq 0 ] || { echo "$output"; false; }
-    assert_contains "$output" '| codex | 2 | 1 | 50.0 | 1 |'
+    assert_contains "$output" '| codex | 2 | 1 | 1 | 100.0 | 2 |'
+    # Both nested calls sit in one exec turn.
+    assert_contains "$output" '| codex | main | 1 | 2 | 0 |'
+    # The query with a parenthesis still yields its top_files argument.
+    assert_contains "$output" '| codex | 2 | 1 | 0 | 0 | 1 |'
+    assert_contains "$output" '| codex | 1 | 0 | 0 | 0 | 0 |'
 }
 
 @test "fix recommendations retain the signal caveat" {

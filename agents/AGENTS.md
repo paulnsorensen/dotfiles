@@ -63,6 +63,8 @@ These rules also bind sub-agents.
 In Claude and Codex, hooks block host Read and Write and shell readers such as `cat`, `grep`, `sed`, `awk`, and `tail`.
 There, use `tilth_read`, `tilth_search`, and `tilth_write`, also for skill references and other worktrees.
 Pass hallouminate `corpus` explicitly; get the name from `list_corpora`.
+In a repository with its own wiki, pass `repo:<name>:wiki`; flat corpora miss worktree pages.
+After `hallouminate: not configured for this repo`, stop grounding there; do not retry.
 Guard shell `jq` iteration with `.[]?` or `// []`.
 
 ## Evidence
