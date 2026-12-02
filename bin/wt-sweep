@@ -217,6 +217,14 @@ load_t3_owned() {
             "select distinct worktree_path from projection_threads where worktree_path is not null and archived_at is null and deleted_at is null" \
             2>/dev/null | sed 's:/*$::')"; then
         T3_OWNED+="${rows}"$'\n'
+        # T3 may store a path that crosses a symlink (macOS /var). Also list
+        # the physical path, which is what git and is_t3_owned compare.
+        local row phys
+        while IFS= read -r row; do
+            [[ -n "$row" ]] || continue
+            phys="$(cd -P "$row" 2>/dev/null && pwd)" || continue
+            [[ "$phys" == "$row" ]] || T3_OWNED+="${phys}"$'\n'
+        done <<<"$rows"
     else
         T3_ALL_OWNED=true
         echo -e "${YELLOW}warning: cannot read T3 state DB ${T3_DB}; every worktree under ${T3_ROOT} counts as owned${RESET}" >&2
