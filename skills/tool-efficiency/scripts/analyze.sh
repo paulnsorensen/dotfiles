@@ -294,6 +294,9 @@ d_grounding() {
             ELSE 'other' END"
     # k: one row per direct tool call or nested code-mode call, with its kind,
     # its turn (claude message id, else the call id), and its origin.
+    # Code-mode calls come from splitting the exec code at each `tools.` token,
+    # so a call nested in another call's arguments keeps its own row. Options
+    # are read by key position; a non-literal argument leaves the corpus unknown.
     local gcte="WITH obs AS (
             SELECT DISTINCT harness FROM mcp_calls
             UNION SELECT DISTINCT harness FROM tool_uses
@@ -310,14 +313,26 @@ d_grounding() {
         calls AS (SELECT * FROM tool_uses WHERE harness IN (SELECT harness FROM obs)),
         ev AS (
             SELECT harness, sessionId, tool_use_id, timestamp, tool_name AS n,
-                   coalesce(input::VARCHAR, '') AS txt, false AS nested
+                   coalesce(input::VARCHAR, '') AS txt, false AS nested,
+                   json_extract(input, '\$.top_files') IS NOT NULL AS set_top,
+                   json_extract(input, '\$.snippet_chars') IS NOT NULL AS set_snip,
+                   try_cast(json_extract_string(input, '\$.snippet_chars') AS INTEGER) AS snip,
+                   CASE WHEN json_extract_string(input, '\$.corpus') IS NOT NULL THEN 'set' ELSE 'missing' END AS corpus_arg
             FROM calls WHERE NOT (tool_name = 'exec' AND regexp_matches(coalesce(bash_cmd, ''), '$site'))
             UNION ALL
             SELECT harness, sessionId, tool_use_id, timestamp,
-                   regexp_extract(m, 'tools\.([A-Za-z0-9_]+)', 1), m, true
+                   regexp_extract(f, '^([A-Za-z0-9_]+)\(', 1), f, true,
+                   regexp_matches(f, '[{,]\s*top_files\s*:'),
+                   regexp_matches(f, '[{,]\s*snippet_chars\s*:'),
+                   try_cast(regexp_extract(f, '[{,]\s*snippet_chars\s*:\s*([0-9]+)', 1) AS INTEGER),
+                   CASE WHEN regexp_matches(f, '[{,]\s*corpus\s*:\s*(null|undefined)\s*[,}]') THEN 'missing'
+                        WHEN regexp_matches(f, '[{,]\s*corpus\s*[:,}]') THEN 'set'
+                        WHEN regexp_matches(f, '^[A-Za-z0-9_]+\(\s*\{') THEN 'missing'
+                        ELSE 'unknown' END
             FROM (SELECT harness, sessionId, tool_use_id, timestamp,
-                         unnest(regexp_extract_all(bash_cmd, '${site}(\{[^}]*\}|[^)]*)')) AS m
+                         unnest(string_split_regex(bash_cmd, 'tools\.')[2:]) AS f
                   FROM calls WHERE tool_name = 'exec' AND regexp_matches(coalesce(bash_cmd, ''), '$site'))
+            WHERE regexp_matches(f, '^[A-Za-z0-9_]+\(')
         ),
         k AS (
             SELECT ev.*, $kind AS kind, coalesce(m.mid, ev.tool_use_id) AS turn,
@@ -369,8 +384,10 @@ d_grounding() {
          FROM seq GROUP BY harness, origin HAVING count(*) FILTER (WHERE ng > 0) > 0
          ORDER BY harness, origin;"
     echo
-    echo "### Wiki reads after the first ground (read_markdown, or a file read under a hit directory or .hallouminate/wiki)"
-    run "$gcte, fg AS (SELECT harness, sessionId, min(timestamp) AS t0 FROM k WHERE kind = 'ground' GROUP BY harness, sessionId),
+    echo "### Wiki reads after the first ground turn (read_markdown, or a file read under a hit directory or .hallouminate/wiki)"
+    echo "A read in the same turn or exec as the first ground has no known order, so it counts only in read_in_first_ground_turn."
+    run "$gcte, fg AS (SELECT harness, sessionId, min(timestamp) AS t0, arg_min(turn, timestamp) AS turn0
+                FROM k WHERE kind = 'ground' GROUP BY harness, sessionId),
          hits AS (
              SELECT DISTINCT harness, sessionId, regexp_replace(p, '/[^/]+\$', '') AS dir
              FROM (SELECT k.harness, k.sessionId, unnest(regexp_extract_all(tr.content, '\"(/[^\"]+\.md)\"', 1)) AS p
@@ -378,24 +395,27 @@ d_grounding() {
                      ON tr.harness = k.harness AND tr.sessionId = k.sessionId AND tr.tool_use_id = k.tool_use_id
                    WHERE k.kind = 'ground')),
          reads AS (
-             SELECT r.harness, r.sessionId, r.kind
-             FROM k r JOIN fg ON fg.harness = r.harness AND fg.sessionId = r.sessionId AND r.timestamp >= fg.t0
+             SELECT r.harness, r.sessionId, r.kind, r.turn = fg.turn0 AS same_turn
+             FROM k r JOIN fg ON fg.harness = r.harness AND fg.sessionId = r.sessionId
+                             AND (r.timestamp >= fg.t0 OR r.turn = fg.turn0)
              WHERE r.kind = 'read_markdown'
                 OR (r.kind = 'file_read' AND (r.txt LIKE '%.hallouminate/wiki/%'
                     OR EXISTS (SELECT 1 FROM hits h WHERE h.harness = r.harness AND h.sessionId = r.sessionId
                                AND r.txt LIKE '%' || h.dir || '/%'))))
          SELECT fg.harness, count(*) AS grounding_sessions,
-                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId)) AS read_wiki_after,
-                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND x.kind = 'file_read')) AS via_file_read,
-                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND x.kind = 'read_markdown')) AS via_read_markdown
+                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND NOT x.same_turn)) AS read_wiki_after,
+                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND NOT x.same_turn AND x.kind = 'file_read')) AS via_file_read,
+                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND NOT x.same_turn AND x.kind = 'read_markdown')) AS via_read_markdown,
+                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND x.same_turn)) AS read_in_first_ground_turn
          FROM fg GROUP BY fg.harness ORDER BY fg.harness;"
     echo
-    echo "### Output tuning: calls that set result caps, and calls with no corpus"
+    echo "### Output tuning: calls that set result caps, and the corpus argument (unknown = dynamic argument)"
     run "$gcte SELECT harness, count(*) AS calls,
-                count(*) FILTER (WHERE regexp_matches(txt, 'top_files\"?\s*:')) AS set_top_files,
-                count(*) FILTER (WHERE regexp_matches(txt, 'snippet_chars\"?\s*:')) AS set_snippet_chars,
-                count(*) FILTER (WHERE try_cast(regexp_extract(txt, 'snippet_chars\"?\s*:\s*([0-9]+)', 1) AS INTEGER) <= 1) AS snippet_chars_le_1,
-                count(*) FILTER (WHERE NOT regexp_matches(txt, 'corpus')) AS no_corpus
+                count(*) FILTER (WHERE set_top) AS set_top_files,
+                count(*) FILTER (WHERE set_snip) AS set_snippet_chars,
+                count(*) FILTER (WHERE snip <= 1) AS snippet_chars_le_1,
+                count(*) FILTER (WHERE corpus_arg = 'missing') AS no_corpus,
+                count(*) FILTER (WHERE corpus_arg = 'unknown') AS corpus_unknown
          FROM k WHERE kind = 'ground' GROUP BY harness ORDER BY harness;"
     echo
     echo "### Order against the first edit in the session"

@@ -289,9 +289,10 @@ make_cohort_fixture() {
 @test "grounding domain counts hallouminate ground calls and their order" {
     make_fixture
     printf '%s\n' \
-        '{"type":"assistant","timestamp":"2026-08-01T09:00:00Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g1","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth","snippet_chars":1}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:00:00Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g1","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"how does corpus selection work","snippet_chars":1}}]}}' \
         '{"type":"assistant","timestamp":"2026-08-01T09:00:10Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g2","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth again","corpus":"repo:proj:wiki"}}]}}' \
         '{"type":"assistant","timestamp":"2026-08-01T09:00:20Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"r1","name":"Read","input":{"file_path":"/work/proj/.hallouminate/wiki/auth.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T12:00:00Z","sessionId":"s5","cwd":"/work/proj","message":{"id":"m5","content":[{"type":"tool_use","id":"g5","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"x","corpus":"repo:proj:wiki"}},{"type":"tool_use","id":"r5","name":"Read","input":{"file_path":"/work/proj/.hallouminate/wiki/x.md"}}]}}' \
         '{"type":"user","timestamp":"2026-08-01T11:00:00Z","sessionId":"s9","cwd":"/work/proj","message":{"content":"text only, no tools"}}' \
         '{"type":"assistant","timestamp":"2026-08-01T11:00:05Z","sessionId":"s9","cwd":"/work/proj","message":{"content":[{"type":"text","text":"answer"}]}}' \
         >> "$CLAUDE_CONFIG_DIR/projects/proj/session.jsonl"
@@ -300,13 +301,15 @@ make_cohort_fixture() {
     [ "$status" -eq 0 ] || { echo "$output"; false; }
     assert_contains "$output" "## Grounding: hallouminate ground"
     # Reach lists every scoped session; the percentage uses sessions with tool calls.
-    assert_contains "$output" '| claude | 3 | 2 | 1 | 50.0 | 2 |'
-    assert_contains "$output" '| claude | main | 2 | 1 |'
+    assert_contains "$output" '| claude | 4 | 3 | 2 | 66.7 | 3 |'
+    assert_contains "$output" '| claude | main | 3 | 2 |'
     # Two single-ground turns in a row: one ground turn follows another.
-    assert_contains "$output" '| claude | main | 2 | 0 | 1 |'
-    assert_contains "$output" '| claude | 2 | 0 | 1 | 1 | 1 |'
-    assert_contains "$output" '| claude | 1 | 1 | 1 | 0 |'
-    assert_contains "$output" '| claude | 1 | 0 | 0 | 0 | 0 |'
+    assert_contains "$output" '| claude | main | 3 | 0 | 1 |'
+    # A query that mentions corpus still counts as a call with no corpus.
+    assert_contains "$output" '| claude | 3 | 0 | 1 | 1 | 1 | 0 |'
+    # s1 reads in a later turn; s5 reads in the ground turn and is not a follow-up.
+    assert_contains "$output" '| claude | 2 | 1 | 1 | 0 | 1 |'
+    assert_contains "$output" '| claude | 1 | 0 | 0 | 1 | 0 |'
 }
 
 @test "grounding domain counts codex code-mode calls nested in exec" {
@@ -319,7 +322,7 @@ make_cohort_fixture() {
     mkdir -p "$CODEX_HOME/sessions/2026/05/31"
     printf '%s\n' \
         '{"timestamp":"2026-05-31T11:00:00Z","type":"session_meta","payload":{"id":"cx2","cwd":"/work/proj"}}' \
-        '{"timestamp":"2026-05-31T11:00:01Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"x1","input":"text(await tools.mcp__hallouminate__ground({query:\"a (b)\", top_files:3}))\ntext(await tools.mcp__hallouminate__ground({query:\"c\", corpus:\"repo:proj:wiki\"}))"}}' \
+        '{"timestamp":"2026-05-31T11:00:01Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"x1","input":"text(await tools.mcp__hallouminate__ground({query:\"how {id} works (b)\", top_files:3}))\ntext(await tools.mcp__hallouminate__ground({query:\"c\", corpus:\"repo:proj:wiki\"}))\ntext(await tools.mcp__hallouminate__read_markdown({path: await tools.mcp__hallouminate__ground({query:\"d\"})}))"}}' \
         '{"timestamp":"2026-05-31T11:00:02Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"x2","input":"text(await tools.mcp__tilth__tilth_write({edits:[]}))"}}' \
         > "$CODEX_HOME/sessions/2026/05/31/rollout-ground.jsonl"
     unset SESSIONS_DB
@@ -328,11 +331,13 @@ make_cohort_fixture() {
     SESSIONS_DB="$(package_fixture_db)"
     run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % codex
     [ "$status" -eq 0 ] || { echo "$output"; false; }
-    assert_contains "$output" '| codex | 2 | 1 | 1 | 100.0 | 2 |'
-    # Both nested calls sit in one exec turn.
-    assert_contains "$output" '| codex | main | 1 | 2 | 0 |'
-    # The query with a parenthesis still yields its top_files argument.
-    assert_contains "$output" '| codex | 2 | 1 | 0 | 0 | 1 |'
+    assert_contains "$output" '| codex | 2 | 1 | 1 | 100.0 | 3 |'
+    # All three nested calls sit in one exec turn, including the call nested in read_markdown.
+    assert_contains "$output" '| codex | main | 1 | 3 | 0 |'
+    # A brace or parenthesis in the query still yields its top_files argument.
+    assert_contains "$output" '| codex | 3 | 1 | 0 | 0 | 2 | 0 |'
+    # read_markdown in the same exec as the first ground is not a follow-up read.
+    assert_contains "$output" '| codex | 1 | 0 | 0 | 0 | 1 |'
     assert_contains "$output" '| codex | 1 | 0 | 0 | 0 | 0 |'
 }
 
