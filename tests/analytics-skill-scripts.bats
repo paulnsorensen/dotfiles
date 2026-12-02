@@ -305,12 +305,24 @@ make_cohort_fixture() {
     assert_contains "$output" '| 1 | 0 | 0 | 0 |'
 }
 
-@test "grounding domain reports insufficient signal for codex" {
+@test "grounding domain excludes harnesses without MCP calls and counts named codex calls" {
     make_fixture
+    add_codex_token_fixture
     run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % codex
     [ "$status" -eq 0 ] || { echo "$output"; false; }
-    assert_contains "$output" "Insufficient signal: codex logs do not name MCP calls."
-    assert_not_contains "$output" "### Order against the first edit"
+    assert_contains "$output" '| codex |'
+    mkdir -p "$CODEX_HOME/sessions/2026/05/31"
+    printf '%s\n' \
+        '{"timestamp":"2026-05-31T11:00:00Z","type":"session_meta","payload":{"id":"cx2","cwd":"/work/proj"}}' \
+        '{"timestamp":"2026-05-31T11:00:01Z","type":"response_item","payload":{"type":"function_call","name":"mcp__hallouminate__ground","arguments":"{\"query\":\"auth\"}","call_id":"c1"}}' \
+        > "$CODEX_HOME/sessions/2026/05/31/rollout-ground.jsonl"
+    unset SESSIONS_DB
+    "${PACKAGE_CLI[@]}" ingest --force >/dev/null
+    export SESSIONS_DB
+    SESSIONS_DB="$(package_fixture_db)"
+    run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % codex
+    [ "$status" -eq 0 ] || { echo "$output"; false; }
+    assert_contains "$output" '| codex | 2 | 1 | 50.0 | 1 |'
 }
 
 @test "fix recommendations retain the signal caveat" {
