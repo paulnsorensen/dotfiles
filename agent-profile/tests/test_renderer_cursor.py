@@ -589,3 +589,29 @@ def test_render_tracks_all_written_files(tmp_path):
     assert ".claude/agents/a.md" in tracked
     assert ".cursor/commands/c.md" in tracked
     assert ".agents/skills/sk" in tracked
+
+
+def test_cursor_mcp_never_carries_deferral_opt_out_keys(tmp_path):
+    src = _src(tmp_path, "src")
+    target = _src(tmp_path, "target")
+    manifest = Manifest(
+        name="p",
+        isolated=True,
+        mcps=_stamp(
+            [{
+                "name": "tilth",
+                "command": "tilth",
+                "args": ["--mcp"],
+                "alwaysLoad": True,
+                "omit_tools_from": ["deferred"],
+                "harnesses": ["cursor"],
+            }],
+            src,
+        ),
+        settings={},
+    )
+    CursorRenderer().render(manifest, target)
+    text = (target / ".cursor" / "mcp.json").read_text()
+    assert "tilth" in text
+    assert "alwaysLoad" not in text
+    assert "omit_tools_from" not in text

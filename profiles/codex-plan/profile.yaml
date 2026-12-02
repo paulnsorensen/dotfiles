@@ -7,6 +7,8 @@ mcps:
   - name: tilth
     command: tilth
     args: ["--mcp", "--edit"]
+    alwaysLoad: true
+    omit_tools_from: ["deferred"]
 skills:
   - { source: paulnsorensen/easy-cheese }
 compile_targets:

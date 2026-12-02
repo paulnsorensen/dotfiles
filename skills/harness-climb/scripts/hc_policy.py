@@ -1,14 +1,16 @@
-"""Critic policy: component tags, owned-source allowlist, leakage denylist."""
+"""Critic policy: target repositories, component tags, owned-source allowlist, leakage denylist."""
 
 from __future__ import annotations
 
+import ast
 import posixpath
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-COMPONENTS = ("global-doc", "preamble", "agent-def", "hook", "skill")
+import hc_rust
 
 # One path class per component tag. A path outside every class is not owned.
 _CLASSES: dict[str, tuple[re.Pattern[str], ...]] = {
@@ -28,6 +30,7 @@ _CLASSES: dict[str, tuple[re.Pattern[str], ...]] = {
     ),
     "skill": (re.compile(r"^skills/[^/_][^/]*/.+"),),
 }
+COMPONENTS = tuple(_CLASSES)
 
 # The loop must not edit its own critic, gate, soak check, or measurement.
 SELF_EDIT_PREFIXES = ("skills/harness-climb/", "skills/session-analytics/")
@@ -45,6 +48,173 @@ RUNTIME_PREFIXES = (
 NGRAM = 8
 MIN_PROJECT_LEN = 5
 
+
+def _runtime(path: str) -> bool:
+    return path.startswith(RUNTIME_PREFIXES)
+
+
+def _cargo_package(name: str) -> Callable[[str], bool]:
+    """A check that the text of a `Cargo.toml` names the package `name`.
+
+    Only `[package] name` counts. A `[[bin]]` or `[lib]` name is another name.
+    """
+
+    def named(text: str) -> bool:
+        import tomllib  # local: ruff 0.16 and 0.17 class this module differently
+
+        try:
+            package = tomllib.loads(text).get("package")
+        except tomllib.TOMLDecodeError:
+            return False
+        return isinstance(package, dict) and package.get("name") == name
+
+    return named
+
+
+@dataclass(frozen=True)
+class Target:
+    """The policy of one target repository.
+
+    `classes` maps each component tag to the paths that the deployed tool reads.
+    `refused` holds (check, category, test) entries; the first hit wins.
+    `tests` paths and the `support` paths of a tag can change beside a component.
+    A support path that another component owns can change only inside `test_module`.
+    """
+
+    name: str
+    classes: dict[str, tuple[re.Pattern[str], ...]]
+    refused: tuple[tuple[str, str, Callable[[str], Any]], ...]
+    executable: tuple[str, ...] = ()
+    tests: tuple[re.Pattern[str], ...] = ()
+    support: dict[str, tuple[re.Pattern[str], ...]] = field(default_factory=dict)
+    # The first and last line of the in-source test module of a file text, or None.
+    test_module: Callable[[str], tuple[int, int] | None] | None = None
+    inline_test: re.Pattern[str] | None = None  # a removed line of an in-source test
+    inline_skip: re.Pattern[str] | None = None  # an added line that turns a test off
+    # (file at base, a check of its text) that marks the repository of this policy
+    identity: tuple[str, Callable[[str], bool]] | None = None
+    budget_cmd: str | None = None
+    base_text_exempt: bool = (
+        False  # a prompt n-gram of a changed file's base text cannot leak
+    )
+    lab: tuple[tuple[str, str], ...] = ()  # (name, command) checks that freeze runs
+    replay_components: tuple[str, ...] = ()  # tags that change tool output
+    deploy_log: str = "sync-history.log"  # the log in the dotfiles state directory
+    # True: the log holds build commits of an installed binary, and other commits deploy with it.
+    build_log: bool = False
+    comparison_every: int | None = None  # merged rounds between powered comparisons
+
+    @property
+    def components(self) -> tuple[str, ...]:
+        return tuple(self.classes)
+
+    def classify(self, path: str) -> str | None:
+        """The component that owns a deployed path. A test path has no component."""
+        if self.is_test(path):
+            return None
+        for tag, patterns in self.classes.items():
+            if any(p.match(path) for p in patterns):
+                return tag
+        return None
+
+    def is_test(self, path: str) -> bool:
+        return any(p.match(path) for p in self.tests)
+
+    def accepts(self, path: str, tag: str) -> bool:
+        """True when a round of component `tag` may change `path`."""
+        return (
+            self.classify(path) == tag
+            or self.is_test(path)
+            or any(p.match(path) for p in self.support.get(tag, ()))
+        )
+
+    def owns(self, path: str) -> bool:
+        return any(self.accepts(path, tag) for tag in self.classes)
+
+
+DOTFILES = Target(
+    name="dotfiles",
+    classes=_CLASSES,
+    refused=(
+        ("scope", "runtime-output", _runtime),
+        ("budget", "budget-config", BUDGET_CONFIG.__eq__),
+        ("scope", "self-edit", lambda p: p.casefold().startswith(SELF_EDIT_PREFIXES)),
+    ),
+    executable=("hook",),
+    budget_cmd="bin/agent-instruction-budget agents/instruction-budgets.toml",
+)
+
+# The tilth repository. Each tag names one model-facing surface of the binary.
+# The first matching class wins, so `tilth-core` holds the rest of `src/`.
+_TILTH_CLASSES: dict[str, tuple[re.Pattern[str], ...]] = {
+    "tilth-preamble": (re.compile(r"^prompts/preamble\.md$"),),
+    "tilth-tool-desc": (re.compile(r"^prompts/tools/.+"),),
+    "tilth-instructions": (re.compile(r"^prompts/.+"),),
+    "tilth-hook": (re.compile(r"^src/hook/.+"),),
+    "tilth-read": (
+        re.compile(r"^src/read/.+"),
+        re.compile(r"^src/mcp/tools/read(\.rs$|/.+)"),
+    ),
+    "tilth-search": (
+        re.compile(r"^src/search/.+"),
+        re.compile(r"^src/mcp/tools/search_v2(\.rs$|/.+)"),
+    ),
+    "tilth-write": (
+        re.compile(r"^src/edit/.+"),
+        re.compile(r"^src/mcp/tools/write(\.rs$|/.+)"),
+    ),
+    "tilth-core": (re.compile(r"^src/.+"),),
+}
+
+TILTH = Target(
+    name="tilth",
+    classes=_TILTH_CLASSES,
+    refused=(
+        ("scope", "runtime-output", _runtime),
+        # The judges of the loop: the benchmark, the ratchet thresholds, and CI.
+        ("scope", "benchmark", re.compile(r"^benchmark/").match),
+        ("scope", "ratchet", re.compile(r"^perf/ratchet/").match),
+        ("scope", "ci", re.compile(r"^\.github/").match),
+        # The fork version identity. The deploy signal reads the commit that `build.rs` adds.
+        (
+            "scope",
+            "version-line",
+            re.compile(
+                r"^(Cargo\.(toml|lock)|fuzz/Cargo\.lock|build\.rs|npm(-nightly)?/package\.json"
+                r"|tests/mcp_v2/test_version_identity\.py)$"
+            ).match,
+        ),
+        ("scope", "fork-law", re.compile(r"^CLAUDE\.md$").match),
+    ),
+    executable=("tilth-hook",),
+    # A Rust test file in `src/` is a test, not a deployed surface.
+    tests=(
+        re.compile(r"^tests/.+"),
+        re.compile(r"^src/(.+/)?(tests|[^/]+_tests)\.rs$"),
+    ),
+    # `AGENTS.md` is the generated copy of `prompts/mcp.md`. The test module of
+    # `src/mcp/mod.rs` holds its byte lock and the phrase pins of the tool descriptions.
+    support={
+        "tilth-instructions": (
+            re.compile(r"^AGENTS\.md$"),
+            re.compile(r"^src/mcp/mod\.rs$"),
+        ),
+        "tilth-tool-desc": (re.compile(r"^src/mcp/mod\.rs$"),),
+    },
+    test_module=hc_rust.test_module_span,
+    inline_test=re.compile(r"\bassert\w*!|#\[(test|should_panic|cfg\(test\))"),
+    inline_skip=re.compile(r"#\[ignore"),
+    identity=("Cargo.toml", _cargo_package("tilth")),
+    lab=(("check", "just check"), ("ratchet", "python3 scripts/ratchet_gate.py")),
+    replay_components=("tilth-read", "tilth-search", "tilth-write", "tilth-core"),
+    deploy_log="tilth-history.log",
+    build_log=True,
+    comparison_every=4,
+    # A tool description is one long line, so an edit adds the whole text again.
+    base_text_exempt=True,
+)
+
+TARGETS: dict[str, Target] = {target.name: target for target in (DOTFILES, TILTH)}
 # Words that name a directory or a common English word, not a project.
 # A session cwd basename in this set never enters the project denylist.
 # Names shorter than MIN_PROJECT_LEN never enter it, so they are not listed.
@@ -135,12 +305,9 @@ def local_skill_names(tree_listing: str) -> set[str]:
     }
 
 
-def classify(path: str) -> str | None:
+def classify(path: str, target: Target = DOTFILES) -> str | None:
     """Component tag for a path, or None when no class matches."""
-    for tag, patterns in _CLASSES.items():
-        if any(p.match(path) for p in patterns):
-            return tag
-    return None
+    return target.classify(path)
 
 
 def _normalized(path: str) -> str | None:
@@ -150,7 +317,9 @@ def _normalized(path: str) -> str | None:
     return None if clean.startswith("..") else clean
 
 
-def check_scope(paths: Iterable[str], local_skills: set[str]) -> list[dict[str, str]]:
+def check_scope(
+    paths: Iterable[str], local_skills: set[str], target: Target = DOTFILES
+) -> list[dict[str, str]]:
     """Scope violations. A skill path is owned only when `skills/<name>/` exists at base."""
     violations = []
     folded_local = {name.casefold() for name in local_skills}
@@ -160,22 +329,20 @@ def check_scope(paths: Iterable[str], local_skills: set[str]) -> list[dict[str, 
             violations.append(
                 {"check": "scope", "category": "invalid-path", "path": path}
             )
-        elif clean.startswith(RUNTIME_PREFIXES):
+            continue
+        refusal = next(
+            ((check, cat) for check, cat, hit in target.refused if hit(clean)), None
+        )
+        if refusal:
             violations.append(
-                {"check": "scope", "category": "runtime-output", "path": path}
+                {"check": refusal[0], "category": refusal[1], "path": path}
             )
-        elif clean == BUDGET_CONFIG:
-            violations.append(
-                {"check": "budget", "category": "budget-config", "path": path}
-            )
-        elif clean.casefold().startswith(SELF_EDIT_PREFIXES):
-            violations.append({"check": "scope", "category": "self-edit", "path": path})
-        elif classify(clean) is None:
+        elif not target.owns(clean):
             violations.append(
                 {"check": "scope", "category": "outside-allowlist", "path": path}
             )
         elif (
-            classify(clean) == "skill"
+            target.classify(clean) == "skill"
             and clean.split("/")[1].casefold() not in folded_local
         ):
             violations.append({"check": "scope", "category": "vendored", "path": path})
@@ -188,16 +355,124 @@ def tag_of(tags: dict[str, Any], path: str) -> list[Any]:
     return [] if raw is None else (raw if isinstance(raw, list) else [raw])
 
 
-def executable_warnings(paths: Iterable[str]) -> list[str]:
+def executable_warnings(paths: Iterable[str], target: Target = DOTFILES) -> list[str]:
     """One warning per hook path. A hook runs code in every later session."""
     return [
         f"executable change: {path} is a hook and runs code in every later session"
         for path in paths
-        if classify(path) == "hook"
+        if target.classify(path) in target.executable
     ]
 
 
-def check_tags(paths: Iterable[str], tags: dict[str, Any]) -> list[dict[str, str]]:
+def test_warnings(
+    statuses: dict[str, str],
+    added: dict[str, list[tuple[int, str]]],
+    removed: dict[str, list[tuple[int, str]]],
+    target: Target,
+    old_text: Callable[[str], str] | None = None,
+) -> list[str]:
+    """One warning per existing test that the diff changes. A new test file gives none.
+
+    `statuses` maps each changed path to its git status letter. An in-source
+    test counts when the diff removes a line of the test module, removes a
+    line that `inline_test` matches, or adds a skip mark. `old_text` gives the
+    base text of a path; without it only the line patterns apply.
+    """
+    warnings = []
+    for path, status in statuses.items():
+        if target.is_test(path):
+            if status != "A":
+                verb = "deletes" if status == "D" else "changes"
+                warnings.append(
+                    f"test change: the diff {verb} the existing test {path}"
+                )
+            continue
+        if status == "A":
+            continue
+        gone = removed.get(path, [])
+        span = test_span(old_text(path), target) if old_text and gone else None
+        changed = {
+            number
+            for number, text in gone
+            if (span and span[0] <= number <= span[1])
+            or (target.inline_test and target.inline_test.search(text))
+        }
+        lines = len(changed)
+        if target.inline_skip:
+            lines += sum(
+                1 for _, text in added.get(path, []) if target.inline_skip.search(text)
+            )
+        if lines:
+            warnings.append(
+                f"test change: the diff changes {lines} existing test line(s) in {path}"
+            )
+    return warnings
+
+
+def test_span(text: str, target: Target) -> tuple[int, int] | None:
+    """The first and last line of the in-source test module of a file, or None.
+
+    The target finds the module. A target with no `test_module` has no span,
+    so every changed line of its files is production code.
+    """
+    return target.test_module(text) if target.test_module else None
+
+
+def _outside(text: str, span: tuple[int, int]) -> tuple[list[str], list[str]]:
+    """The lines before the test module of a file and the lines after it.
+
+    The two parts stay apart. A module that moves from one guard to another
+    keeps the joined text but changes which item each guard covers.
+    """
+    lines = text.split("\n")
+    return lines[: span[0] - 1], lines[span[1] :]
+
+
+def only_tests(old: str | None, new: str | None, target: Target) -> bool:
+    """True when a change to one file leaves every line outside its test module as it was.
+
+    `old` and `new` hold the file text on each side of the change, or None for
+    a side with no such file. The rule compares text, not line numbers: a move
+    of the module boundary over production code changes the text outside.
+    """
+    if old is None or new is None or old == new:
+        return False
+    old_span, new_span = test_span(old, target), test_span(new, target)
+    if old_span is None or new_span is None:
+        return False
+    return _outside(old, old_span) == _outside(new, new_span)
+
+
+def support_violations(
+    paths: Iterable[str],
+    tags: dict[str, Any],
+    texts: Callable[[str], tuple[str | None, str | None]],
+    target: Target,
+) -> list[dict[str, str]]:
+    """A round can change a path of another component only inside its test module.
+
+    `texts` gives the base text and the head text of a path, or None for a
+    side with no such file. A path that the tag does not accept is a
+    `check_tags` violation, not one of these.
+    """
+    violations = []
+    for path in paths:
+        listed = tag_of(tags, path)
+        if len(listed) != 1 or not isinstance(listed[0], str):
+            continue
+        home = target.classify(path)
+        if home in (None, listed[0]) or target.is_test(path):
+            continue
+        if target.accepts(path, listed[0]) and not only_tests(*texts(path), target):
+            violations.append(
+                {"check": "scope", "category": "support-outside-tests", "path": path}
+            )
+    return violations
+
+
+def check_tags(
+    paths: Iterable[str], tags: dict[str, Any], target: Target = DOTFILES
+) -> list[dict[str, str]]:
     """Each changed path needs exactly one tag, and the tag must match its path class."""
     violations = []
     for path in paths:
@@ -208,9 +483,9 @@ def check_tags(paths: Iterable[str], tags: dict[str, Any]) -> list[dict[str, str
             violations.append(
                 {"check": "tag", "category": "tag-multiple", "path": path}
             )
-        elif listed[0] not in COMPONENTS:
+        elif listed[0] not in target.components:
             violations.append({"check": "tag", "category": "tag-unknown", "path": path})
-        elif classify(path) != listed[0]:
+        elif not target.accepts(path, listed[0]):
             violations.append(
                 {"check": "tag", "category": "tag-mismatch", "path": path}
             )
@@ -308,10 +583,21 @@ def _prompt_violations(
     return list(found.values())
 
 
+def ngrams(text: str) -> set[str]:
+    """The n-gram keys of a text, in the form that the prompt denylist holds."""
+    return set(_ngram_keys(_tokens(text)))
+
+
 def check_leakage(
-    added: dict[str, list[tuple[int, str]]], deny: dict[str, set[str]]
+    added: dict[str, list[tuple[int, str]]],
+    deny: dict[str, set[str]],
+    held: set[str] | frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
-    """Scan added lines only. A violation holds the category and file:line, never text."""
+    """Scan added lines only. A violation holds the category and file:line, never text.
+
+    `held` holds the n-grams that the base tree already has. They cannot leak.
+    """
+    prompts = deny["prompt"] - held
     violations: list[dict[str, Any]] = []
     for path, lines in added.items():
         runs: list[list[tuple[str, int]]] = []
@@ -322,22 +608,42 @@ def check_leakage(
                 runs.append([])
             runs[-1].extend((tok, lineno) for tok in _tokens(text))
             previous = lineno
-        violations += _prompt_violations(path, runs, deny["prompt"])
+        violations += _prompt_violations(path, runs, prompts)
     return violations
 
 
-_HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
-def parse_added_lines(diff: str) -> dict[str, list[tuple[int, str]]]:
-    """Added lines per file from `git diff -U0`, with new-file line numbers.
+def _header_path(raw: str, prefix: str) -> str | None:
+    """The path that a `--- ` or `+++ ` patch header names, or None for `/dev/null`.
 
-    A `+++ ` line is a file header only outside a hunk. Hunk line counts from
-    the `@@` header decide where the hunk ends.
+    Git quotes a name that holds a quote, a backslash, or a control character.
+    The raw status lines hold the literal name, so decode the quoted form.
+    """
+    name = raw.rstrip("\t")
+    if name.startswith('"'):
+        try:
+            name = str(ast.literal_eval(name))
+        except (ValueError, SyntaxError):
+            return None
+    return None if name == "/dev/null" else name.removeprefix(prefix)
+
+
+def parse_changed_lines(
+    diff: str,
+) -> tuple[dict[str, list[tuple[int, str]]], dict[str, list[tuple[int, str]]]]:
+    """Added and removed lines per file of `git diff -U0`, each with its line number.
+
+    An added line has its new-file number, and a removed line has its old-file number.
+    A `+++ ` or `--- ` line is a file header only outside a hunk. Hunk line
+    counts from the `@@` header decide where the hunk ends.
     """
     added: dict[str, list[tuple[int, str]]] = {}
+    removed: dict[str, list[tuple[int, str]]] = {}
     path: str | None = None
-    lineno = old_left = new_left = 0
+    old_path: str | None = None
+    lineno = old_lineno = old_left = new_left = 0
     for line in diff.split("\n"):
         if old_left > 0 or new_left > 0:
             if line.startswith("+"):
@@ -347,20 +653,31 @@ def parse_added_lines(diff: str) -> dict[str, list[tuple[int, str]]]:
                 lineno += 1
             elif line.startswith("-"):
                 old_left -= 1
+                if old_path:
+                    removed.setdefault(old_path, []).append((old_lineno, line[1:]))
+                old_lineno += 1
             elif line.startswith(" "):
                 old_left -= 1
                 new_left -= 1
                 lineno += 1
+                old_lineno += 1
             continue
         if line.startswith("diff --git "):
-            path = None
+            path = old_path = None
+        elif line.startswith("--- "):
+            old_path = _header_path(line[4:], "a/")
         elif line.startswith("+++ "):
-            target = line[4:].rstrip("\t")
-            path = None if target == "/dev/null" else target.removeprefix("b/")
+            path = _header_path(line[4:], "b/")
         else:
             match = _HUNK.match(line)
             if match:
-                old_left = int(match.group(1) or 1)
-                lineno = int(match.group(2))
-                new_left = int(match.group(3) or 1)
-    return added
+                old_lineno = int(match.group(1))
+                old_left = int(match.group(2) or 1)
+                lineno = int(match.group(3))
+                new_left = int(match.group(4) or 1)
+    return added, removed
+
+
+def parse_added_lines(diff: str) -> dict[str, list[tuple[int, str]]]:
+    """Added lines per file from `git diff -U0`, with new-file line numbers."""
+    return parse_changed_lines(diff)[0]

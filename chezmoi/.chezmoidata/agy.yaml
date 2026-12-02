@@ -150,6 +150,15 @@ agy:
     tilth:
       command: tilth
       args: ["--mcp", "--edit"]
+      # Antigravity lazy-loads MCP tools. `eager` is per tool, so each
+      # tilth tool loads up front.
+      tools:
+        tilth_read:
+          eager: true
+        tilth_search:
+          eager: true
+        tilth_write:
+          eager: true
     context7:
       command: /usr/local/libexec/dotfiles/agent-secret-proxy
       args: ["--socket", "/var/run/dotfiles-agent-secrets/context7.sock"]

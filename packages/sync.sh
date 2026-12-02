@@ -15,7 +15,7 @@ PLATFORM="$(uname)"
 MISE_CONFIG_FILE="${MISE_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml}"
 MISE_BOOTSTRAP_CONFIG_FILE="${MISE_BOOTSTRAP_CONFIG_FILE:-$SCRIPT_DIR/../chezmoi/dot_config/mise/config.toml}"
 # renovate: datasource=github-releases depName=can1357/oh-my-pi
-OMP_PIN="v19.3.0"
+OMP_PIN="v19.4.1"
 
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
@@ -477,6 +477,7 @@ sync_mise() {
 
     bump_mise_manifest "$mise_config"
     sync_t3_service "$mise_config"
+    sync_t3_protect
 
     export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
     hash -r 2>/dev/null || true

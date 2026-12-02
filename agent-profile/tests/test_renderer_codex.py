@@ -404,6 +404,61 @@ def test_codex_mcp_merges_into_config_toml(renderer, src, target):
     assert doc["mcp_servers"]["foo"]["args"] == ["-y", "foo-mcp"]
 
 
+def test_codex_mcp_carries_omit_tools_from_only(renderer, src, target):
+    """The compiled Codex entry keeps the deferral opt-out and drops the
+    Claude-only ``alwaysLoad`` key."""
+    m = _manifest(
+        src,
+        mcps=[{
+            "name": "tilth",
+            "command": "tilth",
+            "args": ["--mcp"],
+            "alwaysLoad": True,
+            "omit_tools_from": ["deferred"],
+            "harnesses": ["codex"],
+        }],
+    )
+    renderer.render(m, target)
+    doc = tomllib.loads((target / ".codex" / "config.toml").read_text())
+    assert doc["mcp_servers"]["tilth"] == {
+        "command": "tilth",
+        "args": ["--mcp"],
+        "omit_tools_from": ["deferred"],
+    }
+
+
+def test_codex_rerender_preserves_omit_tools_from(renderer, src, target):
+    m = _manifest(
+        src,
+        mcps=[{
+            "name": "tilth",
+            "command": "tilth",
+            "omit_tools_from": ["deferred"],
+            "harnesses": ["codex"],
+        }],
+    )
+    renderer.render(m, target)
+    renderer.render(m, target)
+    doc = tomllib.loads((target / ".codex" / "config.toml").read_text())
+    assert doc["mcp_servers"]["tilth"]["omit_tools_from"] == ["deferred"]
+
+
+@pytest.mark.parametrize("bad", ["deferred", [""], [1]])
+def test_codex_render_rejects_malformed_omit_tools_from(
+    renderer, src, target, bad
+):
+    m = _manifest(
+        src,
+        mcps=[{
+            "name": "tilth",
+            "command": "tilth",
+            "omit_tools_from": bad,
+            "harnesses": ["codex"],
+        }],
+    )
+    with pytest.raises(ValueError, match="omit_tools_from"):
+        renderer.render(m, target)
+
 def test_claude_only_mcp_not_written_to_config_toml(renderer, src, target):
     m = _manifest(src, mcps=[{"name": "foo", "command": "x", "harnesses": ["claude"]}])
     renderer.render(m, target)

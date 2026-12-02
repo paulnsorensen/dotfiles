@@ -54,7 +54,7 @@ setup() {
     [ "$status" -eq 0 ]
     local rendered="$output"
     run jq -c '.defaultModelSelection' <<<"$rendered"
-    [ "$output" = '{"instanceId":"codex","model":"gpt-6.1-sol","options":[{"id":"reasoningEffort","value":"high"}]}' ]
+    [ "$output" = '{"instanceId":"codex","model":"gpt-6.2-sol","options":[{"id":"reasoningEffort","value":"high"}]}' ]
     run jq -r '.providerInstances.claudeAgent.config.launchArgs' <<<"$rendered"
     [ "$output" = "--permission-mode auto --settings /home/tester/.t3/userdata/claude-settings.json" ]
     run jq -e 'has("providers") | not' <<<"$rendered"
@@ -168,7 +168,7 @@ JSON
     [ -z "$stderr" ]
     local rendered="$output"
     run jq -c '.defaultModelSelection' <<<"$rendered"
-    [ "$output" = '{"instanceId":"codex","model":"gpt-6.1-sol","options":[{"id":"reasoningEffort","value":"high"}]}' ]
+    [ "$output" = '{"instanceId":"codex","model":"gpt-6.2-sol","options":[{"id":"reasoningEffort","value":"high"}]}' ]
     run jq -c '[.projectSettingsFolded, .sidebarAutoSettleAfterDays, .defaultThreadEnvMode, .defaultTheme, .defaultThemeSetAt, .providerInstances.cursor.enabled, .providerInstances.claudeAgent.enabled, .providerInstances.opencode.config.serverUrl, .providerInstances.claudeAgent.config.customModels]' <<<"$rendered"
     [ "$output" = '[true,null,"worktree","dotfiles-theme","2026-11-01T00:00:00.000Z",false,true,"",[]]' ]
     run jq -r '.providerInstances.claudeAgent.config.launchArgs, .providerInstances.claudeAgent.config.binaryPath, .providerInstances.opencode.config.binaryPath' <<<"$rendered"
@@ -212,6 +212,129 @@ JSON
     [ -z "$stderr" ]
     run jq -e 'has("oldKey") | not' <<<"$output"
     [ "$status" -eq 0 ]
+}
+
+# Server-behavior keys that the registry owns on every OS, as T3 writes them.
+COMMON_SERVER_KEYS='{"defaultRuntimeMode":"auto","idleCompaction":"beforeCacheExpires","compactIdleThreads":true,"defaultAutoPull":true,"sidebarAutoSettleOnMerge":false,"fallbackModelSelection":{"instanceId":"codex","model":"gpt-6.2-sol","options":[{"id":"reasoningEffort","value":"high"},{"id":"serviceTier","value":"default"}]}}'
+LINUX_BACKGROUND='{"backgroundActivityProfile":"performance","backgroundActivity":{"schemaVersion":1,"profile":"performance","overrides":{}},"automaticGitFetchInterval":15000,"providerHealthRefreshInterval":60000,"workflowsEnabled":true}'
+
+# A crabbot-like live file that T3 wrote from its UI. It holds two drifted
+# Linux pins, an older fallback model, and an older favorites list.
+# It also holds a T3-owned storageCleanup sub-key.
+linux_live() {
+    cat <<'JSON'
+{
+  "automaticGitFetchInterval": 30000,
+  "backgroundActivity": {"schemaVersion": 1, "profile": "performance", "overrides": {}},
+  "backgroundActivityProfile": "balanced",
+  "compactIdleThreads": true,
+  "defaultAutoPull": true,
+  "defaultRuntimeMode": "auto",
+  "defaultThreadEnvMode": "worktree",
+  "fallbackModelSelection": {"instanceId":"codex","model":"gpt-6.1-sol","options":[{"id":"reasoningEffort","value":"high"},{"id":"serviceTier","value":"default"}]},
+  "favorites": [{"provider":"codex","model":"gpt-6-luna"},{"provider":"antigravity","model":"gemini-4-neon"}],
+  "idleCompaction": "beforeCacheExpires",
+  "projectSettingsFolded": true,
+  "providerHealthRefreshInterval": 60000,
+  "sidebarAutoSettleAfterDays": null,
+  "sidebarAutoSettleOnMerge": false,
+  "storageCleanup": {"worktreeKeepWhen": "never", "worktreeSettledAfterDays": 5, "worktreeOnDelete": true, "worktreeUnchanged": true, "browserArtifactsAfterDays": 8, "logsAfterDays": 8}
+}
+JSON
+}
+
+# A Mac-like live file: the same server-behavior keys, plus UI state, a theme,
+# and workflows that the user turned on.
+darwin_live() {
+    linux_live | jq '. + {"defaultTheme": "dotfiles-theme", "defaultThemeSetAt": "2026-11-02T05:42:26.255Z", "workflowsEnabled": true} | del(.fallbackModelSelection)'
+}
+
+# render_t3 OS: run the guard for one OS on the live JSON from stdin.
+render_t3() {
+    env CHEZMOI_SOURCE_DIR="$CZ_SRC" CHEZMOI_OS="$1" HOME=/home/tester DOTFILES_STATE_DIR="$TEST_HOME/state" sh "$SCRIPT"
+}
+
+@test "t3 linux settings pin the performance profile and workflows without drift" {
+    run --separate-stderr render_t3 linux < <(linux_live)
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    local rendered="$output"
+    run jq -e --argjson c "$COMMON_SERVER_KEYS" --argjson b "$LINUX_BACKGROUND" \
+        '. as $o | ($c + $b) | to_entries | all(.value == $o[.key])' <<<"$rendered"
+    [ "$status" -eq 0 ]
+    run jq -c '.storageCleanup' <<<"$rendered"
+    [ "$output" = '{"worktreeSettledAfterDays":5,"worktreeOnDelete":true,"worktreeUnchanged":true,"browserArtifactsAfterDays":8,"logsAfterDays":8,"worktreeKeepWhen":"never"}' ]
+    run jq -c '[.projectSettingsFolded, .sidebarAutoSettleAfterDays, .defaultThreadEnvMode]' <<<"$rendered"
+    [ "$output" = '[true,null,"worktree"]' ]
+}
+
+@test "t3 darwin settings delete the background pins so T3 applies balanced" {
+    run --separate-stderr render_t3 darwin < <(darwin_live)
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    local rendered="$output"
+    run jq -e --argjson c "$COMMON_SERVER_KEYS" \
+        '. as $o | $c | to_entries | all(.value == $o[.key])' <<<"$rendered"
+    [ "$status" -eq 0 ]
+    run jq -c '[has("backgroundActivityProfile"), has("backgroundActivity"), has("automaticGitFetchInterval"), has("providerHealthRefreshInterval"), has("workflowsEnabled")]' <<<"$rendered"
+    [ "$output" = '[false,false,false,false,false]' ]
+    run jq -c '[.defaultTheme, .defaultThemeSetAt, .storageCleanup.worktreeKeepWhen]' <<<"$rendered"
+    [ "$output" = '["dotfiles-theme","2026-11-02T05:42:26.255Z","never"]' ]
+}
+
+@test "t3 favorites come from the registry as provider and model pairs" {
+    local want
+    want=$(yq -o=json -I=0 '.t3.settings.favorites' "$REGISTRY")
+    run jq -e 'all(.[]; (keys == ["model","provider"]) and (.provider | IN("claudeAgent","codex","antigravity")))' <<<"$want"
+    [ "$status" -eq 0 ]
+    # One favorite for each model family that the t3.yaml header names.
+    run jq -e '[.[].model] as $m | ["^claude-opus-","^claude-fable-","^claude-sonnet-","^claude-haiku-","-sol$","-terra$","-luna$","-astra$","^gemini-"] | all(.[]; . as $re | $m | any(test($re)))' <<<"$want"
+    [ "$status" -eq 0 ]
+    for os in linux darwin; do
+        run --separate-stderr render_t3 "$os" < <(linux_live)
+        [ "$status" -eq 0 ]
+        [ "$(jq -c '.favorites' <<<"$output")" = "$want" ]
+    done
+}
+
+@test "t3 default and fallback models are registry favorites" {
+    # A model bump must move the three blocks together. A selection that is
+    # not a favorite shows a partial bump.
+    run yq -o=json '.t3.settings' "$REGISTRY"
+    [ "$status" -eq 0 ]
+    run jq -e '. as $s | [.defaultModelSelection, .fallbackModelSelection] | all(.[]; . as $m | $s.favorites | any(.provider == $m.instanceId and .model == $m.model))' <<<"$output"
+    [ "$status" -eq 0 ]
+}
+
+@test "t3 OS overlays name the same top-level keys and null only top-level keys" {
+    # A key that one OS pins and another OS omits stays in the live file as
+    # unknown drift. A nested null under a scalar live value stops the guard.
+    run yq -o=json '.t3.settings_by_os' "$REGISTRY"
+    [ "$status" -eq 0 ]
+    run jq -e '([.[] | keys] | unique | length == 1) and ([.[] | paths(. == null) | length] | all(. == 1))' <<<"$output"
+    [ "$status" -eq 0 ]
+}
+
+@test "t3 server settings are stable and hold no T3 default values" {
+    # T3 strips keys equal to its defaults. A pinned default would come back
+    # on every sync, so the rendered file must be a fixed point.
+    # The list holds only the known defaults. It does not cover the two
+    # interval keys, idleCompaction, storageCleanup, or the model selections.
+    local defaults='{"backgroundActivityProfile":"balanced","defaultRuntimeMode":"full-access","compactIdleThreads":false,"defaultAutoPull":false,"sidebarAutoSettleOnMerge":true,"workflowsEnabled":false,"favorites":null}'
+    local os first
+    for os in linux darwin; do
+        run --separate-stderr render_t3 "$os" </dev/null
+        [ "$status" -eq 0 ]
+        first="$output"
+        run jq -e --argjson d "$defaults" 'to_entries | all(.[]; . as $e | ($d | has($e.key) | not) or $d[$e.key] != $e.value)' <<<"$first"
+        [ "$status" -eq 0 ]
+        run jq -e '.backgroundActivity // {} | .profile != "balanced"' <<<"$first"
+        [ "$status" -eq 0 ]
+        run --separate-stderr render_t3 "$os" <<<"$first"
+        [ "$status" -eq 0 ]
+        [ -z "$stderr" ]
+        [ "$output" = "$first" ]
+    done
 }
 
 @test "chezmoi deploys T3 settings without replacing runtime state" {

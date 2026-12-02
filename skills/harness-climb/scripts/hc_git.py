@@ -47,14 +47,54 @@ def resolve_main(repo: str | Path, main_ref: str) -> str:
     raise GitError(f"main ref {main_ref} not found; fetch full history")
 
 
-def changed_files(repo: str | Path, span: str) -> list[tuple[str, str]]:
-    """(new mode, path) per changed file. NUL-separated output keeps paths unquoted."""
+def changed_entries(repo: str | Path, span: str) -> list[tuple[str, str, str]]:
+    """(new mode, status letter, path) per changed file. NUL-separated output keeps paths unquoted."""
     out = git(repo, "diff", "--raw", "-z", "--no-renames", span).stdout
     fields = out.split("\0")
-    files = []
+    entries = []
     for meta, path in zip(fields[0::2], fields[1::2], strict=False):
-        files.append((meta.split()[1], path))
-    return files
+        parts = meta.split()
+        entries.append((parts[1], parts[4][:1], path))
+    return entries
+
+
+def changed_files(repo: str | Path, span: str) -> list[tuple[str, str]]:
+    """(new mode, path) per changed file."""
+    return [(mode, path) for mode, _, path in changed_entries(repo, span)]
+
+
+def file_at(repo: str | Path, rev: str, path: str) -> str:
+    """The text of `path` at `rev`. A read that fails raises `GitError`.
+
+    Read only a side that the diff changes: an empty text would hide the failure.
+    """
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "show", f"{rev}:{path}"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    if shown.returncode != 0:
+        raise GitError(
+            f"git show {rev}:{path}: {shown.stderr.strip() or shown.returncode}"
+        )
+    return shown.stdout
+
+
+def file_at_or_none(repo: str | Path, rev: str, path: str) -> str | None:
+    """The text of `path` at `rev`, or None when the revision has no such file.
+
+    A revision that does not exist, such as the parent of a root commit, has no
+    file. A read of a file that the revision lists still raises `GitError`.
+    """
+    probe = git(
+        repo, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False
+    )
+    if probe.returncode != 0:
+        return None
+    listed = git_out(repo, "ls-tree", "--name-only", rev, "--", path)
+    return file_at(repo, rev, path) if listed else None
 
 
 def commit_time(repo: str | Path, rev: str) -> int:
@@ -71,12 +111,15 @@ def is_ancestor(repo: str | Path, ancestor: str, descendant: str) -> bool:
     )
 
 
-def default_history_path(env: dict[str, str] | None = None) -> Path:
+def default_history_path(
+    env: dict[str, str] | None = None, name: str = "sync-history.log"
+) -> Path:
+    """A deploy log in the dotfiles state directory. `dots sync` writes each one."""
     env = os.environ if env is None else env
     state = env.get("DOTFILES_STATE_DIR") or str(
         Path(env.get("HOME", "~")).expanduser() / ".local/state/dotfiles"
     )
-    return Path(state) / "sync-history.log"
+    return Path(state) / name
 
 
 def parse_sync_history(text: str) -> list[tuple[int, str, bool]]:

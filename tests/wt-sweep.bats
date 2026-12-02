@@ -120,10 +120,10 @@ setup() {
   # path derived from SCAN, and a relative remote/worktree URL resolves
   # against $repo (not the CWD), which silently breaks. CI has no TMPDIR, so
   # mktemp's "." fallback would yield relative paths — pwd-resolve to absolute.
-  SCAN=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/ccw-scan.XXXXXX")" && pwd)
+  SCAN=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/ccw-scan.XXXXXX")" && pwd -P)
   # Isolate HOME so remove_worktree doesn't touch real ~/.claude
   ORIGINAL_HOME="$HOME"
-  HOME=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/ccw-home.XXXXXX")" && pwd)
+  HOME=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/ccw-home.XXXXXX")" && pwd -P)
   export HOME
 
   # Fixture worktrees are seconds old; the existing cases expect --auto to

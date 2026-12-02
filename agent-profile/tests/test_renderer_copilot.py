@@ -237,6 +237,28 @@ def test_mcp_env_included_when_present(target, src):
     assert entry["tools"] == ["*"]
 
 
+def test_mcp_drops_other_harness_deferral_keys(target, src):
+    """Claude ``alwaysLoad`` and Codex ``omit_tools_from`` never reach the
+    Copilot server record."""
+    m = manifest(
+        src,
+        mcps=[{
+            "name": "tilth",
+            "command": "tilth",
+            "alwaysLoad": True,
+            "omit_tools_from": ["deferred"],
+            "harnesses": ["copilot"],
+        }],
+    )
+    renderer().render(m, target)
+    parsed = json.loads((target / ".copilot/mcp-config.json").read_text())
+    assert parsed["mcpServers"]["tilth"] == {
+        "command": "tilth",
+        "args": [],
+        "tools": ["*"],
+    }
+
+
 def test_mcp_merges_into_existing_user_file(target, src):
     cfg = target / ".copilot" / "mcp-config.json"
     cfg.parent.mkdir(parents=True)
