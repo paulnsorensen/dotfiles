@@ -193,7 +193,7 @@ User-only frontmatter and the Codex sidecar preserve explicit invocation across 
 
 `sync_claude_chezmoi_sources` copies the local `claude.skills` selection first. `_cz_vendor_external_skills` then copies each external source into the same `exact_skills` tree. A vendored skill with a local name silently wins. To move a skill from an external repo into `skills/`, remove it from the source repo too, or give that source an explicit `skills:` allowlist.
 
-`bash-shortening` moved from `skillz-that-grillz` into `skills/` this way. `chezmoi` moved too, but as a repo-local skill: `.agents/skills/chezmoi/` (read by Codex and other `.agents` hosts) plus a `.claude/skills/chezmoi` symlink for Claude Code. It is not in `claude.skills`, so it never deploys globally. `.gitignore` re-includes only these two paths under the ignored `.agents/` and `.claude/` trees. `tests/bash-shortening.bats` needs ast-grep's `sg` on PATH; CI installs `ast-grep-cli` through `uv tool`.
+`bash-shortening` moved from `skillz-that-grillz` into `skills/` this way. `chezmoi` moved too, but as a repo-local skill: `.agents/skills/chezmoi/` (read by Codex and other `.agents` hosts) plus a `.claude/skills/chezmoi` symlink for Claude Code. It is not in `claude.skills`, so it never deploys globally. `.gitignore` re-includes only these two paths under the ignored `.agents/` and `.claude/` trees. `tests/bash-shortening.bats` needs ast-grep on PATH (`ast-grep`, or the deprecated `sg` alias); CI installs `ast-grep-cli` through `uv tool`, which provides `ast-grep` and `sg`. See [[operations/ast-grep]] for the pins and the eval sandbox link.
 
 #### Moving a local skill to an external source (2026-09-30)
 
@@ -216,7 +216,7 @@ The standalone `agents/mcp/sync.sh` and `agents/hooks/sync.sh` remain legacy nat
 Shared agent *content* that chezmoi copies directly (not through `ap`):
 
 - **`agents/AGENTS.md`** — global coding-agent preferences installed for Claude, Codex, and Pi.
-- **`agents/preamble.md`** — the compact standing system-prompt body. Claude wrappers pass it with `--system-prompt-file`; `install-prompts.sh` installs it as Codex's `model_instructions_file`. OMP and Pi use separate native `APPEND_SYSTEM.md` files because their prompt contracts differ.
+- **`agents/preamble.md`** — the compact standing system-prompt addendum. `tilth preamble --append` puts it after the tilth preamble. `bin/dotsclaude` passes the joined file with `--system-prompt-file`; `install-prompts.sh` installs it as Codex's `model_instructions_file`. OMP and Pi use separate native `APPEND_SYSTEM.md` files because their prompt contracts differ.
 
 See [[../harnesses/index]] for how each harness consumes these artifacts and the official docs for its native config surfaces.
 

@@ -190,7 +190,7 @@ bd__strays() {
     local category="$1" manager="$2" allow="$3" declared="$4" installed="$5" name
     while IFS= read -r name; do
         [[ -n "$name" ]] || continue
-        printf '%s\n' "$declared" | grep -qxF "$name" && continue
+        grep -qxF -- "$name" <<< "$declared" && continue
         bd_allowed "$allow" "$manager" "$name" && continue
         printf '%s\t%s\t%s\n' "$category" "$name" "$manager install not declared in packages.yaml"
     done <<< "$installed"
@@ -209,10 +209,11 @@ bd_cargo_install_list() {
 # metadata (cargo lists a binary that is gone), and untracked files in
 # $CARGO_HOME/bin that no crate owns and that are not rustup proxies.
 bd_check_cargo() {
-    local file="$1" allow="$2" bin_dir list declared crate bin entry name
+    local file="$1" allow="$2" bin_dir list list_bins declared crate bin entry name
     command -v cargo >/dev/null 2>&1 || return 0
     bin_dir="${CARGO_HOME:-$HOME/.cargo}/bin"
     list="$(bd_cargo_install_list)"
+    list_bins="$(cut -f2 <<< "$list")"
     declared="$(bd_declared "$file" cargo || true)"
     bd__strays cargo-stray cargo "$allow" "$declared" "$(printf '%s\n' "$list" | cut -f1 | sort -u)"
     while IFS=$'\t' read -r crate bin; do
@@ -223,8 +224,8 @@ bd_check_cargo() {
     [[ -d "$bin_dir" ]] || return 0
     for entry in "$bin_dir"/*; do
         [[ -e "$entry" || -L "$entry" ]] || continue
-        name="$(basename "$entry")"
-        printf '%s\n' "$list" | cut -f2 | grep -qxF "$name" && continue
+        name="${entry##*/}"
+        grep -qxF -- "$name" <<< "$list_bins" && continue
         [[ "$(bd_manager_of "$entry")" == rustup ]] && continue
         bd_allowed "$allow" cargo "$name" && continue
         printf 'cargo-untracked\t%s\t%s\n' "$name" "$entry is owned by no installed crate"
@@ -259,12 +260,12 @@ bd_check_brew() {
     while IFS= read -r name; do
         [[ -n "$name" ]] || continue
         short="${name##*/}"
-        printf '%s\n' "$declared" | grep -qxF -e "$name" -e "$short" && continue
+        grep -qxF -e "$name" -e "$short" <<< "$declared" && continue
         bd_allowed "$2" brew "$short" && continue
         printf 'brew-stray\t%s\t%s\n' "$name" "brew leaf not declared in packages.yaml or the allowlist"
     done <<< "$leaves"
-    if printf '%s\n' "$leaves" | grep -qxF rust && brew list --formula rustup >/dev/null 2>&1; then
-        printf 'conflict\t%s\t%s\n' rust "brew formula rust shadows the rustup toolchains that mise pins"
+    if grep -qxF rust <<< "$leaves" && brew list --formula rustup >/dev/null 2>&1; then
+        printf 'conflict\t%s\t%s\n' rust "brew formula rust shadows the rustup toolchains"
     fi
 }
 
@@ -281,12 +282,12 @@ bd_check_unmanaged() {
     if [[ -d "$go_bin" ]]; then
         for entry in "$go_bin"/*; do
             [[ -f "$entry" ]] || continue
-            printf 'unmanaged\t%s\t%s\n' "$(basename "$entry")" "go install in $go_bin; packages.yaml has no go source"
+            printf 'unmanaged\t%s\t%s\n' "${entry##*/}" "go install in $go_bin; packages.yaml has no go source"
         done
     fi
     if [[ -d "$HOME/.bun/bin" ]]; then
         for entry in "$HOME/.bun/bin"/*; do
-            name="$(basename "$entry")"
+            name="${entry##*/}"
             case "$name" in bun | bunx | '*') continue ;; esac
             printf 'unmanaged\t%s\t%s\n' "$name" "bun global install; packages.yaml has no bun source"
         done
@@ -297,10 +298,13 @@ bd_check_unmanaged() {
 # <manager>\t<command>. Each command only deletes data its manager can
 # re-download or rebuild, runs without a prompt, and leaves installed
 # versions alone. Managers that are not installed are skipped.
+#
+# Cargo has no step. `cargo cache --autoclean` deletes all of
+# ~/.cargo/registry/src, and a running build compiles each registry crate with
+# its source directory as the working directory. A clean during a build fails
+# it with "No such file or directory". Cargo 1.88+ runs its own automatic GC,
+# which deletes only sources that no build used for a month.
 bd_clean_steps() {
-    if command -v cargo >/dev/null 2>&1 && cargo cache --version >/dev/null 2>&1; then
-        printf 'cargo\tcargo cache --autoclean\n'
-    fi
     if command -v brew >/dev/null 2>&1; then
         printf 'brew\tbrew cleanup --prune=30\n'
     fi
@@ -313,6 +317,86 @@ bd_clean_steps() {
     command -v bun >/dev/null 2>&1 && printf 'bun\tbun pm cache rm\n'
     command -v go >/dev/null 2>&1 && printf 'go\tgo clean -cache -testcache\n'
     return 0
+}
+
+# bd_sync_steps — the cleanups `dots sync` runs: the clean steps, plus
+# `mise prune` and the Docker prunes. The user starts a sync by hand, so it
+# may uninstall unpinned mise versions; the weekly timer job must not.
+# Docker keeps tagged images, because -a would delete the devbox image.
+bd_sync_steps() {
+    bd_clean_steps
+    if command -v mise >/dev/null 2>&1; then
+        printf 'mise\tmise prune -y\n'
+    fi
+    if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+        printf 'docker\tdocker image prune -f\n'
+        printf 'docker\tdocker builder prune -f --filter unused-for=168h\n'
+    fi
+    return 0
+}
+
+# bd_run_step <argv...> — run one clean step. Some steps need a wrapper; the
+# plan still prints the real command.
+bd_run_step() {
+    case "$*" in
+        "bun pm cache rm") bd_bun_cache_rm ;;
+        "uv cache prune") bd_uv_cache_prune ;;
+        "mise prune -y") bd_mise_prune ;;
+        *) "$@" ;;
+    esac
+}
+
+# bd_mise_prune — run `mise prune -y` only after bd_unlink_mise_rust succeeds.
+# If the unlink fails, prune could uninstall rustup toolchains, so skip it.
+bd_mise_prune() {
+    if ! bd_unlink_mise_rust; then
+        echo "bin-doctor: could not unlink the unused mise rust installs; mise prune skipped" >&2
+        return 1
+    fi
+    mise prune -y
+}
+
+# bd_unlink_mise_rust — rustup owns the Rust toolchains. A mise rust install is
+# only a symlink to $CARGO_HOME/bin, but `mise prune` removes an unused one with
+# `rustup toolchain uninstall`. Remove each symlink that no config selects, so
+# prune never uninstalls a rustup toolchain. A selected version keeps its link.
+bd_unlink_mise_rust() {
+    local json path rc=0
+    command -v jq >/dev/null 2>&1 || return 1
+    json="$(mise -C "$HOME" ls --json rust)" || return 1
+    while IFS= read -r path; do
+        if [[ -L "$path" ]]; then rm -f -- "$path" || rc=1; fi
+    done < <(jq -r '.[]? | select(.source == null) | .install_path // empty' <<< "$json")
+    return "$rc"
+}
+
+# bd_bun_cache_rm — bun 1.3 exits 1 on `bun pm cache rm` when the working
+# directory has no package.json, although the command clears the global cache.
+bd_bun_cache_rm() {
+    local dir rc=0
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/bd-bun.XXXXXX")" || return 1
+    printf '{}\n' > "$dir/package.json"
+    (cd "$dir" && bun pm cache rm) || rc=$?
+    rm -rf "$dir"
+    return "$rc"
+}
+
+# bd_uv_cache_prune — each `uv run` and `uvx` holds a shared cache lock for
+# its whole life; prune needs an exclusive lock. A lock timeout is a skip, not
+# a failure. --force is unsafe: running uvx environments live in the cache.
+bd_uv_cache_prune() {
+    local err rc=0 holders
+    { err="$(uv cache prune 2>&1 1>&3)" || rc=$?; } 3>&1
+    ((rc == 0)) && return 0
+    if [[ "$err" == *"when waiting for lock"* ]]; then
+        holders="$(pgrep -x uv 2>/dev/null | wc -l | tr -d ' ')" || holders=""
+        [[ "$holders" == 0 ]] && holders=""
+        printf '↷ skipped [uv] uv cache prune: running uv processes hold the cache lock%s\n' \
+            "${holders:+ ($holders running)}"
+        return 0
+    fi
+    printf '%s\n' "$err" >&2
+    return "$rc"
 }
 
 # bd_outdated_steps — read-only update reports, one per line as

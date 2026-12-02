@@ -6,7 +6,7 @@
 
 # Bootstrap trust roots (see [[operations/brew-machine-prune]]).
 brew:mise                                # brew installs mise before sync_mise runs
-brew:rustup                              # mise's rust entry delegates toolchains to rustup
+brew:rustup                              # rustup owns the Rust toolchains (no mise rust entry)
 brew:yq                                  # macOS bootstrap installs brew yq before mise (packages/sync.sh)
 
 # Own-authored nightly channels, installed by chezmoi run_after scripts (ADR-006).
@@ -42,3 +42,18 @@ shadow:yarnpkg                           # same pair as yarn
 shadow:claude                            # cmux.app bundles its own claude; the mise pin wins PATH
 shadow:protoc                            # brew protobuf is a mosh dependency; the mise pin wins PATH
 shadow:rust-analyzer                     # brew rustup always ships a proxy; the mise pin wins PATH
+shadow:yq                                # brew yq is a bootstrap root (brew:yq above); the mise pin wins PATH
+
+# Personal tools kept on the macOS machine by hand; not deployed to other hosts.
+brew:go                                  # Go toolchain for ad hoc Go work; mise drops gopls (go_install type)
+brew:gopls                               # Go language server; pairs with brew go
+brew:bash                                # bash 5 for scripts that need it; macOS ships 3.2
+brew:gifsicle                            # GIF optimization for VHS demo output
+brew:repomix                             # packs a repo into one file for LLM context
+brew:tesseract                           # OCR for scanned documents
+brew:watchexec                           # re-runs just recipes on file changes
+uv:chunkhound                            # local semantic code search, used by hand
+uv:gdtoolkit                             # Godot GDScript lint and format for the tdbr project
+uv:trafilatura                           # web page text extraction, used by hand
+npm:hunkdiff                             # hunk diff viewer, used by hand
+shadow:python3.14                        # uv-managed python beside brew python@3.14, which brew formulae need

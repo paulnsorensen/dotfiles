@@ -13,7 +13,7 @@ setup() {
     export COMMAND_LOG="$TEST_HOME/commands.log"
     export LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
     export ALFRED_APP="$TEST_HOME/Applications/Alfred.app"
-    export ALFRED_APP_5="$TEST_HOME/Applications/Alfred 5.app"
+    export ALFRED_APP_6="$TEST_HOME/Applications/Alfred 6.app"
     mkdir -p "$MOCK_BIN"
 
     /usr/bin/plutil -create xml1 "$HOTKEY_DOMAIN.plist"
@@ -65,7 +65,7 @@ teardown() { teardown_test_env; }
     run /usr/bin/plutil -extract AppleSymbolicHotKeys.160.enabled raw -expect bool "$prefs"
     assert_success
     [ "$output" = "true" ]
-    for index in 0 1 2; do
+    for index in {0..2}; do
         run /usr/bin/plutil -extract "AppleSymbolicHotKeys.160.value.parameters.$index" raw -expect integer "$prefs"
         assert_success
     done
@@ -93,8 +93,8 @@ assert_spotlight_modifiers() {
     assert_spotlight_modifiers 1048576
 }
 
-@test "macos sync moves Spotlight to Control-Command-Space when Alfred 5 is installed" {
-    mkdir -p "$ALFRED_APP_5"
+@test "macos sync moves Spotlight to Control-Command-Space when a versioned Alfred is installed" {
+    mkdir -p "$ALFRED_APP_6"
     run bash "$SYNC_SCRIPT"
     assert_success
     assert_spotlight_modifiers 1310720
@@ -115,7 +115,7 @@ assert_spotlight_modifiers() {
     local target="$HOME/Library/LaunchAgents/com.local.KeyRemapping.plist"
     assert_symlink "$target" "$plist"
 
-    for index in 0 1 2; do
+    for index in {0..2}; do
         run /usr/bin/plutil -extract "ProgramArguments.$index" raw -expect string "$plist"
         assert_success
     done

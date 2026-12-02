@@ -427,6 +427,8 @@ class CodexRenderer:
             entry["command"] = mcp["command"]
             if mcp.get("args") is not None:
                 entry["args"] = mcp["args"]
+            for key, val in base.codex_mcp_opt_out(mcp).items():
+                entry[key] = val
             env = {
                 k: v
                 for k, v in (mcp.get("env") or {}).items()

@@ -11,6 +11,7 @@ DOTFILES_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)"
 REAL_DOTFILES_DIR="$DOTFILES_DIR"
 REAL_PATH="$PATH"
 REAL_HOME="$HOME"
+REAL_XDG_DATA_HOME="${XDG_DATA_HOME-}"
 CHEZMOI="$(command -v chezmoi || true)"
 
 setup() {
@@ -32,7 +33,7 @@ setup() {
     mkdir -p "$T/sys"
     local tool
     for tool in bash sh env awk sed grep sort cut tr dirname basename readlink \
-        mkdir chmod cat rm ln printf id head tail wc uniq; do
+        mkdir chmod cat rm ln printf id head tail wc uniq mktemp; do
         [[ -x "/usr/bin/$tool" ]] && ln -s "/usr/bin/$tool" "$T/sys/$tool" && continue
         [[ -x "/bin/$tool" ]] && ln -s "/bin/$tool" "$T/sys/$tool"
     done
@@ -252,6 +253,22 @@ esac'
     [[ "$output" != *"tinted-theming/tinted/tree"* ]]
 }
 
+# grep -q exits at the first hit. A producer pipe then dies of SIGPIPE, and
+# pipefail turns a found name into a stray. A here-string has no producer.
+@test "strays: a declared name found early in a large list is not a stray under pipefail" {
+    local declared installed
+    declared="$(printf 'pkg%s\n' {1..20000})"
+    installed="$(printf 'pkg1\nweird.name\n')"
+    : > "$ALLOW"
+
+    set -o pipefail
+    run bd__strays brew-stray brew "$ALLOW" "$declared" "$installed"
+    set +o pipefail
+    [[ $status -eq 0 ]]
+    [[ "$output" != *$'\t'"pkg1"$'\t'* ]]
+    [[ "$output" == *"brew-stray"$'\t'"weird.name"$'\t'* ]]
+}
+
 # ── npm / uv ─────────────────────────────────────────────────────────
 
 @test "npm: a package declared by pkg: is not a stray; npm itself is ignored" {
@@ -275,15 +292,22 @@ esac'
 
 # ── clean / outdated ─────────────────────────────────────────────────
 
-@test "clean steps: only installed managers, cargo only with cargo-cache" {
+@test "clean steps: only installed managers" {
     stub uv 'exit 0'
-    stub cargo 'exit 1'
     run bd_clean_steps
     [[ "$output" == "uv"$'\t'"uv cache prune" ]]
+}
 
+@test "clean steps never delete cargo's extracted sources" {
+    # A running build compiles each registry crate from inside its
+    # ~/.cargo/registry/src directory. `cargo cache --autoclean` deletes that
+    # tree, so a timer or `dots sync` clean failed concurrent builds with
+    # "No such file or directory" (2026-11-21).
     stub cargo 'exit 0'
     run bd_clean_steps
-    [[ "${lines[0]}" == "cargo"$'\t'"cargo cache --autoclean" ]]
+    [[ "$output" != *cargo* ]]
+    run bd_sync_steps
+    [[ "$output" != *cargo* ]]
 }
 
 @test "clean steps never uninstall software unattended" {
@@ -305,6 +329,102 @@ esac'
     [[ "$output" != *"brew autoremove"* ]]
     [[ "$output" != *"mise prune"* ]]
     [[ ! -s "$LOG" ]]
+}
+
+@test "sync steps add mise prune and the safe docker prunes to the clean steps" {
+    stub uv 'exit 0'
+    stub mise 'exit 0'
+    stub docker 'exit 0'
+    run bd_sync_steps
+    [[ "$output" == *"uv"$'\t'"uv cache prune"* ]]
+    [[ "$output" == *"mise"$'\t'"mise cache prune"* ]]
+    [[ "$output" == *"mise"$'\t'"mise prune -y"* ]]
+    [[ "$output" == *"docker"$'\t'"docker image prune -f"* ]]
+    [[ "$output" == *"docker"$'\t'"docker builder prune -f --filter unused-for=168h"* ]]
+    # -a would delete tagged images such as the devbox image.
+    [[ "$output" != *"prune -a"* ]]
+}
+
+@test "unlink mise rust: removes unselected symlinks and keeps rustup's files" {
+    # mise prune uninstalls an unused rust version with `rustup toolchain
+    # uninstall`. Removing the symlink first keeps the rustup toolchain.
+    local jq_bin
+    jq_bin="$(PATH="$REAL_PATH" command -v jq)" || skip "jq not installed"
+    ln -s "$jq_bin" "$T/tools/jq"
+    local installs="$XDG_DATA_HOME/mise/installs/rust"
+    mkdir -p "$installs" "$CARGO_HOME/bin" "$T/notalink"
+    exe "$CARGO_HOME/bin/rustc"
+    ln -s "$CARGO_HOME/bin" "$installs/1.99.1"
+    ln -s "$CARGO_HOME/bin" "$installs/1.100.0"
+    cat > "$T/rust.json" <<EOF
+[
+  {"version": "1.99.1", "install_path": "$installs/1.99.1", "installed": true},
+  {"version": "1.100.0", "install_path": "$installs/1.100.0", "installed": true,
+   "source": {"type": "mise.toml", "path": "$HOME/.config/mise/config.toml"}},
+  {"version": "1.0.0", "install_path": "$T/notalink", "installed": true}
+]
+EOF
+    stub mise "cat '$T/rust.json'"
+
+    run bd_unlink_mise_rust
+    [[ $status -eq 0 ]]
+    [[ ! -e "$installs/1.99.1" && ! -L "$installs/1.99.1" ]]
+    [[ -L "$installs/1.100.0" ]]
+    [[ -d "$T/notalink" ]]
+    [[ -x "$CARGO_HOME/bin/rustc" ]]
+}
+
+@test "mise prune step: unlinks mise rust installs before it prunes" {
+    local jq_bin
+    jq_bin="$(PATH="$REAL_PATH" command -v jq)" || skip "jq not installed"
+    ln -s "$jq_bin" "$T/tools/jq"
+    # shellcheck disable=SC2016  # $1 and $* belong to the stub script
+    stub mise 'echo "mise $*" >> '"'$LOG'"'; [[ "$3" == ls ]] && echo "[]"; exit 0'
+
+    run bd_run_step mise prune -y
+    [[ $status -eq 0 ]]
+    [[ "$(cat "$LOG")" == "mise -C $HOME ls --json rust"$'\n'"mise prune -y" ]]
+}
+
+@test "mise prune step: a failed unlink skips the prune" {
+    # Without the unlink, prune would run `rustup toolchain uninstall`.
+    local jq_bin
+    jq_bin="$(PATH="$REAL_PATH" command -v jq)" || skip "jq not installed"
+    ln -s "$jq_bin" "$T/tools/jq"
+    # shellcheck disable=SC2016  # $3 belongs to the stub script
+    stub mise 'echo "mise $*" >> '"'$LOG'"'; [[ "$3" == ls ]] && exit 1; exit 0'
+
+    run bd_run_step mise prune -y
+    [[ $status -ne 0 ]]
+    [[ "$output" == *"mise prune skipped"* ]]
+    grep -q "ls --json rust" "$LOG"
+    ! grep -q "mise prune" "$LOG"
+}
+
+@test "sync steps skip docker when the daemon does not answer" {
+    stub docker 'exit 1'
+    run bd_sync_steps
+    [[ "$output" != *docker* ]]
+}
+
+@test "bin-doctor clean --sync --dry-run prints the sync plan and runs nothing" {
+    stub mise "echo \"mise \$*\" >> '$LOG'"
+    # shellcheck disable=SC2016  # $1 and $* belong to the stub script
+    stub docker '[[ "$1" == info ]] && exit 0; echo "docker $*" >> '"'$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --sync --dry-run
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"would run [mise] mise prune -y"* ]]
+    [[ "$output" == *"would run [docker] docker image prune -f"* ]]
+    [[ ! -s "$LOG" ]]
+}
+
+@test "bin-doctor clean --sync gives a busy uv cache lock a short timeout" {
+    stub uv "echo \"uv timeout=\$UV_LOCK_TIMEOUT \$*\" >> '$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --sync
+    [[ $status -eq 0 ]]
+    grep -qx "uv timeout=10 cache prune" "$LOG"
 }
 
 @test "bin-doctor clean rejects an unknown flag and runs nothing" {
@@ -332,6 +452,43 @@ esac'
     [[ $status -eq 1 ]]
     grep -qx "uv cache prune" "$LOG"
     grep -qx "npm cache verify" "$LOG"
+}
+
+@test "bin-doctor clean runs bun's cache clear from a directory with a package.json" {
+    # bun 1.3 refuses `bun pm cache rm` outside a project, even for the global cache.
+    # shellcheck disable=SC2016  # $* belongs to the stub script
+    stub bun '[[ -f package.json ]] || { echo "error: No package.json was found" >&2; exit 1; }; echo "bun $*" >> '"'$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    grep -qx "bun pm cache rm" "$LOG"
+}
+
+@test "bin-doctor clean --dry-run still names bun's real cache command" {
+    stub bun "echo \"bun \$*\" >> '$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --dry-run
+    [[ "$output" == *"would run [bun] bun pm cache rm"* ]]
+    [[ ! -s "$LOG" ]]
+}
+
+@test "bin-doctor clean reports a busy uv cache lock as a skip, not a failure" {
+    # A running uvx MCP server or uv run daemon holds a shared lock for its whole life.
+    stub uv 'echo "error: Timeout (10s) when waiting for lock on /x/.lock, is another uv process running?" >&2; exit 2'
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --sync
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"skipped [uv]"*"cache lock"* ]]
+    [[ "$output" != *"✗ [uv]"* ]]
+}
+
+@test "bin-doctor clean still fails a uv prune error that is not a busy lock" {
+    stub uv 'echo "error: permission denied" >&2; exit 2'
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 1 ]]
+    [[ "$output" == *"permission denied"* ]]
+    [[ "$output" == *"✗ [uv] uv cache prune failed"* ]]
 }
 
 # ── bd_bootstrap_path ───────────────────────────────────────────────
@@ -392,6 +549,8 @@ esac'
     local src="$REAL_DOTFILES_DIR/chezmoi" rendered primary_root
     export HOME="$REAL_HOME"
     export PATH="$REAL_PATH"
+    # A mise shim finds its tools under XDG_DATA_HOME, so chezmoi needs the real value.
+    if [[ -n "$REAL_XDG_DATA_HOME" ]]; then export XDG_DATA_HOME="$REAL_XDG_DATA_HOME"; else unset XDG_DATA_HOME; fi
     command -v git >/dev/null 2>&1 || skip "git not installed"
     # A worktree's git-common-dir points at the main repo's .git, so its
     # parent is the primary clone — not this worktree, even though the

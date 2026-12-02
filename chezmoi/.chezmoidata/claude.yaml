@@ -37,12 +37,20 @@ claude:
     tilth:
       command: tilth
       args: ["--mcp", "--edit"]
+      # Load the tilth tool schemas up front. Deferred tilth tools caused
+      # schema errors when the agent called them before ToolSearch.
+      alwaysLoad: true
     context7:
       command: /usr/local/libexec/dotfiles/agent-secret-proxy
       args: ["--socket", "/var/run/dotfiles-agent-secrets/context7.sock"]
     tavily:
       command: /usr/local/libexec/dotfiles/agent-secret-proxy
       args: ["--socket", "/var/run/dotfiles-agent-secrets/tavily.sock"]
+    # Doop design canvas (hosted). Remote MCP with OAuth: no secret here.
+    # Sign in once with /mcp in a Claude session.
+    doop:
+      type: http
+      url: https://doop.design/mcp
 
   # ── settings.json `hooks` key (authored wholesale) ─────────────────────────
   # Scripts live in ~/.claude/hooks (deployed via exact_hooks from
@@ -171,6 +179,7 @@ claude:
   permissions:
     allow:
       - "Bash(approve:*)"
+      - "Bash(ast-grep:*)"
       - "Bash(basename:*)"
       - "Bash(bats:*)"
       - "Bash(cargo build:*)"
@@ -181,6 +190,7 @@ claude:
       - "Bash(cargo test:*)"
       - "Bash(cat:*)"
       - "Bash(ccw-sweep:*)"
+      - "Bash(wt-sweep:*)"
       - "Bash(cd ${HOME}/Dev/*)"
       - "Bash(chmod:*)"
       - "Bash(claude:*)"
@@ -272,7 +282,6 @@ claude:
       # which breaks git discovery under /tmp. rmdir refuses a non-empty dir.
       - "Bash(rmdir /tmp/.git)"
       - "Bash(sd:*)"
-      - "Bash(sg:*)"
       - "Bash(sha256sum:*)"
       - "Bash(sleep:*)"
       - "Bash(tail:*)"
@@ -387,10 +396,10 @@ claude:
     - version-doctor
     - wat
     - work-recovery
-    - worktree
-    - worktree-find
-    - worktree-triage
+    - wt
+    - wt-find
     - wt-git
+    - wt-triage
     - xray
 
   # ── ~/.claude/agents selection (agents/agent_definitions/) ─────────────────

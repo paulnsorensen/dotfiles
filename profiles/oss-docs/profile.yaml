@@ -22,10 +22,12 @@ mcps:
   - name: playwright
     command: npx
     # renovate: datasource=npm depName=@playwright/mcp
-    args: ["-y", "@playwright/mcp@0.0.83"]
+    args: ["-y", "@playwright/mcp@0.0.86"]
   - name: tilth
     command: tilth
     args: ["--mcp", "--edit"]
+    alwaysLoad: true
+    omit_tools_from: ["deferred"]
   - name: tavily
     command: agent-secret-proxy
     args: ["--socket", "/var/run/dotfiles-agent-secrets/tavily.sock"]

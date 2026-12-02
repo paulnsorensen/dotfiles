@@ -181,11 +181,6 @@ if command -v bat &> /dev/null; then
   alias catn='bat --number'  # with line numbers
 fi
 
-# delta - syntax-aware diff
-if command -v delta &> /dev/null; then
-  alias diff='delta'
-fi
-
 # ast-grep - AST-based code search
 if command -v ast-grep &> /dev/null; then
   alias sg='ast-grep'

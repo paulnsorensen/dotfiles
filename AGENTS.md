@@ -28,6 +28,7 @@ When work establishes a durable decision or gotcha, record its *why* with `add_m
 | Remote access | [[operations/remote-access]] |
 | TUI design suite, agent-tty, VHS | [[architecture/tui-suite]] |
 | T3 Code launch args, permission mode, connectors | [[architecture/t3-code-launch]] |
+| T3 server settings, favorites, memory protection | [[architecture/t3-server-settings]] |
 
 **Layout:** `bin/` (live CLI), `agents/` (registries and definitions), `agent-profile/` (`ap`), `profiles/`, harness directories, `skills/`, `harness-climb/` (frozen gate files), `.agents/skills/` (repo-local skills), `chezmoi/`, `packages/`, `zsh/`, `tests/`, and `.hallouminate/wiki/`.
 
@@ -46,7 +47,7 @@ Never edit a rendered target. Edit the source, then deploy.
 | Codex MCP, config scalar, or agent selection | `chezmoi/.chezmoidata/codex.yaml` | `dots sync` |
 | T3 Code Claude launch args or T3-only Claude settings | `chezmoi/.chezmoidata/t3.yaml` / `chezmoi/dot_t3/userdata/claude-settings.json` | `dots sync`, then restart T3 |
 | Cursor plugin | `cursor/plugins/local/<name>/` | `dots sync` |
-| Package / profile / OMP, Pi, or OpenCode config | `packages/packages.yaml` / `profiles/<name>/profile.yaml` / `chezmoi/.chezmoidata/{omp,pi,opencode}.yaml` | relevant `dots` command |
+| Package / profile / OMP, Pi, OpenCode, or Agy config | `packages/packages.yaml` / `profiles/<name>/profile.yaml` / `chezmoi/.chezmoidata/{omp,pi,opencode,agy}.yaml` | relevant `dots` command |
 | Secret (API key, token) | the vault — never `.env`. Key names: `secrets/secrets.env.tmpl` | run `bin/vault-provision` as the operator |
 | Repo-local skill (this repo only) | `.agents/skills/<name>/` + `.claude/skills/<name>` symlink | none — reads directly, no `dots sync` |
 
@@ -67,7 +68,7 @@ Implementation details (vault provisioning, codex merge semantics, credential is
 
 `dots sync`, `dots test`, `dots doctor`, `dots claude diff`, `dots profile list|describe|launch`
 
-`mcp-edit`, `hook-edit`, `agent-edit`, `skill-edit`, `plugin-edit`; `cc`, `ccc`, `ccr`, `ccp <name>`; `ccw` and `wt-git`.
+`mcp-edit`, `hook-edit`, `agent-edit`, `skill-edit`, `plugin-edit`; `cc`, `ccc`, `ccr`, `ccp <name>`; `ccw`; `wt`, `wt-git`, `wt-find`, `wt-sweep`, `wt-rm`, `wt-check` (former `ccw-*` names still work).
 
 ## Repo-specific gotchas
 

@@ -14,17 +14,18 @@ hooks = [
   # Chezmoi `modify_` scripts use their managed target extension but contain shell.
   { id = "check-toml", exclude = "^chezmoi/private_dot_codex/modify_private_config\\.toml$" },
   # Zed's keymap.json is JSONC (full-line // comments); Zed parses it, strict JSON doesn't.
-  { id = "check-json", exclude = "^(chezmoi/dot_claude/modify_settings\\.json|chezmoi/dot_pi/private_agent/modify_settings\\.json|chezmoi/dot_t3/userdata/modify_settings\\.json|chezmoi/dot_config/opencode/modify_opencode\\.json|chezmoi/dot_config/zed/keymap\\.json)$" },
+  { id = "check-json", exclude = "^(chezmoi/dot_claude/modify_settings\\.json|chezmoi/dot_pi/private_agent/modify_settings\\.json|chezmoi/dot_t3/userdata/modify_settings\\.json|chezmoi/dot_config/opencode/modify_opencode\\.json|chezmoi/dot_gemini/antigravity-cli/modify_private_settings\\.json|chezmoi/dot_gemini/config/modify_private_mcp_config\\.json|chezmoi/dot_config/zed/keymap\\.json)$" },
   { id = "check-merge-conflict" },
   { id = "detect-private-key", exclude = "tests/" },
   { id = "check-added-large-files", args = ["--maxkb=1024"] },
 ]
 
 # Shellcheck for shell scripts (use system binary, not shellcheck-py which triggers uv panic)
+# Skill eval fixtures (skills/*/evals/files/) are deliberately verbose inputs for autoimprove cases.
 [[repos]]
 repo = "local"
 hooks = [
-  { id = "shellcheck", name = "shellcheck", entry = "shellcheck -e SC1091,SC2148,SC2030,SC2031,SC2155,SC2314,SC2329", language = "system", types = ["shell"], exclude = "zsh/" },
+  { id = "shellcheck", name = "shellcheck", entry = "shellcheck -e SC1091,SC2148,SC2030,SC2031,SC2155,SC2314,SC2329", language = "system", types = ["shell"], exclude = "zsh/|^skills/[^/]+/evals/files/" },
 ]
 
 # Local hooks

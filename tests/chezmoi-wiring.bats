@@ -18,6 +18,11 @@ setup() {
     # deploys via dot_claude/exact_* + modify_settings.json, and user-scope
     # MCPs reconcile via this run_onchange template.
     export MCP_TMPL="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-mcps.sh.tmpl"
+    # make_isolated_chezmoi_source symlinks the real agent-profile into the
+    # sandbox, and uv does not resolve that symlink. Without this pin, the
+    # install-agent-profile run_onchange script creates the real checkout's
+    # agent-profile/.venv with entry points that name the sandbox.
+    export UV_PROJECT_ENVIRONMENT="$TEST_HOME/agent-profile-venv"
 }
 
 teardown() { teardown_test_env; }
@@ -483,6 +488,85 @@ YAML
     grep -rq "^main-v1$" "$TEST_HOME/dst"
     [ "$(git -C "$cache" rev-parse --abbrev-ref HEAD)" = "main" ]
     [ ! -e "$cache/.dotfiles-pin" ]
+}
+
+# Seed a bare origin whose default branch is main, a work clone that
+# pushes to it, and an unpinned single-branch cache of main. main
+# gitignores skills/*/scripts/*.pyz, as skillz-that-grillz does (#1489).
+# Sets: origin (bare), work, cache, registry (unpinned).
+seed_unpinned_main_cache() {
+    export XDG_CACHE_HOME="$TEST_HOME/cache"
+    origin="$TEST_HOME/origin.git"
+    work="$TEST_HOME/work"
+    cache="$XDG_CACHE_HOME/dotfiles/claude-skill-sources/someorg__somerepo"
+    git init -q --bare -b main "$origin"
+    git init -q -b main "$work"
+    mkdir -p "$work/skills/foo"
+    echo "main-v1" > "$work/skills/foo/SKILL.md"
+    echo 'name = "foo"' > "$work/skills/foo/wedge.toml"
+    echo 'skills/*/scripts/*.pyz' > "$work/.gitignore"
+    git -C "$work" add -A
+    git -C "$work" -c user.email=t@t -c user.name=t commit -qm main-v1
+    git -C "$work" push -q "$origin" main
+    mkdir -p "$(dirname "$cache")"
+    git clone -q --depth 1 "file://$origin" "$cache"
+    registry="$TEST_HOME/registry.yaml"
+    printf 'sources:\n  someorg/somerepo:\n    description: test\n' > "$registry"
+}
+
+@test "_cz_vendor_external_skills follows an unpinned source's default-branch move" {
+    local origin work cache registry
+    seed_unpinned_main_cache
+
+    # The source builds archives on dist and makes dist its default branch.
+    git -C "$work" checkout -q -b dist
+    mkdir -p "$work/skills/foo/scripts"
+    echo "zip" > "$work/skills/foo/scripts/foo.pyz"
+    git -C "$work" add -f -A
+    git -C "$work" -c user.email=t@t -c user.name=t commit -qm dist-v1
+    git -C "$work" push -q "$origin" dist
+    git -C "$origin" symbolic-ref HEAD refs/heads/dist
+
+    run _cz_vendor_external_skills "$registry" "$TEST_HOME/dst" claude
+    assert_success
+    [ "$(git -C "$cache" branch --show-current)" = "dist" ]
+    assert_file_exists "$TEST_HOME/dst/exact_foo/exact_scripts/foo.pyz"
+
+    # Later dist commits arrive through the normal fast-forward pull.
+    echo "dist-v2" > "$work/skills/foo/SKILL.md"
+    git -C "$work" -c user.email=t@t -c user.name=t commit -qam dist-v2
+    git -C "$work" push -q "$origin" dist
+    run _cz_vendor_external_skills "$registry" "$TEST_HOME/dst2" claude
+    assert_success
+    grep -rq "^dist-v2$" "$TEST_HOME/dst2"
+}
+
+@test "_cz_vendor_external_skills keeps the cached branch when the remote is unreachable" {
+    local origin work cache registry
+    seed_unpinned_main_cache
+    # No archive check here: this case covers only the offline fallback.
+    rm -f "$cache/skills/foo/wedge.toml"
+    rm -rf "$origin"
+
+    run _cz_vendor_external_skills "$registry" "$TEST_HOME/dst" claude
+    assert_success
+    [ "$(git -C "$cache" branch --show-current)" = "main" ]
+    grep -rq "^main-v1$" "$TEST_HOME/dst"
+}
+
+@test "_cz_vendor_external_skills fails when a wedge.toml target has no scripts/<name>.pyz" {
+    local origin work cache registry
+    seed_unpinned_main_cache
+    # Remote HEAD stays on main, so the cache stays on the source-only branch.
+    mkdir -p "$cache/skills/foo/scripts"
+    printf '[[target]]\nname = "foo"\n\n[[target]]\nname = "bar"\n' > "$cache/skills/foo/wedge.toml"
+    echo "zip" > "$cache/skills/foo/scripts/foo.pyz"
+
+    run _cz_vendor_external_skills "$registry" "$TEST_HOME/dst" claude
+    assert_failure
+    assert_output_contains "skill 'foo' lacks scripts/bar.pyz named in its wedge.toml"
+    assert_output_not_contains "scripts/foo.pyz"
+    [ ! -e "$TEST_HOME/dst/exact_foo" ]
 }
 
 @test "_cz_vendor_external_skills installs scripts/ from a pinned dist branch over a main cache" {
@@ -1071,6 +1155,81 @@ EOF
     done
 }
 
+make_hallouminate_nightly_npm() {
+    local npm_bin="$1" npm_state="$2" active_prefix="$3"
+    mkdir -p "$npm_bin"
+    cat > "$npm_bin/npm" <<EOF
+#!/bin/bash
+case "\$1 \$2" in
+    "view @paulnsorensen/hallouminate-nightly") echo "0.0.0-experimental.345.1" ;;
+    "install -g") printf '%s\n' "\$3" > "$npm_state" ;;
+    "ls -g")
+        [[ -f "$npm_state" ]] || exit 1
+        case "\$(cat "$npm_state")" in
+            "\$3"@*) echo "└── \$(cat "$npm_state")" ;;
+            *) exit 1 ;;
+        esac
+        ;;
+    "prefix -g") echo "$active_prefix" ;;
+esac
+EOF
+    chmod +x "$npm_bin/npm"
+}
+
+make_hallouminate_daemon_executable() {
+    local executable="$1" log="$2"
+    mkdir -p "$(dirname "$executable")"
+    cat > "$executable" <<EOF
+#!/bin/bash
+echo "\$*" >> "$log"
+[[ "\$1 \$2" == "daemon status" ]] && echo running
+exit 0
+EOF
+    chmod +x "$executable"
+}
+
+setup_hallouminate_restart_fixture() {
+    local template="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts/run_after_install-hallouminate.sh.tmpl"
+    restart_script="$TEST_HOME/install-hallouminate.sh"
+    chezmoi --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$template" > "$restart_script"
+    restart_npm_bin="$TEST_HOME/restart-npm-bin"
+    restart_npm_state="$TEST_HOME/restart-npm.state"
+    restart_active_prefix="$TEST_HOME/active-prefix"
+    restart_old_prefix="$TEST_HOME/old-prefix"
+    restart_old_bin="$restart_old_prefix/lib/node_modules/@paulnsorensen/hallouminate-nightly/bin/hallouminate"
+    restart_log="$TEST_HOME/hallouminate.log"
+    restart_old_log="$TEST_HOME/old-hallouminate.log"
+    make_hallouminate_nightly_npm "$restart_npm_bin" "$restart_npm_state" "$restart_active_prefix"
+    make_hallouminate_daemon_executable "$restart_old_bin" "$restart_old_log"
+    make_hallouminate_daemon_executable "$restart_active_prefix/bin/hallouminate" "$restart_log"
+    mkdir -p "$restart_old_prefix/bin"
+    ln -s "../lib/node_modules/@paulnsorensen/hallouminate-nightly/bin/hallouminate" "$restart_old_prefix/bin/hallouminate"
+}
+
+# An old copy without its own npm remains on PATH after the prune.
+# The installer must restart through the active prefix, and only after an install.
+@test "hallouminate nightly installer restarts the running daemon only after a new install" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_hallouminate_restart_fixture
+    local daemon_path="$restart_npm_bin:$restart_old_prefix/bin:$restart_active_prefix/bin:/usr/bin:/bin"
+
+    printf '%s\n' "@paulnsorensen/hallouminate-nightly@0.0.0-experimental.321.1" > "$restart_npm_state"
+    run env HOME="$TEST_HOME" PATH="$daemon_path" /bin/bash "$restart_script"
+    assert_success
+    assert_output_contains "hallouminate (nightly) 0.0.0-experimental.345.1 installed"
+    [[ "$(cat "$restart_log")" == $'daemon status\ndaemon restart' ]]
+    [[ ! -e "$restart_old_log" ]]
+    [[ -x "$restart_old_bin" ]]
+
+    # The second run finds the latest version and leaves the daemon alone.
+    rm -f "$restart_log"
+    run env HOME="$TEST_HOME" PATH="$daemon_path" /bin/bash "$restart_script"
+    assert_success
+    assert_output_contains "already latest"
+    [[ ! -e "$restart_log" ]]
+    [[ ! -e "$restart_old_log" ]]
+}
+
 @test "nightly installer fails when npm leaves the old package installed" {
     command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
 
@@ -1200,7 +1359,7 @@ EOF
 
     # The removal went through that prefix's own npm, and named the nightly.
     [[ -f "$rm_log" ]] || { echo "second prefix npm was never invoked" >&2; return 1; }
-    grep -qx "rm -g @paulnsorensen/tilth-nightly" "$rm_log"
+    grep -qx "rm -g --prefix $second_real @paulnsorensen/tilth-nightly" "$rm_log"
 
     # The upstream copy keeps its own (warning-only) treatment.
     assert_output_not_contains "removed the shadow copy at $upstream"
@@ -1262,6 +1421,20 @@ TOML
 
     run chezmoi apply --force
     assert_success
+
+    # The install-agent-profile run_onchange script reaches agent-profile
+    # through the sandbox symlink. Its uv environment must stay in the sandbox.
+    # An environment in the real checkout names the sandbox in its entry
+    # points, and those entry points dangle after teardown.
+    if command -v uv >/dev/null 2>&1; then
+        local real_venv="$REAL_DOTFILES_DIR/agent-profile/.venv" leaked=""
+        if [[ -d "$real_venv" ]]; then
+            leaked=$(grep -rIlF -- "$TEST_HOME/" "$real_venv" || true)
+        fi
+        [[ -z "$leaked" ]] \
+            || { printf 'sandboxed apply wrote into the real checkout:\n%s\n' "$leaked" >&2; return 1; }
+        assert_file_exists "$UV_PROJECT_ENVIRONMENT/pyvenv.cfg"
+    fi
 
     # The single production assembly populated every exact_ category before
     # apply, including vendored skills and rendered/attributed files.

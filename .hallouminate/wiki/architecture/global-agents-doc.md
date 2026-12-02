@@ -10,6 +10,9 @@ The preamble replaces the bundled system prompt through Claude's launcher and
 Codex's `model_instructions_file`; the agents doc loads as additional context.
 Duplicating routing guidance in both paid its token cost twice, so the preamble
 owns task-to-tool routing and the agents doc keeps stable cross-project rules.
+Since 2026-11-25 the launchers prepend the tilth preamble, which owns file
+routing; `agents/preamble.md` keeps only rules that tilth does not state. See
+[[t3-code-launch]].
 
 OMP and Pi use native prompt addenda. Their prompt contracts are not forced through the Claude/Codex preamble installer.
 
@@ -24,6 +27,43 @@ names `tilth_search` directly. Retaining the trial flag prevents the MCP
 process from starting, so the flag and tool name must move together.
 
 [^tilth-graduation]: Tilth main `src/main.rs`, `src/mcp/mod.rs`, and `src/mcp/tools/definitions.rs`; dotfiles `agents/preamble.md:17` and `agents/mcp/registry.yaml:31-35`.
+
+### Sub-agent tool rules live in the agents doc (2026-11-21)
+
+The preamble replaces only the parent's system prompt.
+Sub-agents load their definition body and the agents doc, but not the preamble.
+Thus the agents doc owns one short `## Tools` block for sub-agents.
+The block covers tilth file routing, an explicit hallouminate `corpus`, and `jq` null guards.
+Other surfaces refer to that block; do not copy it into agent bodies or skills.
+Explore and Plan set `omitClaudeMd: true`, so their bodies keep their own tilth lines.
+The block names Claude and Codex because Pi and OpenCode use native file tools.[^subagent-tools]
+
+[^subagent-tools]: `agents/AGENTS.md` `## Tools`; `claude/agents/Explore.md:5`; `chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md:5`; a 10-day hallouminate session review found hook blocks on 57 of 86 Read calls, 13 of 17 Write calls, and 304 of 1751 Bash calls, `jq` "Cannot iterate over null" failures, and 6 of 11 corpus-less `backlinks` failures.
+
+### Worktree session ownership
+
+The global preferences keep one pointer to `/wt` (formerly `/worktree-session`) for isolated work.
+Detailed standing instructions exceed the source and assembled-stack token budgets.
+The skill selects session ownership before checkout creation and verifies destination permissions before edits.
+Its conditional references separate T3 routing from standalone Claude, Codex, OMP, and Pi capability discovery.
+It replaces `/worktree`, whose checkout-and-`cd` procedure does not create an isolated editing session.
+The `wt` checkout helper and `ccw` Claude launcher remain available.
+The shared pointer reaches Pi, which does not load the execution preamble.[^worktree-session]
+
+Offline `/wt` eval cases must name their case-local synthetic capability and Git observations in the case request.
+The evaluator sends only the case request; it does not list the staged fixture files.
+Without named observations, a model can treat absent T3 tools in the evaluator as real scenario incapability.
+A commit comparison needs explicitly observed commits; it must not infer them.
+Each case keeps its own fixtures, so holdout cases share no evidence.
+The skill reports `ready` only on destination evidence, so cases must supply that evidence as named observations.[^worktree-session-evals]
+These offline cases do not prove live launch, permission verification, or dirty-state preservation.
+Production policy and test guards do not change for them.
+A previous validation run used an unreferenced fixture file and no hashes, so its result is confounded.
+
+[^worktree-session]: `agents/AGENTS.md:27`; `skills/wt/SKILL.md`; `skills/wt/references/`; operator decision on 2026-11-01; renamed from `worktree-session` on 2026-11-21.
+[^worktree-session-evals]: `skills/wt/evals/evals.json`; `skills/wt/SKILL.md:59-70`; installed skillz `_candidate.stage_task` and `_evaluator._prompt`; skillz `references/eval-formats.md:44` and its experiments reference require named fixture paths.
+
+*Source: worktree-session eval-fixture repair session · Updated: 2026-11-01*
 
 ## Outcome-first verification
 
@@ -88,7 +128,7 @@ Related: [[architecture/agents-dir]] · [[harnesses/index]] ·
 
 The September 15 rewrite separates stable preferences from execution rules.
 `agents/AGENTS.md` owns scope, communication, coding invariants, and completion.
-`agents/preamble.md` owns tools, wiki use, and delegation.
+`agents/preamble.md` owns tools, wiki use, and delegation. Since 2026-11-25 the tilth preamble owns file routing.
 OMP keeps a separate native addendum because it loads neither shared file.
 Skills own phase procedures; agent definitions own model selection.
 This removes mandatory delegation, fixed grounding-call quotas, and duplicated model tables from standing context.

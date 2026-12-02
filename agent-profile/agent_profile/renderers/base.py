@@ -228,8 +228,8 @@ def mcp_server_entry(
     mcp: dict[str, Any], *, extra: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """Project one MCP item to the common ``{command, args?, env?}`` server
-    record shared by the claude/.mcp.json, cursor/mcp.json and
-    copilot/mcp-config.json shapes.
+    record shared by the claude/.mcp.json shapes (the isolated overlay and
+    the plugin renderer).
 
     Handles both transports: a stdio MCP (``command``/``args``/``env``) and an
     HTTP/SSE MCP (``type: http|sse`` + ``url``, plus optional ``headers``, e.g.
@@ -237,8 +237,9 @@ def mcp_server_entry(
 
     ``args`` and ``env`` are included only when present (matching the bash
     ``if .args then {args:.args} else {} end``). ``extra`` lets a renderer
-    fold in harness-specific keys (e.g. copilot's mandatory
-    ``{"tools": ["*"]}``)."""
+    fold in harness-specific keys, such as :func:`claude_mcp_opt_out`.
+    Other item keys never pass through: the secretless MCP rule forbids a
+    blind copy of ``env``/``envFile``/``headers``-like fields."""
     entry: dict[str, Any]
     if mcp.get("url") or mcp.get("type") in ("http", "sse"):
         url = mcp.get("url")
@@ -256,6 +257,42 @@ def mcp_server_entry(
     if extra:
         entry.update(extra)
     return entry
+
+
+def claude_mcp_opt_out(mcp: dict[str, Any]) -> dict[str, Any]:
+    """Return the Claude deferral opt-out for one MCP item.
+
+    Claude Code defers MCP tool schemas behind ``ToolSearch``. A server
+    record with ``alwaysLoad: true`` loads its schemas up front. This is the
+    only Claude-native extra key that the renderers carry from an item."""
+    value = mcp.get("alwaysLoad")
+    if value is None:
+        return {}
+    if not isinstance(value, bool):
+        raise ValueError(
+            f"MCP '{mcp.get('name', '?')}' alwaysLoad must be a boolean"
+        )
+    return {"alwaysLoad": value}
+
+
+def codex_mcp_opt_out(mcp: dict[str, Any]) -> dict[str, Any]:
+    """Return the Codex deferral opt-out for one MCP item.
+
+    Codex defers MCP tools behind ``tool_search`` when the model supports
+    it. ``omit_tools_from = ["deferred"]`` keeps the server's tools in the
+    initial tool list. This is the only Codex-native extra key that the
+    renderers carry from an item."""
+    value = mcp.get("omit_tools_from")
+    if value is None:
+        return {}
+    if not isinstance(value, list) or not all(
+        isinstance(v, str) and v for v in value
+    ):
+        raise ValueError(
+            f"MCP '{mcp.get('name', '?')}' omit_tools_from must be a list "
+            "of non-empty strings"
+        )
+    return {"omit_tools_from": list(value)}
 
 
 def shared_asset_relpath(asset: str) -> str:

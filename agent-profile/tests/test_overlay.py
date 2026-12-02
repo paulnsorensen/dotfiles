@@ -14,6 +14,7 @@ contents, monkeypatching ``os.execvp`` so nothing actually launches.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -787,6 +788,7 @@ def _assert_real_tight_codex_profile(name: str, prompt_phrase: str, monkeypatch,
     assert cfg["mcp_servers"]["tilth"] == {
         "command": "tilth",
         "args": ["--mcp", "--edit"],
+        "omit_tools_from": ["deferred"],
     }
     assert prompt_phrase in (pdir / "AGENTS.md").read_text()
 
@@ -953,6 +955,128 @@ def test_codex_mcp_servers_are_toml_tables(tmp_path, monkeypatch):
     }
 
 
+# A tilth declaration that opts out of deferred tool loading on both
+# harnesses. Each renderer must carry only its own native key.
+_EAGER_TILTH = {
+    "name": "tilth",
+    "command": "tilth",
+    "args": ["--mcp"],
+    "alwaysLoad": True,
+    "omit_tools_from": ["deferred"],
+}
+
+
+def test_claude_isolated_mcp_carries_always_load_only(tmp_path, monkeypatch):
+    """An isolated Claude launch keeps tilth out of ToolSearch deferral."""
+    monkeypatch.setenv("DOTFILES_DIR", str(tmp_path))
+    m = _claude_manifest(
+        tmp_path, mcps=[{**_EAGER_TILTH, "_source_dir": str(tmp_path)}]
+    )
+    flags, _ = overlay.build_isolated_launch(m, tmp_path, "claude")
+    servers = json.loads(
+        Path(flags[flags.index("--mcp-config") + 1]).read_text()
+    )["mcpServers"]
+    assert servers["tilth"] == {
+        "command": "tilth",
+        "args": ["--mcp"],
+        "alwaysLoad": True,
+    }
+
+
+def test_claude_isolated_http_mcp_carries_always_load(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOTFILES_DIR", str(tmp_path))
+    m = _claude_manifest(
+        tmp_path,
+        mcps=[{
+            "name": "remote",
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "alwaysLoad": True,
+            "omit_tools_from": ["deferred"],
+            "_source_dir": str(tmp_path),
+        }],
+    )
+    flags, _ = overlay.build_isolated_launch(m, tmp_path, "claude")
+    servers = json.loads(
+        Path(flags[flags.index("--mcp-config") + 1]).read_text()
+    )["mcpServers"]
+    assert servers["remote"] == {
+        "type": "http",
+        "url": "https://example.invalid/mcp",
+        "alwaysLoad": True,
+    }
+
+
+def test_codex_isolated_mcp_carries_omit_tools_from_only(tmp_path, monkeypatch):
+    """An isolated Codex launch keeps tilth out of tool_search deferral.
+    The env sub-table follows the key, so the TOML must still parse."""
+    monkeypatch.setenv("DOTFILES_DIR", str(tmp_path))
+    m = _claude_manifest(
+        tmp_path,
+        mcps=[{
+            **_EAGER_TILTH,
+            "env": {"TILTH_MODE": "x"},
+            "_source_dir": str(tmp_path),
+        }],
+    )
+    _, env = overlay.build_isolated_launch(m, tmp_path, "codex")
+    cfg = _codex_config(env)
+    assert cfg["mcp_servers"]["tilth"] == {
+        "command": "tilth",
+        "args": ["--mcp"],
+        "omit_tools_from": ["deferred"],
+        "env": {"TILTH_MODE": "x"},
+    }
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [("alwaysLoad", "yes"), ("omit_tools_from", "deferred")],
+)
+def test_isolated_launch_rejects_malformed_opt_out(
+    tmp_path, monkeypatch, field, value
+):
+    monkeypatch.setenv("DOTFILES_DIR", str(tmp_path))
+    harness = "claude" if field == "alwaysLoad" else "codex"
+    m = _claude_manifest(
+        tmp_path,
+        mcps=[{**_EAGER_TILTH, field: value, "_source_dir": str(tmp_path)}],
+    )
+    with pytest.raises(ValueError, match=field):
+        overlay.build_isolated_launch(m, tmp_path, harness)
+
+
+_TILTH_PROFILES = (
+    "codex-code", "codex-plan", "fe", "oss-docs", "plugin",
+    "review", "skills-doctor", "spec", "tui",
+)
+
+
+@pytest.mark.parametrize("name", _TILTH_PROFILES)
+def test_real_profiles_load_tilth_up_front(
+    name, monkeypatch, tmp_path, shipped_profile_secrets
+):
+    """Every shipped profile that declares tilth inline opts it out of
+    deferral on both isolated harnesses."""
+    _hermetic_dotenv(monkeypatch, tmp_path)
+    pdir = find_profile_dir(name)
+    assert pdir is not None, f"real profiles/{name} not found"
+    m = parse_manifest(pdir)
+    assert "tilth" in {mcp["name"] for mcp in m.mcps}
+
+    flags, _ = overlay.build_isolated_launch(m, pdir, "claude")
+    servers = json.loads(
+        Path(flags[flags.index("--mcp-config") + 1]).read_text()
+    )["mcpServers"]
+    assert servers["tilth"]["alwaysLoad"] is True
+    assert "omit_tools_from" not in servers["tilth"]
+
+    _, env = overlay.build_isolated_launch(m, pdir, "codex")
+    tilth = _codex_config(env)["mcp_servers"]["tilth"]
+    assert tilth["omit_tools_from"] == ["deferred"]
+    assert "alwaysLoad" not in tilth
+
+
 def test_oss_docs_profile_writes_pinned_playwright_mcp_for_codex(
     tmp_path, monkeypatch, shipped_profile_secrets
 ):
@@ -964,9 +1088,12 @@ def test_oss_docs_profile_writes_pinned_playwright_mcp_for_codex(
     scratch.mkdir()
     _, env = overlay._build_isolated_codex(manifest, profile, scratch)
     cfg = _codex_config(env)
+    playwright = next(mcp for mcp in manifest.mcps if mcp["name"] == "playwright")
+    assert playwright["args"][:-1] == ["-y"]
+    assert re.fullmatch(r"@playwright/mcp@\d+\.\d+\.\d+", playwright["args"][-1])
     assert cfg["mcp_servers"]["playwright"] == {
         "command": "npx",
-        "args": ["-y", "@playwright/mcp@0.0.83"],
+        "args": playwright["args"],
     }
     assert cfg["mcp_servers"]["context7"] == {
         "command": "agent-secret-proxy",
@@ -1276,3 +1403,70 @@ def test_codex_isolated_home_projects_hooks_agents_rules_and_skills(tmp_path, mo
     assert (home / "reference/cheese-flair.md").read_text() == "# bank\n"
     cfg = _codex_config(env)
     assert cfg["mcp_servers"]["tilth"]["enabled_tools"] == ["read"]
+
+
+def _eager(tmp_path, **over):
+    return {**_EAGER_TILTH, **over, "_source_dir": str(tmp_path)}
+
+
+def test_codex_isolated_http_mcp_omit_tools_lands_on_server_table(
+    tmp_path, monkeypatch
+):
+    """The opt-out key must sit on the server table, not http_headers."""
+    monkeypatch.setenv("DOTFILES_DIR", str(tmp_path))
+    m = _claude_manifest(
+        tmp_path,
+        mcps=[_eager(
+            tmp_path,
+            name="remote",
+            type="http",
+            url="https://example.invalid/mcp",
+            headers={"X-Key": "v"},
+        )],
+    )
+    _, env = overlay.build_isolated_launch(m, tmp_path, "codex")
+    srv = _codex_config(env)["mcp_servers"]["remote"]
+    assert srv["omit_tools_from"] == ["deferred"]
+    assert srv["http_headers"] == {"X-Key": "v"}
+    assert "alwaysLoad" not in srv
+
+
+def test_claude_isolated_always_load_false_passes_through(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("DOTFILES_DIR", str(tmp_path))
+    m = _claude_manifest(tmp_path, mcps=[_eager(tmp_path, alwaysLoad=False)])
+    flags, _ = overlay.build_isolated_launch(m, tmp_path, "claude")
+    servers = json.loads(
+        Path(flags[flags.index("--mcp-config") + 1]).read_text()
+    )["mcpServers"]
+    assert servers["tilth"]["alwaysLoad"] is False
+
+
+def test_codex_isolated_empty_omit_tools_from_is_carried(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("DOTFILES_DIR", str(tmp_path))
+    m = _claude_manifest(tmp_path, mcps=[_eager(tmp_path, omit_tools_from=[])])
+    _, env = overlay.build_isolated_launch(m, tmp_path, "codex")
+    assert _codex_config(env)["mcp_servers"]["tilth"]["omit_tools_from"] == []
+
+
+@pytest.mark.parametrize("bad", [[""], [1], ["ok", None], {"a": 1}])
+def test_codex_isolated_rejects_bad_omit_tools_entries(
+    tmp_path, monkeypatch, bad
+):
+    monkeypatch.setenv("DOTFILES_DIR", str(tmp_path))
+    m = _claude_manifest(tmp_path, mcps=[_eager(tmp_path, omit_tools_from=bad)])
+    with pytest.raises(ValueError, match="omit_tools_from"):
+        overlay.build_isolated_launch(m, tmp_path, "codex")
+
+
+@pytest.mark.parametrize("bad", [1, 0, "true", [], {}])
+def test_claude_isolated_rejects_non_bool_always_load(
+    tmp_path, monkeypatch, bad
+):
+    monkeypatch.setenv("DOTFILES_DIR", str(tmp_path))
+    m = _claude_manifest(tmp_path, mcps=[_eager(tmp_path, alwaysLoad=bad)])
+    with pytest.raises(ValueError, match="alwaysLoad"):
+        overlay.build_isolated_launch(m, tmp_path, "claude")

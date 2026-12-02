@@ -12,7 +12,13 @@
 #
 # A literal `$HOME` inside a registry string expands to the target home
 # directory, and `$DOTFILES` expands to the clone (the parent of the chezmoi
-# source directory), because chezmoi data files are not templated.
+# source directory), because chezmoi data files are not templated. When the
+# source is a linked Git worktree, `$DOTFILES` expands to the main checkout.
+# A worktree can be removed, and T3 then loses every wrapper binaryPath.
+#
+# t3.settings_by_os.<os> merges over t3.settings. The OS is CHEZMOI_OS, else
+# `uname -s` in lower case. A null leaf there deletes the key from the live
+# file and from the result, so T3 applies its default value.
 
 set -eu
 
@@ -38,9 +44,22 @@ fi
 home=${CHEZMOI_HOME_DIR:-${HOME:?HOME is unset}}
 # -P resolves a symlinked source dir to the real clone, as the wrappers do.
 dotfiles=$(cd -P "$CHEZMOI_SOURCE_DIR/.." && pwd)
+# A linked worktree has a common .git directory in the main checkout.
+if top=$(git -C "$dotfiles" rev-parse --show-toplevel 2>/dev/null) \
+    && [ "$(cd -P "$top" && pwd)" = "$dotfiles" ] \
+    && common=$(git -C "$dotfiles" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
+    && [ "$(basename "$common")" = .git ] \
+    && [ -d "$(dirname "$common")/chezmoi" ]; then
+    dotfiles=$(cd -P "$(dirname "$common")" && pwd)
+fi
+os=${CHEZMOI_OS:-$(uname -s | tr '[:upper:]' '[:lower:]')}
+os_settings=$(T3_OS=$os yq -o=json '(.t3.settings_by_os // {})[strenv(T3_OS)] // {}' "$registry")
+unset_paths=$(printf '%s' "$os_settings" | jq -c '[paths(. == null)]')
 desired=$(yq -o=json '.t3.settings' "$registry" \
-    | jq --arg home "$home" --arg dotfiles "$dotfiles" \
-        'walk(if type == "string" then gsub("\\$DOTFILES"; $dotfiles) | gsub("\\$HOME"; $home) else . end)')
+    | jq --argjson os "$os_settings" --argjson unset "$unset_paths" \
+        --arg home "$home" --arg dotfiles "$dotfiles" \
+        '. * $os | delpaths($unset)
+         | walk(if type == "string" then gsub("\\$DOTFILES"; $dotfiles) | gsub("\\$HOME"; $home) else . end)')
 if ! printf '%s' "$desired" | jq -e 'type == "object"' >/dev/null 2>&1; then
     echo "modify_settings.json: t3.settings must be a map" >&2
     exit 1
@@ -66,7 +85,7 @@ if [ -z "$live_json" ] || ! printf '%s' "$live_json" | jq -e 'type == "object"' 
 fi
 
 retired_paths=$(drift_ignore_paths "$retired")
-live_json=$(printf '%s' "$live_json" | jq --argjson r "$retired_paths" 'delpaths($r)')
+live_json=$(printf '%s' "$live_json" | jq --argjson r "$retired_paths" --argjson u "$unset_paths" 'delpaths($r + $u)')
 
 ignore_paths=$(drift_ignore_paths "$ignore")
 unknown=$(drift_unknown "$live_json" "$desired" "$ignore_paths")

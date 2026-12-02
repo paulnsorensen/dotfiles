@@ -23,6 +23,7 @@ GATE_DEFAULTS: dict[str, Any] = {
 DIRECTIONS = ("lower", "higher")
 GATE_REQUIRED = ("thread", "round", "component", "targeted_query")
 _GATE_PATH = re.compile(rf"^{re.escape(GATE_DIR)}/(.+)-r(\d+)\.json$")
+_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
 def gate_path(thread: str, rnd: int) -> str:
@@ -55,6 +56,16 @@ def normalize_gate(raw: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"gate {key} must be a finite non-negative number")
     if gate["soak_days"] <= 0:
         raise ValueError("gate soak_days must be positive")
+    intervention = gate.get("intervention")
+    if intervention is not None and (
+        not isinstance(intervention, str) or not _SHA.match(intervention)
+    ):
+        raise ValueError("gate intervention must be a full 40-character commit sha")
+    # Only a gate of another repository names its target; a dotfiles gate has no key.
+    # The field gate checks the name against the policy, so a renamed tag gives a verdict.
+    target = gate.get("target", "dotfiles")
+    if not isinstance(target, str) or not target:
+        raise ValueError("gate target must be the name of a repository")
     return gate
 
 
@@ -95,3 +106,21 @@ def gate_merge(repo: str | Path, ref: str, gate_file: str) -> tuple[str, int] | 
         return None
     sha, ctime = log.split()
     return sha, int(ctime)
+
+
+def merged_gates(repo: str | Path, ref: str) -> dict[str, str]:
+    """Each gate file that `ref` ever added, with its newest first-parent add commit.
+
+    The list comes from history, so a reverted round still counts. The oldest add is first.
+    """
+    log = hc_git.git_out(
+        repo, "log", "--first-parent", "--diff-filter=A", "--name-only",
+        "--format=%x00%H", ref, "--", GATE_DIR,
+    )  # fmt: skip
+    newest: dict[str, str] = {}
+    for block in log.split("\0")[1:]:
+        commit, *paths = (line for line in block.splitlines() if line)
+        for path in paths:
+            if parse_gate_path(path):
+                newest.setdefault(path, commit)
+    return dict(reversed(newest.items()))

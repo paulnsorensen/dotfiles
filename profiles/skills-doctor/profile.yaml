@@ -11,6 +11,8 @@ mcps:
   - name: tilth
     command: tilth
     args: ["--mcp", "--edit"]
+    alwaysLoad: true
+    omit_tools_from: ["deferred"]
     scope: user
   - name: hallouminate
     command: hallouminate

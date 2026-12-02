@@ -4,10 +4,11 @@ REPO_ROOT="$BATS_TEST_DIRNAME/.."
 SKILL="$REPO_ROOT/skills/harness-climb/SKILL.md"
 WORKFLOW="$REPO_ROOT/.github/workflows/test.yml"
 
-# One Bats test per unittest module, so `bats --jobs` runs the modules in
-# parallel. A single discover run was the longest test in the suite.
-# Registration globs the directory, so a new module gets a test automatically.
+load lib/session-analytics-package
+
+# Register each module separately so Bats can run modules in parallel.
 run_unittest_module() {
+    package_warm_cache || return
     run python3 -m unittest discover -s "$REPO_ROOT/tests/harness_climb" -t "$REPO_ROOT/tests" -p "$1"
     [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
     [[ "$output" =~ Ran\ [1-9][0-9]*\ test ]] || { echo "$1 ran no tests: $output" >&2; false; }
@@ -40,6 +41,18 @@ done
 @test "skill drives the field gate through ledger pending" {
     grep -q 'ledger pending' "$SKILL"
     grep -q 'candidate=n/a' "$SKILL"
+}
+
+@test "skill and field-gate reference describe the tilth target" {
+    local reference="$REPO_ROOT/skills/harness-climb/references/field-gate.md"
+    # shellcheck disable=SC2016 # literal backticks in the expected text
+    grep -q '`--target tilth` applies the tilth policy' "$SKILL"
+    grep -q 'ledger comparison-check --target tilth' "$SKILL"
+    grep -q -- '--replay-cmd' "$SKILL"
+    grep -qx '## Tilth target' "$reference"
+    grep -qx '### Confounding' "$reference"
+    grep -q 'tilth-history.log' "$reference"
+    grep -q 'tilth-history.log' "$REPO_ROOT/.sync-lib.sh"
 }
 
 @test "no merge" {

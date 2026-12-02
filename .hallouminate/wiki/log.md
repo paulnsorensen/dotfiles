@@ -114,3 +114,28 @@
 2026-10-13 · build-ci-parallelization-20261013 · merged · operations/test-suite-performance.md · Record read-only lint fan-out and Ubuntu shard hints. Supersede the stale mutating-gate description. Preserve worker defaults and failed-baseline comparison limits.
 
 2026-10-14 · 8d50142076b0af8d · merged · harnesses/codex.md · Record the dedicated Codex uv cache inside the existing writable root.
+2026-10-28 · green-harvest-pi-1.4.0 · merged · harnesses/pi.md · Record that Pi 1.4.0 limits compaction.reserveTokens to trigger timing; summaries use the model output limit.
+
+2026-11-01 · e9d49180ff821096c · merged · architecture/t3-code-launch.md · Record T3's single model-selection default and same-slug capability limitation.
+
+2026-11-01 · 7c93ca36e0f9e820 · merged · architecture/t3-code-launch.md · Record the approved Sol/high T3 default because per-model effort defaults are unsupported.
+
+2026-11-01 · e3376c641462af92 · merged · architecture/global-agents-doc.md · Worktree session ownership: offline eval cases name case-local synthetic capability and Git observations; explicit observed commits; case-local fixtures; offline scope limits.
+
+2026-11-11 · b2fc27b0f72f067e · merged · operations/session-analytics-gotchas.md · Recorded canonical prompt coverage and conservative benchmark cohorts. Exact retrieval rank: 1. Natural-query ranks: 1 and 2.
+
+2026-11-11 · d12f60ced848c892 · merged · operations/session-analytics-gotchas.md · Record Skillz package ownership, canonical prompt selection, benchmark cohort limits, and composite result joins. All three frozen retrieval probes return this page at rank 1.
+
+2026-11-15 · wiki-harvest-auto/dotfiles-20261115 · curated · harnesses/pi.md · Record Pi package bump traps: pin-test literal and pi-subagents child prompt inheritance. Supersedes the 2026-10-25 curation PR.
+
+2026-11-17 · pr-1596-prefix-safety · merged · architecture/config-drift.md · Record inactive mise discovery and explicit npm prefix selection. The executable path alone does not constrain removal.
+
+2026-11-18 · pr-1597-daemon-lifecycle · curated · architecture/config-drift.md · Record the new-install restart condition and stopped-daemon preservation. Package replacement alone does not update a running daemon.
+
+2026-11-22 · wiki-harvest-auto/dotfiles-20261122 · curated · harnesses/pi.md · Record the Pi CLI pin-test literal trap and the Pi 1.6.0 model and thinking-level limits.
+
+2026-11-25 · 563f01987f0def44 · merged · architecture/cross-harness-guards.md · Documented why jq binding analysis adds file operands without changing command or program recognition.
+
+2026-11-29 · wiki-harvest-auto/dotfiles-20261129 · curated · architecture/harness-climb.md · Recorded the optional gate field `intervention`, why round harness-r1 needs it, and its soak-check and revert side effects.
+
+2026-11-29 · pr-1715-t3-server-settings · new-page · architecture/t3-server-settings.md · Moved the T3 server settings decisions out of t3-code-launch. Recorded the live model catalog source, the protect guards for crabbot, and the rejected service.env channel.

@@ -24,6 +24,8 @@ Complete authorized work without adding features, shrinking scope, or stopping a
 Preserve unrelated user changes and keep secrets out of logs and commits.
 A requested PR or CI fix includes commit and push to its branch unless the user limits publication.
 
+Use `/wt` for isolated work.
+
 ## Before editing
 
 The goal is working behavior, not passing tests or a PR.
@@ -54,6 +56,14 @@ Do not use it for commands that write data you keep: persistent installs, databa
 Do not use it for tests that check durability or crash recovery.
 When a guide or skill gives the exact command, put `eatmydata` after any leading `VAR=value` assignments.
 Stay within the authorized live-call budget; ask before you exceed it.
+
+## Tools
+
+These rules also bind sub-agents.
+In Claude and Codex, hooks block host Read and Write and shell readers such as `cat`, `grep`, `sed`, `awk`, and `tail`.
+There, use `tilth_read`, `tilth_search`, and `tilth_write`, also for skill references and other worktrees.
+Pass hallouminate `corpus` explicitly; get the name from `list_corpora`.
+Guard shell `jq` iteration with `.[]?` or `// []`.
 
 ## Evidence
 

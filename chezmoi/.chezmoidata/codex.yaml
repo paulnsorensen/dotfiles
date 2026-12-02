@@ -23,8 +23,8 @@ codex:
   # with an absolute path (TOML cannot expand `~`). Omitting it here means the
   # merge preserves whatever that script set.
   config:
-    model: "gpt-6-sol"
-    model_reasoning_effort: "medium"
+    model: "gpt-6.1-sol"
+    model_reasoning_effort: "high"
     approval_policy: "on-request"
     approvals_reviewer: "guardian_subagent"
     sandbox_mode: "workspace-write"
@@ -71,6 +71,9 @@ codex:
       command: tilth
       # `--edit` enables the tilth_write tool; without it tilth is read-only.
       args: ["--mcp", "--edit"]
+      # Keep the tilth tools in the initial tool list, not behind tool_search.
+      # Strict third-party code-mode-only sessions ignore this key.
+      omit_tools_from: ["deferred"]
       tools:
         tilth_write:
           approval_mode: approve
@@ -82,10 +85,14 @@ codex:
       args: ["--socket", "/var/run/dotfiles-agent-secrets/tavily.sock"]
     milknado:
       command: uvx
-      args: ["--from", "git+https://github.com/paulnsorensen/milknado@main", "milknado-mcp"]
+      args: ["--python", "3.13", "--from", "git+https://github.com/paulnsorensen/milknado@main", "milknado-mcp"]
     hallouminate:
       command: hallouminate
       args: ["serve"]
+    # Doop design canvas (hosted). Streamable HTTP with OAuth: no secret here.
+    # Sign in once with `codex mcp login doop`.
+    doop:
+      url: https://doop.design/mcp
 
   # ── ~/.codex/agents selection (agents/agent_definitions/) ────────────────
   # Rendered to <name>.toml from agents/registry.yaml metadata at assembly

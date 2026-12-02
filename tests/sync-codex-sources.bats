@@ -32,6 +32,7 @@ teardown() { teardown_test_env; }
     local live="$TEST_HOME/live.toml"
     cat >"$live" <<'EOF'
 model = "stale-model"
+model_reasoning_effort = "low"
 model_instructions_file = "/home/u/.codex/preamble.md"
 
 [projects."/home/u/Dev/thing"]
@@ -67,8 +68,8 @@ EOF
     # An undeclared root scalar owned by another sync leg is preserved.
     [ "$(yq -p=toml -oy -r '.model_instructions_file' "$out")" = "/home/u/.codex/preamble.md" ]
     # Declared routing and protected execution policy stay exact.
-    [ "$(yq -p=toml -oy -r '.model' "$out")" = "gpt-6-sol" ]
-    [ "$(yq -p=toml -oy -r '.model_reasoning_effort' "$out")" = "medium" ]
+    [ "$(yq -p=toml -oy -r '.model' "$out")" = "gpt-6.1-sol" ]
+    [ "$(yq -p=toml -oy -r '.model_reasoning_effort' "$out")" = "high" ]
     [ "$(yq -p=toml -oy -r '.approval_policy' "$out")" = "on-request" ]
     [ "$(yq -p=toml -oy -r '.approvals_reviewer' "$out")" = "guardian_subagent" ]
     [ "$(yq -p=toml -oy -r '.sandbox_mode' "$out")" = "workspace-write" ]
@@ -163,6 +164,14 @@ EOF
     printf '%s' "$output" >"$out"
     [ "$(yq -p=toml -oy -r '.approval_policy' "$out")" = "on-request" ]
     [ "$(yq -p=toml -oy -r '.mcp_servers.tilth.command' "$out")" = "tilth" ]
+}
+
+@test "modify_config.toml pins Milknado to Python 3.13" {
+    run --separate-stderr sh "$MERGE" </dev/null
+    [ "$status" -eq 0 ]
+    printf '%s' "$output" >"$TEST_HOME/out.toml"
+    [ "$(yq -p=toml -oy -r '.mcp_servers.milknado.command' "$TEST_HOME/out.toml")" = "uvx" ]
+    [ "$(yq -p=toml -oj -I=0 '.mcp_servers.milknado.args' "$TEST_HOME/out.toml")" = '["--python","3.13","--from","git+https://github.com/paulnsorensen/milknado@main","milknado-mcp"]' ]
 }
 
 @test "modify_config.toml leaves an unparseable live file untouched" {

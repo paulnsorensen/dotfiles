@@ -13,15 +13,52 @@
 #   and hallouminate stay in the preloaded tool list. The modify script
 #   expands $HOME and $DOTFILES; chezmoi data files are not templated.
 # - binaryPath points each harness at its bin/dots* wrapper, which replaces
-#   the native system prompt with agents/preamble.md. $DOTFILES is the parent
-#   of the chezmoi source directory, so the path follows the clone location.
+#   the native system prompt with the tilth preamble followed by
+#   agents/preamble.md. $DOTFILES is the parent of the chezmoi source
+#   directory, so the path follows the clone location.
+# - antigravity binaryPath points at $DOTFILES/bin/dotsagy/agy. T3 accepts a
+#   custom path only when its basename is agy or antigravity. The wrapper
+#   bridges managed settings, mcp_config.json, plugins, and AGENTS.md into
+#   T3's isolated ACP profile, then execs the mise agy shim so T3 runs the
+#   Renovate-pinned CLI (with its Linux AppArmor profile) instead of T3's own
+#   managed runtime under ~/.t3/userdata/providers.
 # - T3 0.1.0 reads providerInstances.<id>.{driver,config}. It copies a legacy
 #   providers.<kind> blob only into an empty instance slot, so a key under
 #   providers has no effect once the slot exists. driver is set so that a
 #   fresh settings file decodes.
+# - The server-behavior keys after providerInstances are not UI state. T3
+#   keeps one settings.json for each environment. T3 strips values that equal
+#   its defaults. Do not pin a default value: T3 removes it, and the next sync
+#   writes it again.
+# - settings_by_os.<os> merges over settings for one OS (CHEZMOI_OS, else
+#   `uname -s`). A null value deletes the key from the live file, so T3
+#   applies its default. Linux servers pin the performance background profile
+#   and workflows. macOS deletes those keys and gets balanced.
+# - Each settings_by_os entry must name the same top-level keys. A key that
+#   one OS pins and another OS omits stays in the live file as unknown drift.
+#   Use null only for a top-level key.
+#
+# Maintenance: Renovate cannot bump model IDs. When new frontier models ship,
+# read the live provider catalogs. Do not use
+# ~/.t3/userdata/model-manifest.json: it is a dated subset and omits new models.
+#   Codex:  jq -r '.models[] | select(.visibility == "list") | .slug' ~/.codex/models_cache.json
+#   Others: the T3 model picker.
+# A Codex entry with an `upgrade` key retires; the key names its replacement.
+# `agy models` adds an effort suffix. T3 uses the base slug (gemini-4-neon).
+# The favorites hold the newest Claude opus, fable, sonnet, and haiku, the
+# newest Codex sol, terra, luna, and astra, and the Antigravity model in use.
+# Update favorites, defaultModelSelection, and fallbackModelSelection together.
+# The favorites list replaces the live list. A model that is not here leaves
+# the T3 favorites.
 
 t3:
   settings:
+    defaultModelSelection:
+      instanceId: codex
+      model: gpt-6.2-sol
+      options:
+        - id: reasoningEffort
+          value: high
     providerInstances:
       claudeAgent:
         driver: claudeAgent
@@ -36,3 +73,56 @@ t3:
         driver: opencode
         config:
           binaryPath: $DOTFILES/bin/dotsopencode
+      antigravity:
+        driver: antigravity
+        config:
+          binaryPath: $DOTFILES/bin/dotsagy/agy
+    # This currently equals defaultModelSelection, so it gives no
+    # cross-provider failover.
+    fallbackModelSelection:
+      instanceId: codex
+      model: gpt-6.2-sol
+      options:
+        - id: reasoningEffort
+          value: high
+        - id: serviceTier
+          value: default
+    favorites:
+      - {provider: claudeAgent, model: claude-opus-5-5}
+      - {provider: claudeAgent, model: claude-fable-5-2}
+      - {provider: claudeAgent, model: claude-sonnet-5-5}
+      - {provider: claudeAgent, model: claude-haiku-5-5}
+      - {provider: codex, model: gpt-6.2-sol}
+      - {provider: codex, model: gpt-6.1-terra}
+      - {provider: codex, model: gpt-6-luna}
+      - {provider: codex, model: gpt-6.2-astra}
+      - {provider: antigravity, model: gemini-4-neon}
+    defaultRuntimeMode: auto
+    defaultAutoPull: true
+    # T3 writes both keys; clients from before idleCompaction read the boolean.
+    idleCompaction: beforeCacheExpires
+    compactIdleThreads: true
+    sidebarAutoSettleOnMerge: false
+    # T3 keeps the sub-keys that are not pinned (lib/t3-settings-ignore.txt).
+    storageCleanup:
+      worktreeSettledAfterDays: 5
+      worktreeOnDelete: true
+      worktreeUnchanged: true
+      browserArtifactsAfterDays: 8
+      logsAfterDays: 8
+  settings_by_os:
+    linux:
+      backgroundActivityProfile: performance
+      backgroundActivity:
+        schemaVersion: 1
+        profile: performance
+        overrides: {}
+      automaticGitFetchInterval: 15000
+      providerHealthRefreshInterval: 60000
+      workflowsEnabled: true
+    darwin:
+      backgroundActivityProfile: null
+      backgroundActivity: null
+      automaticGitFetchInterval: null
+      providerHealthRefreshInterval: null
+      workflowsEnabled: null

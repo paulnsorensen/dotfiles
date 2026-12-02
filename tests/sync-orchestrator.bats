@@ -47,7 +47,7 @@ MOCK
     # Mock bootstrap/runtime commands — no-ops. tilth is mocked because .sync
     # runs `tilth install claude-code` under pipefail: a failure of the host
     # binary would abort the sync before it prints its failure summary.
-    for cmd in brew prek uv tmux yq omp chezmoi tilth; do
+    for cmd in brew prek uv tmux yq omp chezmoi tilth agy; do
         printf '#!/bin/bash\nexit 0\n' > "$MOCK_BIN/$cmd"
         chmod +x "$MOCK_BIN/$cmd"
     done
@@ -115,9 +115,13 @@ setup() {
     mkdir -p "$FAKE_DOTFILES/packages"
     ln -s "$FAKE_DOTFILES_MASTER/packages/sync.sh" "$FAKE_DOTFILES/packages/sync.sh"
 
-    # Mock chezmoi/.chezmoidata/omp.yaml registry — empty plugin set
+    # Mock chezmoi/.chezmoidata/{omp,agy}.yaml registries — empty plugin sets
     mkdir -p "$FAKE_DOTFILES/chezmoi/.chezmoidata"
     printf 'omp:\n  plugins: {}\n' > "$FAKE_DOTFILES/chezmoi/.chezmoidata/omp.yaml"
+    printf 'agy:\n  plugins: {}\n' > "$FAKE_DOTFILES/chezmoi/.chezmoidata/agy.yaml"
+    mkdir -p "$FAKE_DOTFILES/chezmoi/lib"
+    ln -s "$REAL_DOTFILES_DIR/chezmoi/lib/agy-plugin-reconcile.sh" \
+        "$FAKE_DOTFILES/chezmoi/lib/agy-plugin-reconcile.sh"
 
     export PATH="$MOCK_BIN:$PATH"
 }
@@ -232,6 +236,102 @@ MOCK
     [[ ! -e "$TEST_HOME/.local/state/dotfiles/sync-history.log" ]]
 }
 
+mock_tilth_version() {
+    rm -f "$MOCK_BIN/tilth"
+    cat > "$MOCK_BIN/tilth" <<MOCK
+#!/bin/bash
+[[ "\$1" == "--version" ]] && echo "$1"
+exit 0
+MOCK
+    chmod +x "$MOCK_BIN/tilth"
+}
+
+@test "tilth history appends the epoch and the build commit of the installed tilth" {
+    mock_tilth_version "tilth 0.0.0-experimental+742b612"
+    run call-sync-fn record_tilth_history
+    assert_success
+    run call-sync-fn record_tilth_history
+    assert_success
+    local log="$TEST_HOME/.local/state/dotfiles/tilth-history.log"
+    [[ "$(wc -l < "$log" | tr -d ' ')" == "2" ]]
+    [[ "$(head -n1 "$log")" =~ ^[0-9]+\ 742b612$ ]]
+}
+
+@test "tilth history records an unknown build when the version names no commit" {
+    local version log="$TEST_HOME/.local/state/dotfiles/tilth-history.log"
+    for version in "tilth 0.0.0-experimental" "tilth 0.8.4+not-a-sha" ""; do
+        mock_tilth_version "$version"
+        run call-sync-fn record_tilth_history
+        assert_success
+        assert_output_contains "recording an unknown tilth build"
+    done
+    [[ "$(wc -l < "$log" | tr -d ' ')" == "3" ]]
+    run grep -cE '^[0-9]+ unknown$' "$log"
+    [[ "$output" == "3" ]]
+}
+
+@test "tilth history records an unknown build when the version command fails" {
+    rm -f "$MOCK_BIN/tilth"
+    printf '#!/bin/bash\nexit 127\n' > "$MOCK_BIN/tilth"
+    chmod +x "$MOCK_BIN/tilth"
+    run call-sync-fn record_tilth_history
+    assert_success
+    assert_output_contains "recording an unknown tilth build"
+    [[ "$(cat "$TEST_HOME/.local/state/dotfiles/tilth-history.log")" =~ ^[0-9]+\ unknown$ ]]
+}
+
+@test "tilth history is silent when tilth is not installed" {
+    rm -f "$MOCK_BIN/tilth"
+    PATH="$MOCK_BIN:/usr/bin:/bin" run call-sync-fn record_tilth_history
+    assert_success
+    [[ -z "$output" ]]
+    [[ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]]
+}
+
+@test "tilth history: successful sync run appends one line" {
+    mock_git_head
+    mock_tilth_version "tilth 0.0.0-experimental+742b612"
+    cd "$FAKE_DOTFILES"
+    printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
+    run bash "$SYNC_SCRIPT"
+    assert_success
+    [[ "$(cat "$TEST_HOME/.local/state/dotfiles/tilth-history.log")" =~ ^[0-9]+\ 742b612$ ]]
+}
+
+@test "tilth history: run with SYNC_FAILURES still appends one line" {
+    mock_git_head
+    mock_tilth_version "tilth 0.0.0-experimental+742b612"
+    cd "$FAKE_DOTFILES"
+    printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
+    rm -f "$MOCK_BIN/pi"
+    cat > "$MOCK_BIN/pi" <<'MOCK'
+#!/bin/bash
+case "$1" in
+    --version) printf '%s\n' "$PI_VER" ;;
+    update) exit 1 ;;
+esac
+MOCK
+    chmod +x "$MOCK_BIN/pi"
+    run bash "$SYNC_SCRIPT"
+    assert_failure
+    assert_output_contains "Sync completed with FAILURES in: pi-packages"
+    [[ "$(cat "$TEST_HOME/.local/state/dotfiles/tilth-history.log")" =~ ^[0-9]+\ 742b612$ ]]
+}
+
+@test "tilth history: a sync that aborts in the package step still appends one line" {
+    mock_git_head
+    mock_tilth_version "tilth 0.0.0-experimental+742b612"
+    cd "$FAKE_DOTFILES"
+    printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
+    rm -f "$FAKE_DOTFILES/packages/sync.sh"
+    printf '#!/bin/bash\nexit 1\n' > "$FAKE_DOTFILES/packages/sync.sh"
+    chmod +x "$FAKE_DOTFILES/packages/sync.sh"
+    run bash "$SYNC_SCRIPT"
+    assert_failure
+    [[ "$output" != *"Sync completed"* ]]
+    [[ "$(cat "$TEST_HOME/.local/state/dotfiles/tilth-history.log")" =~ ^[0-9]+\ 742b612$ ]]
+}
+
 @test "sync history: successful sync run appends one line" {
     mock_git_head
     cd "$FAKE_DOTFILES"
@@ -262,6 +362,23 @@ MOCK
     assert_output_contains "Sync completed with FAILURES in: pi-packages"
     [[ ! -e "$TEST_HOME/.local/state/dotfiles/sync-history.log" ]]
     assert_file_exists "$TEST_HOME/.local/state/dotfiles/last_sync"
+}
+
+@test "agy plugin reconcile failure reaches the sync summary" {
+    mock_git_head
+    cd "$FAKE_DOTFILES"
+    printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
+    rm -f "$MOCK_BIN/agy"
+    cat > "$MOCK_BIN/agy" <<'MOCK'
+#!/bin/bash
+[[ "$1 $2" == "plugin list" ]] && exit 1
+exit 0
+MOCK
+    chmod +x "$MOCK_BIN/agy"
+
+    run bash "$SYNC_SCRIPT"
+    assert_failure
+    assert_output_contains "Sync completed with FAILURES in: agy-plugins"
 }
 
 

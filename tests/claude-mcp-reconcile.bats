@@ -128,6 +128,43 @@ live() { jq -r '.mcpServers | keys | join(",")' "$CJ"; }
     ! grep -q "add-json beta" "$CALLS"
 }
 
+@test "reconcile: alwaysLoad passes through, and its absence live counts as drift" {
+    local reg='{"alpha": {"command": "alpha-bin", "args": ["--mcp"], "alwaysLoad": true}}'
+    jq -n '{mcpServers: {alpha: {type:"stdio", command:"alpha-bin", args:["--mcp"], env:{}}}}' > "$CJ"
+    mkdir -p "${MANIFEST%/*}"
+    printf 'alpha\n' > "$MANIFEST"
+    run bash -c "source '$LIB' && claude_mcp_reconcile '$reg' '$CJ' '$MANIFEST'"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Updating MCP: alpha"* ]]
+    [ "$(jq -r '.mcpServers.alpha.alwaysLoad' "$CJ")" = "true" ]
+    # Converged: a second run makes no call.
+    : > "$CALLS"
+    run bash -c "source '$LIB' && claude_mcp_reconcile '$reg' '$CJ' '$MANIFEST'"
+    [ "$status" -eq 0 ]
+    [ ! -s "$CALLS" ]
+}
+
+@test "reconcile: an entry without alwaysLoad stores no alwaysLoad key" {
+    echo '{}' > "$CJ"
+    run_reconcile
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.mcpServers.alpha | has("alwaysLoad")' "$CJ")" = "false" ]
+}
+
+@test "reconcile: an http entry stores type/url only and converges" {
+    local reg='{"remote": {"type": "http", "url": "https://example.test/mcp"}}'
+    echo '{}' > "$CJ"
+    run bash -c "source '$LIB' && claude_mcp_reconcile '$reg' '$CJ' '$MANIFEST'"
+    [ "$status" -eq 0 ]
+    # Same shape `claude mcp add-json` stores for an http server.
+    [ "$(jq -c '.mcpServers.remote' "$CJ")" = '{"type":"http","url":"https://example.test/mcp"}' ]
+    # Converged: a second run makes no call.
+    : > "$CALLS"
+    run bash -c "source '$LIB' && claude_mcp_reconcile '$reg' '$CJ' '$MANIFEST'"
+    [ "$status" -eq 0 ]
+    [ ! -s "$CALLS" ]
+}
+
 @test "reconcile: idempotent — second run performs no mutations" {
     echo '{}' > "$CJ"
     run_reconcile

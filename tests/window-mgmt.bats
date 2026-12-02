@@ -183,6 +183,28 @@ MOCK
     assert_output_contains "pick: $ALFRED_DIR"
 }
 
+@test "alfred_sync: detects a versioned bundle such as Alfred 6.app" {
+    source "$ALFRED_LIB"
+    export ALFRED_APP="$TEST_HOME/Applications/Alfred.app"
+    mkdir -p "$TEST_HOME/Applications/Alfred 6.app"
+    export ALFRED_DIR="$TEST_HOME/dots/alfred"; mkdir -p "$ALFRED_DIR"
+    export ALFRED_PREFS_JSON="$TEST_HOME/prefs.json"
+    printf '{"current":"/somewhere/else"}\n' > "$ALFRED_PREFS_JSON"
+    run alfred_sync
+    assert_success
+    [[ "$output" != *"Alfred not installed"* ]]
+    assert_output_contains "is not pointing at this dotfiles dir"
+}
+
+@test "alfred_sync: reports Alfred missing when no bundle exists" {
+    source "$ALFRED_LIB"
+    export ALFRED_APP="$TEST_HOME/Applications/Alfred.app"
+    mkdir -p "$TEST_HOME/Applications/Alfredo.app"
+    run alfred_sync
+    assert_success
+    assert_output_contains "Alfred not installed"
+}
+
 # ── alttab/lib.sh ────────────────────────────────────────────────────────────
 
 @test "alttab/lib.sh: derives bundle and plist path once for both entry points" {
