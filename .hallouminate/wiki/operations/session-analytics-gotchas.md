@@ -136,7 +136,6 @@ Reports keep calls without results and show result coverage instead of counting 
 [^report-cohorts]: `skills/tool-efficiency/scripts/cohort-lib.sh`; `skills/tool-efficiency/scripts/analyze.sh`; `tests/analytics-skill-scripts.bats`.
 [^benchmark-cohort]: Local analysis evidence: `.harness-climb/session-analytics-2026-11-11/queries.json`, query `q7`; matching `results.json`. Database snapshot: 2026-11-11 05:16:51 UTC. These local artifacts are not committed.
 
-
 ## Grounding measurement traps (2026-12-02)
 
 Codex code mode nests MCP calls in the `exec` custom tool as `tools.<name>(...)` JavaScript calls. `tool_uses` and `mcp_calls` hold only the `exec` wrapper, so a report that reads `mcp_calls` sees no Codex MCP call and reads Codex as "never grounds". Count nested call sites from `bash_cmd` instead. That count is of static call sites, and one `exec` result covers every nested call. With nested calls counted, Codex grounds in 126 of 256 sessions with tool calls (2026-11-15 to 2026-12-01).[^grounding]
