@@ -280,28 +280,35 @@ d_token_economics() {
 # d_grounding — how agents call the hallouminate `ground` tool. The target is
 # ignored: the tool name pattern covers every harness spelling (claude
 # `mcp__plugin_hallouminate_hallouminate__ground`, omp `mcp__hallouminate_ground`).
+# Only claude and omp logs name MCP calls, so every query is limited to them.
 d_grounding() {
     local g="tool_name LIKE '%hallouminate%ground'"
-    echo "## Grounding: hallouminate ground  (harness=$HARNESS; codex logs name no MCP calls)"
+    local obs="harness IN ('claude', 'omp')"
+    echo "## Grounding: hallouminate ground  (harness=$HARNESS; claude and omp only)"
     echo
-    echo "### Volume and session reach"
-    run "WITH s AS (SELECT harness, sessionId, bool_or($g) AS grounds FROM tool_uses WHERE 1=1 $(hf) GROUP BY harness, sessionId)
+    if [[ "$HARNESS" != all && "$HARNESS" != claude && "$HARNESS" != omp ]]; then
+        echo "Insufficient signal: $HARNESS logs do not name MCP calls."
+        return 0
+    fi
+    echo "### Volume and session reach (all scoped sessions, with or without tool calls)"
+    run "WITH g AS (SELECT harness, sessionId, count(*) AS n FROM tool_uses WHERE $g AND $obs GROUP BY harness, sessionId)
          SELECT s.harness, count(*) AS sessions,
-                count(*) FILTER (WHERE grounds) AS sessions_grounding,
-                round(count(*) FILTER (WHERE grounds) * 100.0 / count(*), 1) AS pct_grounding,
-                (SELECT count(*) FROM tool_uses t WHERE t.harness = s.harness AND t.$g) AS ground_calls
-         FROM s GROUP BY s.harness ORDER BY sessions DESC;"
+                count(g.n) AS sessions_grounding,
+                round(count(g.n) * 100.0 / count(*), 1) AS pct_grounding,
+                coalesce(sum(g.n), 0) AS ground_calls
+         FROM scoped_sessions s LEFT JOIN g USING (harness, sessionId)
+         WHERE s.$obs GROUP BY s.harness ORDER BY sessions DESC;"
     echo
     echo "### Concentration: calls per grounding session"
-    run "WITH g AS (SELECT harness, sessionId, count(*) AS n FROM tool_uses WHERE $g $(hf) GROUP BY harness, sessionId)
+    run "WITH g AS (SELECT harness, sessionId, count(*) AS n FROM tool_uses WHERE $g AND $obs $(hf) GROUP BY harness, sessionId)
          SELECT CASE WHEN n = 1 THEN '1' WHEN n <= 3 THEN '2-3' WHEN n <= 10 THEN '4-10' ELSE '11+' END AS calls_per_session,
                 count(*) AS sessions, sum(n) AS calls
          FROM g GROUP BY 1 ORDER BY min(n);"
     echo
     echo "### Chaining: ground calls within 60s of the previous ground in the session"
-    run "WITH g AS (SELECT timestamp::TIMESTAMP AS t,
-                lag(timestamp::TIMESTAMP) OVER (PARTITION BY harness, sessionId ORDER BY timestamp) AS pt
-             FROM tool_uses WHERE $g $(hf))
+    run "WITH g AS (SELECT try_cast(timestamp AS TIMESTAMP) AS t,
+                lag(try_cast(timestamp AS TIMESTAMP)) OVER (PARTITION BY harness, sessionId ORDER BY timestamp) AS pt
+             FROM tool_uses WHERE $g AND $obs $(hf))
          SELECT count(*) AS calls,
                 count(*) FILTER (WHERE pt IS NOT NULL AND date_diff('second', pt, t) <= 60) AS within_60s
          FROM g;"
@@ -311,18 +318,18 @@ d_grounding() {
                 count(*) FILTER (WHERE json_extract_string(input, '\$.snippet_chars') IS NOT NULL) AS set_snippet_chars,
                 count(*) FILTER (WHERE try_cast(json_extract_string(input, '\$.snippet_chars') AS INTEGER) <= 1) AS snippet_chars_le_1,
                 count(*) FILTER (WHERE json_extract_string(input, '\$.corpus') IS NULL) AS no_corpus
-         FROM tool_uses WHERE $g $(hf);"
+         FROM tool_uses WHERE $g AND $obs $(hf);"
     echo
     echo "### Next tool after a ground call (top 8)"
     run "WITH t AS (SELECT tool_name, lead(tool_name) OVER (PARTITION BY harness, sessionId ORDER BY timestamp) AS nxt
-             FROM tool_uses WHERE 1=1 $(hf))
+             FROM tool_uses WHERE $obs $(hf))
          SELECT regexp_replace(nxt, '^mcp__(plugin_)?', '') AS next_tool, count(*) AS n
          FROM t WHERE $g GROUP BY 1 ORDER BY n DESC LIMIT 8;"
     echo
     echo "### Order against the first edit in the session"
     run "WITH s AS (SELECT min(timestamp) FILTER (WHERE $g) AS fg,
-                min(timestamp) FILTER (WHERE tool_name LIKE '%tilth_write' OR tool_name IN ('Edit', 'Write', 'apply_patch')) AS fe
-             FROM tool_uses WHERE 1=1 $(hf) GROUP BY harness, sessionId)
+                min(timestamp) FILTER (WHERE tool_name LIKE '%tilth_write' OR tool_name IN ('Edit', 'Write')) AS fe
+             FROM tool_uses WHERE $obs $(hf) GROUP BY harness, sessionId)
          SELECT count(*) FILTER (WHERE fg < fe) AS ground_before_edit,
                 count(*) FILTER (WHERE fg > fe) AS ground_after_edit,
                 count(*) FILTER (WHERE fg IS NOT NULL AND fe IS NULL) AS ground_no_edit,
@@ -332,7 +339,7 @@ d_grounding() {
     echo "### Recurring ground errors"
     run "SELECT substr(regexp_replace(tr.content, '/home/[^ ]*', '<path>', 'g'), 1, 140) AS error, count(*) AS occ
          FROM tool_uses tu JOIN tool_results tr ON tu.harness = tr.harness AND tu.sessionId = tr.sessionId AND tu.tool_use_id = tr.tool_use_id
-         WHERE tu.$g AND tr.is_error = 'true' $(hf tu.)
+         WHERE tu.$g AND tu.$obs AND tr.is_error = 'true' $(hf tu.)
          GROUP BY error ORDER BY occ DESC LIMIT 10;"
     echo
     echo "Counts describe habits, not result quality: tool results are truncated to 500 chars. <5 calls = insufficient signal."

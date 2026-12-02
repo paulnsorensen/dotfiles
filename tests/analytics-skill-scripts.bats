@@ -291,14 +291,26 @@ make_cohort_fixture() {
     printf '%s\n' \
         '{"type":"assistant","timestamp":"2026-08-01T09:00:00Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g1","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth","snippet_chars":1}}]}}' \
         '{"type":"assistant","timestamp":"2026-08-01T09:00:10Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g2","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth again","corpus":"repo:proj:wiki"}}]}}' \
+        '{"type":"user","timestamp":"2026-08-01T11:00:00Z","sessionId":"s9","cwd":"/work/proj","message":{"content":"text only, no tools"}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T11:00:05Z","sessionId":"s9","cwd":"/work/proj","message":{"content":[{"type":"text","text":"answer"}]}}' \
         >> "$CLAUDE_CONFIG_DIR/projects/proj/session.jsonl"
     "${PACKAGE_CLI[@]}" ingest --force >/dev/null
     run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % claude
     [ "$status" -eq 0 ] || { echo "$output"; false; }
     assert_contains "$output" "## Grounding: hallouminate ground"
+    # Reach counts every scoped session, including the tool-free session s9.
+    assert_contains "$output" '| claude | 3 | 1 | 33.3 | 2 |'
     assert_contains "$output" '| 2 | 1 |'
     assert_contains "$output" '| 2 | 1 | 1 | 1 |'
     assert_contains "$output" '| 1 | 0 | 0 | 0 |'
+}
+
+@test "grounding domain reports insufficient signal for codex" {
+    make_fixture
+    run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % codex
+    [ "$status" -eq 0 ] || { echo "$output"; false; }
+    assert_contains "$output" "Insufficient signal: codex logs do not name MCP calls."
+    assert_not_contains "$output" "### Order against the first edit"
 }
 
 @test "fix recommendations retain the signal caveat" {
