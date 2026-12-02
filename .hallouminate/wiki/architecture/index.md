@@ -16,7 +16,7 @@ How this dotfiles repo configures AI coding agents: shared registries rendered b
   - [[agent-secret-isolation-003]] — ADR: move mutation approval off the agent's own terminal onto an operator-only control socket, bound to consumer+tool+canonical args+nonce with a 60s one-shot expiry.
   - [[macos-agent-secret-socket-directory]] — `/var/run/dotfiles-agent-secrets` is volatile on macOS, so the launchd template must recreate it before the broker binds its sockets; the `--ensure-socket-parent` broker mode is macOS-only (systemd's `RuntimeDirectory` already covers Linux); `ProcessType` must stay `Standard`, because `Background` starved the MCP upstream past Claude's 30 s connect timeout.
 - [[cc-launch-env]] — `bin/cc-env-exec`, the launch-time wrapper that reloads non-secret `.env` settings into tmux-spawned Claude launches *and scrubs retired credential names plus the obsolete user secret cache* (and the argv-visibility reason it isn't `tmux new-session -e`).
-- [[mcp-schema-loading]] — which harnesses defer tool schemas and how the Tilth registry opts out.
+- [[mcp-schema-loading]] — which harnesses defer MCP tool schemas, and how the per-harness config and `ap` profile launches load tilth up front.
 - [[config-drift]] — why live harness config can diverge from generated state, the drift classes, and harness-doctor repair paths.
 - [[cross-harness-guards]] — the git-guard adapters for Claude, Codex, Cursor, and Copilot plus the Claude-only sensitive-file guard.
 - [[adr-chezmoi-authoritative-claude]] — the ADR series behind chezmoi-authoritative global Claude config: retiring `ap` from live installs, the forked `claude.yaml` registry, MCPs via the `claude mcp` CLI + manifest, and `exact_` dirs + wholesale settings-key authorship.

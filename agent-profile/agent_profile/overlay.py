@@ -54,7 +54,11 @@ from pathlib import Path
 
 from agent_profile.env import load_layered_env, resolve_env_value, resolve_item_env
 from agent_profile.parse import Manifest
-from agent_profile.renderers.base import mcp_server_entry
+from agent_profile.renderers.base import (
+    claude_mcp_opt_out,
+    codex_mcp_opt_out,
+    mcp_server_entry,
+)
 from agent_profile.renderers.codex import CodexRenderer, _collect_mcp_tool_scopes
 
 
@@ -88,13 +92,15 @@ def _server_record(mcp: dict) -> dict:
     (``command``/``args``/``env`` — delegated to the shared
     :func:`mcp_server_entry`) and an HTTP MCP (``type: http`` + ``url``, e.g.
     notion), which carries ``type``/``url`` (and ``headers`` when present)
-    instead of a command."""
+    instead of a command. Both shapes carry the ``alwaysLoad`` opt-out from
+    :func:`claude_mcp_opt_out`."""
+    opt_out = claude_mcp_opt_out(mcp)
     if mcp.get("url") or mcp.get("type") in ("http", "sse"):
         entry: dict = {"type": mcp.get("type") or "http", "url": mcp["url"]}
         if mcp.get("headers") is not None:
             entry["headers"] = mcp["headers"]
-        return entry
-    return mcp_server_entry(mcp)
+        return {**entry, **opt_out}
+    return mcp_server_entry(mcp, extra=opt_out)
 
 
 def _write_mcp_config(manifest: Manifest, scratch: Path) -> Path:
@@ -348,6 +354,9 @@ def _codex_mcp_tables(manifest: Manifest) -> str:
         mcp = resolve_item_env(raw, dotenv)
         name = _codex_toml_key(mcp["name"])
         lines.append(f"[mcp_servers.{name}]")
+        # Scalar keys precede any env/http_headers sub-table below.
+        for key, val in codex_mcp_opt_out(mcp).items():
+            lines.append(f"{key} = {_codex_toml_value(val)}")
         if mcp.get("url") or mcp.get("type") in ("http", "sse"):
             url = mcp.get("url")
             if not url:
