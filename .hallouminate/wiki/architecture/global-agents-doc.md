@@ -34,6 +34,8 @@ The preamble replaces only the parent's system prompt.
 Sub-agents load their definition body and the agents doc, but not the preamble.
 Thus the agents doc owns one short `## Tools` block for sub-agents.
 The block covers tilth file routing, an explicit hallouminate `corpus`, and `jq` null guards.
+Two grounding rules join it: pass `repo:<name>:wiki` in a repository with its own wiki, and stop grounding after `hallouminate: not configured for this repo`.
+The agents-doc instruction budget rose to 1000 tokens to hold them.
 Other surfaces refer to that block; do not copy it into agent bodies or skills.
 Explore and Plan set `omitClaudeMd: true`, so their bodies keep their own tilth lines.
 The block names Claude and Codex because Pi and OpenCode use native file tools.[^subagent-tools]

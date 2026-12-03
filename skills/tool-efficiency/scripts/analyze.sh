@@ -287,10 +287,10 @@ d_token_economics() {
 d_grounding() {
     local site="tools\.[A-Za-z0-9_]+\("
     local kind="CASE
-            WHEN n LIKE '%hallouminate%ground' THEN 'ground'
-            WHEN n LIKE '%hallouminate%read_markdown' THEN 'read_markdown'
-            WHEN n LIKE '%tilth_write' OR n IN ('Edit', 'Write', 'apply_patch') THEN 'edit'
-            WHEN n LIKE '%tilth_read' OR n = 'Read' THEN 'file_read'
+            WHEN lower(n) LIKE '%hallouminate%ground' THEN 'ground'
+            WHEN lower(n) LIKE '%hallouminate%read_markdown' THEN 'read_markdown'
+            WHEN lower(n) LIKE '%tilth_write' OR lower(n) IN ('edit', 'write', 'apply_patch', 'ast_edit') THEN 'edit'
+            WHEN lower(n) LIKE '%tilth_read' OR lower(n) = 'read' THEN 'file_read'
             ELSE 'other' END"
     # k: one row per direct tool call or nested code-mode call, with its kind,
     # its turn (claude message id, else the call id), and its origin.
@@ -298,8 +298,8 @@ d_grounding() {
     # so a call nested in another call's arguments keeps its own row. Options
     # are read by key position; a non-literal argument leaves the corpus unknown.
     local gcte="WITH obs AS (
-            SELECT DISTINCT harness FROM mcp_calls
-            UNION SELECT DISTINCT harness FROM tool_uses
+            SELECT harness FROM mcp_calls
+            UNION SELECT harness FROM tool_uses
             WHERE tool_name = 'exec' AND regexp_matches(coalesce(bash_cmd, ''), 'tools\.mcp__[A-Za-z0-9_]+\(')
         ),
         meta AS (
@@ -309,6 +309,11 @@ d_grounding() {
                          unnest(json_extract(message, '\$.content[*]')) AS blk
                   FROM raw_entries WHERE harness = 'claude' AND type = 'assistant')
             WHERE json_extract_string(blk, '\$.type') = 'tool_use'
+        ),
+        subs AS (
+            SELECT harness, sessionId FROM main.sessions WHERE parent_session_id IS NOT NULL
+            UNION SELECT harness, sessionId FROM raw_entries
+            WHERE harness <> 'claude' GROUP BY harness, sessionId HAVING bool_or(coalesce(isSidechain, false))
         ),
         calls AS (SELECT * FROM tool_uses WHERE harness IN (SELECT harness FROM obs)),
         ev AS (
@@ -327,6 +332,7 @@ d_grounding() {
                    try_cast(regexp_extract(f, '[{,]\s*snippet_chars\s*:\s*([0-9]+)', 1) AS INTEGER),
                    CASE WHEN regexp_matches(f, '[{,]\s*corpus\s*:\s*(null|undefined)\s*[,}]') THEN 'missing'
                         WHEN regexp_matches(f, '[{,]\s*corpus\s*[:,}]') THEN 'set'
+                        WHEN regexp_matches(f, '^[A-Za-z0-9_]+\(\s*\{[^}]*\.\.\.[A-Za-z_\$]') THEN 'unknown'
                         WHEN regexp_matches(f, '^[A-Za-z0-9_]+\(\s*\{') THEN 'missing'
                         ELSE 'unknown' END
             FROM (SELECT harness, sessionId, tool_use_id, timestamp,
@@ -337,13 +343,12 @@ d_grounding() {
         k AS (
             SELECT ev.*, $kind AS kind, coalesce(m.mid, ev.tool_use_id) AS turn,
                    CASE WHEN ev.harness = 'claude' THEN CASE WHEN m.side THEN 'subagent' ELSE 'main' END
-                        WHEN p.parent IS NOT NULL THEN 'subagent' ELSE 'main' END AS origin
+                        WHEN sb.sessionId IS NOT NULL THEN 'subagent' ELSE 'main' END AS origin
             FROM ev
             LEFT JOIN meta m ON ev.harness = 'claude' AND m.sessionId = ev.sessionId AND m.id = ev.tool_use_id
-            LEFT JOIN (SELECT harness, sessionId, max(parent_session_id) AS parent
-                       FROM main.sessions GROUP BY harness, sessionId) p
-                   ON p.harness = ev.harness AND p.sessionId = ev.sessionId
-        )"
+            LEFT JOIN subs sb ON sb.harness = ev.harness AND sb.sessionId = ev.sessionId
+        ),
+        g AS (SELECT harness, sessionId, count(*) AS n FROM k WHERE kind = 'ground' GROUP BY harness, sessionId)"
     echo "## Grounding: hallouminate ground  (harness=$HARNESS)"
     echo
     echo "### Excluded harnesses: no MCP call recorded in scope (insufficient signal)"
@@ -351,8 +356,7 @@ d_grounding() {
          WHERE harness NOT IN (SELECT harness FROM obs) ORDER BY harness;"
     echo
     echo "### Volume and session reach (pct of sessions with tool calls)"
-    run "$gcte, g AS (SELECT harness, sessionId, count(*) AS n FROM k WHERE kind = 'ground' GROUP BY harness, sessionId),
-         t AS (SELECT DISTINCT harness, sessionId FROM tool_uses)
+    run "$gcte, t AS (SELECT DISTINCT harness, sessionId FROM tool_uses)
          SELECT s.harness, count(*) AS sessions, count(t.sessionId) AS sessions_with_tools,
                 count(g.sessionId) AS sessions_grounding,
                 round(count(g.sessionId) * 100.0 / nullif(count(t.sessionId), 0), 1) AS pct_grounding,
@@ -367,7 +371,7 @@ d_grounding() {
          FROM k WHERE kind = 'ground' GROUP BY harness, origin ORDER BY harness, origin;"
     echo
     echo "### Concentration: calls per grounding session"
-    run "$gcte, g AS (SELECT harness, sessionId, count(*) AS n FROM k WHERE kind = 'ground' GROUP BY harness, sessionId)
+    run "$gcte
          SELECT harness, CASE WHEN n = 1 THEN '1' WHEN n <= 3 THEN '2-3' WHEN n <= 10 THEN '4-10' ELSE '11+' END AS calls_per_session,
                 count(*) AS sessions, sum(n) AS calls
          FROM g GROUP BY harness, calls_per_session ORDER BY harness, min(n);"
@@ -390,10 +394,11 @@ d_grounding() {
                 FROM k WHERE kind = 'ground' GROUP BY harness, sessionId),
          hits AS (
              SELECT DISTINCT harness, sessionId, regexp_replace(p, '/[^/]+\$', '') AS dir
-             FROM (SELECT k.harness, k.sessionId, unnest(regexp_extract_all(tr.content, '\"(/[^\"]+\.md)\"', 1)) AS p
+             FROM (SELECT k.harness, k.sessionId, unnest(regexp_extract_all(tr.content, '(?:^|[^A-Za-z0-9_./-])(/[^\\s\"\\\\]+\.md)', 1)) AS p
                    FROM k JOIN tool_results tr
                      ON tr.harness = k.harness AND tr.sessionId = k.sessionId AND tr.tool_use_id = k.tool_use_id
-                   WHERE k.kind = 'ground')),
+                   WHERE k.kind = 'ground')
+             WHERE regexp_replace(p, '/[^/]+\$', '') <> ''),
          reads AS (
              SELECT r.harness, r.sessionId, r.kind, r.turn = fg.turn0 AS same_turn
              FROM k r JOIN fg ON fg.harness = r.harness AND fg.sessionId = r.sessionId
@@ -401,22 +406,28 @@ d_grounding() {
              WHERE r.kind = 'read_markdown'
                 OR (r.kind = 'file_read' AND (r.txt LIKE '%.hallouminate/wiki/%'
                     OR EXISTS (SELECT 1 FROM hits h WHERE h.harness = r.harness AND h.sessionId = r.sessionId
-                               AND r.txt LIKE '%' || h.dir || '/%'))))
+                               AND contains(r.txt, h.dir || '/'))))),
+         rs AS (SELECT harness, sessionId,
+                       bool_or(NOT same_turn AND kind = 'file_read') AS via_file,
+                       bool_or(NOT same_turn AND kind = 'read_markdown') AS via_md,
+                       bool_or(same_turn) AS same
+                FROM reads GROUP BY harness, sessionId)
          SELECT fg.harness, count(*) AS grounding_sessions,
-                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND NOT x.same_turn)) AS read_wiki_after,
-                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND NOT x.same_turn AND x.kind = 'file_read')) AS via_file_read,
-                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND NOT x.same_turn AND x.kind = 'read_markdown')) AS via_read_markdown,
-                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM reads x WHERE x.harness = fg.harness AND x.sessionId = fg.sessionId AND x.same_turn)) AS read_in_first_ground_turn
-         FROM fg GROUP BY fg.harness ORDER BY fg.harness;"
+                count(*) FILTER (WHERE rs.via_file OR rs.via_md) AS read_wiki_after,
+                count(*) FILTER (WHERE rs.via_file) AS via_file_read,
+                count(*) FILTER (WHERE rs.via_md) AS via_read_markdown,
+                count(*) FILTER (WHERE rs.same) AS read_in_first_ground_turn
+         FROM fg LEFT JOIN rs ON rs.harness = fg.harness AND rs.sessionId = fg.sessionId
+         GROUP BY fg.harness ORDER BY fg.harness;"
     echo
     echo "### Output tuning: calls that set result caps, and the corpus argument (unknown = dynamic argument)"
-    run "$gcte SELECT harness, count(*) AS calls,
-                count(*) FILTER (WHERE set_top) AS set_top_files,
-                count(*) FILTER (WHERE set_snip) AS set_snippet_chars,
-                count(*) FILTER (WHERE snip <= 1) AS snippet_chars_le_1,
-                count(*) FILTER (WHERE corpus_arg = 'missing') AS no_corpus,
-                count(*) FILTER (WHERE corpus_arg = 'unknown') AS corpus_unknown
-         FROM k WHERE kind = 'ground' GROUP BY harness ORDER BY harness;"
+    run "$gcte SELECT harness, origin, count(*) AS calls,
+               count(*) FILTER (WHERE set_top) AS set_top_files,
+               count(*) FILTER (WHERE set_snip) AS set_snippet_chars,
+               count(*) FILTER (WHERE snip <= 1) AS snippet_chars_le_1,
+               count(*) FILTER (WHERE corpus_arg = 'missing') AS no_corpus,
+               count(*) FILTER (WHERE corpus_arg = 'unknown') AS corpus_unknown
+        FROM k WHERE kind = 'ground' GROUP BY harness, origin ORDER BY harness, origin;"
     echo
     echo "### Order against the first edit in the session"
     run "$gcte, s AS (SELECT harness, min(timestamp) FILTER (WHERE kind = 'ground') AS fg,
@@ -435,8 +446,10 @@ d_grounding() {
          WHERE k.kind = 'ground' AND NOT k.nested AND tr.is_error = 'true'
          GROUP BY ALL ORDER BY occ DESC LIMIT 10;"
     echo
-    echo "Limits: a nested code-mode count is of static call sites, so a loop undercounts."
-    echo "One exec result covers every call in it, so nested calls have no per-call result or error."
+    echo "Limits: a nested code-mode count is of static call sites, so the codex count is a lower bound."
+    echo "Codex logs each runtime MCP call as an McpToolCall item with a status; the package does not normalize them yet (skillz-that-grillz#794)."
+    echo "Until then, nested calls have no per-call result or error here."
+    echo "Each direct omp call is its own turn, so omp batching is not detected."
     echo "A codex sub-agent is its own session; a claude sub-agent shares its parent session."
     echo "Tool results are truncated to 500 chars: counts describe habits, not result quality. <5 calls = insufficient signal."
 }
