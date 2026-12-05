@@ -135,3 +135,15 @@ Reports keep calls without results and show result coverage instead of counting 
 [^report-prompts]: `skills/prompt-analytics/scripts/analyze.sh`; `tests/analytics-skill-scripts.bats`; package `references/canonical-schema.md:123-139`.
 [^report-cohorts]: `skills/tool-efficiency/scripts/cohort-lib.sh`; `skills/tool-efficiency/scripts/analyze.sh`; `tests/analytics-skill-scripts.bats`.
 [^benchmark-cohort]: Local analysis evidence: `.harness-climb/session-analytics-2026-11-11/queries.json`, query `q7`; matching `results.json`. Database snapshot: 2026-11-11 05:16:51 UTC. These local artifacts are not committed.
+
+## Grounding measurement traps (2026-12-02)
+
+Codex code mode nests MCP calls in the `exec` custom tool as `tools.<name>(...)` JavaScript calls. `tool_uses` and `mcp_calls` hold only the `exec` wrapper, so a report that reads `mcp_calls` sees no Codex MCP call and reads Codex as "never grounds". Count nested call sites from `bash_cmd` instead. That count is of static call sites, so it is a lower bound. Codex logs each runtime MCP call as an `event_msg` `item_completed` item of type `McpToolCall` with a `status`. The package does not normalize those items yet (paulnsorensen/skillz-that-grillz#794). Since 2026-11-15, 248 local rollouts hold 142 runtime `ground` calls against 75 static call sites. With nested calls counted, Codex grounds in 126 of 256 sessions with tool calls (2026-11-15 to 2026-12-01).[^grounding]
+
+Claude `ground` volume is mostly batched. A time window ("within 60 s of the previous call") measures parallel batches, not re-grounding. Group calls by `message.id` and split main thread from sidechain: 385 of 708 calls came from sub-agents in 17 sessions.[^grounding]
+
+A flat `[[corpus]]` such as `cheez-wiki` reads the main checkout under `~/Dev`, not the worktree. Inside a repository with its own wiki, ground with `repo:<name>:wiki`.[^grounding]
+
+The `grounding` domain of `skills/tool-efficiency/scripts/analyze.sh` applies these rules. The harness-climb step 3 records its baseline.
+
+[^grounding]: `skills/tool-efficiency/scripts/analyze.sh` (`d_grounding`); `tests/analytics-skill-scripts.bats`; hallouminate assessment thread, 2026-12-02; dotfiles PRs #1733 and its follow-up.

@@ -24,8 +24,11 @@ max_tokens = 600
 # 960: sub-agent tilth routing, hallouminate corpus, and jq null-guard rules;
 # 10-day hallouminate analytics showed hook blocks on 57 of 86 Read calls and
 # 6 of 11 corpus-less backlinks failures (2026-11-21).
+# 1000: worktree-corpus and unconfigured-repo grounding rules; 121 flat-corpus
+# ground calls from a worktree missed its pages, and 11 unconfigured-repo errors
+# repeated in 2 of 3 sessions (2026-12-02).
 path = "agents/AGENTS.md"
-max_tokens = 960
+max_tokens = 1000
 
 [[source]]
 # 520: PR #1051 added section-read and coder re-dispatch rules (2026-09-24).
@@ -126,15 +129,16 @@ max_tokens = 5000
 # 1320: the agents/AGENTS.md raise to 750 (2026-10-16).
 # 1420: the agents/AGENTS.md raise to 850 (2026-10-24).
 # 1540: the agents/AGENTS.md raise to 960 (2026-11-21).
+# 1570: the agents/AGENTS.md raise to 1000 (2026-12-02).
 [[stack]]
 name = "global_codex"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1540
+max_tokens = 1570
 
 [[stack]]
 name = "global_claude"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1540
+max_tokens = 1570
 
 [[stack]]
 name = "repo_codex"
@@ -159,10 +163,11 @@ max_tokens = 500
 # 900: global AGENTS.md acceptance-check lifecycle rules (2026-10-14).
 # 960: global AGENTS.md eatmydata rules (2026-10-24).
 # 1075: global AGENTS.md sub-agent tool rules (2026-11-21).
+# 1115: global AGENTS.md grounding rules (2026-12-02).
 [[stack]]
 name = "pi"
 sources = ["agents/AGENTS.md", "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md"]
-max_tokens = 1075
+max_tokens = 1115
 
 [[stack]]
 name = "copilot_coding_max"

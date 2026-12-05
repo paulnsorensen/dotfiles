@@ -1,5 +1,8 @@
 # The shared cheez-wiki knowledge base is readable from every project.
 # Keep it as a flat corpus to avoid collisions with repository-layer names.
+# A flat corpus reads the main checkout under ~/Dev, not a worktree.
+# Inside a repository with its own wiki, ground with `repo:<name>:wiki` instead.
+# Otherwise the search cannot see pages written in the worktree.
 [[corpus]]
 name = "cheez-wiki"
 paths = ["~/Dev/cheez-wiki"]
