@@ -58,6 +58,20 @@ def _private_tmpdir(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(tempfile, "tempdir", None)
 
 
+@pytest.fixture(autouse=True)
+def _git_ceiling(monkeypatch, tmp_path_factory):
+    """Stop git-repo discovery at pytest's basetemp.
+
+    The ``ap install`` guard walks every ancestor of cwd for a ``.git``. An
+    ancestor outside the test tree, such as an empty ``/tmp/.git`` that a
+    crashed bubblewrap sandbox leaks, then makes every ``tmp_path`` look like
+    a git working tree. The ceiling keeps the test tree independent of it.
+    """
+    monkeypatch.setenv(
+        "GIT_CEILING_DIRECTORIES", str(tmp_path_factory.getbasetemp())
+    )
+
+
 @pytest.fixture
 def golden():
     """Load a golden fixture. ``golden("strings/errors.json")`` parses
