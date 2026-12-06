@@ -839,11 +839,42 @@ def _resolve_target(target_opt: Path | None, target_default: str | None) -> Path
 def _within_git_repo(start: Path) -> bool:
     """True if ``start`` or any ancestor contains a ``.git`` (dir or file —
     worktrees use a ``.git`` file). Walks the filesystem rather than shelling
-    out to ``git``, mirroring how this module avoids subprocess."""
+    out to ``git``, mirroring how this module avoids subprocess.
+
+    Like git, the walk does not step up into a ``GIT_CEILING_DIRECTORIES``
+    entry, so a ``.git`` at or above a ceiling never counts."""
+    ceilings = _git_ceiling_dirs()
     for d in (start, *start.parents):
+        if d != start and str(d) in ceilings:
+            return False
         if (d / ".git").exists():
             return True
     return False
+
+
+def _git_ceiling_dirs() -> set[str]:
+    """Entries of ``GIT_CEILING_DIRECTORIES`` as git matches them.
+
+    Git ignores relative entries. It resolves each entry before the first
+    empty entry and drops an entry that does not resolve. It keeps each entry
+    after the empty entry as spelled, without one trailing separator, and
+    compares it as a string."""
+    ceilings: set[str] = set()
+    after_marker = False
+    for p in os.environ.get("GIT_CEILING_DIRECTORIES", "").split(os.pathsep):
+        if not p:
+            after_marker = True
+        elif not os.path.isabs(p):
+            continue
+        elif after_marker:
+            ceilings.add(p[:-1] if len(p) > 1 and p.endswith(os.sep) else p)
+        else:
+            try:
+                ceilings.add(str(Path(p).resolve(strict=True)))
+            except OSError:
+                continue
+    return ceilings
+
 
 def _append_search_path(path: str) -> None:
     existing = os.environ.get("AP_EXTRA_SEARCH_PATHS", "")
