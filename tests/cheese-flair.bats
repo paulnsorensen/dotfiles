@@ -220,7 +220,9 @@ setup() {
     for _ in {1..5}; do
         local sample first
         sample="$(cheese_sample)"
-        first="$(printf '%s\n' "$sample" | awk '/^- Addresses:/ { found = 1; next } /^- Quotes:/ { exit } found && /^  - / { sub(/^  - /, ""); print }' | head -n 1)"
+        # Read all input: an early awk exit can SIGPIPE the line-buffered
+        # printf writer, which pipefail (set by the sourced lib) turns into 141.
+        first="$(printf '%s\n' "$sample" | awk '/^- Addresses:/ { found = 1; next } /^- Quotes:/ { found = 0 } found && !done && /^  - / { sub(/^  - /, ""); print; done = 1 }')"
         [[ "$first" == "Cheese Lord" ]]
     done
 }
