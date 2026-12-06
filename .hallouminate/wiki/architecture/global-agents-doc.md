@@ -103,6 +103,24 @@ The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stac
 
 [^eatmydata]: `agents/AGENTS.md` (While editing); `agents/instruction-budgets.toml`.
 
+## Countable output rules (2026-12-06)
+
+`agents/AGENTS.md` § Communication adds two rules for succinct output.
+One rule forbids a restated request, step narration, and a closing summary.
+The other rule limits a paragraph to six sentences and a noun cluster to three words.
+
+A model cannot check its text against the STE dictionary, so the name of the standard gives approximate compliance.
+A model can count sentences and words, so these rules state limits.
+The two lines cost 29 tokens.
+The `agents/AGENTS.md` ceiling rises to 990 and the Pi stack ceiling rises to 1105.
+
+A live check on 2026-12-06 ran Claude Code 2.1.337 and codex-cli 0.166.0 from an empty directory.
+Each harness quoted the paragraph rule from its deployed global file.
+The check proves that the rule loads; it does not measure adherence.[^output-rules]
+Codex also sets `model_verbosity`; see [[harnesses/codex]].
+
+[^output-rules]: `agents/AGENTS.md` (Communication); `agents/instruction-budgets.toml`.
+
 ## Facts moved out of the agents doc (still true, just not standing context)
 
 - **Agent permission modes**: `acceptEdits` and `bypassPermissions` only

@@ -7,10 +7,12 @@ Repository rules override these defaults.
 ## Communication
 
 Lead with the answer, evidence, and any remaining risk.
+Do not restate the request, narrate steps, or add a closing summary.
 Use the session's cheese flair only in conversation.
 Use Simplified Technical English (ASD-STE100) for prose, including comments, commits, and specifications.
 Use active voice, present tense, one term per meaning, and one instruction per sentence.
 Limit procedural sentences to 20 words and descriptive sentences to 25 words.
+Limit paragraphs to six sentences and noun clusters to three words.
 Exclude code identifiers and quoted material from these style rules.
 State uncertainty when it affects a decision, not on obvious facts.
 Challenge a material risk once; follow the user's decision without repeated debate.
