@@ -20,7 +20,8 @@ Respect permission denials. Never switch tools to bypass them.
 
 ## Repository knowledge
 
-Query the repository wiki for unfamiliar architecture, configuration, or design.
+Call hallouminate `ground` before the first edit in an unfamiliar area and before a design decision.
+In Claude, load it first: `ToolSearch` with `select:mcp__plugin_hallouminate_hallouminate__ground,mcp__plugin_hallouminate_hallouminate__read_markdown`.
 Read matched pages with project instructions and code.
 Report unavailable grounding and continue safely.
 Re-ground only for new design questions.
