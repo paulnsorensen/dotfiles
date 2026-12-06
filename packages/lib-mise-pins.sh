@@ -37,6 +37,39 @@ mise_pin_blob_in_range() {
     return 1
 }
 
+# Print the path of the file that lists this machine's own pin bump blobs.
+#   mise_pin_own_file
+mise_pin_own_file() {
+    printf '%s\n' "${DOTFILES_STATE_DIR:-$HOME/.local/state/dotfiles}/mise-pin-own-bumps"
+}
+
+# Record <blob> as a pin bump that this machine made. Keep the last 20 ids.
+# A staged copy replaces the file, so an interrupted write cannot truncate it.
+#   mise_pin_record_own <blob>
+mise_pin_record_own() {
+    local blob="${1:-}" own staged
+    [[ -n "$blob" ]] || return 0
+    own="$(mise_pin_own_file)"
+    if ! mkdir -p "$(dirname "$own")" 2>/dev/null \
+        || ! staged="$(mktemp "$own.XXXXXX" 2>/dev/null)"; then
+        log_warning "cannot record the mise pin bump in $own — a later sync may keep it modified"
+        return 0
+    fi
+    if ! { [[ ! -f "$own" ]] || tail -n 19 -- "$own"; } > "$staged" \
+        || ! printf '%s\n' "$blob" >> "$staged" \
+        || ! mv -f -- "$staged" "$own"; then
+        rm -f -- "$staged"
+        log_warning "cannot record the mise pin bump in $own — a later sync may keep it modified"
+    fi
+    return 0
+}
+
+# Succeed when <blob> is a pin bump that this machine recorded.
+#   mise_pin_is_own <blob>
+mise_pin_is_own() {
+    [[ -n "${1:-}" ]] && grep -qxF -- "$1" "$(mise_pin_own_file)" 2>/dev/null
+}
+
 # Push the bumped manifest to the fixed branch off origin/main, open a PR,
 # and enable squash auto-merge on it.
 # Plumbing builds the commit in a private index, so the checked-out branch,
@@ -71,6 +104,16 @@ publish_mise_pin_bump() {
     fi
     if [[ -z "$pre_blob" || "$pre_blob" != "$upstream_blob" ]]; then
         log_warning "local $rel differs from origin/main and a current $branch before the bump — pin bump kept locally, not published"
+        return 0
+    fi
+    # A second machine can bump to the same versions. A current pin branch
+    # that already holds this manifest needs no push and no new CI run.
+    local own_blob
+    own_blob="$(git -C "$top" hash-object --path="$rel" -- "$manifest" 2>/dev/null)" || own_blob=""
+    if [[ -n "$own_blob" ]] && tip="$(mise_pin_branch_tip "$top")" \
+        && [[ "$(git -C "$top" rev-parse --verify --quiet "$tip^")" == "$(git -C "$top" rev-parse origin/main)" ]] \
+        && [[ "$(mise_pin_blob_at "$top" "$tip" "$rel")" == "$own_blob" ]]; then
+        log_info "the open $branch PR already holds this bump — nothing to push"
         return 0
     fi
 
@@ -140,8 +183,9 @@ publish_mise_pin_bump() {
 
 # Fast-forward main to origin/main when the only thing that holds it back is
 # the pin bump. `dots sync` calls this before .sync, so a run never rewrites
-# the scripts it executes. It acts only when the checkout is on main, main is
-# behind origin/main, and the user has not staged the manifest. Three cases:
+# the scripts it executes. It acts only when the checkout is on main and the
+# user has not staged the manifest. The first three cases need main behind
+# origin/main; the fourth also acts on an up-to-date main. Four cases:
 #
 # - The pin PR merged: the dirty manifest equals the origin/main manifest.
 #   Staging it makes the index match the incoming tree, so git does not count
@@ -153,6 +197,10 @@ publish_mise_pin_bump() {
 # - The pin PR merged and origin/main edited the manifest afterwards: the
 #   pin branch is gone, but the dirty manifest equals the manifest at one of
 #   the incoming commits. That bump is public, so the checkout drops it.
+# - This machine made the bump, but no public pin bump holds it: another
+#   machine replaced it on the pin branch, or the publish failed. The
+#   manifest blob is in the own-bump state file, so the checkout drops it.
+#   This also applies on an up-to-date main. The same sync bumps again.
 #
 # Git refuses when other local edits overlap the incoming commits; the
 # manifest then goes back to its dirty content, unstaged.
@@ -181,6 +229,8 @@ settle_mise_pin_bump() {
         mode=stale
     elif mise_pin_blob_in_range "$top" "$blob" "$rel"; then
         mode=history
+    elif mise_pin_is_own "$blob"; then
+        mode=own
     else
         # An edit on an up-to-date main is the user's own work: stay quiet.
         [[ "$(git -C "$top" rev-parse HEAD)" != "$(git -C "$top" rev-parse origin/main)" ]] || return 0
@@ -207,5 +257,6 @@ settle_mise_pin_bump() {
         merged) log_success "mise pin PR merged — main fast-forwarded to origin/main" ;;
         stale) log_info "origin/main moved past the open mise pin PR — main fast-forwarded; this sync bumps the pins again" ;;
         history) log_info "mise pin PR merged and origin/main edited the manifest since — main fast-forwarded; this sync bumps the pins again" ;;
+        own) log_info "this machine's mise pin bump is not public — dropped; main is at origin/main; this sync bumps the pins again" ;;
     esac
 }
