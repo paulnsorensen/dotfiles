@@ -34,6 +34,8 @@ The preamble replaces only the parent's system prompt.
 Sub-agents load their definition body and the agents doc, but not the preamble.
 Thus the agents doc owns one short `## Tools` block for sub-agents.
 The block covers tilth file routing, an explicit hallouminate `corpus`, and `jq` null guards.
+Two grounding rules join it: pass `repo:<name>:wiki` in a repository with its own wiki, and stop grounding after `hallouminate: not configured for this repo`.
+The agents-doc instruction budget rose to 1000 tokens to hold them.
 Other surfaces refer to that block; do not copy it into agent bodies or skills.
 Explore and Plan set `omitClaudeMd: true`, so their bodies keep their own tilth lines.
 The block names Claude and Codex because Pi and OpenCode use native file tools.[^subagent-tools]
@@ -132,8 +134,8 @@ A paragraph limit of six sentences did not make text clear.
 A rule to give the reason with each claim made Codex add "because" to almost every bullet, and both judges marked that pattern as a defect.
 
 The text costs 209 tokens more than the doc before PR #1763.
-The `agents/AGENTS.md` ceiling rises from 1040 to 1170.
-The global Claude and Codex stack ceilings rise from 1550 to 1680, and the Pi stack ceiling rises from 1155 to 1285.
+The `agents/AGENTS.md` ceiling rises from 1080 to 1210.
+The global Claude and Codex stack ceilings rise from 1650 to 1780, and the Pi stack ceiling rises from 1195 to 1325.
 Codex also sets `model_verbosity`; see [[harnesses/codex]].
 
 [^output-rules]: `agents/AGENTS.md` (Communication); `AGENTS.md` (Writing style); `agents/instruction-budgets.toml`.
