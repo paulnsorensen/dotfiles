@@ -105,31 +105,38 @@ The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stac
 
 ## Output rules for succinct and clear text (2026-12-06)
 
-`agents/AGENTS.md` § Communication adds one rule for succinct output and four rules for clear output.
+`agents/AGENTS.md` § Communication holds one rule for succinct output and Anthropic's text for clear output.
 The succinct rule forbids a restated request, step narration, and a closing summary.
-The clear rules tell the model to write for a reader who did not see the work.
-The model defines each term, gives the reason with each claim, and keeps complete sentences with their linking words.
-A noun cluster has a limit of three words.
+The clear text is the `# Communicating clearly` text from Anthropic's guide for Claude Fable 5.2, with one sentence on each line.[^fable-prompting]
+It tells the model to write for an intelligent reader who has not seen the tool calls, the reasoning, or the files.
+It forbids a term that the model made up during the work, and it asks for STE100 style "mostly".
+Two more lines apply the style to comments, commits, and specifications, and exclude code identifiers and quoted material.
 
-A first version also limited a paragraph to six sentences.
-That limit is gone, because a length limit does not make text clear.
-A report can obey each limit and still use labels that the writer made during the work.
-Anthropic's guide for Claude Fable 5.2 gives the same cause: the reader of a final report has not seen the tool calls or the files.
-The guide also says that a hard sentence limit can make Fable 5.2 prose choppy.[^fable-prompting]
-The 20-word and 25-word sentence limits stay; their removal is an open decision.
+The hard limits are gone: 20 and 25 words for a sentence, one instruction for each sentence, and three words for a noun cluster.
+The guide says that Fable 5.2 follows such limits closely, so they can make its prose choppy.
+The guide says to remove them before the clear text goes in.
+The repository `AGENTS.md` § Writing style restated the sentence limits, so it now points to the global doc.
+The OMP addendum keeps its own Communication block with the limits, because no test covered OMP.
 
-The six lines cost 81 tokens.
-The `agents/AGENTS.md` ceiling rises from 960 to 1040.
-The global Claude and Codex stack ceilings rise from 1540 to 1550, and the Pi stack ceiling rises from 1075 to 1155.
+A live comparison on 2026-12-06 gave three prompts to Claude Code 2.1.337 and codex-cli 0.166.0 for each of three wordings.
+The first wording was the merged text of PR #1763: five short reader rules with the hard limits.
+The second wording was a short paraphrase of Anthropic's text without the hard limits.
+The third wording was Anthropic's text.
+Two fresh-context judges, one on Opus and one on Fable, ranked the unlabeled answers for a reader who did not see the work.
+Anthropic's text took first place in 7 of 12 rankings, the paraphrase in 3, and the merged text in 2.
+The mean rank was 1.58 for Anthropic's text, 2.08 for the paraphrase, and 2.33 for the merged text.
+Each margin was slight and each answer is one sample, so the result shows a direction and is not a proof.[^output-rules]
 
-A live check on 2026-12-06 ran Claude Code 2.1.337 and codex-cli 0.166.0 from an empty directory.
-Each harness quoted a rule of the first version from its deployed global file, so the deploy path loads the doc.
-A second live check gave three prompts to each harness before and after the clear rules.
-Linking words for each 100 words increased in all six answer pairs, and total length changed by less than 8 percent.
-Each pair is one sample, so the check does not prove better clarity.[^output-rules]
+Two earlier rules did not help.
+A paragraph limit of six sentences did not make text clear.
+A rule to give the reason with each claim made Codex add "because" to almost every bullet, and both judges marked that pattern as a defect.
+
+The text costs 209 tokens more than the doc before PR #1763.
+The `agents/AGENTS.md` ceiling rises from 1040 to 1170.
+The global Claude and Codex stack ceilings rise from 1550 to 1680, and the Pi stack ceiling rises from 1155 to 1285.
 Codex also sets `model_verbosity`; see [[harnesses/codex]].
 
-[^output-rules]: `agents/AGENTS.md` (Communication); `agents/instruction-budgets.toml`.
+[^output-rules]: `agents/AGENTS.md` (Communication); `AGENTS.md` (Writing style); `agents/instruction-budgets.toml`.
 [^fable-prompting]: Anthropic, “Prompting Claude Fable 5.2.” <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2> (fetched 2026-12-06).
 
 ## Facts moved out of the agents doc (still true, just not standing context)

@@ -28,8 +28,11 @@ max_tokens = 600
 # (2026-12-06).
 # 1040: four reader-focused rules replace the paragraph limit, because a length
 # limit does not make text clear (2026-12-06).
+# 1170: Anthropic's clear-writing text for Claude Fable 5.2 replaces the hard
+# sentence and noun-cluster limits; two blind judges ranked it first in 7 of 12
+# rankings against two shorter wordings (2026-12-06).
 path = "agents/AGENTS.md"
-max_tokens = 1040
+max_tokens = 1170
 
 [[source]]
 # 520: PR #1051 added section-read and coder re-dispatch rules (2026-09-24).
@@ -131,15 +134,16 @@ max_tokens = 5000
 # 1420: the agents/AGENTS.md raise to 850 (2026-10-24).
 # 1540: the agents/AGENTS.md raise to 960 (2026-11-21).
 # 1550: the agents/AGENTS.md raise to 1040 (2026-12-06).
+# 1680: the agents/AGENTS.md raise to 1170 (2026-12-06).
 [[stack]]
 name = "global_codex"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1550
+max_tokens = 1680
 
 [[stack]]
 name = "global_claude"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1550
+max_tokens = 1680
 
 [[stack]]
 name = "repo_codex"
@@ -166,10 +170,11 @@ max_tokens = 500
 # 1075: global AGENTS.md sub-agent tool rules (2026-11-21).
 # 1105: global AGENTS.md succinct-output rules (2026-12-06).
 # 1155: global AGENTS.md reader-focused rules (2026-12-06).
+# 1285: global AGENTS.md clear-writing text (2026-12-06).
 [[stack]]
 name = "pi"
 sources = ["agents/AGENTS.md", "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md"]
-max_tokens = 1155
+max_tokens = 1285
 
 [[stack]]
 name = "copilot_coding_max"

@@ -4,7 +4,7 @@ Dotfiles repo for a vim-centric, macOS-oriented terminal environment: zsh, git, 
 
 ## Writing style
 
-Write in Simplified Technical English (ASD-STE100). Use one instruction per sentence, active voice, and present tense. Keep procedural sentences to 20 words and descriptive sentences to 25 words. The injected preamble carries the full rule; do not restate it elsewhere.
+Write mostly in Simplified Technical English (ASD-STE100): short sentences, one idea per sentence, active voice, and present tense. The global agents doc (`agents/AGENTS.md`) carries the full rule; do not restate it elsewhere.
 
 ## Ground first
 
