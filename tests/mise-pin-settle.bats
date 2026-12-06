@@ -67,6 +67,14 @@ push_pin_branch() {
     git -C "$UPSTREAM" checkout -q main
 }
 
+# Record the current manifest blob as this machine's own bump, as
+# bump_mise_manifest does. It writes the state file directly, so the test
+# does not depend on the helper under test.
+record_own_bump() {
+    mkdir -p "$DOTFILES_STATE_DIR"
+    git -C "$WORK" hash-object --path=mise-config.toml -- "$MANIFEST" >> "$DOTFILES_STATE_DIR/mise-pin-own-bumps"
+}
+
 @test "a merged pin PR fast-forwards main and cleans the checkout" {
     dirty_bump
     land_upstream mise-config.toml "$BUMPED"
@@ -328,4 +336,117 @@ push_pin_branch() {
     assert_success
     [[ -z "$output" ]]
     [[ "$(git -C "$WORK" status --porcelain)" == " M mise-config.toml" ]]
+}
+
+@test "an own bump that matches nothing public is dropped so main can fast-forward" {
+    dirty_bump
+    record_own_bump
+    land_upstream mise-config.toml $'[tools]\n"aqua:example/upstream" = "9.0.0"\n'
+
+    run settle_mise_pin_bump "$MANIFEST"
+    assert_success
+    [[ "$output" == *"not public — dropped"* ]]
+    [[ -z "$(git -C "$WORK" status --porcelain)" ]]
+    [[ "$(git -C "$WORK" rev-parse HEAD)" == "$(git -C "$WORK" rev-parse origin/main)" ]]
+    grep -q 'aqua:example/upstream' "$MANIFEST"
+}
+
+@test "an own bump on an up-to-date main is dropped" {
+    dirty_bump
+    record_own_bump
+    local head
+    head="$(git -C "$WORK" rev-parse HEAD)"
+
+    run settle_mise_pin_bump "$MANIFEST"
+    assert_success
+    [[ "$output" == *"not public — dropped"* ]]
+    [[ -z "$(git -C "$WORK" status --porcelain)" ]]
+    [[ "$(git -C "$WORK" rev-parse HEAD)" == "$head" ]]
+}
+
+@test "a hand edit that is not a recorded own bump still warns and stays" {
+    dirty_bump
+    record_own_bump
+    printf 'mine\n' > "$MANIFEST"
+    land_upstream mise-config.toml $'[tools]\n"aqua:example/upstream" = "9.0.0"\n'
+    local head
+    head="$(git -C "$WORK" rev-parse HEAD)"
+
+    run settle_mise_pin_bump "$MANIFEST"
+    assert_success
+    [[ "$output" == *"matches no public mise pin bump"* ]]
+    [[ "$(git -C "$WORK" rev-parse HEAD)" == "$head" ]]
+    [[ "$(cat "$MANIFEST")" == "mine" ]]
+}
+
+@test "a dropped own bump comes back when local edits block the fast-forward" {
+    dirty_bump
+    record_own_bump
+    land_upstream mise-config.toml $'[tools]\n"aqua:example/upstream" = "9.0.0"\n'
+    land_upstream other.txt $'upstream\n'
+    printf 'mine\n' > "$WORK/other.txt"
+
+    run settle_mise_pin_bump "$MANIFEST"
+    assert_success
+    [[ "$output" == *"local edits block the fast-forward"* ]]
+    git -C "$WORK" diff --cached --quiet
+    [[ "$(cat "$MANIFEST")" == "$(printf '%s' "$BUMPED")" ]]
+    [[ "$(cat "$WORK/other.txt")" == "mine" ]]
+}
+
+@test "publish skips the push when the open pin branch already holds the bump" {
+    local pre_blob tip gh_log="$TEST_HOME/gh.log"
+    pre_blob="$(git -C "$WORK" rev-parse origin/main:mise-config.toml)"
+    push_pin_branch
+    tip="$(git -C "$ORIGIN" rev-parse chore/mise-pins)"
+    dirty_bump
+    gh() { echo "gh $*" >> "$gh_log"; }
+
+    run publish_mise_pin_bump "$MANIFEST" "$pre_blob"
+    assert_success
+    [[ "$output" == *"already holds this bump — nothing to push"* ]]
+    [[ "$(git -C "$ORIGIN" rev-parse chore/mise-pins)" == "$tip" ]]
+    [[ ! -e "$gh_log" ]]
+}
+
+@test "publish pushes when the pin branch holds the same bump on a stale parent" {
+    local pre_blob tip
+    push_pin_branch
+    tip="$(git -C "$ORIGIN" rev-parse chore/mise-pins)"
+    land_upstream other.txt $'y\n'
+    git -C "$WORK" fetch -q origin main
+    git -C "$WORK" merge -q --ff-only origin/main
+    pre_blob="$(git -C "$WORK" rev-parse origin/main:mise-config.toml)"
+    dirty_bump
+    gh() { return 1; }
+
+    run publish_mise_pin_bump "$MANIFEST" "$pre_blob"
+    assert_success
+    [[ "$output" != *"nothing to push"* ]]
+    [[ "$(git -C "$ORIGIN" rev-parse chore/mise-pins)" != "$tip" ]]
+    [[ "$(git -C "$ORIGIN" rev-parse chore/mise-pins^)" == "$(git -C "$ORIGIN" rev-parse main)" ]]
+}
+
+@test "record_own keeps the last 20 blob ids" {
+    local i own
+    for i in $(seq 1 25); do
+        mise_pin_record_own "blob$i"
+    done
+    own="$(mise_pin_own_file)"
+    [[ "$own" == "$DOTFILES_STATE_DIR/mise-pin-own-bumps" ]]
+    [[ "$(wc -l < "$own")" -eq 20 ]]
+    [[ "$(head -n 1 "$own")" == "blob6" ]]
+    [[ "$(tail -n 1 "$own")" == "blob25" ]]
+    mise_pin_is_own blob25
+    ! mise_pin_is_own blob5
+    ! mise_pin_is_own blob2
+}
+
+@test "record_own warns and returns 0 when the state dir cannot be written" {
+    printf 'x\n' > "$TEST_HOME/not-a-dir"
+    DOTFILES_STATE_DIR="$TEST_HOME/not-a-dir/state"
+
+    run mise_pin_record_own blob1
+    assert_success
+    [[ "$output" == *"WARN"* ]]
 }
