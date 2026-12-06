@@ -24,10 +24,12 @@ max_tokens = 600
 # 960: sub-agent tilth routing, hallouminate corpus, and jq null-guard rules;
 # 10-day hallouminate analytics showed hook blocks on 57 of 86 Read calls and
 # 6 of 11 corpus-less backlinks failures (2026-11-21).
-# 990: no-restatement, paragraph, and noun-cluster rules for succinct output;
-# the model can count these limits, unlike the STE dictionary (2026-12-06).
+# 990: no-restatement, paragraph, and noun-cluster rules for succinct output
+# (2026-12-06).
+# 1040: four reader-focused rules replace the paragraph limit, because a length
+# limit does not make text clear (2026-12-06).
 path = "agents/AGENTS.md"
-max_tokens = 990
+max_tokens = 1040
 
 [[source]]
 # 520: PR #1051 added section-read and coder re-dispatch rules (2026-09-24).
@@ -128,15 +130,16 @@ max_tokens = 5000
 # 1320: the agents/AGENTS.md raise to 750 (2026-10-16).
 # 1420: the agents/AGENTS.md raise to 850 (2026-10-24).
 # 1540: the agents/AGENTS.md raise to 960 (2026-11-21).
+# 1550: the agents/AGENTS.md raise to 1040 (2026-12-06).
 [[stack]]
 name = "global_codex"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1540
+max_tokens = 1550
 
 [[stack]]
 name = "global_claude"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1540
+max_tokens = 1550
 
 [[stack]]
 name = "repo_codex"
@@ -162,10 +165,11 @@ max_tokens = 500
 # 960: global AGENTS.md eatmydata rules (2026-10-24).
 # 1075: global AGENTS.md sub-agent tool rules (2026-11-21).
 # 1105: global AGENTS.md succinct-output rules (2026-12-06).
+# 1155: global AGENTS.md reader-focused rules (2026-12-06).
 [[stack]]
 name = "pi"
 sources = ["agents/AGENTS.md", "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md"]
-max_tokens = 1105
+max_tokens = 1155
 
 [[stack]]
 name = "copilot_coding_max"
