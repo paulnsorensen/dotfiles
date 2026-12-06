@@ -394,7 +394,10 @@ d_grounding() {
                 FROM k WHERE kind = 'ground' GROUP BY harness, sessionId),
          hits AS (
              SELECT DISTINCT harness, sessionId, regexp_replace(p, '/[^/]+\$', '') AS dir
-             FROM (SELECT k.harness, k.sessionId, unnest(regexp_extract_all(tr.content, '(?:^|[^A-Za-z0-9_./-])(/[^\\s\"\\\\]+\.md)', 1)) AS p
+             FROM (SELECT k.harness, k.sessionId,
+                          unnest(list_concat(
+                              regexp_extract_all(tr.content, '(?:^|[^A-Za-z0-9_./-])(/[^\\s\"\\\\]+\.md)', 1),
+                              regexp_extract_all(tr.content, '\"(/[^\"\\\\]+\.md)\"', 1))) AS p
                    FROM k JOIN tool_results tr
                      ON tr.harness = k.harness AND tr.sessionId = k.sessionId AND tr.tool_use_id = k.tool_use_id
                    WHERE k.kind = 'ground')
@@ -406,7 +409,7 @@ d_grounding() {
              WHERE r.kind = 'read_markdown'
                 OR (r.kind = 'file_read' AND (r.txt LIKE '%.hallouminate/wiki/%'
                     OR EXISTS (SELECT 1 FROM hits h WHERE h.harness = r.harness AND h.sessionId = r.sessionId
-                               AND contains(r.txt, h.dir || '/'))))),
+                               AND (contains(r.txt, '\"' || h.dir || '/') OR contains(r.txt, '''' || h.dir || '/')))))),
          rs AS (SELECT harness, sessionId,
                        bool_or(NOT same_turn AND kind = 'file_read') AS via_file,
                        bool_or(NOT same_turn AND kind = 'read_markdown') AS via_md,
@@ -446,7 +449,8 @@ d_grounding() {
          WHERE k.kind = 'ground' AND NOT k.nested AND tr.is_error = 'true'
          GROUP BY ALL ORDER BY occ DESC LIMIT 10;"
     echo
-    echo "Limits: a nested code-mode count is of static call sites, so the codex count is a lower bound."
+    echo "Limits: a nested code-mode count is of static call sites, so the codex count is an estimate."
+    echo "It overcounts a call site that never runs and undercounts a call site in a loop."
     echo "Codex logs each runtime MCP call as an McpToolCall item with a status; the package does not normalize them yet (skillz-that-grillz#794)."
     echo "Until then, nested calls have no per-call result or error here."
     echo "Each direct omp call is its own turn, so omp batching is not detected."

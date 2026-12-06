@@ -352,6 +352,13 @@ make_cohort_fixture() {
         '{"type":"assistant","timestamp":"2026-08-01T09:10:00Z","sessionId":"sB","cwd":"/work/proj","message":{"id":"mB1","content":[{"type":"tool_use","id":"gB","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"b","corpus":"repo:proj:wiki"}}]}}' \
         '{"type":"user","timestamp":"2026-08-01T09:10:01Z","sessionId":"sB","cwd":"/work/proj","message":{"content":[{"type":"tool_result","tool_use_id":"gB","content":"{\"files\":[{\"path\":\"/work/proj/a_c/x.md\"},{\"path\":\"notes/r.md\"}]}","is_error":"false"}]}}' \
         '{"type":"assistant","timestamp":"2026-08-01T09:10:10Z","sessionId":"sB","cwd":"/work/proj","message":{"id":"mB2","content":[{"type":"tool_use","id":"rB","name":"Read","input":{"file_path":"/work/proj/abc/y.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:10:20Z","sessionId":"sB","cwd":"/work/proj","message":{"id":"mB3","content":[{"type":"tool_use","id":"rB2","name":"Read","input":{"file_path":"/archive/work/proj/a_c/z.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:15:00Z","sessionId":"sD","cwd":"/work/proj","message":{"id":"mD1","content":[{"type":"tool_use","id":"gD","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"d","corpus":"cheez-wiki"}}]}}' \
+        '{"type":"user","timestamp":"2026-08-01T09:15:01Z","sessionId":"sD","cwd":"/work/proj","message":{"content":[{"type":"tool_result","tool_use_id":"gD","content":"{\"files\":[{\"path\":\"/work/my wiki/Getting Started.md\"}]}","is_error":"false"}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:15:10Z","sessionId":"sD","cwd":"/work/proj","message":{"id":"mD2","content":[{"type":"tool_use","id":"rD","name":"Read","input":{"file_path":"/work/my wiki/Getting Started.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:17:00Z","sessionId":"sE","cwd":"/work/proj","message":{"id":"mE1","content":[{"type":"tool_use","id":"gE","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"e","corpus":"repo:proj:wiki"}}]}}' \
+        '{"type":"user","timestamp":"2026-08-01T09:17:01Z","sessionId":"sE","cwd":"/work/proj","message":{"content":[{"type":"tool_result","tool_use_id":"gE","content":"{\"files\":[{\"path\":\"/work/proj/e/x.md\"}]}","is_error":"false"}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:17:10Z","sessionId":"sE","cwd":"/work/proj","message":{"id":"mE2","content":[{"type":"tool_use","id":"rE","name":"Read","input":{"file_path":"/backup/work/proj/e/y.md"}}]}}' \
         '{"type":"assistant","timestamp":"2026-08-01T09:20:00Z","sessionId":"sC","isSidechain":true,"cwd":"/work/proj","message":{"id":"mC1","content":[{"type":"tool_use","id":"gC","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"c","corpus":null}}]}}' \
         >> "$CLAUDE_CONFIG_DIR/projects/proj/session.jsonl"
     mkdir -p "$CODEX_HOME/sessions/2026/08/01" "$HOME/.omp/agent/sessions/proj"
@@ -382,14 +389,15 @@ make_cohort_fixture() {
     # Every harness has an MCP call, so the Excluded table is empty.
     assert_not_contains "$output" $'| harness |\n| --- |\n| '
     # A claude sidechain, a codex sub-agent with a parent, and a parentless guardian rollout are sub-agents.
-    assert_contains "$output" '| claude | main | 2 | 2 |'
+    assert_contains "$output" '| claude | main | 4 | 4 |'
     assert_contains "$output" '| claude | subagent | 1 | 1 |'
     assert_contains "$output" '| codex | main | 3 | 1 |'
     assert_contains "$output" '| codex | subagent | 2 | 2 |'
     assert_contains "$output" '| omp | main | 1 | 1 |'
-    # sA reads under a hit directory and then calls read_markdown; sB reads a lookalike directory (_ is no wildcard)
-    # and its relative hit path gives no directory; omp reads the wiki.
-    assert_contains "$output" '| claude | 3 | 1 | 1 | 1 | 0 |'
+    # sA reads under a hit directory and then calls read_markdown; sB reads a lookalike directory (_ is no wildcard),
+    # and its relative hit path gives no directory; sB and sE read paths that only contain a hit directory later on;
+    # sD reads a hit path with spaces; omp reads the wiki.
+    assert_contains "$output" '| claude | 5 | 2 | 2 | 1 | 0 |'
     assert_contains "$output" '| omp | 1 | 1 | 1 | 0 | 0 |'
     # corpus:null reads as missing, a spread argument reads as unknown, and an ellipsis in a query string is no spread.
     assert_contains "$output" '| claude | subagent | 1 | 0 | 0 | 0 | 1 | 0 |'

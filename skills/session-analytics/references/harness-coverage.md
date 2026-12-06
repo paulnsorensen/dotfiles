@@ -71,7 +71,8 @@ Codex code mode nests MCP calls inside the `exec` custom tool as JavaScript
 wrapper, so `mcp_calls` has no Codex row. Split `bash_cmd` at each `tools.`
 token and keep the pieces that start with `<name>(`. A call nested in another
 call's arguments keeps its own piece. The count is of static call sites, so it
-is a lower bound. Codex logs each runtime MCP call as an `event_msg`
+is an estimate. It overcounts a call site that never runs and undercounts a
+call site in a loop. Codex logs each runtime MCP call as an `event_msg`
 `item_completed` item of type `McpToolCall` with a `status`. The package does
 not normalize those items yet (paulnsorensen/skillz-that-grillz#794). Until it
 does, nested calls have no per-call result or error. The tool-efficiency
