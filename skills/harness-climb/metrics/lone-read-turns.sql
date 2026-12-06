@@ -6,6 +6,9 @@
 -- The previous turn comes from the parentUuid chain, so parallel sub-agent
 -- contexts inside one session do not mix. The chain stops at a compaction
 -- boundary, so the first tool turn after a compaction has no previous turn.
+-- Every key includes sessionId, because a branched session copies message ids
+-- and uuids from its source session. Each session keeps its full turn history.
+-- The walk depth cap only stops a malformed cyclic chain.
 -- Codex logs carry no per-turn call grouping, so only Claude rows get a value.
 -- The query has no semicolon so a gate file can embed it as its targeted_query.
 WITH RECURSIVE
@@ -18,44 +21,47 @@ asst AS (
       AND json_extract_string(r.message, '$.id') IS NOT NULL
 ),
 calls AS (
-    SELECT a.mid, json_extract_string(b, '$.id') AS tool_use_id,
+    SELECT a.sessionId, a.mid, json_extract_string(b, '$.id') AS tool_use_id,
            regexp_replace(lower(json_extract_string(b, '$.name')), '^mcp__tilth__', '') AS tool
     FROM asst a, unnest(json_extract(a.message, '$.content[*]')) AS u(b)
     WHERE json_type(json_extract(a.message, '$.content')) = 'ARRAY'
       AND json_extract_string(b, '$.type') = 'tool_use'
 ),
 turn AS (
-    SELECT mid, count(DISTINCT tool_use_id) AS calls,
+    SELECT sessionId, mid, count(DISTINCT tool_use_id) AS calls,
            bool_and(tool IN ('tilth_read', 'tilth_search')) AS read_only
-    FROM calls GROUP BY mid
+    FROM calls GROUP BY sessionId, mid
 ),
 head AS (
-    SELECT a.mid, any_value(a.sessionId) AS sessionId, min(a.ts) AS ts,
+    SELECT a.sessionId, a.mid, min(a.ts) AS ts,
            arg_min(a.parentUuid, a.ts) AS parent
-    FROM asst a JOIN turn t USING (mid) GROUP BY a.mid
+    FROM asst a JOIN turn t USING (sessionId, mid) GROUP BY a.sessionId, a.mid
 ),
 node AS (
-    SELECT r.uuid, any_value(r.parentUuid) AS parent,
+    SELECT r.sessionId, r.uuid, any_value(r.parentUuid) AS parent,
            any_value(json_extract_string(r.message, '$.id')) FILTER (WHERE r.type = 'assistant') AS mid
-    FROM raw_entries r WHERE r.harness = 'claude' AND r.uuid IS NOT NULL GROUP BY r.uuid
+    FROM raw_entries r WHERE r.harness = 'claude' AND r.uuid IS NOT NULL GROUP BY r.sessionId, r.uuid
 ),
 walk AS (
-    SELECT h.mid AS start_mid, h.parent AS at, 0 AS depth FROM head h WHERE h.parent IS NOT NULL
+    SELECT h.sessionId, h.mid AS start_mid, h.parent AS at, 0 AS depth FROM head h WHERE h.parent IS NOT NULL
     UNION ALL
-    SELECT w.start_mid, n.parent, w.depth + 1
-    FROM walk w JOIN node n ON n.uuid = w.at
-    WHERE w.depth < 64 AND n.parent IS NOT NULL
-      AND NOT (n.mid IS NOT NULL AND n.mid <> w.start_mid AND n.mid IN (SELECT mid FROM turn))
+    SELECT w.sessionId, w.start_mid, n.parent, w.depth + 1
+    FROM walk w JOIN node n ON n.sessionId = w.sessionId AND n.uuid = w.at
+    WHERE w.depth < 10000 AND n.parent IS NOT NULL
+      AND NOT (n.mid IS NOT NULL AND n.mid <> w.start_mid
+               AND EXISTS (SELECT 1 FROM turn t WHERE t.sessionId = w.sessionId AND t.mid = n.mid))
 ),
 prev AS (
-    SELECT w.start_mid AS mid, arg_min(n.mid, w.depth) AS prev_mid
-    FROM walk w JOIN node n ON n.uuid = w.at JOIN turn t ON t.mid = n.mid
+    SELECT w.sessionId, w.start_mid AS mid, arg_min(n.mid, w.depth) AS prev_mid
+    FROM walk w
+    JOIN node n ON n.sessionId = w.sessionId AND n.uuid = w.at
+    JOIN turn t ON t.sessionId = w.sessionId AND t.mid = n.mid
     WHERE n.mid <> w.start_mid
-    GROUP BY w.start_mid
+    GROUP BY w.sessionId, w.start_mid
 )
 SELECT 'claude' AS harness, h.sessionId, h.ts, t.calls, t.read_only,
        CASE WHEN t.read_only AND t.calls = 1 AND coalesce(p.read_only, false) THEN 1.0 ELSE 0.0 END AS value
 FROM head h
-JOIN turn t USING (mid)
-LEFT JOIN prev pv USING (mid)
-LEFT JOIN turn p ON p.mid = pv.prev_mid
+JOIN turn t USING (sessionId, mid)
+LEFT JOIN prev pv USING (sessionId, mid)
+LEFT JOIN turn p ON p.sessionId = pv.sessionId AND p.mid = pv.prev_mid

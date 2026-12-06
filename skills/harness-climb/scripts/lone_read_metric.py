@@ -75,6 +75,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--window", action="append", required=True, type=parse_window)
     args = parser.parse_args(argv)
+    labels = [label for label, _, _ in args.window]
+    if len(set(labels)) != len(labels):
+        parser.error("window labels must be unique")
     try:
         rows = measure(args.window)
     except (ValueError, OSError) as exc:

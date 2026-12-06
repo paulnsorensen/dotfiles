@@ -68,9 +68,9 @@ ENTRIES = [
 ]
 
 
-def raw_rows(t: float) -> str:
+def raw_rows(t: float, entries: list = ENTRIES) -> str:
     rows = []
-    for i, (sid, uuid, parent, kind, message, side) in enumerate(ENTRIES):
+    for i, (sid, uuid, parent, kind, message, side) in enumerate(entries):
         subtype = "compact_boundary" if kind == "system" else None
         rows.append(
             f"('claude', {q(kind)}, {q(subtype)}, {q(iso(t + i))}, {q(sid)}, {q(uuid)}, "
@@ -103,6 +103,16 @@ class QueryFileTests(TestCase):
         ):
             with self.assertRaises(argparse.ArgumentTypeError):
                 lone_read_metric.parse_window(bad)
+
+    def test_window_flag_rejects_duplicate_labels(self) -> None:
+        span = "2026-11-18T13:00:00Z,2026-11-25T13:00:00Z"
+        argv = ["--window", f"W={span}", "--window", f"W={span}"]
+        with (
+            mock.patch.object(lone_read_metric, "measure", return_value=[]),
+            self.assertRaises(SystemExit) as caught,
+        ):
+            lone_read_metric.main(argv)
+        self.assertEqual(caught.exception.code, 2)
 
 
 @skipUnless(HAVE_DUCKDB, "duckdb CLI not installed")
@@ -156,6 +166,51 @@ class MetricTests(RepoCase):
                 }
             ],
         )
+
+
+# s3 branches from s1: it copies the uuids and message ids of m1 and m2, then
+# makes its own read m9. s4 puts 70 non-tool rows between two read turns.
+BRANCH_ENTRIES = [
+    ("s1", "u0", None, "user", {"content": "go"}, False),
+    ("s1", "a1", "u0", "assistant", call("m1", "t1", "tilth_search"), False),
+    ("s1", "r1", "a1", "user", result("t1"), False),
+    ("s1", "a2", "r1", "assistant", call("m2", "t2", "tilth_read"), False),
+    ("s1", "r2", "a2", "user", result("t2"), False),
+    ("s3", "u0", None, "user", {"content": "go"}, False),
+    ("s3", "a1", "u0", "assistant", call("m1", "t1", "tilth_search"), False),
+    ("s3", "r1", "a1", "user", result("t1"), False),
+    ("s3", "a2", "r1", "assistant", call("m2", "t2", "tilth_read"), False),
+    ("s3", "r2", "a2", "user", result("t2"), False),
+    ("s3", "a9", "r2", "assistant", call("m9", "t9", "tilth_read"), False),
+    ("s4", "d0", None, "user", {"content": "go"}, False),
+    ("s4", "d1", "d0", "assistant", call("n41", "w1", "tilth_read"), False),
+    ("s4", "f0", "d1", "user", result("w1"), False),
+    *[
+        ("s4", f"f{i}", f"f{i - 1}", "user", {"content": "x"}, False)
+        for i in range(1, 71)
+    ],
+    ("s4", "d2", "f70", "assistant", call("n42", "w2", "tilth_read"), False),
+]
+
+
+@skipUnless(HAVE_DUCKDB, "duckdb CLI not installed")
+class BranchAndDepthTests(RepoCase):
+    def test_branched_and_deep_sessions_keep_their_full_history(self) -> None:
+        t = AFTER + 100
+        db = make_db(
+            self.dir / "s.duckdb",
+            SESSIONS_DDL,
+            *OTHER_DDL,
+            RAW_DDL,
+            "CREATE TABLE schema_info (version INTEGER)",
+            "INSERT INTO schema_info VALUES (3)",
+            *(session_row("claude", s, t, t + 60, "1", 10) for s in ("s1", "s3", "s4")),
+            raw_rows(t, BRANCH_ENTRIES),
+        )
+        gate = gate_json(targeted_query=SQL_FILE.read_text())
+        rows = hc_db.load_rows(db, gate, AFTER, AFTER + DAY)
+        values = {r["session"]: round(r["target"], 4) for r in rows}
+        self.assertEqual(values, {"s1": 0.5, "s3": 0.6667, "s4": 0.5})
 
 
 if __name__ == "__main__":
