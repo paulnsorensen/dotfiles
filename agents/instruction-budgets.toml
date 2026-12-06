@@ -31,8 +31,9 @@ max_tokens = 600
 # 1080: worktree-corpus and unconfigured-repo grounding rules; 121 flat-corpus
 # ground calls from a worktree missed its pages, and 11 unconfigured-repo errors
 # repeated in 2 of 3 sessions (2026-12-06).
+# 1090: the rule to batch independent reads and searches per turn (2026-12-06).
 path = "agents/AGENTS.md"
-max_tokens = 1080
+max_tokens = 1090
 
 [[source]]
 # 520: PR #1051 added section-read and coder re-dispatch rules (2026-09-24).
@@ -135,15 +136,16 @@ max_tokens = 5000
 # 1540: the agents/AGENTS.md raise to 960 (2026-11-21).
 # 1550: the agents/AGENTS.md raise to 1040 (2026-12-06).
 # 1650: the agents/AGENTS.md raise to 1080 and the preamble grounding rule (2026-12-06).
+# 1660: the agents/AGENTS.md raise to 1090 (2026-12-06).
 [[stack]]
 name = "global_codex"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1650
+max_tokens = 1660
 
 [[stack]]
 name = "global_claude"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1650
+max_tokens = 1660
 
 [[stack]]
 name = "repo_codex"
@@ -171,10 +173,11 @@ max_tokens = 500
 # 1105: global AGENTS.md succinct-output rules (2026-12-06).
 # 1155: global AGENTS.md reader-focused rules (2026-12-06).
 # 1195: global AGENTS.md grounding rules (2026-12-06).
+# 1200: global AGENTS.md batch-reads rule (2026-12-06).
 [[stack]]
 name = "pi"
 sources = ["agents/AGENTS.md", "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md"]
-max_tokens = 1195
+max_tokens = 1200
 
 [[stack]]
 name = "copilot_coding_max"
