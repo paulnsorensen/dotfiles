@@ -105,6 +105,35 @@ The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stac
 
 [^eatmydata]: `agents/AGENTS.md` (While editing); `agents/instruction-budgets.toml`.
 
+## Output rules for succinct and clear text (2026-12-06)
+
+`agents/AGENTS.md` § Communication adds one rule for succinct output and four rules for clear output.
+The succinct rule forbids a restated request, step narration, and a closing summary.
+The clear rules tell the model to write for a reader who did not see the work.
+The model defines each term, gives the reason with each claim, and keeps complete sentences with their linking words.
+A noun cluster has a limit of three words.
+
+A first version also limited a paragraph to six sentences.
+That limit is gone, because a length limit does not make text clear.
+A report can obey each limit and still use labels that the writer made during the work.
+Anthropic's guide for Claude Fable 5.2 gives the same cause: the reader of a final report has not seen the tool calls or the files.
+The guide also says that a hard sentence limit can make Fable 5.2 prose choppy.[^fable-prompting]
+The 20-word and 25-word sentence limits stay; their removal is an open decision.
+
+The six lines cost 81 tokens.
+The `agents/AGENTS.md` ceiling rises from 960 to 1040.
+The global Claude and Codex stack ceilings rise from 1540 to 1550, and the Pi stack ceiling rises from 1075 to 1155.
+
+A live check on 2026-12-06 ran Claude Code 2.1.337 and codex-cli 0.166.0 from an empty directory.
+Each harness quoted a rule of the first version from its deployed global file, so the deploy path loads the doc.
+A second live check gave three prompts to each harness before and after the clear rules.
+Linking words for each 100 words increased in all six answer pairs, and total length changed by less than 8 percent.
+Each pair is one sample, so the check does not prove better clarity.[^output-rules]
+Codex also sets `model_verbosity`; see [[harnesses/codex]].
+
+[^output-rules]: `agents/AGENTS.md` (Communication); `agents/instruction-budgets.toml`.
+[^fable-prompting]: Anthropic, “Prompting Claude Fable 5.2.” <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2> (fetched 2026-12-06).
+
 ## Facts moved out of the agents doc (still true, just not standing context)
 
 - **Agent permission modes**: `acceptEdits` and `bypassPermissions` only
