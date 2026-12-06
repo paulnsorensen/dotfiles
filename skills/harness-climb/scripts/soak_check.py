@@ -40,12 +40,18 @@ def _pin_values(repo: str | Path, rev: str) -> dict[str, Any] | None:
     return {tool: tools.get(tool) for tool in PINNED_TOOLS}
 
 
-def changed_pins(repo: str | Path, base: str, head: str) -> list[str]:
-    """Pinned tools whose parsed value differs between the merge base and head.
+def changed_pins(repo: str | Path, base: str, head: str, main_ref: str) -> list[str]:
+    """Pinned tools whose parsed value differs between the fork point and head.
+
+    The fork point is the newest commit that head shares with base or main.
+    GitHub keeps a stale base SHA after a push to an old PR, and CI checks out
+    a merge commit that holds main's later bumps. The newest shared commit
+    leaves those bumps out, so the check sees only what the PR changes.
 
     An unparsable file counts as a change to every pin, so a bump cannot hide in it.
     """
-    old = _pin_values(repo, hc_git.git_out(repo, "merge-base", base, head))
+    main = hc_git.resolve_main(repo, main_ref)
+    old = _pin_values(repo, hc_git.git_out(repo, "merge-base", head, base, main))
     new = _pin_values(repo, head)
     if old is None or new is None:
         return sorted(PINNED_TOOLS)
@@ -94,7 +100,7 @@ def soak_check(
     }
     if not base:
         return {**result, "reason": "no-pull-request"}
-    pins = changed_pins(repo, base, head)
+    pins = changed_pins(repo, base, head, main_ref)
     if not pins:
         return {**result, "reason": "no-pin-change"}
     windows = open_windows(repo, main_ref, now)

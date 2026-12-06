@@ -20,6 +20,8 @@ setup() {
     git -C "$REPO" add -A
     git -C "$REPO" commit -q -m base
     BASE="$(git -C "$REPO" rev-parse HEAD)"
+    # PR commits go on a branch, so main stays at BASE.
+    git -C "$REPO" switch -q -c pr
 }
 
 teardown() {
@@ -95,6 +97,43 @@ assert_gate() {
     cd "$REPO"
     run "$GATE" guard "$BASE"
     [ "$status" -eq 0 ]
+}
+
+# GitHub keeps a stale base SHA after a push to an old PR. CI checks out the
+# merge commit, which also holds what main gained after that base.
+# Usage: merge_on_stale_base <file that main changes>...
+merge_on_stale_base() {
+    local f
+    git -C "$REPO" switch -q main
+    for f in "$@"; do
+        echo main >> "$REPO/$f"
+        git -C "$REPO" add -A
+        git -C "$REPO" commit -q -m "main changes $f"
+    done
+    git -C "$REPO" switch -q -c merge
+    git -C "$REPO" merge -q --no-ff -m merge pr
+}
+
+@test "guard ignores hold and pin changes that main made after a stale base" {
+    echo b > "$REPO/README.md"
+    git -C "$REPO" add -A
+    git -C "$REPO" commit -q -m readme
+    merge_on_stale_base "$HOLD" "$PIN"
+    cd "$REPO"
+    run "$GATE" guard "$BASE" main
+    [ "$status" -eq 0 ]
+}
+
+@test "guard still fails a stale-base PR that changes the hold and the pin file" {
+    echo b > "$REPO/${HOLD%/*}/hc_stats.py"
+    echo b >> "$REPO/$PIN"
+    git -C "$REPO" add -A
+    git -C "$REPO" commit -q -m module-and-pin
+    merge_on_stale_base README.md
+    cd "$REPO"
+    run "$GATE" guard "$BASE" main
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"split them"* ]]
 }
 
 @test "assert passes on pull_request when every job succeeds" {
