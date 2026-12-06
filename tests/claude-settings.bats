@@ -797,3 +797,19 @@ JSON
     jq -e '.hooks | has("SubagentStart") | not' "$OUT" >/dev/null
     jq -e --arg cmd "$DEVBOX_CMD" '.hooks.Stop[-1].hooks[0].command == $cmd' "$OUT" >/dev/null
 }
+
+@test "modify_settings: authoritative autoCompactWindow 400000 wipes live drift" {
+    run_modify '{"autoCompactWindow": 150000}'
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.autoCompactWindow' "$OUT")" = "400000" ]
+}
+
+@test "modify_settings: autoCompactWindow is set on a fresh machine and an unrelated live key survives" {
+    run bash -c "CHEZMOI_SOURCE_DIR='$CZ_SRC' sh '$SCRIPT' </dev/null >'$OUT'"
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.autoCompactWindow' "$OUT")" = "400000" ]
+    run_modify '{"someRuntimeKey": "keep-me"}'
+    [ "$status" -eq 0 ]
+    [ "$(jq -r '.autoCompactWindow' "$OUT")" = "400000" ]
+    [ "$(jq -r '.someRuntimeKey' "$OUT")" = "keep-me" ]
+}
