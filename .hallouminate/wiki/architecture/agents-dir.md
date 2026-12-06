@@ -201,6 +201,8 @@ User-only frontmatter and the Codex sidecar preserve explicit invocation across 
 
 Gotcha: `install-external.sh` installs external sources first, then the local tree, then `reconcile_local_skills`. Before this change, the reconcile deleted every manifest name that the local tree dropped, so it removed the grillz `skillz` copy that the same run had just installed. Later syncs hit the external cache and never restored it. The reconcile now keeps a retired local name when a registry source provides it. When it cannot resolve a source's names, it skips cleanup and keeps the manifest, so the next sync retries.
 
+`build-optimize`, `ci-optimize`, and `coderabbit` moved to `paulnsorensen/git-gouda` on 2026-11-29. Gouda names the third skill `config-review-bot`. Before the move, each name had a local copy and a vendored copy. `_cz_copy_encoded` overwrites files and removes none, so the deployed skill mixed both copies: vendored files won, and local-only files survived. Remove the `claude.skills` entry together with the directory; assembly fails on a selected name that has no `skills/<name>`.
+
 `gh-bootstrap` is no longer a skill. Its work is deterministic `gh api` calls, so it is now `bin/gh-bootstrap` plus `bin/lib/gh-bootstrap.sh`: merge defaults, a "main: PR + CI" ruleset upsert, and release-notes and release-workflow scaffolds. A skill added model cost and variance with no judgment to apply.
 
 ## The edit → render → deploy workflow
