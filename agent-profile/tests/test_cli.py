@@ -381,6 +381,35 @@ def test_install_guard_fires_below_git_ceiling_directory(
     assert not (repo / ".agent-profile").exists()
 
 
+@pytest.mark.parametrize(
+    ("spelling", "make_tools"),
+    [
+        # After the empty marker, git compares entries as spelled.
+        (":{repo}/tools/..", True),
+        # Before the marker, git drops an entry that does not resolve.
+        ("{repo}/tools/..", False),
+    ],
+)
+def test_install_guard_ignores_ceiling_git_does_not_honor(
+    env, capsys, stub_renderers, monkeypatch, spelling, make_tools
+):
+    """WHY: a ceiling entry that git ignores must not hide the enclosing
+    repo. Otherwise the guard lets an implicit-target install render into a
+    working tree that ``git rev-parse`` still finds."""
+    make_basic_profile(env.profiles, "foo")
+    repo = env.tmp / "repo"
+    (repo / ".git").mkdir(parents=True)
+    src = repo / "src"
+    src.mkdir()
+    if make_tools:
+        (repo / "tools").mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", spelling.format(repo=repo))
+    monkeypatch.chdir(src)
+    assert run(["install", "foo"]) == 1
+    assert "git working tree" in capsys.readouterr().err
+    assert not (src / ".agent-profile").exists()
+
+
 # ─── launch arg plumbing (regression: install name, not harness) ──────
 
 
