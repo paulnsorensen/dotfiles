@@ -1,6 +1,7 @@
 {
   "model": "opus",
   "effortLevel": "high",
+  "autoCompactWindow": 400000,
   "env": {
     "ENABLE_TOOL_SEARCH": "true",
     "SSL_CERT_FILE": "/etc/ssl/cert.pem"

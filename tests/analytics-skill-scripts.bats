@@ -289,8 +289,10 @@ make_cohort_fixture() {
 @test "grounding domain counts hallouminate ground calls and their order" {
     make_fixture
     printf '%s\n' \
-        '{"type":"assistant","timestamp":"2026-08-01T09:00:00Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g1","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth","snippet_chars":1}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:00:00Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g1","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"how does corpus selection work","snippet_chars":1}}]}}' \
         '{"type":"assistant","timestamp":"2026-08-01T09:00:10Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"g2","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"auth again","corpus":"repo:proj:wiki"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:00:20Z","sessionId":"s1","cwd":"/work/proj","message":{"content":[{"type":"tool_use","id":"r1","name":"Read","input":{"file_path":"/work/proj/.hallouminate/wiki/auth.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T12:00:00Z","sessionId":"s5","cwd":"/work/proj","message":{"id":"m5","content":[{"type":"tool_use","id":"g5","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"x","corpus":"repo:proj:wiki"}},{"type":"tool_use","id":"r5","name":"Read","input":{"file_path":"/work/proj/.hallouminate/wiki/x.md"}}]}}' \
         '{"type":"user","timestamp":"2026-08-01T11:00:00Z","sessionId":"s9","cwd":"/work/proj","message":{"content":"text only, no tools"}}' \
         '{"type":"assistant","timestamp":"2026-08-01T11:00:05Z","sessionId":"s9","cwd":"/work/proj","message":{"content":[{"type":"text","text":"answer"}]}}' \
         >> "$CLAUDE_CONFIG_DIR/projects/proj/session.jsonl"
@@ -298,19 +300,110 @@ make_cohort_fixture() {
     run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % claude
     [ "$status" -eq 0 ] || { echo "$output"; false; }
     assert_contains "$output" "## Grounding: hallouminate ground"
-    # Reach counts every scoped session, including the tool-free session s9.
-    assert_contains "$output" '| claude | 3 | 1 | 33.3 | 2 |'
-    assert_contains "$output" '| 2 | 1 |'
-    assert_contains "$output" '| 2 | 1 | 1 | 1 |'
-    assert_contains "$output" '| 1 | 0 | 0 | 0 |'
+    # Reach lists every scoped session; the percentage uses sessions with tool calls.
+    assert_contains "$output" '| claude | 4 | 3 | 2 | 66.7 | 3 |'
+    assert_contains "$output" '| claude | main | 3 | 2 |'
+    # Two single-ground turns in a row: one ground turn follows another.
+    assert_contains "$output" '| claude | main | 3 | 0 | 1 |'
+    # A query that mentions corpus still counts as a call with no corpus.
+    assert_contains "$output" '| claude | main | 3 | 0 | 1 | 1 | 1 | 0 |'
+    # s1 reads in a later turn; s5 reads in the ground turn and is not a follow-up.
+    assert_contains "$output" '| claude | 2 | 1 | 1 | 0 | 1 |'
+    # Edit-order table: s1 grounds with no edit.
+    assert_contains "$output" '| claude | 1 | 0 | 0 | 1 | 0 |'
 }
 
-@test "grounding domain reports insufficient signal for codex" {
+@test "grounding domain counts codex code-mode calls nested in exec" {
     make_fixture
+    add_codex_token_fixture
     run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % codex
     [ "$status" -eq 0 ] || { echo "$output"; false; }
-    assert_contains "$output" "Insufficient signal: codex logs do not name MCP calls."
-    assert_not_contains "$output" "### Order against the first edit"
+    # A codex log with no MCP call is excluded, not reported as "never grounds".
+    assert_contains "$output" $'| harness |\n| --- |\n| codex |'
+    mkdir -p "$CODEX_HOME/sessions/2026/05/31"
+    printf '%s\n' \
+        '{"timestamp":"2026-05-31T11:00:00Z","type":"session_meta","payload":{"id":"cx2","cwd":"/work/proj"}}' \
+        '{"timestamp":"2026-05-31T11:00:01Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"x1","input":"text(await tools.mcp__hallouminate__ground({query:\"how {id} works (b)\", top_files:3}))\ntext(await tools.mcp__hallouminate__ground({query:\"c\", corpus:\"repo:proj:wiki\"}))\ntext(await tools.mcp__hallouminate__read_markdown({path: await tools.mcp__hallouminate__ground({query:\"d\"})}))"}}' \
+        '{"timestamp":"2026-05-31T11:00:02Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"x2","input":"text(await tools.mcp__tilth__tilth_write({edits:[]}))"}}' \
+        > "$CODEX_HOME/sessions/2026/05/31/rollout-ground.jsonl"
+    unset SESSIONS_DB
+    "${PACKAGE_CLI[@]}" ingest --force >/dev/null
+    export SESSIONS_DB
+    SESSIONS_DB="$(package_fixture_db)"
+    run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % codex
+    [ "$status" -eq 0 ] || { echo "$output"; false; }
+    assert_contains "$output" '| codex | 2 | 1 | 1 | 100.0 | 3 |'
+    # All three nested calls sit in one exec turn, including the call nested in read_markdown.
+    assert_contains "$output" '| codex | main | 1 | 3 | 0 |'
+    # A brace or parenthesis in the query still yields its top_files argument.
+    assert_contains "$output" '| codex | main | 3 | 1 | 0 | 0 | 2 | 0 |'
+    # read_markdown in the same exec as the first ground is not a follow-up read.
+    assert_contains "$output" '| codex | 1 | 0 | 0 | 0 | 1 |'
+    assert_contains "$output" '| codex | 1 | 0 | 0 | 0 | 0 |'
+}
+
+@test "grounding domain splits sub-agent origin, follows hit directories, and reads omp calls" {
+    make_fixture
+    printf '%s\n' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:00:00Z","sessionId":"sA","cwd":"/work/proj","message":{"id":"mA1","content":[{"type":"tool_use","id":"gA","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"a","corpus":"repo:proj:wiki"}}]}}' \
+        '{"type":"user","timestamp":"2026-08-01T09:00:01Z","sessionId":"sA","cwd":"/work/proj","message":{"content":[{"type":"tool_result","tool_use_id":"gA","content":"{\"files\":[{\"path\":\"/work/proj/docs/guide.md\"}]}","is_error":"false"}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:00:10Z","sessionId":"sA","cwd":"/work/proj","message":{"id":"mA2","content":[{"type":"tool_use","id":"rA","name":"Read","input":{"file_path":"/work/proj/docs/other.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:00:20Z","sessionId":"sA","cwd":"/work/proj","message":{"id":"mA3","content":[{"type":"tool_use","id":"mdA","name":"mcp__plugin_hallouminate_hallouminate__read_markdown","input":{"path":"x.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:10:00Z","sessionId":"sB","cwd":"/work/proj","message":{"id":"mB1","content":[{"type":"tool_use","id":"gB","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"b","corpus":"repo:proj:wiki"}}]}}' \
+        '{"type":"user","timestamp":"2026-08-01T09:10:01Z","sessionId":"sB","cwd":"/work/proj","message":{"content":[{"type":"tool_result","tool_use_id":"gB","content":"{\"files\":[{\"path\":\"/work/proj/a_c/x.md\"},{\"path\":\"notes/r.md\"}]}","is_error":"false"}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:10:10Z","sessionId":"sB","cwd":"/work/proj","message":{"id":"mB2","content":[{"type":"tool_use","id":"rB","name":"Read","input":{"file_path":"/work/proj/abc/y.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:10:20Z","sessionId":"sB","cwd":"/work/proj","message":{"id":"mB3","content":[{"type":"tool_use","id":"rB2","name":"Read","input":{"file_path":"/archive/work/proj/a_c/z.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:15:00Z","sessionId":"sD","cwd":"/work/proj","message":{"id":"mD1","content":[{"type":"tool_use","id":"gD","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"d","corpus":"cheez-wiki"}}]}}' \
+        '{"type":"user","timestamp":"2026-08-01T09:15:01Z","sessionId":"sD","cwd":"/work/proj","message":{"content":[{"type":"tool_result","tool_use_id":"gD","content":"{\"files\":[{\"path\":\"/work/my wiki/Getting Started.md\"}]}","is_error":"false"}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:15:10Z","sessionId":"sD","cwd":"/work/proj","message":{"id":"mD2","content":[{"type":"tool_use","id":"rD","name":"Read","input":{"file_path":"/work/my wiki/Getting Started.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:17:00Z","sessionId":"sE","cwd":"/work/proj","message":{"id":"mE1","content":[{"type":"tool_use","id":"gE","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"e","corpus":"repo:proj:wiki"}}]}}' \
+        '{"type":"user","timestamp":"2026-08-01T09:17:01Z","sessionId":"sE","cwd":"/work/proj","message":{"content":[{"type":"tool_result","tool_use_id":"gE","content":"{\"files\":[{\"path\":\"/work/proj/e/x.md\"}]}","is_error":"false"}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:17:10Z","sessionId":"sE","cwd":"/work/proj","message":{"id":"mE2","content":[{"type":"tool_use","id":"rE","name":"Read","input":{"file_path":"/backup/work/proj/e/y.md"}}]}}' \
+        '{"type":"assistant","timestamp":"2026-08-01T09:20:00Z","sessionId":"sC","isSidechain":true,"cwd":"/work/proj","message":{"id":"mC1","content":[{"type":"tool_use","id":"gC","name":"mcp__plugin_hallouminate_hallouminate__ground","input":{"query":"c","corpus":null}}]}}' \
+        >> "$CLAUDE_CONFIG_DIR/projects/proj/session.jsonl"
+    mkdir -p "$CODEX_HOME/sessions/2026/08/01" "$HOME/.omp/agent/sessions/proj"
+    printf '%s\n' \
+        '{"timestamp":"2026-08-01T11:00:00Z","type":"session_meta","payload":{"id":"cxMain","cwd":"/work/proj"}}' \
+        '{"timestamp":"2026-08-01T11:00:01Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"xm","input":"text(await tools.mcp__hallouminate__ground({query:\"m\", corpus:\"repo:proj:wiki\"}))\ntext(await tools.mcp__hallouminate__ground({query:\"n\", ...opts}))\ntext(await tools.mcp__hallouminate__ground({query:\"retry... backoff\"}))"}}' \
+        > "$CODEX_HOME/sessions/2026/08/01/rollout-main.jsonl"
+    printf '%s\n' \
+        '{"timestamp":"2026-08-01T11:10:00Z","type":"session_meta","payload":{"id":"cxSub","cwd":"/work/proj","source":{"subagent":{"thread_spawn":{"parent_thread_id":"cxMain"}}}}}' \
+        '{"timestamp":"2026-08-01T11:10:01Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"xs","input":"text(await tools.mcp__hallouminate__ground({query:\"s\", corpus:\"repo:proj:wiki\"}))"}}' \
+        > "$CODEX_HOME/sessions/2026/08/01/rollout-sub.jsonl"
+    printf '%s\n' \
+        '{"timestamp":"2026-08-01T11:20:00Z","type":"session_meta","payload":{"id":"cxGuard","cwd":"/work/proj","source":{"subagent":"guardian"}}}' \
+        '{"timestamp":"2026-08-01T11:20:01Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"xg","input":"text(await tools.mcp__hallouminate__ground({query:\"g\", corpus:\"repo:proj:wiki\"}))"}}' \
+        > "$CODEX_HOME/sessions/2026/08/01/rollout-guard.jsonl"
+    printf '%s\n' \
+        '{"type":"session","id":"o-1","cwd":"/work/proj"}' \
+        '{"type":"message","timestamp":"2026-08-01T12:00:00Z","message":{"role":"assistant","model":"gpt-x","stopReason":"toolUse","content":[{"type":"toolCall","id":"og","name":"mcp__hallouminate_ground","arguments":{"query":"o","corpus":"repo:proj:wiki"}}]}}' \
+        '{"type":"message","timestamp":"2026-08-01T12:00:10Z","message":{"role":"assistant","model":"gpt-x","stopReason":"toolUse","content":[{"type":"toolCall","id":"or","name":"read","arguments":{"path":"/work/proj/.hallouminate/wiki/x.md"}}]}}' \
+        '{"type":"message","timestamp":"2026-08-01T12:00:20Z","message":{"role":"assistant","model":"gpt-x","stopReason":"toolUse","content":[{"type":"toolCall","id":"oe","name":"edit","arguments":{"path":"/work/proj/a.txt"}}]}}' \
+        > "$HOME/.omp/agent/sessions/proj/o.jsonl"
+    unset SESSIONS_DB
+    "${PACKAGE_CLI[@]}" ingest --force >/dev/null
+    export SESSIONS_DB SESSIONS_COHORT=all
+    SESSIONS_DB="$(package_fixture_db)"
+    run "$SKILLS/tool-efficiency/scripts/analyze.sh" grounding % all
+    [ "$status" -eq 0 ] || { echo "$output"; false; }
+    # Every harness has an MCP call, so the Excluded table is empty.
+    assert_not_contains "$output" $'| harness |\n| --- |\n| '
+    # A claude sidechain, a codex sub-agent with a parent, and a parentless guardian rollout are sub-agents.
+    assert_contains "$output" '| claude | main | 4 | 4 |'
+    assert_contains "$output" '| claude | subagent | 1 | 1 |'
+    assert_contains "$output" '| codex | main | 3 | 1 |'
+    assert_contains "$output" '| codex | subagent | 2 | 2 |'
+    assert_contains "$output" '| omp | main | 1 | 1 |'
+    # sA reads under a hit directory and then calls read_markdown; sB reads a lookalike directory (_ is no wildcard),
+    # and its relative hit path gives no directory; sB and sE read paths that only contain a hit directory later on;
+    # sD reads a hit path with spaces; omp reads the wiki.
+    assert_contains "$output" '| claude | 5 | 2 | 2 | 1 | 0 |'
+    assert_contains "$output" '| omp | 1 | 1 | 1 | 0 | 0 |'
+    # corpus:null reads as missing, a spread argument reads as unknown, and an ellipsis in a query string is no spread.
+    assert_contains "$output" '| claude | subagent | 1 | 0 | 0 | 0 | 1 | 0 |'
+    assert_contains "$output" '| codex | main | 3 | 0 | 0 | 0 | 1 | 1 |'
+    # Edit-order table: the omp lowercase edit counts as an edit after the ground.
+    assert_contains "$output" '| omp | 1 | 0 | 0 | 0 | 0 |'
 }
 
 @test "fix recommendations retain the signal caveat" {
