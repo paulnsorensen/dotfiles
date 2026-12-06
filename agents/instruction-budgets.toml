@@ -31,8 +31,11 @@ max_tokens = 600
 # 1080: worktree-corpus and unconfigured-repo grounding rules; 121 flat-corpus
 # ground calls from a worktree missed its pages, and 11 unconfigured-repo errors
 # repeated in 2 of 3 sessions (2026-12-06).
+# 1210: Anthropic's clear-writing text for Claude Fable 5.2 replaces the hard
+# sentence and noun-cluster limits; two blind judges ranked it first in 7 of 12
+# rankings against two shorter wordings (2026-12-06).
 path = "agents/AGENTS.md"
-max_tokens = 1080
+max_tokens = 1210
 
 [[source]]
 # 520: PR #1051 added section-read and coder re-dispatch rules (2026-09-24).
@@ -63,6 +66,7 @@ max_tokens = 900
 [[source]]
 path = "profiles/oss-docs/CLAUDE.md"
 max_tokens = 600
+
 [[source]]
 path = "profiles/mgmt/CLAUDE.md"
 max_tokens = 600
@@ -118,12 +122,14 @@ max_tokens = 200
 # Families budget every file matching a glob, so adding or deleting a member
 # needs no edit here. `overrides` pins named members to their own fixed
 # ceiling; an override whose file no longer exists is ignored.
+
 [[family]]
 glob = "skills/*/SKILL.md"
 max_tokens = 5000
 
 # Follow-up shrink target: xray sits above the family cap today. Trim it under
 # 5000 tokens, then delete this override.
+
 [family.overrides]
 "skills/xray/SKILL.md" = 5800
 
@@ -135,15 +141,16 @@ max_tokens = 5000
 # 1540: the agents/AGENTS.md raise to 960 (2026-11-21).
 # 1550: the agents/AGENTS.md raise to 1040 (2026-12-06).
 # 1650: the agents/AGENTS.md raise to 1080 and the preamble grounding rule (2026-12-06).
+# 1780: the agents/AGENTS.md raise to 1210 (2026-12-06).
 [[stack]]
 name = "global_codex"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1650
+max_tokens = 1780
 
 [[stack]]
 name = "global_claude"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1650
+max_tokens = 1780
 
 [[stack]]
 name = "repo_codex"
@@ -171,10 +178,11 @@ max_tokens = 500
 # 1105: global AGENTS.md succinct-output rules (2026-12-06).
 # 1155: global AGENTS.md reader-focused rules (2026-12-06).
 # 1195: global AGENTS.md grounding rules (2026-12-06).
+# 1325: global AGENTS.md clear-writing text (2026-12-06).
 [[stack]]
 name = "pi"
 sources = ["agents/AGENTS.md", "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md"]
-max_tokens = 1195
+max_tokens = 1325
 
 [[stack]]
 name = "copilot_coding_max"
