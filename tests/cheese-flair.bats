@@ -169,7 +169,9 @@ setup() {
         name="$(cheese_name weighted)"
         if [[ "$name" == "Cheese Lord" ]]; then
             lord_count=$((lord_count + 1))
-        elif printf '%s\n' "$big_hitters" | grep -qxF -- "$name"; then
+        # Here-string, not a printf pipe: grep -q exits at the first match, and
+        # under pipefail the SIGPIPE on printf would count a member as a miss.
+        elif grep -qxF -- "$name" <<<"$big_hitters"; then
             big_hitter_count=$((big_hitter_count + 1))
         else
             wider_count=$((wider_count + 1))
