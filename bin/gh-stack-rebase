@@ -26,7 +26,7 @@ trunk_branch="$(git for-each-ref --count=1 --format='%(refname:short)' 'refs/hea
 
 if [[ -z "$trunk_branch" ]]; then
     echo "gh-stack-rebase: no stack-trunk/* branch found — nothing to fast-forward, delegating as-is" >&2
-elif git worktree list --porcelain | grep -qx "branch refs/heads/$trunk_branch"; then
+elif worktrees="$(git worktree list --porcelain)" && grep -qx "branch refs/heads/$trunk_branch" <<<"$worktrees"; then
     echo "gh-stack-rebase: $trunk_branch is checked out in another worktree — skipping fast-forward, fix manually if the rebase warns about a stale trunk" >&2
 else
     git fetch . "$remote/$default_branch:$trunk_branch"
