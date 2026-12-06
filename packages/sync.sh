@@ -419,6 +419,9 @@ bump_mise_manifest() {
         return 0
     fi
     log_success "mise pins bumped in $source"
+    # Record the bump before publish: a failed or replaced publish leaves it
+    # dirty, and the next settle must know this machine made it.
+    mise_pin_record_own "$(git -C "$(dirname "$source")" hash-object --path="$(basename "$source")" -- "$source" 2>/dev/null)"
     publish_mise_pin_bump "$source" "$pre_blob"
 }
 
@@ -705,11 +708,11 @@ sync_uv() {
     if [[ "${UPGRADE_MODE:-false}" == "true" ]]; then
         local unpinned_names=() n
         for n in "${all_names[@]}"; do
-            if printf '%s\n' "${pinned_names[@]}" | grep -qxF "$n"; then
+            if grep -qxF "$n" < <(printf '%s\n' "${pinned_names[@]}"); then
                 continue
             fi
             # float entries were already upgraded in the main loop.
-            if printf '%s\n' ${float_names[@]+"${float_names[@]}"} | grep -qxF "$n"; then
+            if grep -qxF "$n" < <(printf '%s\n' ${float_names[@]+"${float_names[@]}"}); then
                 continue
             fi
             unpinned_names+=("$n")
