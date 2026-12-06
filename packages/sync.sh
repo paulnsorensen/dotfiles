@@ -15,7 +15,7 @@ PLATFORM="$(uname)"
 MISE_CONFIG_FILE="${MISE_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml}"
 MISE_BOOTSTRAP_CONFIG_FILE="${MISE_BOOTSTRAP_CONFIG_FILE:-$SCRIPT_DIR/../chezmoi/dot_config/mise/config.toml}"
 # renovate: datasource=github-releases depName=can1357/oh-my-pi
-OMP_PIN="v19.3.0"
+OMP_PIN="v19.4.6"
 
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
@@ -419,6 +419,9 @@ bump_mise_manifest() {
         return 0
     fi
     log_success "mise pins bumped in $source"
+    # Record the bump before publish: a failed or replaced publish leaves it
+    # dirty, and the next settle must know this machine made it.
+    mise_pin_record_own "$(git -C "$(dirname "$source")" hash-object --path="$(basename "$source")" -- "$source" 2>/dev/null)"
     publish_mise_pin_bump "$source" "$pre_blob"
 }
 
@@ -477,6 +480,7 @@ sync_mise() {
 
     bump_mise_manifest "$mise_config"
     sync_t3_service "$mise_config"
+    sync_t3_protect
 
     export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
     hash -r 2>/dev/null || true
@@ -704,11 +708,11 @@ sync_uv() {
     if [[ "${UPGRADE_MODE:-false}" == "true" ]]; then
         local unpinned_names=() n
         for n in "${all_names[@]}"; do
-            if printf '%s\n' "${pinned_names[@]}" | grep -qxF "$n"; then
+            if grep -qxF "$n" < <(printf '%s\n' "${pinned_names[@]}"); then
                 continue
             fi
             # float entries were already upgraded in the main loop.
-            if printf '%s\n' ${float_names[@]+"${float_names[@]}"} | grep -qxF "$n"; then
+            if grep -qxF "$n" < <(printf '%s\n' ${float_names[@]+"${float_names[@]}"}); then
                 continue
             fi
             unpinned_names+=("$n")

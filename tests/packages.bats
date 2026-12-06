@@ -1803,6 +1803,7 @@ MOCKMISE
     grep -q 'aqua:example/tool' "$MISE_CONFIG_FILE"
     cmp -s "$live" "$MISE_CONFIG_FILE"
     [[ "$output" == *"mise pins bumped in $MISE_CONFIG_FILE"* ]]
+    grep -qxF "$(git hash-object -- "$MISE_CONFIG_FILE")" "$DOTFILES_STATE_DIR/mise-pin-own-bumps"
 }
 
 @test "UPGRADE_MODE skips the mise bump when the live config differs from the manifest" {
@@ -1914,16 +1915,23 @@ pin_branches() {
     # The checkout stays on main and keeps the bumped manifest.
     [[ "$(git -C "$work" branch --show-current)" == "main" ]]
     grep -q 'aqua:example/tool' "$MISE_CONFIG_FILE"
+    # The state file records the pushed blob, so a later settle knows it.
+    grep -qxF "$(git -C "$origin" rev-parse "$branch:mise-config.toml")" "$DOTFILES_STATE_DIR/mise-pin-own-bumps"
 }
 
 @test "a second pin bump reuses the fixed branch and the open PR" {
     prepare_pin_bump
-    local work="$TEST_HOME/work"
+    local origin="$TEST_HOME/origin.git" up="$TEST_HOME/up" work="$TEST_HOME/work"
 
     UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
     assert_success
 
     # Reset to the unbumped state, as if main moved on and pins went stale again.
+    git clone -q "$origin" "$up"
+    printf 'later\n' > "$up/later.txt"
+    git -C "$up" add later.txt
+    git -C "$up" -c user.name=T -c user.email=t@example.com commit -qm later
+    git -C "$up" push -q origin main
     git -C "$work" checkout -q -- mise-config.toml
     cp "$MISE_CONFIG_FILE" "$PIN_LIVE"
     UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
@@ -1933,6 +1941,26 @@ pin_branches() {
     [[ "$(grep -c 'pr create' "$GH_LOG")" == "1" ]]
     [[ "$output" == *"mise pin bump PR updated: https://github.com/example/dotfiles/pull/1"* ]]
     [[ "$(grep -c 'pr merge .* --auto --squash' "$GH_LOG")" == "2" ]]
+}
+
+@test "a second identical pin bump on an unchanged main pushes nothing" {
+    prepare_pin_bump
+    local origin="$TEST_HOME/origin.git" work="$TEST_HOME/work" branch="chore/mise-pins"
+
+    UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
+    assert_success
+    local published
+    published="$(git -C "$origin" rev-parse "$branch")"
+
+    # Another machine bumps the same main to the same versions.
+    git -C "$work" checkout -q -- mise-config.toml
+    cp "$MISE_CONFIG_FILE" "$PIN_LIVE"
+    UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
+    assert_success
+
+    [[ "$output" == *"already holds this bump — nothing to push"* ]]
+    [[ "$(git -C "$origin" rev-parse "$branch")" == "$published" ]]
+    [[ "$(grep -c 'pr merge .* --auto --squash' "$GH_LOG")" == "1" ]]
 }
 
 @test "a pin bump on top of the open PR's bump still publishes" {

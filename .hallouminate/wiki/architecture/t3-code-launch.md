@@ -166,7 +166,7 @@ looked like a T3 MCP problem.
 
 | Source | Target | Purpose |
 |---|---|---|
-| `chezmoi/.chezmoidata/t3.yaml` → `dot_t3/userdata/modify_settings.json` | `~/.t3/userdata/settings.json` | Merges `defaultModelSelection` and `providerInstances.{claudeAgent,codex,opencode,antigravity}` (`driver`, `config.binaryPath`, and the claudeAgent `config.launchArgs`) into the live file. T3 rewrites this file from its UI, so the guard preserves UI state through `lib/drift-gate.sh` with `lib/t3-settings-ignore.txt`. `lib/t3-settings-retired.txt` deletes the legacy `providers` map. |
+| `chezmoi/.chezmoidata/t3.yaml` → `dot_t3/userdata/modify_settings.json` | `~/.t3/userdata/settings.json` | Merges `defaultModelSelection`, `fallbackModelSelection`, `favorites`, the server-behavior keys, and `providerInstances.{claudeAgent,codex,opencode,antigravity}` (`driver`, `config.binaryPath`, and the claudeAgent `config.launchArgs`) into the live file. `t3.settings_by_os.<os>` overlays per-OS keys; a `null` leaf deletes the key. T3 rewrites this file from its UI, so the guard preserves UI state through `lib/drift-gate.sh` with `lib/t3-settings-ignore.txt`. `lib/t3-settings-retired.txt` deletes the legacy `providers` map. |
 | `dot_t3/userdata/claude-settings.json` | `~/.t3/userdata/claude-settings.json` | Passed via `--settings`. Sets `disableClaudeAiConnectors: true` for T3 sessions only, so the connectors never push tilth into the deferred tool list. |
 | `dot_config/systemd/user/t3code.service.d/telemetry.conf` (Linux only) | `~/.config/systemd/user/t3code.service.d/telemetry.conf` | Sets `T3CODE_TELEMETRY_ENABLED=false` for the background service. A drop-in, because `t3 service install` and `t3 update` rewrite the unit file. `run_onchange_after_reload-t3-service.sh.tmpl` runs `daemon-reload` only; the setting applies at the next service restart. |
 | `zsh/core.zsh` | shell profile | Exports `T3CODE_TELEMETRY_ENABLED=false` for the macOS desktop app, which reads the shell profile, and for foreground `t3 serve`. |
@@ -291,15 +291,40 @@ Keep the device code, OAuth token, and `secrets/` files out of Git.
 
 [^connect]: Local `t3 connect --help` and `t3 connect link --help` in t3 0.0.45; setup on crabbot verified with `t3 connect status` on 2026-10-10.
 
+## Server and client settings
+
+The server-behavior keys, the OS split, the favorites, and the memory
+protection step have their own page: [[architecture/t3-server-settings]].
+
 ## Gotchas
 
 - T3 reads `settings.json` at thread start. Restart T3 or open a new thread
   after `dots sync`.
 - The T3 provider instance key is `claudeAgent`, not `claude`.
-- The registry owns `defaultModelSelection`, each instance `driver`, the
-  four `binaryPath` leaves, and the claudeAgent `launchArgs`. Enable toggles, credentials,
-  custom models, `defaultThreadEnvMode`, and sidebar state stay T3-owned;
-  add new T3 UI keys to `lib/t3-settings-ignore.txt`, not to the registry.
+- T3 stops an idle Claude process after 120 seconds. The next message
+  relaunches it with `--resume`, so SessionStart hooks and MCP servers start
+  again after each pause. T3 0.1.13 hard-codes `DEFAULT_IDLE_TIMEOUT_MS = 12e4`
+  for providers with native resume and `18e5` (30 minutes) for the others. No
+  setting or environment variable changes it. A delegated task pins its
+  session longer (`idle-release-deferred`, `pinnedForMs`). On crabbot on
+  2026-11-30, about 45% of `t3code-claude-*.scope` units lived 4 minutes or
+  less. No OOM kill occurred, and the rate was the same before PR #1715.
+  The behavior started with the T3 0.1.13 auto-update on 2026-11-27 07:27
+  UTC. Before it, at most 10% of scopes per day were that short; the 0.0.42
+  binary has no idle-release code. The prompt cache mostly survives a
+  restart, because the server-side cache keys on the prompt prefix and
+  Claude writes 1-hour entries. Over three days of T3 transcripts, the
+  first call after a restart read 94.1% of its prompt from cache, against
+  97.4% for a same-process call after a pause. A restart costs about 8k
+  more cache-write tokens, and 6 of 90 restarts read nothing from cache.
+- The registry owns `defaultModelSelection`, `fallbackModelSelection`,
+  `favorites`, the server-behavior keys (see [[architecture/t3-server-settings]]),
+  each instance `driver`, the four `binaryPath` leaves, and the claudeAgent
+  `launchArgs`. Enable toggles, credentials, custom models,
+  `defaultThreadEnvMode`, and sidebar state stay T3-owned. Put a
+  server-behavior key in the registry, not in `lib/t3-settings-ignore.txt`;
+  the ignore list is for UI state only. Before 2026-11-29 the server-behavior
+  keys were unowned, and each sync warned about drift.
 - The registry writes each wrapper path as `$DOTFILES/bin/dots*` (`$DOTFILES/bin/dotsagy/agy` for Antigravity). The modify
   script expands `$DOTFILES` to the parent of the chezmoi source directory,
   so the path follows the clone and does not assume `~/Dev/dotfiles`. When
@@ -308,8 +333,9 @@ Keep the device code, OAuth token, and `secrets/` files out of Git.
   settings rewrite restarts T3 provider instances. A new wrapper therefore
   reaches T3 only after it merges to the main checkout. The wrappers find
   `agents/` from their own location unless `DOTFILES_DIR` or `AGENTS_DOTFILES` is set.
-- Tests: `tests/t3-config.bats` (settings), `tests/dots-wrappers.bats`
-  (wrappers), and `tests/lib-t3-service.bats` (service upgrade).
+- Tests: `tests/t3-config.bats` (settings and the OS split),
+  `tests/dots-wrappers.bats` (wrappers), and `tests/lib-t3-service.bats`
+  (service upgrade and memory protection).
 - T3 publishes server themes from `~/.t3/userdata/themes/<id>.json`; the
   filename is the theme ID. `theme/generate.sh` (`theme/lib-t3.sh`) renders
   the active scheme to `chezmoi/dot_t3/userdata/themes/dotfiles-theme.json`
@@ -337,7 +363,7 @@ Keep the device code, OAuth token, and `secrets/` files out of Git.
 T3 0.1.6 supports one `defaultModelSelection`, including its options.
 Its settings schema does not expose a per-model reasoning-default map.
 The user approves Sol/high as the single default instead.
-The registry sets `defaultModelSelection` to instance `codex`, model `gpt-6.1-sol`, and option `reasoningEffort=high`.[^default-selection]
+The registry sets `defaultModelSelection` to instance `codex`, model `gpt-6.2-sol`, and option `reasoningEffort=high`.[^default-selection]
 This choice sets the new-thread default without changing explicit thread or project selections.
 Terra and Luna still need explicit reasoning selections in T3.
 
@@ -345,7 +371,7 @@ Custom-model entries cannot override built-in model capabilities; matching slugs
 Do not add same-slug custom models to change reasoning defaults.
 The Codex root `model_reasoning_effort` setting does not replace explicit T3 thread options.[^reasoning-defaults]
 
-[^default-selection]: `chezmoi/.chezmoidata/t3.yaml`; `tests/t3-config.bats` verifies fresh and stale settings through the merge script. User approval: 2026-11-01.
+[^default-selection]: `chezmoi/.chezmoidata/t3.yaml`; `tests/t3-config.bats` verifies fresh and stale settings through the merge script. User approval: 2026-11-01. The user moved the model from `gpt-6.1-sol` to `gpt-6.2-sol` on 2026-11-29.
 
 [^themes]: [T3 Code appearance docs](https://github.com/pingdotgg/t3code/blob/main/docs/user/appearance.md); upstream `apps/server/src/environmentTheme.ts` and `packages/contracts/src/server.ts` (`EnvironmentThemeFile`), checked 2026-11-01. Local t3 0.1.6: `t3 theme show` published both files and logged `Missing key appearance` for a VS Code file.
 

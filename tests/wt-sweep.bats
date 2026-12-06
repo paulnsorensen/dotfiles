@@ -120,10 +120,10 @@ setup() {
   # path derived from SCAN, and a relative remote/worktree URL resolves
   # against $repo (not the CWD), which silently breaks. CI has no TMPDIR, so
   # mktemp's "." fallback would yield relative paths — pwd-resolve to absolute.
-  SCAN=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/ccw-scan.XXXXXX")" && pwd)
+  SCAN=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/ccw-scan.XXXXXX")" && pwd -P)
   # Isolate HOME so remove_worktree doesn't touch real ~/.claude
   ORIGINAL_HOME="$HOME"
-  HOME=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/ccw-home.XXXXXX")" && pwd)
+  HOME=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/ccw-home.XXXXXX")" && pwd -P)
   export HOME
 
   # Fixture worktrees are seconds old; the existing cases expect --auto to
@@ -552,7 +552,8 @@ add_nested_child() {
   assert_success
   assert_contains "repo (1 worktree(s), default: main)"
   assert_contains "[SAFE] wt"
-  assert_contains "path: $HOME/elsewhere/wt"
+  # wt-sweep prints the physical path git reports; macOS TMPDIR crosses /var.
+  assert_contains "path: $(cd -P "$HOME" && pwd)/elsewhere/wt"
 }
 
 # ── Squash-merged PRs (per-repo gh cache) ──────────────────────────────────

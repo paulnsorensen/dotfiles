@@ -18,6 +18,11 @@ setup() {
     # deploys via dot_claude/exact_* + modify_settings.json, and user-scope
     # MCPs reconcile via this run_onchange template.
     export MCP_TMPL="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-mcps.sh.tmpl"
+    # make_isolated_chezmoi_source symlinks the real agent-profile into the
+    # sandbox, and uv does not resolve that symlink. Without this pin, the
+    # install-agent-profile run_onchange script creates the real checkout's
+    # agent-profile/.venv with entry points that name the sandbox.
+    export UV_PROJECT_ENVIRONMENT="$TEST_HOME/agent-profile-venv"
 }
 
 teardown() { teardown_test_env; }
@@ -1367,6 +1372,20 @@ TOML
 
     run chezmoi apply --force
     assert_success
+
+    # The install-agent-profile run_onchange script reaches agent-profile
+    # through the sandbox symlink. Its uv environment must stay in the sandbox.
+    # An environment in the real checkout names the sandbox in its entry
+    # points, and those entry points dangle after teardown.
+    if command -v uv >/dev/null 2>&1; then
+        local real_venv="$REAL_DOTFILES_DIR/agent-profile/.venv" leaked=""
+        if [[ -d "$real_venv" ]]; then
+            leaked=$(grep -rIlF -- "$TEST_HOME/" "$real_venv" || true)
+        fi
+        [[ -z "$leaked" ]] \
+            || { printf 'sandboxed apply wrote into the real checkout:\n%s\n' "$leaked" >&2; return 1; }
+        assert_file_exists "$UV_PROJECT_ENVIRONMENT/pyvenv.cfg"
+    fi
 
     # The single production assembly populated every exact_ category before
     # apply, including vendored skills and rendered/attributed files.

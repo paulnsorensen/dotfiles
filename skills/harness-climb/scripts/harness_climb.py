@@ -28,7 +28,7 @@ import hc_ledger
 import hc_policy
 import hc_stats
 import soak_check
-from hc_core import emit, repo_root, stopped
+from hc_core import InputError, emit, repo_root, stopped
 from hc_db import IN_SCOPE, duck, resolve_db
 
 HARNESS_IN_LIST = re.compile(r"harness\s+IN\s*\(([^)]*)\)", re.IGNORECASE)
@@ -45,7 +45,9 @@ def _filters_harnesses(query: str) -> bool:
 # --- analyze ---------------------------------------------------------------
 
 
-def _failure_mode_errors(i: int, fm: dict[str, Any]) -> list[str]:
+def _failure_mode_errors(
+    i: int, fm: dict[str, Any], components: tuple[str, ...]
+) -> list[str]:
     tag = f"failure_modes[{i}]"
     errors = []
     query = fm.get("query")
@@ -62,10 +64,8 @@ def _failure_mode_errors(i: int, fm: dict[str, Any]) -> list[str]:
         )
     ):
         errors.append(f"{tag} lacks integer counts")
-    if fm.get("component") not in hc_policy.COMPONENTS:
-        errors.append(
-            f"{tag} lacks a blamed component from {', '.join(hc_policy.COMPONENTS)}"
-        )
+    if fm.get("component") not in components:
+        errors.append(f"{tag} lacks a blamed component from {', '.join(components)}")
     return errors
 
 
@@ -77,14 +77,16 @@ def _entries(data: dict[str, Any], key: str, errors: list[str]) -> list[Any]:
     return []
 
 
-def validate_findings(data: Any) -> list[str]:
+def validate_findings(
+    data: Any, components: tuple[str, ...] = hc_policy.COMPONENTS
+) -> list[str]:
     """Reject a failure mode without query, counts, or component, and a habit without a session count."""
     if not isinstance(data, dict):
         return ["findings must be an object"]
     errors: list[str] = []
     for i, fm in enumerate(_entries(data, "failure_modes", errors)):
         if isinstance(fm, dict):
-            errors += _failure_mode_errors(i, fm)
+            errors += _failure_mode_errors(i, fm, components)
         else:
             errors.append(f"failure_modes[{i}] must be an object")
     for i, habit in enumerate(_entries(data, "success_habits", errors)):
@@ -119,7 +121,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     findings: dict[str, Any] = (
         json.loads(Path(args.findings).read_text()) if args.findings else {}
     )
-    errors = validate_findings(findings)
+    errors = validate_findings(findings, hc_policy.TARGETS[args.target].components)
     out: dict[str, Any] = {
         "status": "ok",
         "harnesses": list(hc_stats.HARNESSES),
@@ -162,6 +164,12 @@ def _subcommand(
             "--state-dir", help="state root (default: <repo>/.harness-climb)"
         )
         p.add_argument("--thread", required=True, type=_thread_name)
+        p.add_argument(
+            "--target",
+            choices=tuple(hc_policy.TARGETS),
+            default=hc_policy.DOTFILES.name,
+            help="repository under change; its policy applies (default: dotfiles)",
+        )
     return p
 
 
@@ -183,14 +191,15 @@ def _add_critic(sub: Any) -> None:
         )
     else:
         p.set_defaults(denylist=None)
-    p.add_argument("--budget-cmd", default=hc_critic.DEFAULT_BUDGET_CMD)
+    p.add_argument("--budget-cmd", help="default: the budget command of the target")
 
 
 def _add_freeze(sub: Any) -> None:
     defaults = hc_gate.GATE_DEFAULTS
     p = _subcommand(sub, "freeze", hc_freeze.cmd_freeze)
     p.add_argument("--round", type=int, required=True)
-    p.add_argument("--component", required=True, choices=hc_policy.COMPONENTS)
+    components = [c for target in hc_policy.TARGETS.values() for c in target.components]
+    p.add_argument("--component", required=True, choices=components)
     p.add_argument("--base", default="origin/main")
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--targeted-query")
@@ -204,6 +213,16 @@ def _add_freeze(sub: Any) -> None:
             f"--{flag}", type=float, default=defaults[flag.replace("-", "_")]
         )
     p.add_argument("--autoimprove-verdict")
+    p.add_argument(
+        "--replay-cmd",
+        help="lab replay command for a component that changes tool output",
+    )
+    if os.environ.get(hc_freeze.LAB_ENV):
+        p.add_argument(
+            "--lab-cmd", action="append", help="NAME=COMMAND instead of a lab check"
+        )
+    else:
+        p.set_defaults(lab_cmd=None)
 
 
 def _add_field_gate(sub: Any) -> None:
@@ -224,13 +243,20 @@ def _add_field_gate(sub: Any) -> None:
 
 def _add_ledger(sub: Any) -> None:
     p = _subcommand(sub, "ledger", hc_ledger.cmd_ledger)
-    p.add_argument("action", choices=("append", "tail", "pending", "stop-check"))
+    actions = ("append", "tail", "pending", "stop-check")
+    p.add_argument("action", choices=(*actions, "comparison", "comparison-check"))
     p.add_argument("--last", type=int, default=5)
     p.add_argument(
         "--main-ref",
         default="origin/main",
-        help="branch that holds merged rounds (pending)",
+        help="branch that holds merged rounds (pending, comparison-check)",
     )
+    p.add_argument(
+        "--verdict",
+        choices=hc_ledger.COMPARISON_VERDICTS,
+        help="powered-comparison verdict (comparison)",
+    )
+    p.add_argument("--commit", help="build that the comparison ran on (comparison)")
     for key in hc_ledger.LEDGER_KEYS:
         p.add_argument(f"--{key}")
 
@@ -265,13 +291,21 @@ def _resolve_refs(args: argparse.Namespace) -> None:
     """Fall back to the local `main` when `origin/main` does not exist."""
     if args.command in ("critic", "freeze"):
         args.base = hc_git.resolve_main(repo_root(args.repo), args.base)
-    elif args.command == "ledger" and args.action == "pending":
+    elif args.command == "ledger" and args.action in ("pending", "comparison-check"):
         args.main_ref = hc_git.resolve_main(repo_root(args.repo), args.main_ref)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.command == "freeze":
+            # The parser takes the components of every target, so check this one first.
+            components = hc_policy.TARGETS[args.target].components
+            if args.component not in components:
+                raise InputError(
+                    f"--component {args.component} is not a {args.target} component: "
+                    f"{', '.join(components)}"
+                )
         if hasattr(args, "thread") and stopped(args, repo_root(args.repo)):
             return 0
         _resolve_refs(args)

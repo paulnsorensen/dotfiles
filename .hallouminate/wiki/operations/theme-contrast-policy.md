@@ -26,7 +26,7 @@ must be updated together with any palette change:
 - `theme/cursor/chocolate-donut-color-theme.json` (Cursor, frozen pending migration)
 - `chezmoi/dot_omp/private_agent/themes/chocolate-donut.json` (OMP)
 - `chezmoi/dot_pi/private_agent/themes/chocolate-donut.json` (Pi)
-- `chezmoi/private_dot_gitconfig.tmpl` (delta + git 256-color section; recompute
+- `chezmoi/private_dot_gitconfig.tmpl` (git 256-color section; recompute
   nearest xterm-256 indexes when hexes move — e.g. dim 241→246 at `939393`)
 - `tests/theme-palette.bats` (exact-color assertions)
 
@@ -42,8 +42,8 @@ Do not rerun the solver or adjust the chosen colors.
 Measured minimum text contrast is 5.036, 4.762, and 4.522 on base00, base01, and base02.
 These values exceed the repository floors.
 The palette’s CVD provenance is not established.
-Keep existing OMP, Pi, and delta identifiers where callers depend on them; their palette values follow the active scheme.[^3]
+Keep existing OMP and Pi identifiers where callers depend on them; their palette values follow the active scheme.[^3]
 
 [^1]: theme/config.yaml:1; theme/schemes/brownfield-warm.yaml
 [^2]: chezmoi/dot_config/zed/settings.json.tmpl:17-21
-[^3]: chezmoi/dot_omp/private_agent/themes/chocolate-donut.json; chezmoi/private_dot_gitconfig.tmpl:93-116
+[^3]: chezmoi/dot_omp/private_agent/themes/chocolate-donut.json; chezmoi/dot_pi/private_agent/themes/chocolate-donut.json

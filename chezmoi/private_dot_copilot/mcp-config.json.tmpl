@@ -2,6 +2,7 @@
 Renders ~/.copilot/mcp-config.json with fixed secretless proxy commands.
 The proxy socket is the only credential-bearing boundary; this template never
 reads or emits API-key, PAT, env, or envFile values.
+tilth sets deferTools "never" so Copilot tool search keeps its tools loaded.
 */ -}}
 
 {
@@ -39,7 +40,8 @@ reads or emits API-key, PAT, env, or envFile values.
       ],
       "tools": [
         "*"
-      ]
+      ],
+      "deferTools": "never"
     },
     "hallouminate": {
       "type": "local",

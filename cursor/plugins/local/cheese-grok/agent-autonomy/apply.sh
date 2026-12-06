@@ -44,7 +44,7 @@ shell_allow = sorted(set([
     "mkdir", "python3",
     "ls", "find", "rg", "fd", "jq", "yq", "node", "npm", "npx", "uv",
     "uvx", "python", "mise", "just", "dots", "cargo", "go", "tokei", "bat",
-    "delta", "prek", "pretk", "awk", "sed", "sort", "uniq", "wc", "tr", "cut",
+    "prek", "pretk", "awk", "sed", "sort", "uniq", "wc", "tr", "cut",
     "tee", "xargs", "env", "printf", "basename", "dirname", "realpath", "touch",
     "cp", "mv", "ln", "chmod", "tree", "file", "stat", "tail", "diff", "patch",
     "which", "command", "type", "test", "false", "hallouminate", "tilth",
