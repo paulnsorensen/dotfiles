@@ -338,6 +338,78 @@ def test_install_guard_fires_when_git_is_a_file_worktree(
     assert not (worktree / ".agent-profile").exists()
 
 
+def test_install_guard_stops_at_git_ceiling_directory(
+    env, stub_renderers, monkeypatch
+):
+    """WHY: a stray ``.git`` above the staging dir (for example an empty
+    ``/tmp/.git`` leaked by a sandbox) made the guard refuse installs that git
+    itself treats as outside any repo. The walk must stop at a
+    GIT_CEILING_DIRECTORIES entry, as git discovery does."""
+    make_basic_profile(env.profiles, "foo")
+    outer = env.tmp / "outer"
+    (outer / ".git").mkdir(parents=True)
+    ceiling = outer / "ceiling"
+    staging = ceiling / "staging"
+    staging.mkdir(parents=True)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", f"relative:{ceiling}")
+    monkeypatch.chdir(staging)
+    assert run(["install", "foo"]) == 0
+    assert (staging / ".claude/agents/reviewer.md").is_file()
+
+
+def test_install_guard_fires_below_git_ceiling_directory(
+    env, capsys, stub_renderers, monkeypatch
+):
+    """WHY: a ceiling only hides repos above the cwd. A repo below the
+    ceiling, or a cwd that is the ceiling itself, is still a working tree
+    (``git rev-parse`` agrees in both cases)."""
+    make_basic_profile(env.profiles, "foo")
+    ceiling = env.tmp / "ceiling"
+    repo = ceiling / "repo"
+    (repo / ".git").mkdir(parents=True)
+    nested = repo / "sub"
+    nested.mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(ceiling))
+    for cwd in (repo, nested):
+        monkeypatch.chdir(cwd)
+        assert run(["install", "foo"]) == 1
+        assert "git working tree" in capsys.readouterr().err
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(repo))
+    monkeypatch.chdir(repo)
+    assert run(["install", "foo"]) == 1
+    assert "git working tree" in capsys.readouterr().err
+    assert not (repo / ".agent-profile").exists()
+
+
+@pytest.mark.parametrize(
+    ("spelling", "make_tools"),
+    [
+        # After the empty marker, git compares entries as spelled.
+        (":{repo}/tools/..", True),
+        # Before the marker, git drops an entry that does not resolve.
+        ("{repo}/tools/..", False),
+    ],
+)
+def test_install_guard_ignores_ceiling_git_does_not_honor(
+    env, capsys, stub_renderers, monkeypatch, spelling, make_tools
+):
+    """WHY: a ceiling entry that git ignores must not hide the enclosing
+    repo. Otherwise the guard lets an implicit-target install render into a
+    working tree that ``git rev-parse`` still finds."""
+    make_basic_profile(env.profiles, "foo")
+    repo = env.tmp / "repo"
+    (repo / ".git").mkdir(parents=True)
+    src = repo / "src"
+    src.mkdir()
+    if make_tools:
+        (repo / "tools").mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", spelling.format(repo=repo))
+    monkeypatch.chdir(src)
+    assert run(["install", "foo"]) == 1
+    assert "git working tree" in capsys.readouterr().err
+    assert not (src / ".agent-profile").exists()
+
+
 # ─── launch arg plumbing (regression: install name, not harness) ──────
 
 
