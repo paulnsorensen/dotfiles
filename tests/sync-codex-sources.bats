@@ -75,6 +75,8 @@ EOF
     [ "$(yq -p=toml -oy -r '.sandbox_mode' "$out")" = "workspace-write" ]
     [ "$(yq -p=toml -oy -r '.sandbox_workspace_write.network_access' "$out")" = "true" ]
     [ "$(yq -p=toml -oy -r '.service_tier' "$out")" = "default" ]
+    # The registry sets low output verbosity for the main session and sub-agents.
+    [ "$(yq -p=toml -oy -r '.model_verbosity // "ABSENT"' "$out")" = "low" ]
     # A declared key overrides live drift.
     [ "$(yq -p=toml -oy -r '.model' "$out")" != "stale-model" ]
 }
