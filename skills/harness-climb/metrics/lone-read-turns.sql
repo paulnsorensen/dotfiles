@@ -8,7 +8,10 @@
 -- boundary, so the first tool turn after a compaction has no previous turn.
 -- Every key includes sessionId, because a branched session copies message ids
 -- and uuids from its source session. Each session keeps its full turn history.
--- The walk depth cap only stops a malformed cyclic chain.
+-- A walk stops at the first tool turn or at the chain root. It never takes
+-- more steps than its session has rows, because an acyclic chain visits each
+-- row at most once. So no valid chain is cut, and a malformed cyclic chain
+-- still ends. A turn on a cyclic chain with no tool turn has no previous turn.
 -- Codex logs carry no per-turn call grouping, so only Claude rows get a value.
 -- The query has no semicolon so a gate file can embed it as its targeted_query.
 WITH RECURSIVE
@@ -42,12 +45,16 @@ node AS (
            any_value(json_extract_string(r.message, '$.id')) FILTER (WHERE r.type = 'assistant') AS mid
     FROM raw_entries r WHERE r.harness = 'claude' AND r.uuid IS NOT NULL GROUP BY r.sessionId, r.uuid
 ),
+size AS (
+    SELECT sessionId, count(*) AS nodes FROM node GROUP BY sessionId
+),
 walk AS (
-    SELECT h.sessionId, h.mid AS start_mid, h.parent AS at, 0 AS depth FROM head h WHERE h.parent IS NOT NULL
+    SELECT h.sessionId, h.mid AS start_mid, h.parent AS at, 0 AS depth, s.nodes AS max_depth
+    FROM head h JOIN size s USING (sessionId) WHERE h.parent IS NOT NULL
     UNION ALL
-    SELECT w.sessionId, w.start_mid, n.parent, w.depth + 1
+    SELECT w.sessionId, w.start_mid, n.parent, w.depth + 1, w.max_depth
     FROM walk w JOIN node n ON n.sessionId = w.sessionId AND n.uuid = w.at
-    WHERE w.depth < 10000 AND n.parent IS NOT NULL
+    WHERE w.depth < w.max_depth AND n.parent IS NOT NULL
       AND NOT (n.mid IS NOT NULL AND n.mid <> w.start_mid
                AND EXISTS (SELECT 1 FROM turn t WHERE t.sessionId = w.sessionId AND t.mid = n.mid))
 ),

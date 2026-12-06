@@ -6,6 +6,7 @@ import argparse
 import importlib
 import json
 import os
+import subprocess
 from pathlib import Path
 from unittest import TestCase, main, mock, skipUnless
 
@@ -211,6 +212,65 @@ class BranchAndDepthTests(RepoCase):
         rows = hc_db.load_rows(db, gate, AFTER, AFTER + DAY)
         values = {r["session"]: round(r["target"], 4) for r in rows}
         self.assertEqual(values, {"s1": 0.5, "s3": 0.6667, "s4": 0.5})
+
+
+# s5 puts more filler rows between two read turns than any fixed walk cap of
+# the earlier query allowed. An SQL range makes the filler, not Python rows.
+LONG_FILLER = 10050
+LONG_ENTRIES = [
+    ("s5", "e0", None, "user", {"content": "go"}, False),
+    ("s5", "e1", "e0", "assistant", call("n51", "y1", "tilth_read"), False),
+    (
+        "s5",
+        "e2",
+        f"g{LONG_FILLER}",
+        "assistant",
+        call("n52", "y2", "tilth_read"),
+        False,
+    ),
+]
+LONG_FILLER_SQL = (
+    "INSERT INTO raw_entries SELECT 'claude', 'user', NULL, NULL, 's5', 'g' || i, "
+    "CASE WHEN i = 1 THEN 'e1' ELSE 'g' || (i - 1) END, '{\"content\": \"x\"}', false, NULL "
+    f"FROM range(1, {LONG_FILLER + 1}) AS r(i)"
+)
+# s6 starts its first read turn on a parent chain that loops (c1 -> c2 -> c1).
+# Its second read turn follows the first through a normal chain.
+CYCLE_ENTRIES = [
+    ("s6", "c1", "c2", "user", {"content": "x"}, False),
+    ("s6", "c2", "c1", "user", {"content": "x"}, False),
+    ("s6", "h1", "c1", "assistant", call("n61", "z1", "tilth_read"), False),
+    ("s6", "hr", "h1", "user", result("z1"), False),
+    ("s6", "h2", "hr", "assistant", call("n62", "z2", "tilth_read"), False),
+]
+
+
+@skipUnless(HAVE_DUCKDB, "duckdb CLI not installed")
+class ChainLengthTests(RepoCase):
+    def values(self, entries: list, *extra: str) -> dict[str, list[float]]:
+        db = make_db(self.dir / "s.duckdb", RAW_DDL, raw_rows(AFTER, entries), *extra)
+        sql = SQL_FILE.read_text().strip()
+        limits = "SET memory_limit='1GB'; SET threads=2; "
+        select = f"SELECT sessionId, value FROM ({sql}) ORDER BY sessionId, ts"
+        # A bounded run: an unbounded walk fails this test instead of hanging it.
+        proc = subprocess.run(
+            ["duckdb", "-init", os.devnull, "-json", str(db), "-c", limits + select],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out: dict[str, list[float]] = {}
+        for row in json.loads(proc.stdout or "[]"):
+            out.setdefault(row["sessionId"], []).append(float(row["value"]))
+        return out
+
+    def test_chain_longer_than_any_fixed_cap_scores_its_previous_read(self) -> None:
+        self.assertEqual(self.values(LONG_ENTRIES, LONG_FILLER_SQL)["s5"], [0.0, 1.0])
+
+    def test_cyclic_chain_terminates_without_a_previous_turn(self) -> None:
+        self.assertEqual(self.values(CYCLE_ENTRIES)["s6"], [0.0, 1.0])
 
 
 if __name__ == "__main__":
