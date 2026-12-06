@@ -3,7 +3,7 @@ set -euo pipefail
 
 # CI glue for the harness-climb soak hold and the aggregate test gate.
 # Usage: ci-soak-gate labels            (env PR_NUMBER, REPO; needs gh)
-#        ci-soak-gate guard <base-sha>  (run in the PR checkout)
+#        ci-soak-gate guard <base-sha> [main-ref]  (run in the PR checkout)
 #        ci-soak-gate assert            (env EVENT, SHARDS, EXTRAS, SOAK)
 
 HOLD_DIR="skills/harness-climb/scripts/"
@@ -22,9 +22,14 @@ cmd_labels() {
 # The hold runs from the PR checkout. It runs every module under HOLD_DIR and
 # this script. Fail when one PR changes any of them and the pin file, so a PR
 # cannot weaken the check that gates it.
+# GitHub keeps a stale base SHA after a push to an old PR, and CI checks out a
+# merge commit that holds main's later changes. So diff from the newest commit
+# that HEAD shares with the base or main, which leaves out main's changes.
 cmd_guard() {
-    local base="${1:?usage: ci-soak-gate guard <base-sha>}" changed
-    changed="$(git diff --name-only "$base" HEAD)" || return 1
+    local base="${1:?usage: ci-soak-gate guard <base-sha> [main-ref]}" main="${2:-origin/main}" fork changed
+    git rev-parse -q --verify "$main^{commit}" >/dev/null || main=main
+    fork="$(git merge-base HEAD "$base" "$main")" || return 1
+    changed="$(git diff --name-only "$fork" HEAD)" || return 1
     if { grep -q "^$HOLD_DIR" <<<"$changed" || grep -qxF "$HOLD_GATE" <<<"$changed"; } &&
         grep -qxF "$PIN_FILE" <<<"$changed"; then
         echo "One PR changes both the hold ($HOLD_DIR, $HOLD_GATE) and $PIN_FILE; split them" >&2
@@ -46,5 +51,5 @@ case "${1:-}" in
     labels) cmd_labels ;;
     guard) shift; cmd_guard "$@" ;;
     assert) cmd_assert ;;
-    *) echo "Usage: ci-soak-gate labels | guard <base-sha> | assert" >&2; exit 2 ;;
+    *) echo "Usage: ci-soak-gate labels | guard <base-sha> [main-ref] | assert" >&2; exit 2 ;;
 esac

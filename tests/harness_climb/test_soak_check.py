@@ -13,6 +13,15 @@ def mise(claude: str = "1.0.0", codex: str = "2.0.0", other: str = "3.0.0") -> s
     return f'[tools]\n"aqua:anthropics/claude-code" = "{claude}"\n"aqua:openai/codex" = "{codex}"\n"aqua:other/tool" = "{other}"\n'
 
 
+def spaced(claude: str = "1.0.0", codex: str = "2.0.0") -> str:
+    """Pins two lines apart, so git merges a bump of each one cleanly."""
+    return (
+        f'[tools]\n"aqua:anthropics/claude-code" = "{claude}"\n'
+        '"aqua:other/tool" = "3.0.0"\n"aqua:other/two" = "4.0.0"\n'
+        f'"aqua:openai/codex" = "{codex}"\n'
+    )
+
+
 class SoakCase(RepoCase):
     def setUp(self) -> None:
         super().setUp()
@@ -185,6 +194,68 @@ class SoakCase(RepoCase):
     def test_resolve_main_prefers_origin_main_when_present(self) -> None:
         self.git("update-ref", "refs/remotes/origin/main", self.main)
         self.assertEqual(hc_git.resolve_main(self.repo, "origin/main"), "origin/main")
+
+    # --- stale PR base ---
+    # GitHub does not refresh `pull_request.base.sha` when a PR gets a push on
+    # an old base. CI checks out the merge commit, which also holds every pin
+    # bump that main gained after that stale base.
+
+    def stale_pr(self, files: dict[str, str], *merge_opts: str) -> tuple[str, str, str]:
+        """Open a window, branch a PR off main, then bump claude-code on main.
+
+        Returns (stale base, PR head, merge commit). The merge commit has main
+        as its first parent and the PR head as its second, as GitHub builds it.
+        """
+        self.commit({PIN: spaced()}, "spread the pins", date=T0 - DAY)
+        self.merge_gate()
+        stale = self.git("rev-parse", "main")
+        self.git("checkout", "-q", "-b", "pr")
+        head = self.commit(files, "pr", date=T0 + 5)
+        self.git("checkout", "-q", "main")
+        self.commit({PIN: spaced(claude="1.1.0")}, "main bump", date=T0 + 10)
+        self.git("checkout", "-q", "-b", "merge")
+        self.git("merge", "-q", "--no-ff", *merge_opts, "-m", "m", "pr", date=T0 + 20)
+        merge = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        return stale, head, merge
+
+    def test_stale_base_merge_commit_does_not_count_a_main_bump(self) -> None:
+        stale, head, merge = self.stale_pr({"README.md": "hi"})
+        got = self.check(stale, merge)
+        self.assertEqual((got["status"], got["reason"]), ("pass", "no-pin-change"))
+        self.assertEqual(self.check(stale, head)["reason"], "no-pin-change")
+        proc = self.cli(stale, merge)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(self.out(proc)["reason"], "no-pin-change")
+
+    def test_stale_base_pr_bump_of_the_other_pin_still_fails(self) -> None:
+        stale, head, merge = self.stale_pr({PIN: spaced(codex="2.1.0")})
+        for rev in (merge, head):
+            got = self.check(stale, rev)
+            self.assertEqual((got["status"], got["reason"]), ("fail", "open-window"))
+            self.assertEqual(got["pins_changed"], ["aqua:openai/codex"])
+
+    def test_stale_base_pr_bump_to_a_value_unlike_main_still_fails(self) -> None:
+        stale, head, merge = self.stale_pr(
+            {PIN: spaced(claude="1.2.0")}, "-X", "theirs"
+        )
+        for rev in (merge, head):
+            got = self.check(stale, rev)
+            self.assertEqual(got["status"], "fail", rev)
+            self.assertEqual(got["pins_changed"], ["aqua:anthropics/claude-code"])
+
+    def test_stale_base_unparsable_pin_file_still_fails(self) -> None:
+        stale, _, merge = self.stale_pr({PIN: "[tools\nbroken\n"}, "-X", "theirs")
+        got = self.check(stale, merge)
+        self.assertEqual(got["status"], "fail")
+        self.assertEqual(got["pins_changed"], sorted(soak_check.PINNED_TOOLS))
+
+    def test_unparsable_pin_file_counts_as_a_change_to_every_pin(self) -> None:
+        self.merge_gate()
+        base, head = self.pr({PIN: "[tools\nbroken\n"})
+        got = self.check(base, head)
+        self.assertEqual((got["status"], got["reason"]), ("fail", "open-window"))
+        self.assertEqual(got["pins_changed"], sorted(soak_check.PINNED_TOOLS))
 
 
 def commented_mise(claude: str = "1.0.0", codex: str = "2.0.0") -> str:
