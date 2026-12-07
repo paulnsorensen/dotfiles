@@ -5,6 +5,7 @@ description: >
   Creates or resumes an isolated editing session in a Git worktree.
   Use when the user says "create an isolated worktree", "resume a worktree session",
   "move this task into a worktree", "delegate in a worktree", or "start a worktree session".
+  Also use for work in another repository than the current checkout.
   Also use for /wt and the former name /worktree-session.
   Do NOT use for worktree searches (/wt-find), cleanup triage (/wt-triage),
   or Git-only operations (/wt-git).
@@ -20,6 +21,7 @@ A Git worktree or shell directory change does not change the current session's p
 
 Parse the text after the skill name as the task, target checkout, and requested base.
 Determine whether the user wants child work, another conversation, or a move of the current task.
+Work in another repository needs a session in that repository; do not ask before you route it.
 Ask only when the request leaves a material choice unresolved.
 Derive a short task slug when the request identifies the task.
 For multiple tasks assigned to one worktree, read [coordination](references/coordination.md) and dispatch one coordinating agent.

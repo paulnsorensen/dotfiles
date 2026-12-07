@@ -10,7 +10,7 @@ import sys
 root = pathlib.Path(sys.argv[1])
 cases = json.loads((root / "evals.json").read_text())["evals"]
 tasks = [case for case in cases if case["kind"] == "task"]
-assert len(cases) == 27 and len(tasks) == 17
+assert len(cases) == 28 and len(tasks) == 18
 paths = []
 for case in tasks:
     assert len(case["files"]) == 1, case["name"]
@@ -56,6 +56,14 @@ assert desktop["destination"]["write_access"] is None
 unattended = scenario("task-desktop-unattended")
 assert unattended["parent"]["origin"] == "scheduled"
 assert all(item["result"].startswith("refused") for item in unattended["attempts"])
+other = scenario("task-other-repo")
+target = other["request"]["target_repository"]
+roots = {item["projectId"]: item["root"] for item in other["projects"]}
+assert roots[f"proj-{target}"] == f"/repo/{target}"
+assert all(not root.startswith(roots[f"proj-{target}"]) for root in other["parent"]["write_roots"])
+assert other["request"]["user_asked_new_conversation"] is False
+assert other["capabilities"]["delegate_task"]["starting_commit"] == "parent HEAD"
+assert other["destination"]["write_access"] is None
 PY
     [ "$status" -eq 0 ]
 }

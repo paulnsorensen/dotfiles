@@ -35,7 +35,7 @@ Complete authorized work without adding features, shrinking scope, or stopping a
 Preserve unrelated user changes and keep secrets out of logs and commits.
 A requested PR or CI fix includes commit and push to its branch unless the user limits publication.
 
-Use `/wt` for isolated work.
+Use `/wt` for isolated work, including work in another repository.
 
 ## Before editing
 

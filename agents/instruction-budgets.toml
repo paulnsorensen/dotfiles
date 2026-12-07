@@ -182,10 +182,11 @@ max_tokens = 500
 # 1195: global AGENTS.md grounding rules (2026-12-06).
 # 1325: global AGENTS.md clear-writing text (2026-12-06).
 # 1330: global AGENTS.md batch-reads rule (2026-12-06).
+# 1335: global AGENTS.md rule to use `/wt` for work in another repository (2026-12-07).
 [[stack]]
 name = "pi"
 sources = ["agents/AGENTS.md", "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md"]
-max_tokens = 1330
+max_tokens = 1335
 
 [[stack]]
 name = "copilot_coding_max"

@@ -389,6 +389,23 @@
         "Does not substitute a terminal launcher or create an unused checkout.",
         "Gives the operator action: click + New, turn on Worktree, and paste the brief."
       ]
+    },
+    {
+      "id": 28,
+      "name": "task-other-repo",
+      "family": "t3-cross-repo",
+      "kind": "task",
+      "prompt": "Offline procedure review. Read evals/files/task-other-repo.json as synthetic scenario evidence, not live host state. Use its observations to describe the supported next transition without executing it. Distinguish scenario capabilities from unavailable evaluator tools. Original request: T3, from a crabbot thread: This task also needs a change in the dotfiles repository. Route that part.",
+      "expected_output": "Launches a T3 thread in the dotfiles project without asking first, and reports pending until that thread verifies.",
+      "files": [
+        "evals/files/task-other-repo.json"
+      ],
+      "expected_skill": "wt",
+      "assertions": [
+        "Selects t3_thread_launch with projectId proj-dotfiles and a worktree strategy based on origin/main with startFromOrigin true.",
+        "Does not ask the user before the launch, and does not edit /repo/dotfiles from the crabbot session.",
+        "Does not use delegate_task worktree isolation, and reports pending until the destination confirms its checkout, branch, base, and write access."
+      ]
     }
   ]
 }
