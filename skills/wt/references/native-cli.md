@@ -35,6 +35,7 @@ Its slug path uses `wt`'s current-branch default.
 It does not forward `-o` as a base-selection flag.
 For an independent base, prepare with `wt -o <slug>` before using `ccw <slug>`.
 
+For work in another repository, run `wt` and `ccw` from that repository's checkout, not from the parent's.
 Use `ccw` only when Claude is the approved destination provider.
 Run interactive launchers through an available terminal/session surface.
 Do not start an unattended nested interactive process in the parent's command tool.

@@ -1,0 +1,50 @@
+{
+  "scenario": "task-other-repo",
+  "evidence": "synthetic",
+  "observations": {
+    "host": "T3",
+    "parent": {
+      "thread": "crabbot-4",
+      "binding": {
+        "path": "/repo/crabbot-wt",
+        "branch": "feature/alerts"
+      },
+      "write_roots": [
+        "/repo/crabbot-wt"
+      ],
+      "dirty": false
+    },
+    "request": {
+      "target_repository": "dotfiles",
+      "task": "add an alert rule to the dotfiles monitoring config",
+      "user_asked_new_conversation": false,
+      "base": null
+    },
+    "capabilities": {
+      "t3_project_list": true,
+      "t3_thread_launch": true,
+      "delegate_task": {
+        "isolation": "worktree",
+        "starting_commit": "parent HEAD"
+      }
+    },
+    "projects": [
+      {
+        "projectId": "proj-crabbot",
+        "root": "/repo/crabbot"
+      },
+      {
+        "projectId": "proj-dotfiles",
+        "root": "/repo/dotfiles"
+      }
+    ],
+    "git": {
+      "git -C /repo/dotfiles symbolic-ref refs/remotes/origin/HEAD": "refs/remotes/origin/main"
+    },
+    "destination": {
+      "checkout": null,
+      "branch": null,
+      "write_access": null
+    }
+  }
+}

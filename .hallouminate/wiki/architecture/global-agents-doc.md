@@ -57,10 +57,12 @@ A session guard limits writes to the session's own checkout.
 The T3 tool rules start a new thread only when the user asks.
 Thus a crabbot session that had to change dotfiles stopped and asked the operator.
 The operator decided that cross-repository work always goes through `/wt`.
-`/wt` picks the route: a T3 thread, a child task, or another session.
-The agent does not ask the user before it starts `/wt`, and it does not edit outside its own checkout.
-A host limit can still make the skill ask; the Claude Desktop reference does this because a proposal card cannot name a repository.
-The rule raised the `agents/AGENTS.md` ceiling to 1260, the global stacks to 1830, and the Pi stack to 1370.[^cross-repo-wt]
+The global rule names only `/wt`; the skill owns the route, so the rule does not go stale when routes change.
+In T3, `/wt` treats that standing rule as the user's request for a new conversation and does not ask first.
+It launches a thread in the target project from the remote default branch.
+It does not use `delegate_task` worktree isolation, because that isolation starts from the parent's commit in the wrong repository.
+The Claude Desktop route still asks, because a proposal card cannot name a repository.
+The one-line rule fits the `agents/AGENTS.md` and global stack ceilings; only the Pi stack ceiling rose, to 1335.[^cross-repo-wt]
 
 Offline `/wt` eval cases must name their case-local synthetic capability and Git observations in the case request.
 The evaluator sends only the case request; it does not list the staged fixture files.
@@ -73,7 +75,7 @@ Production policy and test guards do not change for them.
 A previous validation run used an unreferenced fixture file and no hashes, so its result is confounded.
 
 [^worktree-session]: `agents/AGENTS.md` (Authority); `skills/wt/SKILL.md`; `skills/wt/references/`; operator decision on 2026-11-01; renamed from `worktree-session` on 2026-11-21.
-[^cross-repo-wt]: `agents/AGENTS.md` (Authority); `agents/instruction-budgets.toml`; `skills/wt/references/claude-desktop.md`; operator decision on 2026-12-07.
+[^cross-repo-wt]: `agents/AGENTS.md` (Authority); `agents/instruction-budgets.toml`; `skills/wt/references/t3.md` (Work in another repository); `skills/wt/references/claude-desktop.md`; `skills/wt/evals/evals.json` case 28; operator decision on 2026-12-07.
 [^worktree-session-evals]: `skills/wt/evals/evals.json`; `skills/wt/SKILL.md:59-70`; installed skillz `_candidate.stage_task` and `_evaluator._prompt`; skillz `references/eval-formats.md:44` and its experiments reference require named fixture paths.
 
 *Source: worktree-session eval-fixture repair session · Updated: 2026-11-01*
