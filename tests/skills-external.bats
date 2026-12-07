@@ -1118,6 +1118,95 @@ EOF
     [[ "$output" != *'--agent cursor'* ]]
 }
 
+# ─── per-source hosts: filter ──────────────────────────────────────────
+# hosts: lists short hostnames. A source whose list omits the current host
+# is skipped whole: no add, no stale listing, no removal, no failure.
+
+@test "skill sync: hosts: without this host skips the source entirely" {
+    write_registry "acme/widgets" "    hosts: [otherhost]
+    skills: [alpha]"
+    write_env "codex cursor"
+
+    DOTFILES_HOSTNAME=thishost run_sync
+    assert_success
+    assert_output_contains "acme/widgets"
+    assert_output_contains "not listed in hosts"
+    run grep -c 'skills add acme/widgets' "$NPX_LOG"
+    [[ "$output" == "0" ]]
+    run grep -c 'skills list' "$NPX_LOG"
+    [[ "$output" == "0" ]]
+    run grep -c 'skills remove' "$NPX_LOG"
+    [[ "$output" == "0" ]]
+}
+
+@test "skill sync: host-skipped source keeps installed skills and does not fail" {
+    # Registry outside a skills/ tree, so the local-tree leg has nothing to
+    # add and fail-add can only hit an external source.
+    local registry="$TEST_HOME/registry.yaml"
+    cat > "$registry" <<'EOF'
+sources:
+  acme/widgets:
+    description: test source
+    hosts: [otherhost]
+    skills: [alpha]
+EOF
+    rm -rf "$MOCK_REGISTRY_DIR"
+    write_env "codex cursor"
+    export NPX_BEHAVIOR="fail-add"
+    export NPX_LIST_JSON='[
+      {"name":"alpha","source":"acme/widgets"},
+      {"name":"retired","source":"acme/widgets"}
+    ]'
+
+    DOTFILES_HOSTNAME=thishost run bash "$MOCK_SKILLS_DIR/install-external.sh" "$registry"
+    assert_success
+    run grep -c 'skills add acme/widgets' "$NPX_LOG"
+    [[ "$output" == "0" ]]
+    run grep -c 'skills remove' "$NPX_LOG"
+    [[ "$output" == "0" ]]
+}
+
+@test "skill sync: hosts: listing this host installs the source" {
+    write_registry "acme/widgets" "    hosts: [otherhost, thishost]
+    skills: [alpha]"
+    write_env "codex cursor"
+
+    DOTFILES_HOSTNAME=thishost run_sync
+    assert_success
+    run grep -F 'skills add acme/widgets --skill alpha' "$NPX_LOG"
+    assert_success
+}
+
+@test "skill sync: source without hosts: installs on any host" {
+    write_registry "acme/widgets" "    skills: [alpha]"
+    write_env "codex cursor"
+
+    DOTFILES_HOSTNAME=thishost run_sync
+    assert_success
+    run grep -F 'skills add acme/widgets --skill alpha' "$NPX_LOG"
+    assert_success
+}
+
+@test "skill sync: host-skipped wildcard source does not block retired local cleanup" {
+    # No vendor cache exists for a host-skipped wildcard source, because the
+    # chezmoi leg never clones it. Local cleanup must not try to resolve it.
+    write_registry "acme/widgets" "    hosts: [otherhost]"
+    write_env "cursor"
+
+    mkdir -p "$MOCK_DOTFILES/skills/keep"
+    printf '# keep\n' > "$MOCK_DOTFILES/skills/keep/SKILL.md"
+
+    local target="$HOME/.agents/skills"
+    mkdir -p "$target/keep" "$target/dropped"
+    printf 'dropped\nkeep\n' > "$target/.dotfiles-local-managed"
+
+    DOTFILES_HOSTNAME=thishost run_sync
+    assert_success
+    [[ ! -e "$target/dropped" ]]
+    assert_output_contains "Removed retired local skill: dropped"
+    assert_output_not_contains "Skipping retired local skill cleanup"
+}
+
 @test "registry.yaml: real registry parses cleanly with yq" {
     run yq '.sources | keys' "$REAL_DOTFILES_DIR/skills/_registry.yaml"
     assert_success
