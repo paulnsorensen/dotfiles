@@ -310,7 +310,7 @@ sync_entry() {
     fi
     if [[ -f ~/."$file" || -d ~/."$file" ]]; then
         log_info "Moving existing $file from ~ to $olddir"
-        rm -rf "$olddir/.$file" 2>/dev/null || true
+        rm -rf "${olddir:?}/.$file" 2>/dev/null || true
         mv ~/."$file" "$olddir"
     fi
 
@@ -571,6 +571,11 @@ _cz_vendor_external_skills() {
         local harnesses
         harnesses=$(yq -r ".sources.\"$source\".harnesses // [] | join(\" \")" "$registry")
         [[ -z "$harnesses" || " $harnesses " == *" $harness "* ]] || continue
+        # Per-source host filter: absent means every machine. A listed source
+        # is skipped whole (no clone, no vendor) on an unlisted short hostname.
+        local hosts
+        hosts=$(yq -r ".sources.\"$source\".hosts // [] | join(\" \")" "$registry")
+        [[ -z "$hosts" || " $hosts " == *" ${DOTFILES_HOSTNAME:-$(hostname -s)} "* ]] || continue
 
         local pin cache sp
         pin=$(yq -r ".sources.\"$source\".pin // \"\"" "$registry")

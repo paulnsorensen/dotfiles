@@ -16,6 +16,9 @@
 #                chezmoi assembly and stale-skill reconciliation. It is not
 #                passed to `npx skills add`. Sources limited to `harnesses:
 #                [omp]` skip that path because the skill-agents map omits OMP.
+#   hosts:       short hostnames (`hostname -s`) that install this source; absent
+#                means every machine. On an unlisted host every leg skips the
+#                source: no clone, no install, no stale-skill removal.
 #
 # Installs always run with --copy (overwrite); the source repo is shallow-cloned
 # once per entry and copied into every configured harness in one invocation.
@@ -46,6 +49,11 @@ sources:
     # one the clone fails and the sync reports the source unavailable rather
     # than silently dropping the skills.
     skills: [wiki-curator, routine-scaffold, routine-env]
+  octopus-peach-sink-zero/crabbot:
+    description: crabbot host skills
+    # PRIVATE repo; needs a git credential helper.
+    skills: [notify-cheese-lord, ask-cheese-lord]
+    hosts: [crabbot]
   paulnsorensen/sliced-bread-architecture:
     description: Sliced Bread doctrine skills — seam/spine coherence review, five-rule change review, slice depth scoring
   paulnsorensen/git-gouda:
