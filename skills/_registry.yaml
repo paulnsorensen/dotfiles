@@ -50,9 +50,8 @@ sources:
     # than silently dropping the skills.
     skills: [wiki-curator, routine-scaffold, routine-env]
   octopus-peach-sink-zero/crabbot:
-    description: crabbot host skills — message Paul on Matrix through OpenClaw
-    # PRIVATE repo; needs a git credential helper like routines. Host-scoped:
-    # the skills drive crabbot's own cluster, so no other machine installs them.
+    description: crabbot host skills
+    # PRIVATE repo; needs a git credential helper.
     skills: [notify-cheese-lord, ask-cheese-lord]
     hosts: [crabbot]
   paulnsorensen/sliced-bread-architecture:
