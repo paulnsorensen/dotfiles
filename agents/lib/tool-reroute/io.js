@@ -23,11 +23,12 @@
 // Second, a plain read runs when every target is an existing regular file of
 // at most 16 KiB and the segment writes no file (no file redirect, no sed
 // `w`/`W`/`e` command, no `-i`). A directory, a missing file, an xargs feed,
-// or a shell expansion keeps the deny.
+// or a shell expansion keeps the deny. A variable that the same command sets
+// to a literal absolute path counts as that path (shell.js, resolveAssigned).
 
 const os = require('os');
 const path = require('path');
-const { commandsWithCwd, commandWord, splitArgs, realFiles, pipedIn, inputFiles } = require('./shell');
+const { detectResolved, commandWord, splitArgs, realFiles, pipedIn, inputFiles } = require('./shell');
 const { allScratch, allSmallFiles, isFileWrite, segWritesFile } = require('./exempt');
 
 const WRITE_BINS = new Set(['echo', 'printf', 'cat']);
@@ -197,11 +198,7 @@ function readTargets(seg, spec, args, xargs) {
   return { files, inPlace };
 }
 
-function detect(toolName, input, cwd, harness) {
-  if (toolName !== 'Bash') return null;
-  cwd = cwd || process.cwd();
-  const segs = commandsWithCwd((input && input.command) || '', cwd);
-
+function detectSegs(segs, harness) {
   // write-redirect: a stdout content write (`>`/`>>`, bare or `1>`) by a write
   // bin. An fd redirect (`2>`, `N>`, `2>&1`) writes no file content, so it must
   // NOT deny a command like `make 2>/dev/null`. `&>` and `>|` write stdout.
@@ -237,6 +234,11 @@ function detect(toolName, input, cwd, harness) {
     return { reason, module: 'io' };
   }
   return null;
+}
+
+function detect(toolName, input, cwd, harness) {
+  if (toolName !== 'Bash') return null;
+  return detectResolved((input && input.command) || '', cwd || process.cwd(), (segs) => detectSegs(segs, harness));
 }
 
 module.exports = { detect };

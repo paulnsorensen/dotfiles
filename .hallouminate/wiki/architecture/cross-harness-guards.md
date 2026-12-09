@@ -78,6 +78,23 @@ Expansion markers must remain visible on concatenated path tokens.
 A backtick substitution can append `..` components to an apparently safe scratch prefix.
 Checking only that prefix grants an exemption to a different destination.[^reroute-path-context]
 
+A shell variable that the same command sets to a literal absolute path counts as that path.
+`S=/tmp/claude-1000/x; cat $S/log` gets the verdict of `cat /tmp/claude-1000/x/log`, so both exemptions apply to the variable spelling.
+The `search` and `io` modules share this step.
+The step can lift a deny but cannot add one: a hit stands only when the command hits both as written and as resolved.
+A command that stays denied names the resolved absolute path in its hint.[^reroute-same-command-vars]
+
+The step resolves `$NAME` and `${NAME}` only when every rule below holds. When a rule fails, the token stays as written.
+
+- The assignment is its own command segment with no redirect. The operator before it is none or `;`. The operator after it is `;` or `&&`.
+- The `NAME=` part is unquoted. The value is one literal absolute path of plain path characters, with no expansion, blank, quote, glob, or `..` component.
+- The name appears nowhere else in the command as a word. A second assignment, `read NAME`, `export NAME`, `unset NAME`, and `${NAME%/}` each stop resolution of that name.
+- Shell-owned names never resolve. Examples are `PWD`, `UID`, `RANDOM`, `REPLY`, and the `BASH*` and `ZSH*` families. The shell can reject the assignment or return another value.
+- No variable resolves when the command holds a function definition, a compound command, an unquoted parenthesis, a backtick, `eval`, `source`, `.`, or the word `IFS`.
+- Only later segments get the value. A segment that holds a literal `$` gets none. A `$` is literal when it is single-quoted, escaped, or split from its name by a quote.
+- `$NAME` resolves at the end of a word or before `/`, `.`, or `-`. Other suffixes stay as written, because zsh reads `$NAME:h` and `$NAME[1]` as operations on the value.
+- Segments derived from `bash -c`, `find -exec`, or a here-doc body get no resolution step of their own.
+
 A small input file does not make its reader harmless.
 Inline `sed` and `awk` programs must match known read-only forms before the small-file exemption applies.
 Unknown script effects keep the deny; shell redirects alone cannot detect writes inside programs.[^reroute-script-effects]
@@ -92,6 +109,7 @@ On Codex, ask before adding an allowed root to `DOTFILES_WRITE_GUARD_ALLOW`.[^re
 [^reroute-exemptions]: `agents/lib/tool-reroute/exempt.js` (`isScratchPath`, `allSmallFiles`); `agents/hooks/registry.yaml` (`tool-reroute.shared_assets`); `tests/tool-reroute-native.bats`.
 [^reroute-path-context]: `agents/lib/tool-reroute/shell.js` (`parse`, `commandsWithCwd`); `agents/lib/tool-reroute/io.js` (`suggestPath`); `tests/tool-reroute.bats`.
 [^reroute-script-effects]: `agents/lib/tool-reroute/io.js` (`readerScripts`, `scriptUnsafe`); `tests/tool-reroute.bats` (script writes and read-only controls).
+[^reroute-same-command-vars]: `agents/lib/tool-reroute/shell.js` (`parse`, `resolveAssigned`, `detectResolved`); `tests/tool-reroute.bats` (the `tool-reroute/resolve:` tests). Added 2026-12-09 after a replay of 9,970 recorded commands showed no allow-to-deny change.
 
 _Source: PR #1190 review and approved guard fixes · Updated: 2026-10-06 · Supersedes: blanket scratch denial and event-cwd-only exemption checks._
 

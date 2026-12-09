@@ -11,7 +11,10 @@
 // <tmp>/claude-<uid>/ is harness-owned, so shell and built-in file access there
 // passes. A shell read or search passes when every target is an existing
 // regular file of at most 16 KiB and the command writes no file. See
-// tool-reroute/exempt.js.
+// tool-reroute/exempt.js. A shell variable that the same command sets to a
+// literal absolute path counts as that path for both exemptions. This step
+// can lift a deny but cannot add one. See tool-reroute/shell.js
+// (resolveAssigned).
 // Kill switch: DOTFILES_TOOL_REROUTE=0|false|off|no disables the hook.
 //
 // Five detection modules run in order; the FIRST hit wins:

@@ -15,9 +15,10 @@
 // because the harness owns it. A search also runs when every target is an
 // existing regular file of at most 16 KiB and the command writes no file. A directory, a missing file, a
 // recursive search with no file operand, an xargs feed, or a shell expansion
-// keeps the deny.
+// keeps the deny. A variable that the same command sets to a literal absolute
+// path counts as that path (shell.js, resolveAssigned).
 
-const { commandsWithCwd, commandWord, splitArgs, realFiles, pipedIn, inputFiles } = require('./shell');
+const { detectResolved, commandWord, splitArgs, realFiles, pipedIn, inputFiles } = require('./shell');
 const { allScratch, allSmallFiles, segWritesFile } = require('./exempt');
 
 // Per-binary option grammar: which flags take a value, which flags make the
@@ -87,10 +88,8 @@ function searchTargets(seg, spec, args, xargs) {
   return null;
 }
 
-function detect(toolName, input, cwd) {
-  if (toolName !== 'Bash') return null;
-  cwd = cwd || process.cwd();
-  for (const seg of commandsWithCwd((input && input.command) || '', cwd)) {
+function detectSegs(segs) {
+  for (const seg of segs) {
     const { word, args, xargs } = commandWord(seg.argv);
     const spec = word && Object.hasOwn(BINS, word) && BINS[word];
     if (!spec) continue;
@@ -100,6 +99,11 @@ function detect(toolName, input, cwd) {
     if (hit) return { reason: reason(`\`${word}\``, hit.pattern, hit.targets), pattern: hit.pattern, module: 'search' };
   }
   return null;
+}
+
+function detect(toolName, input, cwd) {
+  if (toolName !== 'Bash') return null;
+  return detectResolved((input && input.command) || '', cwd || process.cwd(), detectSegs);
 }
 
 module.exports = { detect };
