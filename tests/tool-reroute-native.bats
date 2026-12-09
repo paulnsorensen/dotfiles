@@ -174,6 +174,70 @@ tilth_write_input() {
     [ -z "$output" ]
 }
 
+# ── Codex: the Codex shell temp dir is an allowed root ────────────────────
+#
+# codex.yaml sets TMPDIR for the Codex shell only, so the hook process never
+# sees it. On Linux the sandbox HOME is under /tmp, which is already an allowed
+# root. FAKE_HOME is a HOME outside every other root. The hook only resolves
+# paths, so that directory does not need to exist.
+
+FAKE_HOME="/var/empty/codex-home"
+
+@test "codex tilth_write: the Codex temp dir allows when TMPDIR is unset" {
+    unset TMPDIR
+    HOME="$FAKE_HOME" hook codex mcp__tilth__tilth_write \
+        "$(tilth_write_input "$FAKE_HOME/.cache/codex-tmp/tmp.abc/x.py")"
+    [ -z "$output" ]
+}
+
+@test "codex tilth_write: paths beside the Codex temp dir still deny" {
+    unset TMPDIR
+    local p j
+    for p in "$FAKE_HOME/.cache/other/x" "$FAKE_HOME/.cache/codex-tmp-evil/x" "$FAKE_HOME/.cache/x"; do
+        HOME="$FAKE_HOME" hook codex mcp__tilth__tilth_write "$(tilth_write_input "$p")"
+        [ "$(decision)" = "deny" ] || { echo "expected deny: $p" >&2; return 1; }
+    done
+    j=$(jq -nc --arg p "$FAKE_HOME/.cache/codex-tmp/a.txt" \
+        '{cwd:"/", edits:[{path:$p, ops:[{op:"move_file", dest:"/etc/b"}]}]}')
+    HOME="$FAKE_HOME" hook codex mcp__tilth__tilth_write "$j"
+    [ "$(decision)" = "deny" ]
+    [[ "$(reason)" == *"outside the checkout: /etc/b."* ]]
+}
+
+@test "codex tilth_write: a symlink in the Codex temp dir that points outside denies" {
+    unset TMPDIR
+    local root="$HOME/.cache/codex-tmp"
+    mkdir -p "$root"
+    ln -s /etc "$root/etc-link"
+    hook codex mcp__tilth__tilth_write "$(tilth_write_input "$root/etc-link/x")"
+    [ "$(decision)" = "deny" ]
+    [[ "$(reason)" == *etc-link/x* ]]
+}
+
+# Drift check. The hook root and the codex.yaml value are equal only when a
+# path under the yaml root allows and a path in its parent directory denies.
+@test "codex tilth_write: the hook temp root equals the codex.yaml TMPDIR" {
+    unset TMPDIR
+    local yaml="$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/codex.yaml" want root
+    want=$(yq -r '.codex.config.shell_environment_policy.set.TMPDIR' "$yaml")
+    [[ "$want" == \~/?* ]]
+    yq -e ".codex.config.sandbox_workspace_write.writable_roots[] | select(. == \"$want\")" "$yaml" >/dev/null
+    root="$FAKE_HOME/${want#\~/}"
+    HOME="$FAKE_HOME" hook codex mcp__tilth__tilth_write "$(tilth_write_input "$root/probe/x")"
+    [ -z "$output" ]
+    HOME="$FAKE_HOME" hook codex mcp__tilth__tilth_write "$(tilth_write_input "${root%/*}/probe-x")"
+    [ "$(decision)" = "deny" ]
+}
+
+@test "claude tilth_write: the Codex temp dir cases stay untouched" {
+    unset TMPDIR
+    local p
+    for p in "$FAKE_HOME/.cache/codex-tmp/tmp.abc/x.py" "$FAKE_HOME/.cache/other/x" "$FAKE_HOME/.cache/codex-tmp-evil/x"; do
+        HOME="$FAKE_HOME" hook claude mcp__tilth__tilth_write "$(tilth_write_input "$p")"
+        [ -z "$output" ] || { echo "expected no output: $p" >&2; return 1; }
+    done
+}
+
 # ── dispatcher: strip, null stdin, kill switch, timing ────────────────────
 
 @test "strip-only cd hit emits updatedInput on claude and nothing on codex" {
