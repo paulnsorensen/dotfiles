@@ -109,6 +109,7 @@ class StopTests(LedgerCase):
                 ],
             ],
             "ledger-tail": ["ledger", "tail", *common],
+            "log": ["log", *common, "--step", "2", "--note", "done"],
         }
         before = self.snapshot()
         for name, argv in commands.items():
@@ -401,3 +402,80 @@ class ThreadNameTests(LedgerCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunLogTests(LedgerCase):
+    def run_log(self) -> list[str]:
+        path = self.state / "t1" / "runs.log"
+        return path.read_text().splitlines() if path.is_file() else []
+
+    def test_each_subcommand_appends_its_decision(self) -> None:
+        rc, _ = self.ledger("append", **self.fields(candidate="pending"))
+        self.assertEqual(rc, 0)
+        rc, _ = self.ledger("pending", **{"main-ref": "main"})
+        self.assertEqual(rc, 0)
+        lines = self.run_log()
+        self.assertEqual(len(lines), 2)
+        self.assertRegex(
+            lines[0],
+            r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \| ledger append \| round=1 \| exit=0 status=appended$",
+        )
+        self.assertTrue(
+            lines[1].endswith(
+                "| ledger pending | exit=0 status=ok pending=r1(unmerged)"
+            )
+        )
+
+    def test_a_refusal_logs_its_error_on_one_line(self) -> None:
+        rc, _ = self.ledger("append", **self.fields(claude="maybe\nnot"))
+        self.assertEqual(rc, 1)
+        (line,) = self.run_log()
+        self.assertIn("| ledger append | round=1 | exit=1 status=refused error=", line)
+
+    def test_tail_writes_no_line(self) -> None:
+        rc, _ = self.ledger("tail")
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.run_log(), [])
+
+    def test_log_appends_the_closing_line_of_a_run(self) -> None:
+        rc, out = call(
+            "log",
+            "--repo",
+            str(self.repo),
+            "--state-dir",
+            str(self.state),
+            "--thread",
+            "t1",
+            "--round",
+            "4",
+            "--step",
+            "5",
+            "--note",
+            "critic: outside-allowlist |\nno PR",
+        )
+        self.assertEqual((rc, out["status"]), (0, "logged"))
+        (line,) = self.run_log()
+        self.assertTrue(
+            line.endswith(
+                "| run-end | round=4 | step=5 | critic: outside-allowlist / no PR"
+            )
+        )
+        self.assertEqual(out["line"], line)
+
+    def test_field_gate_summary_names_each_harness_verdict(self) -> None:
+        import hc_runlog
+
+        got = hc_runlog.summarize(
+            {
+                "status": "ok",
+                "candidate": "keep",
+                "harnesses": {
+                    "codex": {"verdict": "inconclusive", "reason": "version-changed"},
+                    "claude": {"verdict": "keep", "reason": "target"},
+                },
+            }
+        )
+        self.assertEqual(
+            got,
+            "status=ok candidate=keep claude=keep(target) codex=inconclusive(version-changed)",
+        )

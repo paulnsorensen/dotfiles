@@ -104,6 +104,38 @@ class SelfEditScope(unittest.TestCase):
         self.assertEqual(hc_policy.local_skill_names(listing), {"mine", "_shared"})
 
 
+class HookScope(unittest.TestCase):
+    def test_hookLibrary_isAHookPathWithAnExecutableWarning(self) -> None:
+        path = "agents/lib/sensitive-file-guard.js"
+        self.assertEqual(hc_policy.classify(path), "hook")
+        self.assertEqual(hc_policy.check_scope([path], set()), [])
+        self.assertEqual(len(hc_policy.executable_warnings([path])), 1)
+
+    def test_topLevelBats_isATestBesideAnyComponent(self) -> None:
+        path = "tests/sensitive-file-guard.bats"
+        self.assertEqual(hc_policy.check_scope([path], set()), [])
+        self.assertEqual(hc_policy.check_tags([path], {path: "hook"}), [])
+        got = hc_policy.test_warnings({path: "M"}, {}, {}, hc_policy.DOTFILES)
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].startswith("test change:"))
+
+    def test_testHelpersAndOwnTests_stayOutside(self) -> None:
+        got = hc_policy.check_scope(
+            [
+                "tests/lib/session-analytics-package.bash",
+                "tests/harness-climb.bats",
+                "tests/harness_climb/test_critic.py",
+                "tests/session-analytics-ingest.bats",
+                "tests/ci-soak-gate.bats",
+            ],
+            set(),
+        )
+        self.assertEqual(
+            [v["category"] for v in got],
+            ["outside-allowlist"] + ["self-edit"] * 4,
+        )
+
+
 class AddedLines(unittest.TestCase):
     def test_parseAddedLines_formFeedInsideALine_doesNotSplitIt(self) -> None:
         diff = "+++ b/f\n@@ -0,0 +1,2 @@\n+one\x0ctwo\n+three\n"
