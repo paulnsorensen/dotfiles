@@ -187,11 +187,13 @@ function shellWords(segment) {
 // Leading words that run the next word as the command.
 const COMMAND_WRAPPERS = new Set(['command', 'eatmydata', 'env', 'exec', 'nice', 'nohup', 'sudo', 'time', 'xargs']);
 
+const SHELL_KEYWORDS = new Set(['!', '{', 'do', 'elif', 'else', 'if', 'then', 'until', 'while']);
 // 'jq' when a simple command runs jq by name or path, 'gh' when it runs `gh`
 // with `--jq` or `-q`, else ''. Leading `VAR=value` words and wrappers are
 // skipped.
 function jqKind(words) {
   let i = 0;
+  while (SHELL_KEYWORDS.has(words[i])) i++;
   while (i < words.length && (/^[A-Za-z_]\w*=/.test(words[i]) || COMMAND_WRAPPERS.has(words[i]))) i++;
   const cmd = path.basename(words[i] || '');
   if (cmd === 'jq') return 'jq';
@@ -227,6 +229,14 @@ function isJqPath(token) {
   return /^\.[^/]*$/.test(token) && !isEnvFile(token) && !SENSITIVE_BASENAMES.has(token);
 }
 
+// yq can interpret a positional expression as a filename. Only exempt paths
+// in an explicit, literal expression. Leave all input and redirect tokens intact.
+function yqTargets(segment) {
+  const match = /^\s*yq\s+(?:(?:e|eval|-r)\s+)*--expression(?:=|\s+)(?:'([.\w[\] |]+)'|"([.\w[\] |]+)"|([.\w[\]]+))(?=\s|$)/.exec(segment);
+  if (!match) return null;
+  const expression = match[1] || match[2] || match[3];
+  return bashTokens(expression).filter((t) => !isJqPath(t)).concat(bashTokens(segment.slice(match[0].length)));
+}
 // Bash targets: every token, except that a jq command drops its jq paths.
 // No token is dropped when shellSegments cannot follow the command, when a
 // jq command holds a command substitution (`$(...)` or a backtick), or when
@@ -237,6 +247,8 @@ function bashTargets(command) {
   const segments = shellSegments(command);
   if (!segments) return bashTokens(command);
   return segments.flatMap((segment) => {
+    const yq = yqTargets(segment);
+    if (yq) return yq;
     const tokens = bashTokens(segment);
     const words = segment.trim().split(/\s+/).map(unquote);
     const kind = jqKind(words);

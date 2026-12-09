@@ -289,6 +289,37 @@ guard_cmd() {
     [[ "$(guard Bash '{"command":"echo --jq && cat .pem"}')" == "deny" ]]
 }
 
+@test "Bash jq after a shell keyword is allowed" {
+    [[ "$(guard_cmd 'for f in a b; do jq -r ".[] | .key" d.json; done')" == "allow" ]]
+    [[ "$(guard_cmd 'if jq -e .key d.json; then echo y; fi')" == "allow" ]]
+    [[ "$(guard_cmd 'if true; then jq .key d.json; else jq .pem d.json; fi')" == "allow" ]]
+    [[ "$(guard_cmd '! jq -e .key d.json')" == "allow" ]]
+}
+
+@test "Bash shell keyword does not exempt a key file" {
+    [[ "$(guard_cmd 'for f in a; do cat .key; done')" == "deny" ]]
+    [[ "$(guard_cmd 'if true; then cat .pem; fi')" == "deny" ]]
+    [[ "$(guard_cmd '{ cat .key; }')" == "deny" ]]
+    [[ "$(guard_cmd 'for f in .key; do jq . d.json; done')" == "deny" ]]
+}
+
+@test "Bash yq explicit field access is allowed" {
+    [[ "$(guard_cmd 'yq -r --expression ".plugins | to_entries | .[] | .key" c.yaml')" == "allow" ]]
+    [[ "$(guard_cmd 'printf "a: 1" | yq -r --expression ".key"')" == "allow" ]]
+    [[ "$(guard_cmd 'yq e --expression=.data.pem c.yaml')" == "allow" ]]
+}
+
+@test "Bash yq reading a key file is denied" {
+    [[ "$(guard_cmd 'yq . server.key')" == "deny" ]]
+    [[ "$(guard_cmd 'yq . ./.key')" == "deny" ]]
+    [[ "$(guard_cmd 'yq -f .key c.yaml')" == "deny" ]]
+    [[ "$(guard_cmd 'yq . .env')" == "deny" ]]
+    [[ "$(guard_cmd 'yq ".key"')" == "deny" ]]
+    [[ "$(guard_cmd 'yq --expression .key .key')" == "deny" ]]
+    [[ "$(guard_cmd 'yq --expression .key <.key')" == "deny" ]]
+    [[ "$(guard_cmd 'yq --expression .env data.yaml')" == "deny" ]]
+}
+
 @test "Bash command substitution inside a jq command is denied" {
     # shellcheck disable=SC2016  # literal command text is the payload, not for expansion
     [[ "$(guard Bash '{"command":"jq -n --arg k \"$(cat .key)\" ."}')" == "deny" ]]
