@@ -109,7 +109,7 @@ On Codex, ask before adding an allowed root to `DOTFILES_WRITE_GUARD_ALLOW`.[^re
 [^reroute-exemptions]: `agents/lib/tool-reroute/exempt.js` (`isScratchPath`, `allSmallFiles`); `agents/hooks/registry.yaml` (`tool-reroute.shared_assets`); `tests/tool-reroute-native.bats`.
 [^reroute-path-context]: `agents/lib/tool-reroute/shell.js` (`parse`, `commandsWithCwd`); `agents/lib/tool-reroute/io.js` (`suggestPath`); `tests/tool-reroute.bats`.
 [^reroute-script-effects]: `agents/lib/tool-reroute/io.js` (`readerScripts`, `scriptUnsafe`); `tests/tool-reroute.bats` (script writes and read-only controls).
-[^reroute-same-command-vars]: `agents/lib/tool-reroute/shell.js` (`parse`, `resolveAssigned`, `detectResolved`); `tests/tool-reroute.bats` (the `tool-reroute/resolve:` tests). Added 2026-12-09 after a replay of 9,970 recorded commands showed no allow-to-deny change.
+[^reroute-same-command-vars]: `agents/lib/tool-reroute/shell.js` (`parse`, `detectResolved`); `agents/lib/tool-reroute/assignments.js` (`resolveAssigned`); `tests/tool-reroute.bats` (the `tool-reroute/resolve:` tests). Added 2026-12-09 after a replay of 9,970 recorded commands showed no allow-to-deny change.
 
 _Source: PR #1190 review and approved guard fixes · Updated: 2026-10-06 · Supersedes: blanket scratch denial and event-cwd-only exemption checks._
 
