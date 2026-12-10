@@ -14,8 +14,8 @@ const { isLiteralPath } = require('./exempt');
 //      A pipeline, a background job, or `||` makes the assignment uncertain.
 //   3. The value is a literal absolute path of plain path characters: no
 //      expansion, glob, `~`, `..`, or blank (an unquoted `$NAME` splits there).
-//   4. The name appears nowhere else as a word: no second assignment, `read`,
-//      `export`, `for`, or `${NAME:=x}`. A name that the shell owns never counts.
+//   4. The name appears nowhere else as a word, and each builtin that writes
+//      a variable has a known target. A name that the shell owns never counts.
 //   5. The command has no group, subshell, substitution, compound command,
 //      function, `eval`, `source`, `.`, or `IFS`. The lexer loses their scope.
 //   6. Only segments after the assignment change, and only a `$NAME` or
@@ -40,6 +40,10 @@ const SHELL_OWNED = new Set(`_ IFS PWD OLDPWD PATH CDPATH HOME ENV REPLY reply U
 const SHELL_OWNED_PREFIX = /^(?:BASH|ZSH|zsh_|EPOCH|COMP_)/;
 const NO_RESOLVE_WORDS = new Set(['function', 'eval', 'source']);
 const NO_RESOLVE_COMMANDS = new Set(['eval', 'source', '.']);
+const DECLARATIONS = new Set(['declare', 'export', 'local', 'readonly', 'typeset']);
+const SWITCH = /^(?:--|[-+][A-Za-z]+)$/;
+// Only plain text, literal percent, string conversions, and simple whitespace escapes.
+const TEXT_FORMAT = /^(?:[A-Za-z0-9 _.,:/+-]|%[%s]|\\[nrt])*$/;
 // One name, with the `$` or `${` before it and the `}` after it when present.
 const WORD = /(\$\{?)?(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)(\})?/g;
 // A plain use: `${NAME}` or `$NAME`, not after `$` (`$$` is the shell PID).
@@ -58,9 +62,59 @@ function countWords(tok, into) {
   return into;
 }
 
-function blocksResolution(seg, { ASSIGN, COMPOUND_WORDS, commandWord }) {
+// Return the names a builtin can write. The caller rejects any non-identifier.
+function mutationTargets({ word, args }) {
+  const [first = '', second = ''] = args;
+  if (word === 'printf') {
+    const names = [];
+    let i = 0;
+    if (first.startsWith('-v')) {
+      names.push(first.slice(2) || second);
+      i = first === '-v' ? 2 : 1;
+    }
+    if (args[i] === '--') i++;
+    else if (args[i]?.startsWith('-')) return [''];
+    // The format itself can name another destination via %n. Reject unproven formats.
+    return i < args.length && TEXT_FORMAT.test(args[i]) ? names : [''];
+  }
+  if (word === 'getopts') return first === '--' ? args.slice(1, 3) : args.slice(1, 2);
+  if (word === 'unset') return args.filter((t) => !SWITCH.test(t));
+  if (word === 'let') {
+    return args.filter((t) => !/^\d+$/.test(t)).map((t) => t.replace(/(?:[-+*/%]?=\d+|\+\+|--)$/, ''));
+  }
+  if (DECLARATIONS.has(word)) {
+    const nameref = ['declare', 'local', 'typeset'].includes(word) && args.some((t) => /^-[A-Za-z]*n[A-Za-z]*$/.test(t));
+    return args.filter((t) => !SWITCH.test(t)).flatMap((t) => {
+      const eq = t.indexOf('=');
+      if (eq < 0) return [t];
+      const name = t.slice(0, eq).replace(/\+$/, '');
+      return nameref ? [name, t.slice(eq + 1)] : [name];
+    });
+  }
+  if (word !== 'read' && word !== 'mapfile' && word !== 'readarray') return [];
+
+  // Bash and zsh disagree on which read options consume the next word. An
+  // unclassified word can still be a target. Array options can carry a name.
+  const valued = word === 'read' ? /^-[ers]*([aAdinNptu])(.*)$/s : /^-t*([cdnOsu])(.*)$/s;
+  const switches = word === 'read' ? /^-[ers]+$/ : /^-t+$/;
+  const names = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--') return names.concat(args.slice(i + 1));
+    if (!arg.startsWith('-')) return names.concat(args.slice(i));
+    const opt = valued.exec(arg);
+    if (opt) {
+      const value = opt[2] || args[++i] || '';
+      const possibleReadName = word === 'read' && !opt[2] && !/^\d+$/.test(value);
+      if (opt[1] === 'a' || opt[1] === 'A' || possibleReadName) names.push(value);
+    } else if (!switches.test(arg)) return [arg];
+  }
+  return names;
+}
+
+function blocksResolution(seg, word, { ASSIGN, COMPOUND_WORDS }) {
   const first = seg.argv.find((t) => !ASSIGN.test(t));
-  return seg.group || COMPOUND_WORDS.has(first) || NO_RESOLVE_COMMANDS.has(commandWord(seg.argv).word)
+  return seg.group || COMPOUND_WORDS.has(first) || NO_RESOLVE_COMMANDS.has(word)
     || seg.argv.some((t) => NO_RESOLVE_WORDS.has(t));
 }
 
@@ -75,9 +129,16 @@ function assignsOnly(seg, next) {
 // The segments of `parse` with each resolvable variable replaced by its value,
 // or null when no token changes.
 function resolveAssigned(segs, syntax) {
-  if (segs.some((seg) => blocksResolution(seg, syntax))) return null;
-  const seen = new Map(); // name → count of its words that are not a plain use
-  for (const seg of segs) for (const tok of segTokens(seg)) countWords(tok, seen);
+  const seen = new Map(); // names mentioned as words or as builtin targets
+  for (const seg of segs) {
+    const command = syntax.commandWord(seg.argv);
+    if (blocksResolution(seg, command.word, syntax)) return null;
+    for (const name of mutationTargets(command)) {
+      if (!syntax.NAME_ONLY.test(name)) return null;
+      countWords(name, seen); // an option can carry a name without a word boundary
+    }
+    for (const tok of segTokens(seg)) countWords(tok, seen);
+  }
   if (seen.has('IFS')) return null; // an unquoted `$NAME` splits at IFS characters
   const values = new Map();
   let changed = false;

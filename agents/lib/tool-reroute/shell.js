@@ -39,7 +39,7 @@ const resolveAssigned = require('./assignments');
 //     literalDollar: boolean,   // a `$` here is text, not an expansion: it is
 //                               //   single-quoted or escaped, or a quote or an
 //                               //   escape splits it from its name
-//     group: boolean,           // an unquoted `(`, `)`, or backtick touched it
+//     group: boolean,           // grouping, backticks, or live arithmetic touched it
 //     heredoc?: true }          // parsed from a here-doc body sent to an interpreter
 //
 // Quote removal drops the facts behind `assigns`, `literalDollar`, and `group`
@@ -138,7 +138,12 @@ function parse(command) {
       while (i < n && command[i] !== '"') {
         if (command[i] === '\\' && i + 1 < n && /["\\$`]/.test(command[i + 1])) {
           ctx += 1; put(command[i + 1], false); i += 2;
-        } else { put(command[i], true); i += 1; }
+        } else if (command.startsWith('$$', i)) { // the PID consumes both dollars
+          put('$', true); put('$', true); i += 2;
+        } else {
+          if (command.startsWith('$((', i) || command.startsWith('$[', i)) group = true;
+          put(command[i], true); i += 1;
+        }
       }
       if (i >= n) return [];
       ctx += 1;
@@ -253,7 +258,11 @@ const XARGS_VALUED = new Set(['-n', '-P', '-I', '-L', '-s', '-d', '-E', '-a', '-
 const WRAPPERS = {
   sudo: (a, j) => skipOpts(a, j, new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U'])),
   env: (a, j) => skipOpts(a, j, new Set(['-u', '-C', '-S'])),
-  command: (a, j) => (a.slice(j).some((t) => t === '-v' || t === '-V') ? -1 : skipOpts(a, j, NO_VALUES)),
+  command: (a, j) => {
+    const k = skipOpts(a, j, NO_VALUES);
+    // Only command's own flags select lookup mode. Flags after its operand belong to that command.
+    return a.slice(j, k).some((t) => /^-p*[vV][pvV]*$/.test(t)) ? -1 : k;
+  },
   exec: (a, j) => skipOpts(a, j, new Set(['-a'])),
   builtin: (a, j) => j,
   nohup: (a, j) => j,
@@ -314,7 +323,7 @@ const COMPOUND_WORDS = new Set(['if', 'then', 'elif', 'else', 'fi', 'for', 'whil
 // result is null when the command has none.
 function commandsWithCwd(command, cwd, resolve = false) {
   const parsed = resolve
-    ? resolveAssigned(parse(command), { ASSIGN, COMPOUND_WORDS, commandWord })
+    ? resolveAssigned(parse(command), { ASSIGN, NAME_ONLY, COMPOUND_WORDS, commandWord })
     : parse(command);
   if (!parsed) return null;
   const segs = parsed.flatMap((seg) => expand(seg, 0));

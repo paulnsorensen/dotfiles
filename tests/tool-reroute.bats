@@ -1442,6 +1442,20 @@ unresolved() {
     done
 }
 
+# Check the final argument as the resolver sees it. Never execute the input.
+assert_marker_after() {
+    node - "$MOD_DIR/shell.js" "$@" <<'NODE'
+const assert = require('node:assert/strict');
+const [file, expected, ...examples] = process.argv.slice(2);
+const { commandsWithCwd } = require(file);
+for (const example of examples) {
+  const input = `MARK=/marker; ${example}; : "$MARK"`;
+  const segments = commandsWithCwd(input, '/marker', true) ?? commandsWithCwd(input, '/marker');
+  assert.equal(segments.at(-1).argv[1], expected, example);
+}
+NODE
+}
+
 @test "tool-reroute/resolve: a scratch read through a same-command variable passes like its literal spelling" {
     printf 'x\n' > "$SCRATCH/a.txt"
     pair allow "S=$SCRATCH; cat \$S/a.txt" "cat $SCRATCH/a.txt"
@@ -1523,6 +1537,46 @@ EOF"
         'read S; cat $S/a' ': ${S:=/etc}; cat $S/a'
 }
 
+@test "tool-reroute/resolve rule 4: a builtin with an unknown target keeps the marker unresolved" {
+    # shellcheck disable=SC2016  # The arguments are parser input.
+    assert_marker_after /marker 'builtin printf -v OTHER %s "$LABEL"' 'printf -vOTHER %s note' \
+        'export OTHER="$LABEL"' 'declare -n REF=OTHER' 'read -r OTHER' 'mapfile -n 2 OTHER' \
+        'getopts x OTHER' 'let OTHER=2' 'printf "%s" "$LABEL"'
+    # shellcheck disable=SC2016
+    assert_marker_after '$MARK' 'builtin printf -v "$LABEL" %s note' 'read "$LABEL"' 'unset "$LABEL"' \
+        'declare -n REF="$LABEL"' 'readarray "$LABEL"' 'getopts x "$LABEL"' 'let "$LABEL"' \
+        'printf -vMARK %s note'
+}
+
+@test "tool-reroute/resolve rule 4: printf needs a known text format to resolve the marker" {
+    # shellcheck disable=SC2016  # Only the format can direct a write, not text printed by %s.
+    assert_marker_after /marker 'printf "plain text"' 'printf "label: %s%%\n" "$LABEL"' \
+        'printf -- "%s" "%n"' 'printf -v OTHER -- %s "$LABEL"'
+    # shellcheck disable=SC2016
+    assert_marker_after '$MARK' 'printf %n "$LABEL"' 'printf "$FORMAT" note' \
+        'printf -v OTHER "$FORMAT" note' 'printf ? note'
+}
+
+@test "tool-reroute/shell: command distinguishes lookup flags from the invoked command's arguments" {
+    node - "$MOD_DIR/shell.js" /marker <<'NODE'
+const assert = require('node:assert/strict');
+const [file, cwd] = process.argv.slice(2);
+const { commandsWithCwd, commandWord } = require(file);
+const classify = (input) => commandWord(commandsWithCwd(input, cwd)[0].argv);
+assert.deepEqual(classify('command -p -- note -v -V'), { word: 'note', args: ['-v', '-V'], xargs: false });
+assert.equal(classify('command -- -V').word, '-V');
+for (const options of ['-v', '-V', '-p -v', '-pV']) {
+  assert.equal(classify(`command ${options} note`).word, null, options);
+}
+NODE
+}
+
+@test "tool-reroute/resolve rule 4: command forwards the formatter's own options" {
+    assert_marker_after /marker 'command -V printf' 'command printf -v OTHER %s note'
+    # shellcheck disable=SC2016  # The arguments are parser input.
+    assert_marker_after '$MARK' 'command printf -v "$LABEL" %s note' 'command -p -- printf -v OTHER "$FORMAT" note'
+}
+
 @test "tool-reroute/resolve rule 4: a name that the shell owns does not resolve" {
     unresolved "UID=$SCRATCH; cat \$UID/a.txt" "RANDOM=$SCRATCH; cat \$RANDOM/a.txt" \
         "PWD=$SCRATCH; cd /etc; cat \$PWD/a.txt" "status=$SCRATCH; cat \$status/a.txt" \
@@ -1541,6 +1595,14 @@ EOF"
     # The hook does not look past `do`, so this loop passes as it did before.
     # shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
     [[ "$(verdict 'for S in a b; do cat $S; done')" == "allow" ]]
+}
+
+@test "tool-reroute/resolve rule 5: only live arithmetic inside double quotes blocks the marker" {
+    # shellcheck disable=SC2016  # The arguments are parser input.
+    assert_marker_after /marker ': "$LABEL"' ': "((note))"' ': "$$((note))"' \
+        ': "\$((1 + 1))"' ": '\$((1 + 1))'" ': "$$[note]"' ': "\$[1 + 1]"' ": '\$[1 + 1]'"
+    # shellcheck disable=SC2016
+    assert_marker_after '$MARK' ': "$((1 + 1))"' ': "$[1 + 1]"'
 }
 
 @test "tool-reroute/resolve rule 6: only a later plain \$NAME or \${NAME} resolves" {
