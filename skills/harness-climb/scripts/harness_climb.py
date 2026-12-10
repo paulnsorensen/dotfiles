@@ -316,37 +316,32 @@ def _resolve_refs(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        # A STOP file halts every subcommand before it writes, the run log too.
+        if hasattr(args, "thread") and stopped(args, repo_root(args.repo)):
+            return 0
         if args.command == "freeze":
-            # The parser takes the components of every target, so check this one first.
+            # The parser takes the components of every target, so check this target.
             components = hc_policy.TARGETS[args.target].components
             if args.component not in components:
                 raise InputError(
                     f"--component {args.component} is not a {args.target} component: "
                     f"{', '.join(components)}"
                 )
-        # A STOP file halts every subcommand before it writes, the run log too.
-        if hasattr(args, "thread") and stopped(args, repo_root(args.repo)):
-            return 0
         _resolve_refs(args)
         code = args.handler(args)
     except (hc_git.GitError, ValueError, OSError) as exc:
         emit({"status": "error", "error": str(exc)})
         code = 2
-    _record(args, code)
-    return code
+    return _record(args, code)
 
 
-def _record(args: argparse.Namespace, code: int) -> None:
-    """Append the decision of this subcommand to the run log of its thread.
-
-    `ledger tail` only reads, and `log` writes its own line. A log that cannot
-    be written never changes the result of the subcommand.
-    """
+def _record(args: argparse.Namespace, code: int) -> int:
+    """Append the decision without retrying a completed handler."""
     if not hasattr(args, "thread") or args.command == "log":
-        return
+        return code
     action = getattr(args, "action", None) if args.command == "ledger" else None
     if action == "tail":
-        return
+        return code
     command = f"{args.command} {action}" if action else args.command
     detail = f"exit={code} {hc_runlog.summarize(last_payload())}".strip()
     try:
@@ -354,8 +349,14 @@ def _record(args: argparse.Namespace, code: int) -> None:
         hc_runlog.append(
             root, args.thread, command, detail, getattr(args, "round", None)
         )
-    except (hc_git.GitError, OSError):
-        pass
+    except (hc_git.GitError, OSError) as exc:
+        result = "completed" if code == 0 else f"failed (exit={code})"
+        print(
+            f"run log write failed after command {result}: {exc}; do not replay without checking state",
+            file=sys.stderr,
+        )
+        return code or 2
+    return code
 
 
 if __name__ == "__main__":

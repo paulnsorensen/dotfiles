@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -121,6 +122,45 @@ class StopTests(LedgerCase):
                 )
                 self.assertEqual(self.snapshot(), before)
         self.assertFalse(self.ledger_file().exists())
+
+    def test_stop_precedes_freeze_target_component_validation(self) -> None:
+        stop = self.state / "t1" / "STOP"
+        stop.parent.mkdir(parents=True)
+        _ = stop.write_text("hold the climb for the audit\n")
+        argv = [
+            "freeze",
+            "--repo",
+            str(self.repo),
+            "--state-dir",
+            str(self.state),
+            "--thread",
+            "t1",
+            "--target",
+            "tilth",
+            "--round",
+            "1",
+            "--component",
+            "skill",
+            "--targeted-query",
+            "SELECT 1",
+        ]
+        before = self.snapshot()
+        rc, out = call(*argv)
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            out, {"status": "stopped", "reason": "hold the climb for the audit"}
+        )
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(stop.read_text(), "hold the climb for the audit\n")
+        self.assertFalse((self.state / "t1" / "runs.log").exists())
+
+        stop.unlink()
+        rc, out = call(*argv)
+        self.assertEqual(rc, 2)
+        self.assertEqual(
+            out["error"],
+            "--component skill is not a tilth component: tilth-preamble, tilth-tool-desc, tilth-instructions, tilth-hook, tilth-read, tilth-search, tilth-write, tilth-core",
+        )
 
     def test_stop_short_circuits_before_ref_resolution(self) -> None:
         stop = self.state / "t1" / "STOP"
@@ -400,10 +440,6 @@ class ThreadNameTests(LedgerCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class RunLogTests(LedgerCase):
     def run_log(self) -> list[str]:
         path = self.state / "t1" / "runs.log"
@@ -479,3 +515,54 @@ class RunLogTests(LedgerCase):
             got,
             "status=ok candidate=keep claude=keep(target) codex=inconclusive(version-changed)",
         )
+
+    def audit_append(self, *, claude: str) -> subprocess.CompletedProcess[str]:
+        log = self.state / "t1" / "runs.log"
+        log.parent.mkdir(parents=True)
+        log.mkdir()
+        return run_cli(
+            "ledger",
+            "append",
+            "--repo",
+            str(self.repo),
+            "--state-dir",
+            str(self.state),
+            "--thread",
+            "t1",
+            "--round",
+            "1",
+            "--change",
+            "tighten the skill",
+            "--pr",
+            "https://example.com/pr/1",
+            "--lab",
+            "held",
+            "--claude",
+            claude,
+            "--codex",
+            "pending",
+            "--candidate",
+            "pending",
+            "--merge",
+            "none",
+        )
+
+    def test_audit_failure_after_append_keeps_one_result_and_one_row(self) -> None:
+        proc = self.audit_append(claude="pending")
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(json.loads(proc.stdout)["status"], "appended")
+        self.assertIn("run log write failed after command completed", proc.stderr)
+        self.assertIn("do not replay", proc.stderr)
+        self.assertEqual(len(self.ledger_file().read_text().splitlines()), 1)
+
+    def test_audit_failure_preserves_refusal_code(self) -> None:
+        proc = self.audit_append(claude="invalid")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(json.loads(proc.stdout)["status"], "refused")
+        self.assertIn("run log write failed after command failed (exit=1)", proc.stderr)
+        self.assertIn("do not replay", proc.stderr)
+        self.assertFalse(self.ledger_file().exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
