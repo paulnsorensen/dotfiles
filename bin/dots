@@ -292,7 +292,10 @@ do_doctor() {
 
     # Check pre-commit hooks (prek)
     echo -e "${BLUE}Checking pre-commit hooks...${NC}"
-    if [[ -f .git/hooks/pre-commit ]] && grep -q prek .git/hooks/pre-commit 2>/dev/null; then
+    # prek >= 0.6.1 on Git >= 2.54 registers the hook in Git config instead
+    # of writing a .git/hooks script.
+    if { [[ -f .git/hooks/pre-commit ]] && grep -q prek .git/hooks/pre-commit 2>/dev/null; } ||
+        [[ "$(git config --local hook.prek-managed-pre-commit.event 2>/dev/null)" == pre-commit ]]; then
         echo -e "  ${GREEN}✓ prek hooks installed${NC}"
     elif command -v prek &>/dev/null; then
         echo -e "  ${YELLOW}⚠ prek hooks not installed${NC}"
