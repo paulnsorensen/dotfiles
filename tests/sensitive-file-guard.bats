@@ -296,6 +296,115 @@ guard_cmd() {
     [[ "$(guard_cmd '! jq -e .key d.json')" == "allow" ]]
 }
 
+@test "Bash distinguishes query fields from ordinary file operands" {
+    run node -e '
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[1]);
+        const cases = process.argv.slice(2);
+        const failures = [];
+        for (let i = 0; i < cases.length; i += 2) {
+            const command = cases[i + 1] + " .display fixture.json";
+            const files = extractTargets("Bash", { command });
+            if (!files.includes("fixture.json") || files.includes(".queryField") || files.includes(".display") !== (cases[i] === "file")) {
+                failures.push([cases[i], command, files]);
+            }
+        }
+        assert.deepEqual(failures, []);
+    ' "$HOOK_JS" \
+        field 'if jq' \
+        field 'LABEL="two words" jq' \
+        field 'env LABEL="two words" jq' \
+        field 'env "LABEL=two words" jq' \
+        field '"env" "LABEL=blue" jq' \
+        field "'env' LABEL=blue jq" \
+        field 'gh api ">" -q' \
+        field 'gh api \> -q' \
+        field "gh api fixture --jq '.queryField > .display'" \
+        field 'gh api fixture --jq ".queryField < .display"' \
+        file 'gh api fixture -- -q' \
+        file 'gh api fixture -- --jq=.data' \
+        file 'gh api fixture --jq .queryField --' \
+        field $'gh api fixture \\\n-q' \
+        file "'if' jq" \
+        file '"if" jq' \
+        file 'i\f jq' \
+        file $'if\u00a0jq' \
+        file '"LABEL=value" jq' \
+        file '"jq argument"' \
+        file 'command LABEL=value jq' \
+        file $'jq \\\n-f'
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash keeps all ordinary file candidates in redirected gh queries" {
+    run node -e '
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[1]);
+        const args = process.argv.slice(2);
+        const operands = (tool, rest) => extractTargets("Bash", { command: tool + " " + rest }).slice(1);
+        const expected = args.map(rest => operands("fixture-tool", rest));
+        assert.ok(expected.every(files => files.includes(".display") && files.includes("fixture.json")));
+        assert.deepEqual(args.map(rest => operands("gh", rest)), expected);
+    ' "$HOOK_JS" \
+        'api fixture --jq .display >fixture.json' \
+        'api fixture --jq .display &>fixture.json' \
+        'api fixture --jq .display &>>fixture.json' \
+        'api fixture --jq .display >|fixture.json' \
+        'api fixture -q .queryField --<fixture.json .display'
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash keeps ordinary file checks at uncertain query or redirect boundaries" {
+    run node -e '
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[1]);
+        const continued = "\\" + "\n";
+        const space = "\u00a0"; // A space to JavaScript, not a shell word separator.
+        const cases = [
+            ["jq .display " + continued, "redirected"],
+            ["yq --expression .display " + continued, "redirected"],
+            [space + "yq --expression .display", "always"],
+            ["yq" + space + "--expression .display", "always"],
+            ["\tyq\t--expression\t.display", "never"],
+            ["jq .display", "never"],
+        ];
+        const failed = [];
+        for (const [prefix, checkFields] of cases) {
+            for (const redirect of ["", ">"]) {
+                const command = prefix + " " + redirect + "fixture.log";
+                const files = extractTargets("Bash", { command });
+                const ordinary = checkFields === "always" || (checkFields === "redirected" && redirect !== "");
+                if (!files.includes("fixture.log") || files.includes(".display") !== ordinary) failed.push(command);
+            }
+        }
+        assert.deepEqual(failed, []);
+    ' "$HOOK_JS"
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash keeps explicit files separate from query fields across redirects and command boundaries" {
+    run node -e '
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[1]);
+        const failures = [];
+        for (const command of process.argv.slice(2)) {
+            const files = extractTargets("Bash", { command });
+            if (!files.includes(".input") || files.includes(".display")) failures.push([command, files]);
+        }
+        assert.deepEqual(failures, []);
+    ' "$HOOK_JS" \
+        'gh api fixture --input .input --jq ".left > .display"' \
+        'gh api fixture -F item=@.input --jq ".display"' \
+        'jq ".left > .display" &>.input' \
+        'jq .display >|.input 2>fixture.log' \
+        'yq --expression .display doc.yaml &>.input' \
+        'jq --rawfile item &>fixture.log .input .display' \
+        'jq --slurpfile item 2>fixture.log .input .display' \
+        'yq --expression .display&>.input' \
+        'fixture-tool .input & gh api fixture --jq .display'
+    [ "$status" -eq 0 ]
+}
+
 @test "Bash shell keyword does not exempt a key file" {
     [[ "$(guard_cmd 'for f in a; do cat .key; done')" == "deny" ]]
     [[ "$(guard_cmd 'if true; then cat .pem; fi')" == "deny" ]]
