@@ -17,6 +17,12 @@ Managed by [prek](https://prek.j178.dev/) via `prek.toml`. Hooks run on commit: 
 
 **Always `dots sync` before committing** — the sync check blocks the commit if `~/.claude/` (settings, agents, commands, hooks, skills) is out of sync with the repo. `git commit --no-verify` overrides, but only for rare temporary cases; fix the underlying issue (e.g. a detected secret) instead. Run `prek install` after cloning to set up the hooks.
 
+### Pre-commit hook installation test
+
+The Bats test runs `git hook run pre-commit` to check that Git can invoke the installed hook.
+In a fresh CI repository, prek 0.6.1 registers the hook in Git 2.56.1's configuration without creating `.git/hooks/pre-commit`.
+Git runs either a configured hook or a hook script and fails if neither is installed.[^prek-install-test]
+
 ### CI ruff pin and local ruff drift (2026-10-09)
 
 The CI lint job pins ruff in `.github/workflows/test.yml` (`version:` on `astral-sh/ruff-action`, tracked by a Renovate custom manager). Without a pin, the action installs the latest ruff, and a ruff release turned lint red with no code change (PR #1224, ruff 0.17.0). `packages/packages.yaml` pins the local ruff separately, so the two versions can differ. Ruff 0.16 and 0.17 sort `tomllib` differently, so `soak_check.py` imports it inside `_pin_values`. Ruff 0.17 PLR0402 rejects `import unittest.mock as mock`; use `import unittest.mock` or from-imports.
@@ -73,3 +79,4 @@ Check completed-review evidence for the exact commit before relying on a replace
 [^coderabbit-guidelines]: <https://docs.coderabbit.ai/knowledge-base/code-guidelines>
 [^coderabbit-limit]: <https://github.com/paulnsorensen/dotfiles/pull/967#issuecomment-5644530712>
 [^coderabbit-deploy]: `skills/_registry.yaml:1-5`; `.sync-lib.sh`, `_cz_vendor_external_skills`; `chezmoi/lib/install-external.sh`; `chezmoi/.chezmoiignore:19-24`.
+[^prek-install-test]: `tests/git-hooks.bats:53-56,83-87`; [CI shard 3 on PR #1783](https://github.com/paulnsorensen/dotfiles/actions/runs/48485230577/job/148942333262). Verified with Git 2.56.1/prek 0.6.1 and Git 2.53.0/prek 0.6.0 on 2026-12-10.

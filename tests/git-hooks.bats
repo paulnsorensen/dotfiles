@@ -50,9 +50,8 @@ setup() {
     # Copy prek.toml from dotfiles (without claude-sync check since test repo != dotfiles)
     grep -v 'check-claude-sync' "$REAL_DOTFILES_DIR/prek.toml" > "$TEST_REPO/prek.toml"
 
-    # Install prek hooks (prek auto-detects prek.toml in repo root). PREK_HOME
-    # is warm from setup_file, so this is a cheap per-test hook-shim write,
-    # not a full environment rebuild.
+    # Register the hooks in each test repo. PREK_HOME shares the environments
+    # prepared by setup_file.
     prek install -f >/dev/null 2>&1
     # Pre-install hook environments
     prek install-hooks >/dev/null 2>&1 || true
@@ -83,7 +82,8 @@ teardown() {
 
 @test "pre-commit hook is installed" {
     [[ "$PREK_AVAILABLE" == true ]] || skip "prek not installed"
-    [[ -f "$TEST_REPO/.git/hooks/pre-commit" ]]
+    # Git can run the hook from its config or from a hook script.
+    git hook run pre-commit
 }
 
 @test "pre-commit detects private keys" {
