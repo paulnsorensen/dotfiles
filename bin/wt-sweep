@@ -12,7 +12,19 @@
 #   wt-sweep --auto            Remove idle SAFE worktrees (merged + clean), skip others
 #   wt-sweep --auto --archive  Also tag archive/<slug>, then remove idle clean unmerged WARN worktrees
 #   wt-sweep --auto --reclaim  Also delete ignored target/ .venv/ node_modules/ in idle kept worktrees
+#   wt-sweep --auto --strict   Unattended mode: remove only worktrees that pass every strict check
+#   wt-sweep --dry-run --strict  Preview the --strict removals and the skip reasons
 #   wt-sweep --path DIR        Scan DIR instead of ~/Dev
+#
+# --strict removes a worktree only when all of these hold; else it prints one
+# skip reason. The branch has a MERGED or CLOSED PR (no PR, an OPEN PR, or a
+# failed lookup keeps it). The tree is clean, untracked files included. HEAD is
+# the PR head or an ancestor of origin/<default>. No process has its cwd in the
+# worktree, and no live pid holds its git lock (a lock with a dead pid is
+# released first). Removal is plain `git worktree remove`: never --force, never
+# rm -rf, never a branch delete. A failed removal is reported and the sweep goes
+# on. --strict needs --auto or --dry-run and cannot combine with --archive or
+# --reclaim.
 #
 # --archive and --reclaim need --auto or --dry-run. Automatic actions never touch
 # a DIRTY worktree, a worktree with a live process in it, a worktree of an active
@@ -56,6 +68,7 @@ DRY_RUN=false
 AUTO_CLEAN=false
 ARCHIVE=false
 RECLAIM=false
+STRICT=false
 
 # ── Parse args ──────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
@@ -64,9 +77,10 @@ while [[ $# -gt 0 ]]; do
         --auto)    AUTO_CLEAN=true; shift ;;
         --archive) ARCHIVE=true; shift ;;
         --reclaim) RECLAIM=true; shift ;;
+        --strict)  STRICT=true; shift ;;
         --path)    SCAN_ROOT="${2:?--path needs a directory}"; shift 2 ;;
         -h|--help)
-            echo "Usage: wt-sweep [--dry-run] [--auto] [--archive] [--reclaim] [--path DIR]"
+            echo "Usage: wt-sweep [--dry-run] [--auto] [--archive] [--reclaim] [--strict] [--path DIR]"
             echo ""
             echo "Triages every git worktree of the repos under DIR and safely cleans them up."
             echo ""
@@ -75,6 +89,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --auto      Remove idle SAFE worktrees, skip WARN/DIRTY ones"
             echo "  --archive   With --auto/--dry-run: tag and remove idle, clean, unmerged worktrees"
             echo "  --reclaim   With --auto/--dry-run: delete ignored target/.venv/node_modules in idle kept worktrees"
+            echo "  --strict    With --auto/--dry-run: remove only merged/closed-PR, clean, idle-free worktrees; plain git worktree remove"
             echo "  --path DIR  Scan DIR instead of ~/Dev"
             exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 1 ;;
@@ -83,6 +98,14 @@ done
 
 if { $ARCHIVE || $RECLAIM; } && ! $AUTO_CLEAN && ! $DRY_RUN; then
     echo -e "${RED}--archive and --reclaim need --auto or --dry-run${RESET}" >&2
+    exit 1
+fi
+if $STRICT && ! $AUTO_CLEAN && ! $DRY_RUN; then
+    echo -e "${RED}--strict needs --auto or --dry-run${RESET}" >&2
+    exit 1
+fi
+if $STRICT && { $ARCHIVE || $RECLAIM; }; then
+    echo -e "${RED}--strict cannot be combined with --archive or --reclaim${RESET}" >&2
     exit 1
 fi
 
@@ -790,6 +813,11 @@ check_worktree() {
         return 0
     fi
 
+    if $STRICT; then
+        strict_action "$wt_path" "$repo_root" "$default_branch" "$canon" "$branch" "$head"
+        return 0
+    fi
+
     # --auto, or the --dry-run preview of --auto: decide one action.
     local action="keep" keep_kind="" keep_reason="" tag=""
     if [[ "$status" == "DIRTY" ]] && $cheese_only_dirty; then
@@ -961,6 +989,97 @@ save_cheese() {
     return 1
 }
 
+# strict_lock_line <wt> <repo-root> — print the porcelain lock line of <wt>
+# ("locked" or "locked <reason>"); print nothing when it is not locked.
+strict_lock_line() {
+    git -C "$2" worktree list --porcelain 2>/dev/null | awk -v p="$1" '
+        /^worktree / { cur = substr($0, 10) }
+        cur == p && /^locked/ { print; exit }'
+}
+
+# strict_check <wt> <repo-root> <default-branch> <canon> <branch> <head> — exit 0
+# when every --strict rule holds. Otherwise exit 1 with STRICT_REASON set.
+# STRICT_UNLOCK=true means a lock held by a dead pid must be released first.
+strict_check() {
+    local wt="$1" repo_root="$2" default_branch="$3" canon="$4" branch="$5" head="$6"
+    local state oid closed_pr=false head_is_pr=false porcelain lock_line pid
+    STRICT_UNLOCK=false
+    if [[ -z "$branch" || -z "$head" ]]; then
+        STRICT_REASON="detached or unborn HEAD, no branch"; return 1
+    fi
+    if ! $PR_INFO_OK; then
+        STRICT_REASON="no PR info (gh pr list failed or unavailable)"; return 1
+    fi
+    while IFS=$'\t' read -r state oid; do
+        case "$state" in
+            OPEN) STRICT_REASON="open PR"; return 1 ;;
+            MERGED|CLOSED)
+                closed_pr=true
+                if [[ "$oid" == "$head" ]]; then head_is_pr=true; fi ;;
+        esac
+    done < <(awk -F'\t' -v b="$branch" '$1 == b { print $2 "\t" $3 }' "$PR_CACHE")
+    if ! $closed_pr; then
+        STRICT_REASON="no PR"; return 1
+    fi
+    if ! porcelain="$(git -C "$wt" status --porcelain --untracked-files=all 2>/dev/null)"; then
+        STRICT_REASON="git status failed"; return 1
+    fi
+    if [[ -n "$porcelain" ]]; then
+        STRICT_REASON="not clean (uncommitted or untracked files)"; return 1
+    fi
+    if ! $head_is_pr && ! git -C "$wt" merge-base --is-ancestor "$head" "origin/${default_branch}" 2>/dev/null; then
+        STRICT_REASON="HEAD ${head:0:12} is not the PR head and not in origin/${default_branch}"; return 1
+    fi
+    # Read process cwds and the lock again right before removal.
+    load_live_cwds
+    if has_live_process "$canon" || has_live_process "$wt"; then
+        STRICT_REASON="process cwd inside worktree"; return 1
+    fi
+    lock_line="$(strict_lock_line "$wt" "$repo_root")"
+    if [[ -n "$lock_line" ]]; then
+        if [[ "$lock_line" =~ pid[[:space:]]+([0-9]+) ]]; then
+            pid="${BASH_REMATCH[1]}"
+            if kill -0 "$pid" 2>/dev/null || [[ -d "/proc/${pid}" ]]; then
+                STRICT_REASON="locked by live pid ${pid}"; return 1
+            fi
+            STRICT_UNLOCK=true
+        else
+            STRICT_REASON="locked without a pid in the reason"; return 1
+        fi
+    fi
+    return 0
+}
+
+# strict_action <wt> <repo-root> <default-branch> <canon> <branch> <head> — the
+# --strict decision and removal. Plain `git worktree remove` only: no --force,
+# no rm -rf, no branch delete. A failure keeps the worktree and the sweep goes on.
+strict_action() {
+    local wt="$1" repo_root="$2" err
+    if ! strict_check "$@"; then
+        echo "         action: keep: ${STRICT_REASON}"
+        SKIPPED=$((SKIPPED + 1))
+        return 0
+    fi
+    if $DRY_RUN; then
+        echo "         action: would remove (strict)"
+        REMOVED=$((REMOVED + 1))
+        return 0
+    fi
+    echo "         action: remove (strict)"
+    if $STRICT_UNLOCK && ! err="$(git -C "$repo_root" worktree unlock "$wt" 2>&1)"; then
+        echo -e "         ${RED}could not unlock: ${err}${RESET}"
+        SKIPPED=$((SKIPPED + 1))
+        return 0
+    fi
+    if err="$(git -C "$repo_root" worktree remove "$wt" 2>&1)"; then
+        echo -e "         ${GREEN}Removed${RESET}"
+        REMOVED=$((REMOVED + 1))
+    else
+        echo -e "         ${RED}remove failed, kept: ${err}${RESET}"
+        SKIPPED=$((SKIPPED + 1))
+    fi
+}
+
 remove_worktree() {
     local wt_path="$1"
     local repo_root="$2"
@@ -1092,7 +1211,7 @@ else
 fi
 
 # Prune worktree refs that point to missing directories, in every visited repo.
-if ! $DRY_RUN && (( ${#VISITED_REPOS[@]} > 0 )); then
+if ! $DRY_RUN && ! $STRICT && (( ${#VISITED_REPOS[@]} > 0 )); then
     echo ""
     echo -e "${DIM}Running git worktree prune...${RESET}"
     for repo_root in "${VISITED_REPOS[@]}"; do

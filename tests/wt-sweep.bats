@@ -1564,3 +1564,194 @@ add_two_commit_worktree() {
   assert_contains "nests unmerged/dirty"
   [[ -f "$parent/.worktrees/child/vendor/lib.js" ]] || { echo "child's vendor/ deleted with its parent"; return 1; }
 }
+
+# ── --strict (unattended cleanup) ───────────────────────────────────────────────
+
+# strict_pr <slug> <state> <oid> — one PR row for claude/<slug>.
+strict_pr() {
+  printf 'claude/%s\t%s\t%s\t5\n' "$1" "$2" "$3" > "$HOME/prs.tsv"
+  export FAKE_GH_TSV="$HOME/prs.tsv"
+}
+
+strict_head() { git -C "$SCAN/repo/.worktrees/$1" rev-parse HEAD; }
+
+assert_kept() {
+  [[ -d "$SCAN/repo/.worktrees/$1" ]] || { echo "worktree $1 was removed"; return 1; }
+}
+
+@test "strict keeps a worktree whose branch has no PR" {
+  create_repo "$SCAN/repo"
+  add_diverged_worktree "$SCAN/repo" "w"
+  : > "$HOME/prs.tsv"
+  export FAKE_GH_TSV="$HOME/prs.tsv"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: no PR"
+  assert_kept w
+}
+
+@test "strict keeps a worktree when the PR lookup fails" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: "
+  assert_kept w
+}
+
+@test "strict keeps a worktree with an OPEN PR" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+  strict_pr w OPEN "$(strict_head w)"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: open PR"
+  assert_kept w
+}
+
+@test "strict removes a MERGED, clean worktree at the PR head without force and keeps the branch" {
+  create_repo "$SCAN/repo"
+  add_diverged_worktree "$SCAN/repo" "w"
+  strict_pr w MERGED "$(strict_head w)"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "remove (strict)"
+  [[ ! -d "$SCAN/repo/.worktrees/w" ]] || { echo "worktree kept"; return 1; }
+  git -C "$SCAN/repo" rev-parse --verify --quiet refs/heads/claude/w
+}
+
+@test "strict removes a CLOSED PR worktree whose HEAD is in origin main" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+  strict_pr w CLOSED 0000000000000000000000000000000000000000
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  [[ ! -d "$SCAN/repo/.worktrees/w" ]] || { echo "worktree kept"; return 1; }
+  git -C "$SCAN/repo" rev-parse --verify --quiet refs/heads/claude/w
+}
+
+@test "strict keeps a worktree with an untracked file" {
+  create_repo "$SCAN/repo"
+  add_diverged_worktree "$SCAN/repo" "w"
+  strict_pr w MERGED "$(strict_head w)"
+  echo scratch > "$SCAN/repo/.worktrees/w/new.txt"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: not clean"
+  assert_kept w
+}
+
+@test "strict keeps a worktree whose HEAD is not in main and is not the PR head" {
+  create_repo "$SCAN/repo"
+  add_diverged_worktree "$SCAN/repo" "w"
+  strict_pr w MERGED "$(git -C "$SCAN/repo" rev-parse HEAD)"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: HEAD"
+  assert_kept w
+}
+
+@test "strict keeps a worktree with a process cwd inside" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+  strict_pr w MERGED "$(strict_head w)"
+  ( cd "$SCAN/repo/.worktrees/w" && exec sleep 300 ) >/dev/null 2>&1 3>&- &
+  BG_PID=$!
+  local i
+  for i in $(seq 1 50); do
+    [[ "$(readlink "/proc/$BG_PID/cwd" 2>/dev/null)" == "$SCAN/repo/.worktrees/w" ]] && break
+    sleep 0.1
+  done
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: process cwd"
+  assert_kept w
+}
+
+@test "strict keeps a worktree locked by a live pid" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+  strict_pr w MERGED "$(strict_head w)"
+  sleep 300 >/dev/null 2>&1 3>&- &
+  BG_PID=$!
+  git -C "$SCAN/repo" worktree lock --reason "claude agent w (pid $BG_PID)" "$SCAN/repo/.worktrees/w"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: locked by live pid $BG_PID"
+  assert_kept w
+}
+
+@test "strict removes a worktree locked by a dead pid" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+  strict_pr w MERGED "$(strict_head w)"
+  sleep 0.1 &
+  local dead=$!
+  wait "$dead"
+  git -C "$SCAN/repo" worktree lock --reason "claude agent w (pid $dead)" "$SCAN/repo/.worktrees/w"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  [[ ! -d "$SCAN/repo/.worktrees/w" ]] || { echo "worktree kept"; return 1; }
+}
+
+@test "strict keeps a worktree locked without a pid" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+  strict_pr w MERGED "$(strict_head w)"
+  git -C "$SCAN/repo" worktree lock --reason "manual hold" "$SCAN/repo/.worktrees/w"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: locked"
+  assert_kept w
+}
+
+@test "strict with archive is an error" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+
+  run wt-sweep --auto --strict --archive --path "$SCAN"
+  [[ $status -ne 0 ]]
+  assert_contains "--strict cannot be combined with --archive"
+  assert_kept w
+}
+
+@test "strict without auto or dry-run is an error" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+
+  run wt-sweep --strict --path "$SCAN"
+  [[ $status -ne 0 ]]
+  assert_contains "--strict needs --auto or --dry-run"
+  assert_kept w
+}
+
+@test "dry-run strict reports the removal and changes nothing" {
+  create_repo "$SCAN/repo"
+  add_diverged_worktree "$SCAN/repo" "w"
+  strict_pr w MERGED "$(strict_head w)"
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "would remove (strict)"
+  assert_kept w
+}
+
+@test "auto without strict still removes a worktree that has no PR" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+
+  run wt-sweep --auto --path "$SCAN"
+  assert_success
+  [[ ! -d "$SCAN/repo/.worktrees/w" ]] || { echo "worktree kept"; return 1; }
+}
