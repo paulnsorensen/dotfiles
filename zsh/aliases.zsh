@@ -223,11 +223,6 @@ if command -v procs &>/dev/null; then
     alias ps='procs'
 fi
 
-# tokei - code statistics by language
-if command -v tokei &>/dev/null; then
-    alias loc='tokei'
-fi
-
 # cargo-nextest - faster parallel test runner
 if command -v cargo-nextest &>/dev/null; then
     alias cn='cargo nextest run'

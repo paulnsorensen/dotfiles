@@ -12,12 +12,10 @@
 #                every sync, not only in UPGRADE_MODE (dots up).
 
 packages:
-  - tinted-theming/tinted: { source: tap }
 
   # Core CLI not owned by the mise manifest
   - tree
   - htop
-  - tinty
   - watch
   - parallel                                  # GNU parallel — run shell jobs concurrently
   - gettext

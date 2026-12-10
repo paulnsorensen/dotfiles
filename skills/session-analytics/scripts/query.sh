@@ -85,7 +85,6 @@ case "$REPORT" in
                      WHEN bash_cmd LIKE '%cargo fmt%' THEN 'cargo fmt'
                      WHEN bash_cmd LIKE '%cargo nextest%' THEN 'cargo nextest'
                      WHEN bash_cmd LIKE '%just %' THEN 'just'
-                     WHEN bash_cmd LIKE '%tokei%' THEN 'tokei'
                      WHEN bash_cmd LIKE 'mkdir%' THEN 'mkdir'
                      WHEN bash_cmd LIKE '%git add%&&%git commit%' THEN 'git add+commit (use /commit)'
                      WHEN bash_cmd LIKE '%git commit%\$(%' THEN 'git commit heredoc (use /commit)'
