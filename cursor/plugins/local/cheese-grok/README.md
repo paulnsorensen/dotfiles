@@ -55,7 +55,7 @@ Cycle Shift+Tab in the Cursor agent input until "reader" appears in
 the mode list, or pick it from the modes dropdown. It locks
 `edit_file` / `write_file` / `mcp__tilth__tilth_write` and only allows
 read-only shell commands (`git log|status|diff|show|blame`, `ls`,
-`wc`, `cat`, `head`, `tail`, `tokei`, `jq`, `yq`, `fd`, `rg`, `tree`,
+`wc`, `cat`, `head`, `tail`, `jq`, `yq`, `fd`, `rg`, `tree`,
 `file`, `stat`).
 
 ## Source of truth

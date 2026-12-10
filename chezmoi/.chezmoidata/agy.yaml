@@ -83,7 +83,6 @@ agy:
         - "command(sha256sum)"
         - "command(sleep)"
         - "command(test)"
-        - "command(tokei)"
         - "command(touch)"
         - "command(uv run basedpyright)"
         - "command(uv run mypy)"

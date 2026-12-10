@@ -83,7 +83,10 @@ teardown() {
 
 @test "pre-commit hook is installed" {
     [[ "$PREK_AVAILABLE" == true ]] || skip "prek not installed"
-    [[ -f "$TEST_REPO/.git/hooks/pre-commit" ]]
+    # prek >= 0.6.1 on Git >= 2.54 registers the hook in Git config, not as
+    # a .git/hooks script. Accept either registration.
+    [[ -f "$TEST_REPO/.git/hooks/pre-commit" ]] ||
+        [[ "$(git -C "$TEST_REPO" config --local hook.prek-managed-pre-commit.event)" == pre-commit ]]
 }
 
 @test "pre-commit detects private keys" {

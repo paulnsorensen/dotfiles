@@ -14,10 +14,10 @@ CONFIG="$DOTFILES_DIR/chezmoi/dot_config/mise/config.toml"
     [[ $status -eq 0 ]]
 }
 
-@test "mise config pins exactly 53 tools (44 aqua + 2 core-plugin + 7 backend)" {
+@test "mise config pins exactly 52 tools (44 aqua + 2 core-plugin + 6 backend)" {
     run yq -p=toml -o=json '.tools | length' "$CONFIG"
     [[ $status -eq 0 ]]
-    [[ "$output" == "53" ]]
+    [[ "$output" == "52" ]]
 }
 
 @test "mise config has no rust entry: rustup owns the toolchains" {
@@ -113,8 +113,7 @@ tool_version() {
         'npm:yaml-language-server' \
         'npm:basedpyright' \
         'npm:t3' \
-        'cargo:eza' \
-        'cargo:tokei'; do
+        'cargo:eza'; do
         [[ "$(tool_version "$tool")" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
     done
 }

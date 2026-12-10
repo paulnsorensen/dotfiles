@@ -12,12 +12,10 @@
 #                every sync, not only in UPGRADE_MODE (dots up).
 
 packages:
-  - tinted-theming/tinted: { source: tap }
 
   # Core CLI not owned by the mise manifest
   - tree
   - htop
-  - tinty
   - watch
   - parallel                                  # GNU parallel — run shell jobs concurrently
   - gettext
@@ -61,7 +59,7 @@ packages:
 
   # AI harnesses not owned by mise
   # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
-  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.8.0", flags: ["--ignore-scripts"] }
+  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.9.0", flags: ["--ignore-scripts"] }
 
   # LSP servers not owned by mise
   # renovate: datasource=npm depName=@vtsls/language-server
