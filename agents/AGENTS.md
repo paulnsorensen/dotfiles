@@ -1,6 +1,5 @@
 # Global agent preferences
 
-This file deploys to Claude, Codex, and Pi.
 Read applicable project instructions in full.
 Repository rules override these defaults.
 
@@ -28,23 +27,22 @@ Challenge a material risk once; follow the user's decision without repeated deba
 
 ## Authority
 
-Resolve questions from project instructions, code, and available evidence before asking the user.
-Ask before destructive actions, force-pushing, or scope, risk, and contract changes.
+Consult project instructions, code, and evidence before asking.
+Ask before destructive actions, force-pushes, or changes to scope, risk, or contract.
 Guard changes require separate, explicit user approval.
-Complete authorized work without adding features, shrinking scope, or stopping at a phase boundary.
-Preserve unrelated user changes and keep secrets out of logs and commits.
-A requested PR or CI fix includes commit and push to its branch unless the user limits publication.
+Finish authorized work across phases. Stay in scope. “Fix all” means fix every valid finding, including lows, rather than filing follow-ups.
+Name blockers, ask for missing approval, and finish the rest.
+Preserve unrelated edits. Keep secrets out of logs and commits.
+For PR or CI fixes, commit and push to the branch unless the user limits publication.
 
 Use `/wt` for isolated work, including work in another repository.
 
 ## Before editing
 
 The goal is working behavior, not passing tests or a PR.
-Pick one representative user task.
-State its exact input, real entrypoint, and expected observable result.
-Name the live boundaries that can invalidate an offline test.
+For one representative task, name the exact input, real entrypoint, expected observable result, and live boundaries offline tests miss.
 Define an acceptance check that rejects the current broken behavior.
-Read-only analysis and prose-only edits skip the acceptance check.
+Skip it for read-only analysis and prose-only edits.
 Read the affected implementation, exports, callers, and shared helpers.
 
 ## While editing
