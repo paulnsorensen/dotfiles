@@ -32,7 +32,8 @@ Registry shapes consumed:
   - **Hook** (``hooks: {name: {event, script, shared_assets, matcher,
     timeout, harnesses, description}}``) — same name-keyed mapping shape.
   - **Skills** — two sources unioned: the external ``_registry.yaml``
-    (``sources: {OWNER/REPO: {description, pin, skills}}``) yields ``source:``
+    (``sources: {OWNER/REPO: {description, pin, skills, hosts}}``; a source
+    whose ``hosts:`` omit this machine is skipped) yields ``source:``
     items (one per explicitly-named skill, or one per repo when names are
     auto-discovered downstream), and the local ``skills/`` tree yields
     ``path:`` items for every ``<name>/SKILL.md`` present.
@@ -49,6 +50,8 @@ Registry shapes consumed:
 from __future__ import annotations
 
 import logging
+import os
+import socket
 import subprocess
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -494,6 +497,11 @@ def _expand_agents(
     return out
 
 
+def _current_host() -> str:
+    """Short hostname for ``hosts:`` filters; ``DOTFILES_HOSTNAME`` overrides."""
+    return os.environ.get("DOTFILES_HOSTNAME") or socket.gethostname().split(".")[0]
+
+
 def _expand_external_skills(
     path: Path, source_dir: str
 ) -> list[dict[str, Any]]:
@@ -511,6 +519,9 @@ def _expand_external_skills(
             body = {}  # bare `owner/repo:` → repo-level auto-discovery
         elif not isinstance(body, dict):
             continue  # malformed non-mapping body (typo) — skip, as MCP/hook readers do
+        hosts = _as_list(body.get("hosts"))
+        if hosts and _current_host() not in hosts:
+            continue  # host-scoped source; this machine is not listed
         if "harnesses" in body:
             _validate_explicit_harnesses(
                 body["harnesses"],

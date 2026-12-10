@@ -210,6 +210,16 @@ skill_flags() {
     fi
 }
 
+# A per-source `hosts:` list (short hostnames) limits a source to those
+# machines; absent means every machine. DOTFILES_HOSTNAME overrides the
+# detected host for tests.
+CURRENT_HOST="${DOTFILES_HOSTNAME:-$(hostname -s)}"
+source_host_excluded() {
+    local hosts
+    hosts=$(yq -r ".sources.\"$1\".hosts // [] | join(\" \")" "$REGISTRY_FILE")
+    [[ -n "$hosts" && " $hosts " != *" $CURRENT_HOST "* ]]
+}
+
 # Resolve the source's declarative skill set. Explicit lists are complete. A
 # wildcard source uses the checkout refreshed by the chezmoi assembly step.
 source_skill_names() {
@@ -401,6 +411,7 @@ reconcile_local_skills() {
     if [[ -f "$manifest" ]]; then
         local external="" repo names
         for repo in $SOURCES; do
+            source_host_excluded "$repo" && continue
             if ! names=$(source_skill_names "$repo"); then
                 echo -e "    ${YELLOW}Skipping retired local skill cleanup: cannot resolve skills for $repo${NC}" >&2
                 return 0
@@ -411,7 +422,7 @@ reconcile_local_skills() {
         local name
         while IFS= read -r name; do
             [[ -n "$name" ]] || continue
-            if printf '%s\n' ${current[@]+"${current[@]}"} | grep -Fxq "$name"; then
+            if grep -Fxq "$name" < <(printf '%s\n' ${current[@]+"${current[@]}"}); then
                 continue
             fi
             if grep -Fxq "$name" <<<"$external"; then
@@ -523,6 +534,11 @@ if [[ -z "$SOURCES" ]]; then
     echo -e "${YELLOW}No sources defined in registry.${NC}"
 elif ! $cache_hit; then
     for repo in $SOURCES; do
+        if source_host_excluded "$repo"; then
+            echo -e "${BLUE}Source:${NC} $repo (skipped: $CURRENT_HOST not listed in hosts)"
+            echo
+            continue
+        fi
         description=$(yq -r ".sources.\"$repo\".description // \"\"" "$REGISTRY_FILE")
         pin=$(yq -r ".sources.\"$repo\".pin // \"\"" "$REGISTRY_FILE")
 

@@ -376,3 +376,26 @@ def test_expand_external_skills_skip_non_mapping_source(repo):
     out = expand_registries(directive, root, _dotenv())
     sources = sorted({s["source"] for s in out["skills"] if "source" in s})
     assert sources == ["bare/repo", "good/repo"]
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("crabbot", ["any/repo", "gated/repo"]),
+        ("thishost", ["any/repo", "gated/repo"]),
+        ("laptop", ["any/repo"]),
+    ],
+)
+def test_expand_external_skills_hosts_filter(repo, monkeypatch, hostname, expected):
+    root, directive = repo
+    # A source with `hosts:` expands only on a listed short hostname. A
+    # source without `hosts:` expands on every machine.
+    (root / "skills" / "_registry.yaml").write_text(
+        "sources:\n"
+        "  gated/repo:\n    skills: [notify]\n    hosts: [crabbot, thishost]\n"
+        "  any/repo:\n    skills: [mold]\n"
+    )
+    monkeypatch.setenv("DOTFILES_HOSTNAME", hostname)
+    out = expand_registries(directive, root, _dotenv())
+    sources = sorted({s["source"] for s in out["skills"] if "source" in s})
+    assert sources == expected

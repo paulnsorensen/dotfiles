@@ -61,7 +61,7 @@ packages:
 
   # AI harnesses not owned by mise
   # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
-  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.7.0", flags: ["--ignore-scripts"] }
+  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.8.0", flags: ["--ignore-scripts"] }
 
   # LSP servers not owned by mise
   # renovate: datasource=npm depName=@vtsls/language-server
@@ -77,7 +77,7 @@ packages:
 
   # Linters
   # renovate: datasource=npm depName=eslint
-  - eslint: { source: npm, version: "10.15.0" }
+  - eslint: { source: npm, version: "10.16.0" }
   # renovate: datasource=npm depName=markdownlint-cli2
   - markdownlint-cli2: { source: npm, version: "0.24.2" }
   # renovate: datasource=npm depName=@withgraphite/graphite-cli
@@ -93,7 +93,7 @@ packages:
   # renovate: datasource=pypi depName=ruff
   - ruff: { source: uv, version: "0.17.6" } # Python linter (just lint-python)
   # renovate: datasource=pypi depName=check-jsonschema
-  - check-jsonschema: { source: uv, version: "0.39.0" }
+  - check-jsonschema: { source: uv, version: "0.40.0" }
   # renovate: datasource=git-refs depName=agentskills/agentskills
   - skills-ref: { source: uv, pkg: "git+https://github.com/agentskills/agentskills@main#subdirectory=skills-ref", rev: "38a2ff82958afee88dadf4831509e6f7e9d8ef4e" }
   # renovate: datasource=pypi depName=tavily-cli

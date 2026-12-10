@@ -413,6 +413,87 @@ YAML
     grep -q '^GIT_TERMINAL_PROMPT=0 args=clone' "$TEST_HOME/git-calls.log"
 }
 
+# A host-scoped source is skipped before any clone when the current short
+# hostname is not listed. The fake git logs every call and fails, so a
+# clone attempt shows up in the log and fails the vendor step.
+make_logging_fake_git() {
+    local fake_bin="$TEST_HOME/fake-git-bin"
+    mkdir -p "$fake_bin"
+    cat > "$fake_bin/git" <<'SH'
+#!/usr/bin/env bash
+printf 'args=%s\n' "$*" >> "$HOME/git-calls.log"
+exit 1
+SH
+    chmod +x "$fake_bin/git"
+    echo "$fake_bin"
+}
+
+@test "_cz_vendor_external_skills skips a source whose hosts: omit this host" {
+    export XDG_CACHE_HOME="$TEST_HOME/cache"
+    local fake_bin
+    fake_bin=$(make_logging_fake_git)
+    local registry="$TEST_HOME/registry.yaml"
+    cat > "$registry" <<'YAML'
+sources:
+  someorg/gated:
+    skills: [foo]
+    hosts: [otherhost]
+YAML
+
+    DOTFILES_HOSTNAME=thishost PATH="$fake_bin:$PATH" run _cz_vendor_external_skills "$registry" "$TEST_HOME/dst" claude
+    assert_success
+    [[ ! -f "$HOME/git-calls.log" ]] || ! grep -q 'someorg/gated' "$HOME/git-calls.log"
+    [[ ! -d "$XDG_CACHE_HOME/dotfiles/claude-skill-sources/someorg__gated" ]]
+}
+
+@test "_cz_vendor_external_skills clones a source whose hosts: list this host" {
+    export XDG_CACHE_HOME="$TEST_HOME/cache"
+    local fake_bin
+    fake_bin=$(make_logging_fake_git)
+    local registry="$TEST_HOME/registry.yaml"
+    cat > "$registry" <<'YAML'
+sources:
+  someorg/gated:
+    skills: [foo]
+    hosts: [otherhost, thishost]
+YAML
+
+    DOTFILES_HOSTNAME=thishost PATH="$fake_bin:$PATH" run _cz_vendor_external_skills "$registry" "$TEST_HOME/dst" claude
+    assert_failure
+    grep -q '^args=clone .*someorg/gated' "$HOME/git-calls.log"
+}
+
+@test "_cz_vendor_external_skills clones a source without hosts: on any host" {
+    export XDG_CACHE_HOME="$TEST_HOME/cache"
+    local fake_bin
+    fake_bin=$(make_logging_fake_git)
+    local registry="$TEST_HOME/registry.yaml"
+    cat > "$registry" <<'YAML'
+sources:
+  someorg/gated:
+    skills: [foo]
+    hosts: [otherhost]
+  someorg/open:
+    skills: [bar]
+YAML
+
+    DOTFILES_HOSTNAME=thishost PATH="$fake_bin:$PATH" run _cz_vendor_external_skills "$registry" "$TEST_HOME/dst" claude
+    assert_failure
+    grep -q '^args=clone .*someorg/open' "$HOME/git-calls.log"
+    ! grep -q 'someorg/gated' "$HOME/git-calls.log"
+
+    # The same source without hosts: is cloned on a different host too.
+    cat > "$registry" <<'YAML'
+sources:
+  someorg/open:
+    skills: [bar]
+YAML
+    rm -f "$HOME/git-calls.log"
+    DOTFILES_HOSTNAME=otherhost PATH="$fake_bin:$PATH" run _cz_vendor_external_skills "$registry" "$TEST_HOME/dst" claude
+    assert_failure
+    grep -q '^args=clone .*someorg/open' "$HOME/git-calls.log"
+}
+
 @test "_cz_vendor_external_skills refreshes a branch pin when the remote moves" {
     export XDG_CACHE_HOME="$TEST_HOME/cache"
 
@@ -1397,13 +1478,13 @@ TOML
     done
     [[ -f "$source_claude/exact_skills/exact_dummy-paulnsorensen__easy-cheese/SKILL.md" ]]
     # Local skills retain all reference and helper bytes.
-    local ci_skill_src="$REAL_DOTFILES_DIR/skills/ci-optimize"
-    local ci_skill_dst="$source_claude/exact_skills/exact_ci-optimize"
-    cmp "$ci_skill_src/SKILL.md" "$ci_skill_dst/SKILL.md"
-    for ref in "$ci_skill_src"/references/*.md; do
-        cmp "$ref" "$ci_skill_dst/exact_references/$(basename "$ref")"
+    local local_skill_src="$REAL_DOTFILES_DIR/skills/hill-climb"
+    local local_skill_dst="$source_claude/exact_skills/exact_hill-climb"
+    cmp "$local_skill_src/SKILL.md" "$local_skill_dst/SKILL.md"
+    for ref in "$local_skill_src"/references/*.md; do
+        cmp "$ref" "$local_skill_dst/exact_references/$(basename "$ref")"
     done
-    cmp "$ci_skill_src/scripts/ci_optimize.py" "$ci_skill_dst/exact_scripts/executable_ci_optimize.py"
+    cmp "$local_skill_src/scripts/ratchet.py" "$local_skill_dst/exact_scripts/executable_ratchet.py"
     grep -q '^name: whey-drainer$' "$source_claude/exact_agents/whey-drainer.md"
     grep -q '^model: haiku$' "$source_claude/exact_agents/whey-drainer.md"
     [[ -f "$source_claude/exact_hooks/executable_git-guard.sh" ]]

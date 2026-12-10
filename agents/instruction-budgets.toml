@@ -24,8 +24,19 @@ max_tokens = 600
 # 960: sub-agent tilth routing, hallouminate corpus, and jq null-guard rules;
 # 10-day hallouminate analytics showed hook blocks on 57 of 86 Read calls and
 # 6 of 11 corpus-less backlinks failures (2026-11-21).
+# 990: no-restatement, paragraph, and noun-cluster rules for succinct output
+# (2026-12-06).
+# 1040: four reader-focused rules replace the paragraph limit, because a length
+# limit does not make text clear (2026-12-06).
+# 1080: worktree-corpus and unconfigured-repo grounding rules; 121 flat-corpus
+# ground calls from a worktree missed its pages, and 11 unconfigured-repo errors
+# repeated in 2 of 3 sessions (2026-12-06).
+# 1210: Anthropic's clear-writing text for Claude Fable 5.2 replaces the hard
+# sentence and noun-cluster limits; two blind judges ranked it first in 7 of 12
+# rankings against two shorter wordings (2026-12-06).
+# 1220: the rule to batch independent reads and searches per turn (2026-12-06).
 path = "agents/AGENTS.md"
-max_tokens = 960
+max_tokens = 1220
 
 [[source]]
 # 520: PR #1051 added section-read and coder re-dispatch rules (2026-09-24).
@@ -56,6 +67,7 @@ max_tokens = 900
 [[source]]
 path = "profiles/oss-docs/CLAUDE.md"
 max_tokens = 600
+
 [[source]]
 path = "profiles/mgmt/CLAUDE.md"
 max_tokens = 600
@@ -111,12 +123,14 @@ max_tokens = 200
 # Families budget every file matching a glob, so adding or deleting a member
 # needs no edit here. `overrides` pins named members to their own fixed
 # ceiling; an override whose file no longer exists is ignored.
+
 [[family]]
 glob = "skills/*/SKILL.md"
 max_tokens = 5000
 
 # Follow-up shrink target: xray sits above the family cap today. Trim it under
 # 5000 tokens, then delete this override.
+
 [family.overrides]
 "skills/xray/SKILL.md" = 5800
 
@@ -126,15 +140,19 @@ max_tokens = 5000
 # 1320: the agents/AGENTS.md raise to 750 (2026-10-16).
 # 1420: the agents/AGENTS.md raise to 850 (2026-10-24).
 # 1540: the agents/AGENTS.md raise to 960 (2026-11-21).
+# 1550: the agents/AGENTS.md raise to 1040 (2026-12-06).
+# 1650: the agents/AGENTS.md raise to 1080 and the preamble grounding rule (2026-12-06).
+# 1780: the agents/AGENTS.md raise to 1210 (2026-12-06).
+# 1790: the agents/AGENTS.md raise to 1220 (2026-12-06).
 [[stack]]
 name = "global_codex"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1540
+max_tokens = 1790
 
 [[stack]]
 name = "global_claude"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1540
+max_tokens = 1790
 
 [[stack]]
 name = "repo_codex"
@@ -159,10 +177,16 @@ max_tokens = 500
 # 900: global AGENTS.md acceptance-check lifecycle rules (2026-10-14).
 # 960: global AGENTS.md eatmydata rules (2026-10-24).
 # 1075: global AGENTS.md sub-agent tool rules (2026-11-21).
+# 1105: global AGENTS.md succinct-output rules (2026-12-06).
+# 1155: global AGENTS.md reader-focused rules (2026-12-06).
+# 1195: global AGENTS.md grounding rules (2026-12-06).
+# 1325: global AGENTS.md clear-writing text (2026-12-06).
+# 1330: global AGENTS.md batch-reads rule (2026-12-06).
+# 1335: global AGENTS.md rule to use `/wt` for work in another repository (2026-12-07).
 [[stack]]
 name = "pi"
 sources = ["agents/AGENTS.md", "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md"]
-max_tokens = 1075
+max_tokens = 1335
 
 [[stack]]
 name = "copilot_coding_max"

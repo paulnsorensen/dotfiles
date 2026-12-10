@@ -20,7 +20,6 @@ sync-orchestrator.bats	10.20
 dots.bats	9.88
 wt-sweep.bats	8.75
 claude-settings.bats	8.75
-ci-optimize.bats	8.45
 sensitive-file-guard.bats	7.82
 skills-external.bats	7.78
 turn-budget-guard.bats	7.40

@@ -34,6 +34,8 @@ The preamble replaces only the parent's system prompt.
 Sub-agents load their definition body and the agents doc, but not the preamble.
 Thus the agents doc owns one short `## Tools` block for sub-agents.
 The block covers tilth file routing, an explicit hallouminate `corpus`, and `jq` null guards.
+Two grounding rules join it: pass `repo:<name>:wiki` in a repository with its own wiki, and stop grounding after `hallouminate: not configured for this repo`.
+The agents-doc instruction budget rose to 1000 tokens to hold them.
 Other surfaces refer to that block; do not copy it into agent bodies or skills.
 Explore and Plan set `omitClaudeMd: true`, so their bodies keep their own tilth lines.
 The block names Claude and Codex because Pi and OpenCode use native file tools.[^subagent-tools]
@@ -50,6 +52,18 @@ It replaces `/worktree`, whose checkout-and-`cd` procedure does not create an is
 The `wt` checkout helper and `ccw` Claude launcher remain available.
 The shared pointer reaches Pi, which does not load the execution preamble.[^worktree-session]
 
+The pointer also covers work in another repository (2026-12-07).
+A session guard limits writes to the session's own checkout.
+The T3 tool rules start a new thread only when the user asks.
+Thus a crabbot session that had to change dotfiles stopped and asked the operator.
+The operator decided that cross-repository work always goes through `/wt`.
+The global rule names only `/wt`; the skill owns the route, so the rule does not go stale when routes change.
+In T3, `/wt` treats that standing rule as the user's request for a new conversation and does not ask first.
+It launches a thread in the target project from the remote default branch.
+It does not use `delegate_task` worktree isolation, because that isolation starts from the parent's commit in the wrong repository.
+The Claude Desktop route still asks, because a proposal card cannot name a repository.
+The one-line rule fits the `agents/AGENTS.md` and global stack ceilings; only the Pi stack ceiling rose, to 1335.[^cross-repo-wt]
+
 Offline `/wt` eval cases must name their case-local synthetic capability and Git observations in the case request.
 The evaluator sends only the case request; it does not list the staged fixture files.
 Without named observations, a model can treat absent T3 tools in the evaluator as real scenario incapability.
@@ -60,7 +74,8 @@ These offline cases do not prove live launch, permission verification, or dirty-
 Production policy and test guards do not change for them.
 A previous validation run used an unreferenced fixture file and no hashes, so its result is confounded.
 
-[^worktree-session]: `agents/AGENTS.md:27`; `skills/wt/SKILL.md`; `skills/wt/references/`; operator decision on 2026-11-01; renamed from `worktree-session` on 2026-11-21.
+[^worktree-session]: `agents/AGENTS.md` (Authority); `skills/wt/SKILL.md`; `skills/wt/references/`; operator decision on 2026-11-01; renamed from `worktree-session` on 2026-11-21.
+[^cross-repo-wt]: `agents/AGENTS.md` (Authority); `agents/instruction-budgets.toml`; `skills/wt/references/t3.md` (Work in another repository); `skills/wt/references/claude-desktop.md`; `skills/wt/evals/evals.json` case 28; operator decision on 2026-12-07.
 [^worktree-session-evals]: `skills/wt/evals/evals.json`; `skills/wt/SKILL.md:59-70`; installed skillz `_candidate.stage_task` and `_evaluator._prompt`; skillz `references/eval-formats.md:44` and its experiments reference require named fixture paths.
 
 *Source: worktree-session eval-fixture repair session · Updated: 2026-11-01*
@@ -102,6 +117,42 @@ The `eatmydata` wrapper treats its first argument as the program, so `eatmydata 
 The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stacks to match.
 
 [^eatmydata]: `agents/AGENTS.md` (While editing); `agents/instruction-budgets.toml`.
+
+## Output rules for succinct and clear text (2026-12-06)
+
+`agents/AGENTS.md` § Communication holds one rule for succinct output and Anthropic's text for clear output.
+The succinct rule forbids a restated request, step narration, and a closing summary.
+The clear text is the `# Communicating clearly` text from Anthropic's guide for Claude Fable 5.2, with one sentence on each line.[^fable-prompting]
+It tells the model to write for an intelligent reader who has not seen the tool calls, the reasoning, or the files.
+It forbids a term that the model made up during the work, and it asks for STE100 style "mostly".
+Two more lines apply the style to comments, commits, and specifications, and exclude code identifiers and quoted material.
+
+The hard limits are gone: 20 and 25 words for a sentence, one instruction for each sentence, and three words for a noun cluster.
+The guide says that Fable 5.2 follows such limits closely, so they can make its prose choppy.
+The guide says to remove them before the clear text goes in.
+The repository `AGENTS.md` § Writing style restated the sentence limits, so it now points to the global doc.
+The OMP addendum keeps its own Communication block with the limits, because no test covered OMP.
+
+A live comparison on 2026-12-06 gave three prompts to Claude Code 2.1.337 and codex-cli 0.166.0 for each of three wordings.
+The first wording was the merged text of PR #1763: five short reader rules with the hard limits.
+The second wording was a short paraphrase of Anthropic's text without the hard limits.
+The third wording was Anthropic's text.
+Two fresh-context judges, one on Opus and one on Fable, ranked the unlabeled answers for a reader who did not see the work.
+Anthropic's text took first place in 7 of 12 rankings, the paraphrase in 3, and the merged text in 2.
+The mean rank was 1.58 for Anthropic's text, 2.08 for the paraphrase, and 2.33 for the merged text.
+Each margin was slight and each answer is one sample, so the result shows a direction and is not a proof.[^output-rules]
+
+Two earlier rules did not help.
+A paragraph limit of six sentences did not make text clear.
+A rule to give the reason with each claim made Codex add "because" to almost every bullet, and both judges marked that pattern as a defect.
+
+The text costs 209 tokens more than the doc before PR #1763.
+The `agents/AGENTS.md` ceiling rises from 1080 to 1210.
+The global Claude and Codex stack ceilings rise from 1650 to 1780, and the Pi stack ceiling rises from 1195 to 1325.
+Codex also sets `model_verbosity`; see [[harnesses/codex]].
+
+[^output-rules]: `agents/AGENTS.md` (Communication); `AGENTS.md` (Writing style); `agents/instruction-budgets.toml`.
+[^fable-prompting]: Anthropic, “Prompting Claude Fable 5.2.” <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2> (fetched 2026-12-06).
 
 ## Facts moved out of the agents doc (still true, just not standing context)
 

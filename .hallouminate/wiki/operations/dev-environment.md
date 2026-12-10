@@ -51,17 +51,14 @@ skhd is removed from this repo and this machine. The `skhdrc` was an empty skele
 
 ## CodeRabbit configuration review
 
-Use the local `coderabbit` skill for repository configuration audits and requested setup changes.
+Use the `config-review-bot` skill for repository configuration audits and requested setup changes.
+`paulnsorensen/git-gouda` ships it; the local `coderabbit` skill is retired (2026-11-29).[^coderabbit-gouda]
 The official CodeRabbit skills cover CLI code reviews and bot-thread fixes, not this configuration-audit workflow.[^coderabbit-skills]
-The local skill keeps audit mode read-only and checks current product documentation instead of copying one repository preset.[^coderabbit-local]
+The skill keeps audit mode read-only and confirms defaults in current product documentation.[^coderabbit-gouda]
 
-Claude deploys the selected local skill through `dots sync`.
-Codex uses the Skills CLI copy under `~/.agents/skills`; chezmoi intentionally excludes that cache.[^coderabbit-deploy]
-Refresh the Codex copy after changing this local source:
-
-```sh
-npx --yes skills add <checkout> --skill coderabbit --agent codex -g --copy -y
-```
+`dots sync` vendors the skill for Claude and OMP through chezmoi assembly.
+The same sync refreshes the Skills CLI copy under `~/.agents/skills` for the other harnesses; chezmoi intentionally excludes that cache.[^coderabbit-deploy]
+No manual `npx skills add` step is necessary.
 
 Retiring Copilot review does not establish that its instruction files are inactive.
 CodeRabbit detects `.github/instructions/*.instructions.md` and `AGENTS.md`; actual application also depends on guideline scope and mappings.[^coderabbit-guidelines]
@@ -72,7 +69,7 @@ PR 967 has a successful status while its bot comment reports a review-capacity l
 Check completed-review evidence for the exact commit before relying on a replacement reviewer.
 
 [^coderabbit-skills]: <https://github.com/coderabbitai/skills/tree/main/skills>
-[^coderabbit-local]: skills/coderabbit/SKILL.md
+[^coderabbit-gouda]: `skills/_registry.yaml`, `paulnsorensen/git-gouda` source; the `config-review-bot` skill definition in that repository.
 [^coderabbit-guidelines]: <https://docs.coderabbit.ai/knowledge-base/code-guidelines>
 [^coderabbit-limit]: <https://github.com/paulnsorensen/dotfiles/pull/967#issuecomment-5644530712>
-[^coderabbit-deploy]: chezmoi/.chezmoiignore:19-24; .sync-lib.sh:592-603; verified Skills CLI deployment and byte comparison on 2026-09-12.
+[^coderabbit-deploy]: `skills/_registry.yaml:1-5`; `.sync-lib.sh`, `_cz_vendor_external_skills`; `chezmoi/lib/install-external.sh`; `chezmoi/.chezmoiignore:19-24`.

@@ -3,9 +3,12 @@
 The measurement helper keeps CI wait separate from local command timing.
 A local speedup cannot establish a shorter CI wait.[^cli]
 
+`paulnsorensen/git-gouda` owns the `ci-optimize` and `build-optimize` skills and the helper.
+This repository vendors them through `skills/_registry.yaml` and keeps no local copy.[^gouda]
+
 ## Import-only boundary
 
-`skills/ci-optimize/scripts/ci_optimize.py` imports captures; it does not run benchmarks or call GitHub.
+The `ci-optimize` helper, `scripts/ci_optimize.py`, imports captures; it does not run benchmarks or call GitHub.
 Existing tools collect evidence under the user's command and credential policy.
 This boundary keeps deterministic arithmetic separate from source edits and remote actions.[^cli]
 
@@ -58,11 +61,13 @@ The pressure test confirms that the skill leaves source unchanged before plan ap
 It also rejects faster CI results when required coverage or its artifact disappears.
 This protects the validation contract rather than accepting any smaller number.[^skill]
 
-Claude selects the local skill through `claude.skills`.
-Its frontmatter uses the repository's `sonnet` / `medium` route.
-The generic skill validator rejects these host fields; the repository's model-effort tests define the applicable contract.[^routing]
+The local `ci-optimize` and `build-optimize` copies are retired (2026-11-29).
+`dots sync` vendors both skills from `paulnsorensen/git-gouda`.[^gouda]
+While both copies existed, the assembler copied local files first and vendored files over them.
+The deployed skill was a per-file mix: vendored files won, and local-only files survived.[^gouda]
+
 The assembler retains nested directories and executable file attributes.
-Thus, the helper becomes `exact_scripts/executable_ci_optimize.py` in source state.
+Thus, `skills/hill-climb/scripts/ratchet.py` becomes `exact_scripts/executable_ratchet.py` in source state.
 Byte tests must use encoded source names, not deployed target names.[^assembly]
 
 OMP and profile paths consume local skills through their own assembly paths.[^assembly]
@@ -81,20 +86,20 @@ This order prevents a circular prerequisite that requires the result before the 
 
 ## Repository gates
 
-The Bats wrapper includes helper unit tests in the existing test gate.
-The Python lint recipe checks both the helper and its tests.
-No repository verification command changes its name or adopts implicit autofix.[^gates]
+This repository no longer tests or lints the helper.
+The Bats wrapper, the Python unit suite, and both `lint-python` path entries left with the local skill on 2026-11-29.
+Git-gouda PR #17 moves the unit suite to `.github/scripts/ci_optimize_tests/` in `paulnsorensen/git-gouda`.[^gates]
 
 Related: [[just-check-read-only-gate]] records why generic task-runner defaults cannot replace this repository's verification policy.
 
-[^cli]: `skills/ci-optimize/scripts/ci_optimize.py`, `ci`, `local`, and `compare` commands.
+[^cli]: `scripts/ci_optimize.py` in the git-gouda `ci-optimize` skill; `ci`, `local`, and `compare` commands.
 [^attempts]: [GitHub attempt jobs endpoint](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt); [GitHub run attempt endpoint](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt).
-[^tests]: `tests/ci_optimize/` exercises the CLI data and comparison contracts.
-[^skill]: `skills/ci-optimize/SKILL.md`; approval and validation-equivalence pressure scenarios, 2026-09-08.
-[^routing]: `tests/agent-skill-model-effort.bats`, selected non-inline skill tests; `skills/harness-doctor/SKILL.md`, existing routing convention.
+[^tests]: The helper unit suite in `paulnsorensen/git-gouda` exercises the CLI data and comparison contracts.
+[^skill]: The `ci-optimize` skill definition in `paulnsorensen/git-gouda`; approval and validation-equivalence pressure scenarios, 2026-09-08.
+[^gouda]: `skills/_registry.yaml`, `paulnsorensen/git-gouda` source; `.sync-lib.sh`, `_cz_copy_encoded` and `_cz_vendor_external_skills`.
 [^assembly]: `.sync-lib.sh`, `_cz_encode_name` and `sync_claude_chezmoi_sources`; `tests/chezmoi-wiring.bats`, assembled payload test.
 [^local-deploy]: `chezmoi/lib/install-external.sh`; `tests/skills-external.bats`; [PR #965](https://github.com/paulnsorensen/dotfiles/pull/965).
-[^local-skill]: `skills/build-optimize/SKILL.md`; `skills/ci-optimize/SKILL.md`; baseline pressure evaluation, 2026-09-12.
-[^gates]: `tests/ci-optimize.bats`; `justfile`, `lint-python` and `check` recipes.
+[^local-skill]: The `build-optimize` and `ci-optimize` skill definitions in `paulnsorensen/git-gouda`; baseline pressure evaluation, 2026-09-12.
+[^gates]: [git-gouda PR #17](https://github.com/paulnsorensen/git-gouda/pull/17); `justfile`, `lint-python` recipe.
 
-*Source: approved ci-optimize implementation contract and endpoint verification · Updated: 2026-09-12 · Supersedes: none*
+*Source: approved ci-optimize implementation contract and endpoint verification · Updated: 2026-11-29 · Supersedes: none*

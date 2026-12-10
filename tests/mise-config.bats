@@ -104,7 +104,7 @@ tool_version() {
     # `mise upgrade --bump` skips it with a warning and exits 0.
     local pins line
     pins=$(yq -p=toml -o=json '.tools | to_entries | map(select(.key | test("^aqua:")))' "$CONFIG" |
-        jq -r '.[] | "\(.key)=\(.value)"')
+        jq -r '.[]? | "\(.key)=\(.value.version? // .value)"')
     [[ -n "$pins" ]]
     while IFS= read -r line; do
         case "${line#*=}" in

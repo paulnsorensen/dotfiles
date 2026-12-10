@@ -379,7 +379,7 @@ function wikiPrompt(sq) {
     '',
     'Method:',
     '1. Call the hallouminate MCP tool list_corpora to see the available wikis. Prefer the repo:<name>:wiki corpus for the repository you are in.',
-    '2. Call hallouminate ground with a focused query; inspect the ranked chunks (path, heading_path, line_range, snippet).',
+    '2. Call hallouminate ground with a focused query. Pass the corpus from step 1 on every call. Set top_files: 3, chunks_per_file: 1, snippet_chars: 400. The docs map is ordered by path, not by rank: rank the hits by score. Then inspect path, heading_path, line_range, and snippet.',
     '3. Before quoting any chunk, call hallouminate read_markdown (line_numbers: true) on it to confirm the exact text and line range.',
     '4. If the wiki does not cover this, record it as a gap — do NOT invent. If the sub-question is really about an external library/API, say so as a gap so the web route can own it.',
     '',
