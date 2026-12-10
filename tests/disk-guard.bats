@@ -74,7 +74,7 @@ make_repo() {
     run "$DISK_GUARD" run --dry-run
     [ "$status" -eq 0 ]
     grep -qx 'bin-doctor clean --dry-run' "$CALLS"
-    grep -qx 'wt-sweep --dry-run --strict' "$CALLS"
+    grep -qx "wt-sweep --dry-run --strict --path $T/repo" "$CALLS"
     [[ "$output" == *"$WT/.nx/cache"* ]]
     [ -f "$WT/.nx/cache/blob" ]
     [ -f "$WT/.nx/workspace-data/blob" ]
@@ -84,7 +84,7 @@ make_repo() {
     run "$DISK_GUARD" run
     [ "$status" -eq 0 ]
     grep -qx 'bin-doctor clean' "$CALLS"
-    grep -qx 'wt-sweep --auto --strict' "$CALLS"
+    grep -qx "wt-sweep --auto --strict --path $T/repo" "$CALLS"
     [ ! -e "$WT/.nx/cache" ]
     [ ! -e "$WT/.nx/workspace-data" ]
 }
@@ -114,7 +114,7 @@ make_repo() {
 @test "run goes on after a failed step" {
     stub bin-doctor 'exit 1'
     run "$DISK_GUARD" run
-    grep -qx 'wt-sweep --auto --strict' "$CALLS"
+    grep -qx "wt-sweep --auto --strict --path $T/repo" "$CALLS"
     [ ! -e "$WT/.nx/cache" ]
 }
 
@@ -136,6 +136,12 @@ make_repo() {
     [ ! -e "$STATE/daemon.pid" ]
 }
 
+# wait_pid — wait until the daemon writes its pid file, then print the pid.
+wait_pid() {
+    for _ in $(seq 50); do [ -s "$STATE/daemon.pid" ] && break; sleep 0.1; done
+    cat "$STATE/daemon.pid"
+}
+
 @test "ensure starts one daemon and a second ensure keeps it" {
     stub uname 'echo Linux'
     stub systemctl 'exit 1'
@@ -143,13 +149,26 @@ make_repo() {
     run "$DISK_GUARD" ensure
     [ "$status" -eq 0 ]
     [ -z "$output" ]
-    [ -s "$STATE/daemon.pid" ]
-    pid="$(cat "$STATE/daemon.pid")"
+    pid="$(wait_pid)"
+    [ -n "$pid" ]
     run "$DISK_GUARD" ensure
     [ -z "$output" ]
+    sleep 0.5
     [ "$(cat "$STATE/daemon.pid")" = "$pid" ]
     kill -0 "$pid"
     [ "$(pgrep -fc "$DISK_GUARD daemon")" -eq 1 ]
+}
+
+@test "concurrent ensure calls leave one daemon" {
+    stub uname 'echo Linux'
+    stub systemctl 'exit 1'
+    export DISK_GUARD_CHECK_INTERVAL=60 DISK_GUARD_RUN_INTERVAL=1000
+    for _ in 1 2 3 4 5; do "$DISK_GUARD" ensure & done
+    wait
+    pid="$(wait_pid)"
+    sleep 0.5
+    [ "$(pgrep -fc "$DISK_GUARD daemon")" -eq 1 ]
+    kill -0 "$pid"
 }
 
 @test "ensure replaces a stale pid file" {
@@ -159,9 +178,22 @@ make_repo() {
     mkdir -p "$STATE"
     echo 1 > "$STATE/daemon.pid"
     run "$DISK_GUARD" ensure
+    for _ in $(seq 50); do [ "$(cat "$STATE/daemon.pid")" != 1 ] && break; sleep 0.1; done
     pid="$(cat "$STATE/daemon.pid")"
     [ "$pid" != 1 ]
     kill -0 "$pid"
+}
+
+@test "a second daemon exits while the first holds the lock" {
+    export DISK_GUARD_CHECK_INTERVAL=60 DISK_GUARD_RUN_INTERVAL=1000
+    "$DISK_GUARD" daemon </dev/null >/dev/null 2>&1 &
+    first=$!
+    for _ in $(seq 50); do [ -s "$STATE/daemon.pid" ] && break; sleep 0.1; done
+    [ "$(cat "$STATE/daemon.pid")" = "$first" ]
+    DISK_GUARD_ONCE=1 run timeout 5 "$DISK_GUARD" daemon
+    kill "$first" 2>/dev/null || true
+    [ "$status" -eq 0 ]
+    [ "$(cat "$STATE/daemon.pid")" = "$first" ]
 }
 
 @test "daemon caps the log at 1 MB" {

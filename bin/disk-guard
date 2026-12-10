@@ -23,6 +23,7 @@ CHECK_INTERVAL="${DISK_GUARD_CHECK_INTERVAL:-1800}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/disk-guard"
 LOG_FILE="$STATE_DIR/disk-guard.log"
 PID_FILE="$STATE_DIR/daemon.pid"
+LOCK_FILE="$STATE_DIR/daemon.lock"
 STAMP_FILE="$STATE_DIR/last-run"
 LOG_MAX=1048576
 WARN_AT=85
@@ -121,7 +122,14 @@ do_run() {
     fi
     bin-doctor "${clean[@]}" </dev/null || log "bin-doctor clean failed"
     prune_nx "$dry_run" || log "nx prune failed"
-    wt-sweep "${sweep[@]}" </dev/null || log "wt-sweep failed"
+    # wt-sweep scans ~/Dev without following links, so give it each repo.
+    local repo
+    local -a repos
+    IFS=: read -ra repos <<< "$REPOS"
+    for repo in "${repos[@]}"; do
+        [[ -d "$repo" ]] || continue
+        wt-sweep "${sweep[@]}" --path "$repo" </dev/null || log "wt-sweep failed for $repo"
+    done
     return 0
 }
 
@@ -135,6 +143,9 @@ rotate_log() {
 
 do_daemon() {
     mkdir -p "$STATE_DIR"
+    # One daemon only: the lock stays held until this process exits.
+    exec 9>"$LOCK_FILE"
+    flock -n 9 || return 0
     echo $$ > "$PID_FILE"
     local now last
     while :; do
@@ -152,24 +163,14 @@ do_daemon() {
     done
 }
 
-# is_daemon <pid> — succeed when the pid runs `disk-guard daemon`.
-is_daemon() {
-    local cmdline
-    cmdline="$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)" || return 1
-    [[ "$cmdline" == *disk-guard\ daemon* ]]
-}
-
 do_ensure() {
     [[ "$(uname)" == Darwin ]] && return 0
     systemctl --user show-environment >/dev/null 2>&1 && return 0
     mkdir -p "$STATE_DIR"
-    local pid
-    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-    if [[ "$pid" =~ ^[0-9]+$ ]] && is_daemon "$pid"; then
-        return 0
-    fi
+    # A held lock means a daemon runs. Shells that start at the same time can
+    # each spawn one; the daemon that loses the lock exits at once.
+    flock -n "$LOCK_FILE" true 2>/dev/null || return 0
     setsid nohup "$SELF" daemon </dev/null >/dev/null 2>&1 &
-    echo $! > "$PID_FILE"
     disown 2>/dev/null || true
     return 0
 }
