@@ -439,7 +439,7 @@ run_sync() {
     )
     local migrated=(
         jq yq fzf gh shellcheck bats-core ripgrep fd eza bat glow ast-grep
-        git-delta git-lfs tmux prek zoxide atuin bottom dust procs tokei yazi
+        git-delta git-lfs tmux prek zoxide atuin bottom dust procs yazi
         difftastic mergiraf lazygit git-town sesh just chezmoi duckdb node bun
         sd vhs sccache cargo-nextest protobuf uv rustup
         rust-analyzer cargo-llvm-cov bash-language-server yaml-language-server

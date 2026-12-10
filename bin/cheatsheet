@@ -128,7 +128,6 @@ print_cheatsheet() {
     row "top"                 "btm (bottom)"
     row "du"                  "dust"
     row "ps"                  "procs"
-    row "loc"                 "tokei (code stats)"
     row "uuidg"               "UUID -> clipboard"
     row "c"                   "code -r . (VS Code)"
 

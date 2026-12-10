@@ -63,7 +63,6 @@ settings:
     - Bash(cargo fmt:*)
     - Bash(cargo nextest:*)
     - Bash(just:*)
-    - Bash(tokei:*)
     - Bash(node:*)
     - Bash(duckdb:*)
     - Bash(python3:*)

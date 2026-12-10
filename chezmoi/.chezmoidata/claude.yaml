@@ -286,7 +286,6 @@ claude:
       - "Bash(sleep:*)"
       - "Bash(tail:*)"
       - "Bash(test:*)"
-      - "Bash(tokei:*)"
       - "Bash(touch:*)"
       - "Bash(uv:*)"
       - "Bash(uv run basedpyright:*)"

@@ -54,12 +54,11 @@ Run in parallel where possible:
 
 1. `git log --oneline -10 && git status` — recent activity, branch state.
 2. `mcp__tilth__tilth_list` for the top-level directory tree (per-dir token
-   rollups give an instant size/shape read) and
+   rollups give an instant size/shape read, standing in for a LOC count) and
    `mcp__serena__get_symbols_overview` on the top source dirs.
 3. Read `README.md`, the primary manifest (`package.json` / `pyproject.toml` /
    `go.mod` / `Cargo.toml` / `pom.xml`), and any `AGENTS.md` / `CLAUDE.md` /
    `.cursor/rules/` at the repo root.
-4. `tokei` for a rough LOC-per-language breakdown.
 
 Output a **5-bullet "first impressions"** summary and ask the user:
 *"Scope looks like X. Proceed with full four-pillar grok, or focus on

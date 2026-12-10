@@ -31,7 +31,7 @@ cargo vs bazel) so the output references what the project actually uses.
 - **Operational rules.** Skill-over-bash delegation (`cheez-search` over
   `grep`, `cheez-read` over `cat`, `cheez-write` over `sed`, `jq`/`yq`
   over inline `python3 -c`, `gh` over raw GitHub API), CLI tools
-  (jq/yq/tokei/duckdb), agent permission model (bypassPermissions ≠ Bash
+  (jq/yq/duckdb), agent permission model (bypassPermissions ≠ Bash
   bypass), agent nesting limits. These apply in any repo.
 - **Build system rules.** "Fix the version, don't restructure the build"
   — this is hard-won and applies to any project's deps.
