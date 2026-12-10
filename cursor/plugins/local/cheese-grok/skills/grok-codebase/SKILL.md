@@ -19,8 +19,8 @@ answer "what breaks if I change X" without re-checking. You will work the
 ## Hard rules (read first, no skipping)
 
 1. **Structural tools before raw reads.** Start with
-   `mcp__tilth__tilth_list` for the directory tree (token rollups per dir
-   give an instant size/shape read), then prefer
+   `mcp__tilth__tilth_read` on the repository root to list its immediate
+   entries. Then prefer
    `mcp__serena__get_symbols_overview`, `mcp__tilth__tilth_read`
    (outline mode), and `mcp__tilth__tilth_grok` over reading whole files.
    Whole-file `read_file` is a last resort for non-code files (README,
@@ -53,9 +53,11 @@ Goal: enough context to confirm scope with the user.
 Run in parallel where possible:
 
 1. `git log --oneline -10 && git status` — recent activity, branch state.
-2. `mcp__tilth__tilth_list` for the top-level directory tree (per-dir token
-   rollups give an instant size/shape read, standing in for a LOC count) and
-   `mcp__serena__get_symbols_overview` on the top source dirs.
+2. Call `mcp__tilth__tilth_read` with the absolute checkout path as `cwd`
+   and `["."]` as `paths`. Add source directories to `paths` to inspect them.
+   Each directory view lists immediate entries, with token estimates for files
+   but no recursive totals. Then use `mcp__serena__get_symbols_overview` on the
+   top source directories.
 3. Read `README.md`, the primary manifest (`package.json` / `pyproject.toml` /
    `go.mod` / `Cargo.toml` / `pom.xml`), and any `AGENTS.md` / `CLAUDE.md` /
    `.cursor/rules/` at the repo root.
@@ -71,10 +73,9 @@ Output a **5-bullet "first impressions"** summary and ask the user:
 
 Workflow:
 
-1. `mcp__tilth__tilth_list` over the source tree — the directory layout and
-   per-dir token rollups are the closest quick proxy for a C4 Component
-   diagram. Cross-check against the module boundaries the manifest declares
-   (step 3).
+1. Read the source directories with `mcp__tilth__tilth_read`. Use their
+   layout to sketch a C4 Component diagram. Check its boundaries against the
+   modules declared in the manifest (step 3).
 2. For each top-level source directory:
    `mcp__serena__get_symbols_overview(relative_path=<dir>)`.
 3. **TS/JS specifically:** read `package.json` `workspaces`, `exports`, and
@@ -101,7 +102,9 @@ Workflow (TS/JS-first; other stacks in `GUIDE.md §6`):
 1. `package.json` → `main`, `module`, `bin`, `scripts.start`,
    `scripts.dev`. Each is an entry point.
 2. HTTP routes — match the framework, then probe:
-   - **Next.js:** `mcp__tilth__tilth_list(patterns=["**/app/**/route.ts", "**/app/**/page.tsx", "**/pages/api/**"])`.
+   - **Next.js:** Starting at the project root or `src/`, follow child
+     directories with `mcp__tilth__tilth_read`. Look for `route.ts` and
+     `page.tsx` under `app/`, and for API routes under `pages/api/`.
    - **Express:** `mcp__tilth__tilth_search(query="app.get,app.post,router.get,router.post", kind="content")`.
    - **NestJS:** `mcp__tilth__tilth_search(query="@Controller,@Get,@Post,@Put,@Delete,@Patch", kind="content")`.
    - **Fastify:** `mcp__tilth__tilth_search(query="fastify.get,fastify.post,fastify.register", kind="content")`.
@@ -139,8 +142,9 @@ Workflow:
 6. **Deploy:** `Dockerfile`, `docker-compose.yml`, `k8s/`, `helm/`,
    `terraform/`, `vercel.json`, `netlify.toml`, `serverless.yml`,
    `sst.config.*`.
-7. **Config & env:** `mcp__tilth__tilth_list(patterns=["**/.env*"])`
-   and `mcp__tilth__tilth_search(query="process.env", kind="content")`.
+7. **Config & env:** Use `mcp__tilth__tilth_read` on project and package
+   directories to look for `.env*` filenames without opening those files. Use
+   `mcp__tilth__tilth_search(query="process.env", kind="content")`.
    List every env var referenced.
 8. **Dependency hygiene:** top 10 dependencies by inbound import count
    via `mcp__tilth__tilth_deps` (or `mcp__tilth__tilth_search` for import
