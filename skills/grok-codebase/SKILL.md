@@ -11,7 +11,7 @@ description: >
 argument-hint: <optional focus area, e.g. "auth flow" or "payments">
 model: sonnet
 effort: medium
-allowed-tools: TodoWrite, Skill, Bash(git:*), Bash(ls:*), Bash(jq:*), Bash(yq:*), Bash(tokei:*), mcp__tilth__*, mcp__context7__*
+allowed-tools: TodoWrite, Skill, Bash(git:*), Bash(ls:*), Bash(jq:*), Bash(yq:*), mcp__tilth__*, mcp__context7__*
 metadata:
   version: 1.0.0
   author: paulnsorensen
@@ -64,12 +64,11 @@ Run in parallel where possible:
 
 1. `git log --oneline -10 && git status` — recent activity, branch state.
 2. `mcp__tilth__tilth_list` for the top-level directory tree (per-dir token
-   rollups give an instant size/shape read) and `mcp__tilth__tilth_search` on
-   the top source dirs.
+   rollups give an instant size/shape read, standing in for a LOC count) and
+   `mcp__tilth__tilth_search` on the top source dirs.
 3. `Read` of `README.md`, the primary manifest (`package.json` /
    `pyproject.toml` / `go.mod` / `Cargo.toml` / `pom.xml`), and any
    `CLAUDE.md` / `AGENTS.md` at the repo root.
-4. `tokei` for a rough LOC-per-language breakdown.
 
 Output a **5-bullet "first impressions"** summary and ask the user:
 *"Scope looks like X. Proceed with full four-pillar grok, or focus on
