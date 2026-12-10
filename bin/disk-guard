@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# disk-guard — warn when /home fills up and prune build caches daily.
+#
+# Usage:
+#   disk-guard check            Warn at 85% use of the mount, louder at 95%
+#   disk-guard run [--dry-run]  bin-doctor clean, idle .nx caches, wt-sweep
+#   disk-guard daemon           Loop: run every 24 h, check every 30 min
+#   disk-guard ensure           Start one detached daemon (Linux without systemd user bus)
+#
+# Where `systemctl --user` works, the bin-doctor timer runs instead and
+# `ensure` does nothing. Env overrides: DISK_GUARD_MOUNT, DISK_GUARD_REPOS
+# (colon-separated), DISK_GUARD_PROC, DISK_GUARD_RUN_INTERVAL,
+# DISK_GUARD_CHECK_INTERVAL, DISK_GUARD_ONCE.
+
+set -uo pipefail
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+MOUNT="${DISK_GUARD_MOUNT:-/home}"
+REPOS="${DISK_GUARD_REPOS:-$HOME/multiplier}"
+PROC_ROOT="${DISK_GUARD_PROC:-/proc}"
+RUN_INTERVAL="${DISK_GUARD_RUN_INTERVAL:-86400}"
+CHECK_INTERVAL="${DISK_GUARD_CHECK_INTERVAL:-1800}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/disk-guard"
+LOG_FILE="$STATE_DIR/disk-guard.log"
+PID_FILE="$STATE_DIR/daemon.pid"
+STAMP_FILE="$STATE_DIR/last-run"
+LOG_MAX=1048576
+WARN_AT=85
+CRIT_AT=95
+
+usage() {
+    sed -n '3,7p' "$SELF" | sed 's/^# \{0,1\}//'
+}
+
+log() {
+    printf '%s disk-guard: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"
+}
+
+do_check() {
+    local use msg
+    use="$(df -P "$MOUNT" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print $5 }')"
+    [[ "$use" =~ ^[0-9]+$ ]] || return 0
+    if ((use >= CRIT_AT)); then
+        msg="CRITICAL: $MOUNT is ${use}% full. Run: disk-guard run"
+        if [[ -t 1 ]]; then printf '\033[1;31m%s\033[0m\n' "$msg"; else echo "$msg"; fi
+    elif ((use >= WARN_AT)); then
+        msg="warning: $MOUNT is ${use}% full. Run: disk-guard run"
+        if [[ -t 1 ]]; then printf '\033[33m%s\033[0m\n' "$msg"; else echo "$msg"; fi
+    fi
+    return 0
+}
+
+# worktree_paths — print every worktree path of each managed repo.
+worktree_paths() {
+    local repo
+    local -a repos
+    IFS=: read -ra repos <<< "$REPOS"
+    for repo in "${repos[@]}"; do
+        [[ -n "$repo" ]] || continue
+        git -C "$repo" worktree list --porcelain | sed -n 's/^worktree //p'
+    done
+}
+
+# has_recent_change <dir> — succeed when a file outside .nx, node_modules and
+# dist changed in the last 24 hours.
+has_recent_change() {
+    local hit
+    hit="$(find "$1" \( -name .nx -o -name node_modules -o -name dist \) -prune \
+        -o -type f -mmin -1440 -print -quit 2>/dev/null)"
+    [[ -n "$hit" ]]
+}
+
+# has_process_inside <dir> — succeed when a process has its cwd in <dir>.
+has_process_inside() {
+    local link cwd
+    for link in "$PROC_ROOT"/[0-9]*/cwd; do
+        cwd="$(readlink "$link" 2>/dev/null)" || continue
+        [[ "$cwd" == "$1" || "$cwd" == "$1"/* ]] && return 0
+    done
+    return 1
+}
+
+prune_nx() {
+    local dry_run="$1" wt target
+    while IFS= read -r wt; do
+        [[ -d "$wt" ]] || continue
+        if has_recent_change "$wt"; then
+            log "skip $wt: source changed in the last 24 h"
+            continue
+        fi
+        if has_process_inside "$wt"; then
+            log "skip $wt: a process works inside it"
+            continue
+        fi
+        for target in "$wt/.nx/cache" "$wt/.nx/workspace-data"; do
+            [[ -d "$target" ]] || continue
+            if [[ "$dry_run" == true ]]; then
+                log "would delete $(du -sh "$target" 2>/dev/null | cut -f1) $target"
+            else
+                log "delete $target"
+                rm -rf "$target"
+            fi
+        done
+    done < <(worktree_paths)
+}
+
+do_run() {
+    local dry_run=false
+    case "${1:-}" in
+        --dry-run | -n) dry_run=true ;;
+        "") ;;
+        *)
+            usage >&2
+            return 2
+            ;;
+    esac
+    local -a clean=(clean) sweep=(--auto --strict)
+    if [[ "$dry_run" == true ]]; then
+        clean+=(--dry-run)
+        sweep=(--dry-run --strict)
+    fi
+    bin-doctor "${clean[@]}" </dev/null || log "bin-doctor clean failed"
+    prune_nx "$dry_run" || log "nx prune failed"
+    wt-sweep "${sweep[@]}" </dev/null || log "wt-sweep failed"
+    return 0
+}
+
+rotate_log() {
+    local size
+    size="$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)"
+    if ((size >= LOG_MAX)); then
+        mv -f "$LOG_FILE" "$LOG_FILE.1"
+    fi
+}
+
+do_daemon() {
+    mkdir -p "$STATE_DIR"
+    echo $$ > "$PID_FILE"
+    local now last
+    while :; do
+        rotate_log
+        now="$(date +%s)"
+        last="$(cat "$STAMP_FILE" 2>/dev/null || echo 0)"
+        if ((now - last >= RUN_INTERVAL)); then
+            echo "$now" > "$STAMP_FILE"
+            do_run >> "$LOG_FILE" 2>&1
+        fi
+        do_check >> "$LOG_FILE" 2>&1
+        rotate_log
+        [[ -n "${DISK_GUARD_ONCE:-}" ]] && break
+        sleep "$CHECK_INTERVAL"
+    done
+}
+
+# is_daemon <pid> — succeed when the pid runs `disk-guard daemon`.
+is_daemon() {
+    local cmdline
+    cmdline="$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)" || return 1
+    [[ "$cmdline" == *disk-guard\ daemon* ]]
+}
+
+do_ensure() {
+    [[ "$(uname)" == Darwin ]] && return 0
+    systemctl --user show-environment >/dev/null 2>&1 && return 0
+    mkdir -p "$STATE_DIR"
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]] && is_daemon "$pid"; then
+        return 0
+    fi
+    setsid nohup "$SELF" daemon </dev/null >/dev/null 2>&1 &
+    echo $! > "$PID_FILE"
+    disown 2>/dev/null || true
+    return 0
+}
+
+main() {
+    local cmd="${1:-check}"
+    [[ $# -gt 0 ]] && shift
+    case "$cmd" in
+        check) do_check ;;
+        run) do_run "$@" ;;
+        daemon) do_daemon ;;
+        ensure) do_ensure ;;
+        -h | --help | help) usage ;;
+        *)
+            usage >&2
+            return 2
+            ;;
+    esac
+}
+
+main "$@"
