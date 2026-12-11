@@ -160,10 +160,12 @@ function* shellWords(segment) {
   let word = '';
   let quote = '';
   let started = false;
+  let literal = true;
   let start = 0;
   for (let i = 0; i < segment.length; i++) {
     const c = segment[i];
     if (!started) start = i;
+    if (quote !== "'" && (c === '$' || c === '`' || (!quote && '*?{['.includes(c)))) literal = false;
     if (c === '\\' && quote !== "'") {
       if (i + 1 === segment.length) return; // The final word is incomplete.
       const next = segment[++i];
@@ -179,19 +181,20 @@ function* shellWords(segment) {
       quote = c;
       started = true;
     } else if (c === ' ' || c === '\t') {
-      if (started) yield { raw: segment.slice(start, i), value: word, end: i };
+      if (started) yield { raw: segment.slice(start, i), value: word, start, end: i, literal };
       word = '';
       started = false;
+      literal = true;
     } else {
       word += c;
       started = true;
     }
   }
-  if (started && !quote) yield { raw: segment.slice(start), value: word, end: segment.length };
+  if (started && !quote) yield { raw: segment.slice(start), value: word, start, end: segment.length, literal };
 }
 
 // Leading words that run the next word as the command. env also accepts assignments.
-const COMMAND_WRAPPERS = new Set(['command', 'eatmydata', 'exec', 'nice', 'nohup', 'sudo', 'time', 'xargs']);
+const COMMAND_WRAPPERS = new Set(['command', 'eatmydata', 'exec', 'nice', 'nohup', 'sudo', 'time']);
 
 const SHELL_KEYWORDS = new Set(['!', '{', 'do', 'elif', 'else', 'if', 'then', 'until', 'while']);
 const ASSIGNMENT_PREFIX = /^[A-Za-z_]\w*=/;
@@ -205,30 +208,33 @@ function jqKind(words) {
   const spelling = words[i]?.raw;
   const quotedCommand = spelling === "'command'" || spelling === '"command"';
   if (quotedCommand) i++;
+  let externalWrapper = false;
+  let jqSafe = true;
   while (!quotedCommand && i < words.length) {
     const raw = words[i].raw;
     const isEnv = unquote(raw) === 'env';
     if (!isEnv && !COMMAND_WRAPPERS.has(raw)) break;
+    if ((raw === 'command' || raw === 'exec') && externalWrapper) jqSafe = false;
+    if (raw !== 'command') externalWrapper = true;
     i++;
     if (isEnv) {
-      while (ASSIGNMENT_PREFIX.test(words[i]?.value ?? '')) i++;
+      while (ASSIGNMENT_PREFIX.test(words[i]?.value ?? '')) {
+        if (!words[i].literal) return null;
+        i++;
+      }
+      // Shell builtins cannot serve as external commands after env.
+      if (words[i]?.value === 'command') return null;
     }
   }
   const name = words[i];
-  if (!name || unquote(name.raw) !== name.value || /[<>$*?`{}[\]]/.test(name.raw)) return '';
+  if (!name || unquote(name.raw) !== name.value || /[<>$*?`{}[\]]/.test(name.raw)) return null;
   const cmd = path.basename(name.value);
-  if (cmd === 'jq') return 'jq';
+  if (cmd === 'jq' && jqSafe) return { kind: 'jq', index: i };
   if (!quotedCommand && cmd === 'gh') {
     const hasQuery = words.slice(i + 1).some(({ value }) => value === '-q' || value === '--jq' || value.startsWith('--jq='));
-    if (hasQuery) return 'gh';
+    if (hasQuery) return { kind: 'gh', index: i };
   }
-  return '';
-}
-
-// True when jq reads its program from a file (`-f`, `-rf`, `--from-file`).
-// Then the first positional word is a file, not a filter.
-function jqProgramFromFile(words) {
-  return words.some((w) => /^-[A-Za-z]*f[A-Za-z]*$/.test(w) || w === '--from-file');
+  return null;
 }
 
 // Redirection operators and targets are shell syntax, not command arguments.
@@ -253,20 +259,89 @@ function separateRedirects(segment, redirects) {
   return { text: parts.join(' '), files };
 }
 
-// Keep the files named by query options and @file arguments.
-function fileOperands(segment, argv, kind) {
+// Keep @file references outside a proven query.
+function atReferences(segment) {
   const out = [];
-  // Keep the old token fragments too: a quoted or escaped filename may span several.
+  for (const m of segment.matchAll(/@([^\s<>|;&()]+)/g)) out.push(m[1]);
+  return out.flatMap(bashTokens);
+}
+
+// Preserve gh's conservative explicit input and file-option operands.
+function fileOperands(segment, argv) {
+  const out = [];
   const fragments = segment.trim().split(/\s+/).map(unquote);
-  for (const words of kind === 'gh' ? [fragments, argv] : [fragments]) {
+  for (const words of [fragments, argv]) {
     words.forEach((w, i) => {
+      if (w === '--input') out.push(words[i + 1]);
+      if (w.startsWith('--input=')) out.push(w.slice('--input='.length));
       if (w === '--rawfile' || w === '--slurpfile') out.push(words[i + 2]);
-      if (kind === 'gh' && w === '--input') out.push(words[i + 1]);
-      if (kind === 'gh' && w.startsWith('--input=')) out.push(w.slice('--input='.length));
     });
   }
-  for (const m of segment.matchAll(/@([^\s<>|;&()]+)/g)) out.push(m[1]);
-  return out.filter(Boolean).flatMap(bashTokens);
+  return out.filter(Boolean).flatMap(bashTokens).concat(atReferences(segment));
+}
+
+const JQ_FILE_OPTIONS = new Set(['--rawfile', '--slurpfile', '--argfile']);
+const JQ_PAIR_OPTIONS = new Set(['--arg', '--argjson']);
+const JQ_VALUE_OPTIONS = new Set(['--indent', '-L', '--library-path']);
+const JQ_FLAGS = new Set([
+  '--null-input', '--raw-input', '--raw-output', '--slurp', '--compact-output',
+  '--ascii-output', '--monochrome-output', '--color-output', '--exit-status',
+  '--join-output', '--sort-keys', '--seq', '--stream', '--stream-errors',
+  '--unbuffered', '--tab', '--args', '--jsonargs', '--raw-output0',
+]);
+
+// Decide every argument role before exempting field fragments in the program.
+function jqTargets(segment, words, commandIndex, redirectFiles) {
+  const files = [];
+  let query = -1;
+  let uncertain = false;
+  let afterOptions = false;
+  let fileProgram = false;
+  for (let i = commandIndex + 1; i < words.length; i++) {
+    const word = words[i];
+    const value = word.value;
+    if (!word.literal) uncertain = true;
+    if (!afterOptions && value === '--') {
+      if (query < 0) uncertain = true;
+      afterOptions = true;
+      continue;
+    }
+    let count = 0;
+    let fileOffset = 0;
+    if (!afterOptions && (value === '--from-file' || /^-[nRrsScaMeEjqC]*f$/.test(value))) {
+      fileProgram = true;
+      count = 1;
+      fileOffset = 1;
+    } else if (!afterOptions && (JQ_FILE_OPTIONS.has(value) || JQ_PAIR_OPTIONS.has(value))) {
+      count = 2;
+      if (JQ_FILE_OPTIONS.has(value)) fileOffset = 2;
+    } else if (!afterOptions && JQ_VALUE_OPTIONS.has(value)) {
+      count = 1;
+    }
+    if (count) {
+      if (i + count >= words.length) { uncertain = true; continue; }
+      for (let offset = 1; offset <= count; offset++) {
+        if (!words[i + offset].literal) uncertain = true;
+      }
+      if (fileOffset) files.push(words[i + fileOffset].value);
+      i += count;
+      continue;
+    }
+    if (!afterOptions && value.startsWith('-') && value !== '-') {
+      if (!JQ_FLAGS.has(value) && !/^-[nRrsScaMeEjqC]+$/.test(value)) uncertain = true;
+      continue;
+    }
+    if (query < 0 && !fileProgram && !uncertain) query = i;
+    else files.push(value);
+  }
+  if (words.length && segment.slice(words.at(-1).end).trim()) uncertain = true;
+  if (fileProgram && query >= 0) files.push(words[query].value);
+  if (query < 0 || uncertain || fileProgram) {
+    return bashTokens(segment).concat(words.map(({ value }) => value), files, redirectFiles, atReferences(segment));
+  }
+  const program = words[query];
+  const outside = segment.slice(0, program.start) + ' ' + segment.slice(program.end);
+  return bashTokens(outside).concat(bashTokens(program.raw).filter((token) => !isJqPath(token)), files, redirectFiles, atReferences(segment));
 }
 
 // A jq path such as `.key`, `.[].key`, or `.data.pem` starts with `.` and has
@@ -285,12 +360,8 @@ function yqTargets(segment) {
   const expression = match[1] || match[2] || match[3];
   return bashTokens(expression).filter((t) => !isJqPath(t)).concat(bashTokens(segment.slice(match[0].length)));
 }
-// Bash targets: every token, except that a jq command drops its jq paths.
-// No token is dropped when shellSegments cannot follow the command, when a
-// jq command holds a command substitution (`$(...)` or a backtick), or when
-// jq reads its program from a file. A file operand stays a target.
-// Residual risk: a positional jq file operand that looks like a jq path
-// (`jq . .key`) is not a target.
+// Bash targets: exempt field paths only in a proven literal query word.
+// An uncertain command, option role, or shell boundary keeps ordinary checks.
 function bashTargets(command) {
   const segments = shellSegments(command);
   if (!segments) return bashTokens(command);
@@ -303,7 +374,7 @@ function bashTargets(command) {
       // infer argument boundaries across it; keep the ordinary file checks.
       if (segment.includes('\n')) return tokens;
       const prefix = [...shellWords(segment.slice(0, redirects[0].start))];
-      if (prefix[0]?.raw !== 'yq' && jqKind(prefix) !== 'jq') return tokens;
+      if (prefix[0]?.raw !== 'yq' && jqKind(prefix)?.kind !== 'jq') return tokens;
       const args = separateRedirects(segment, redirects);
       if (!args) return tokens;
       text = args.text;
@@ -313,33 +384,20 @@ function bashTargets(command) {
     if (yq) return yq.concat(redirectFiles);
     const parsed = [...shellWords(text)];
     const optionEnd = parsed.findIndex(({ value }) => value === '--');
-    const kind = jqKind(optionEnd < 0 ? parsed : parsed.slice(0, optionEnd));
-    if (!kind || /\$\(|`/.test(segment)) return tokens;
+    const command = jqKind(optionEnd < 0 ? parsed : parsed.slice(0, optionEnd));
+    if (!command || /\$\(|`/.test(segment)) return tokens;
+    if (command.kind === 'jq') {
+      return jqTargets(text, parsed, command.index, redirectFiles);
+    }
     const words = parsed.map(({ value }) => value);
-    if (kind === 'jq' && jqProgramFromFile(words)) return tokens;
-    const operands = new Set([...redirectFiles, ...fileOperands(text, words, kind)]);
-    if (kind === 'gh' && optionEnd >= 0) {
+    const operands = new Set([...redirectFiles, ...fileOperands(text, words)]);
+    if (optionEnd >= 0) {
       // Even a genuine query cannot exempt file arguments after its option terminator.
       for (const { raw } of parsed.slice(optionEnd + 1)) {
         for (const token of bashTokens(raw)) operands.add(token);
       }
     }
-    const targets = tokens.filter((t) => operands.has(t) || !isJqPath(t));
-    if (kind !== 'jq') return targets;
-    for (let i = 0; i < words.length; i++) {
-      const word = words[i];
-      if (word === '--') break;
-      if (word === '--rawfile' || word === '--slurpfile') {
-        const file = words[i + 2];
-        if (file && !targets.includes(file)) targets.push(file);
-        i += 2;
-      } else if (word === '--arg' || word === '--argjson' || word === '--argfile') {
-        i += 2;
-      } else if (word === '--indent' || word === '-L' || word === '--library-path') {
-        i++;
-      }
-    }
-    return targets;
+    return tokens.filter((t) => operands.has(t) || !isJqPath(t));
   });
 }
 

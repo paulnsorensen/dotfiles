@@ -296,8 +296,8 @@ guard_cmd() {
     [[ "$(guard_cmd '! jq -e .key d.json')" == "allow" ]]
 }
 
-@test "Bash distinguishes query fields from ordinary file operands" {
-    run node -e '
+assert_query_marker_cases() {
+    node -e '
         const assert = require("node:assert/strict");
         const { extractTargets } = require(process.argv[1]);
         const cases = process.argv.slice(2);
@@ -310,7 +310,11 @@ guard_cmd() {
             }
         }
         assert.deepEqual(failures, []);
-    ' "$HOOK_JS" \
+    ' "$HOOK_JS" "$@"
+}
+
+@test "Bash command prefixes distinguish query fields from file operands" {
+    run assert_query_marker_cases \
         field 'if jq' \
         field 'command jq' \
         field '"command" jq' \
@@ -318,12 +322,24 @@ guard_cmd() {
         field "'command' '/usr/bin/jq'" \
         file '"command" -v jq' \
         file "env 'command' jq" \
+        file 'env LABEL=blue command jq' \
         file '"command" gh api -q' \
         field 'LABEL="two words" jq' \
         field 'env LABEL="two words" jq' \
         field 'env "LABEL=two words" jq' \
         field '"env" "LABEL=blue" jq' \
         field "'env' LABEL=blue jq" \
+        file "'if' jq" \
+        file '"if" jq' \
+        file 'i\f jq' \
+        file $'if\u00a0jq' \
+        file '"LABEL=value" jq' \
+        file 'command LABEL=value jq'
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash argument boundaries distinguish query fields from file operands" {
+    run assert_query_marker_cases \
         field 'gh api ">" -q' \
         field 'gh api \> -q' \
         field "gh api fixture --jq '.queryField > .display'" \
@@ -332,14 +348,138 @@ guard_cmd() {
         file 'gh api fixture -- --jq=.data' \
         file 'gh api fixture --jq .queryField --' \
         field $'gh api fixture \\\n-q' \
-        file "'if' jq" \
-        file '"if" jq' \
-        file 'i\f jq' \
-        file $'if\u00a0jq' \
-        file '"LABEL=value" jq' \
         file '"jq argument"' \
-        file 'command LABEL=value jq' \
         file $'jq \\\n-f'
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash jq keeps positional inputs distinct from the query" {
+    run node -e '
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[1]);
+        const targets = extractTargets("Bash", { command: "jq .display .records fixture.json" });
+        assert.ok(targets.includes(".records"), "positional input must stay a target");
+        assert.ok(targets.includes("fixture.json"), "ordinary input must stay a target");
+        assert.ok(!targets.includes(".display"), "literal query must not be a target");
+    ' "$HOOK_JS"
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash jq retains inputs and explicit files across option roles" {
+    run node - "$HOOK_JS" <<'JS'
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[2]);
+        const sq = String.fromCharCode(39);
+        const cases = [
+            ["jq .display .display fixture.json", [".display", "fixture.json"], []],
+            ["jq --rawfile key \".records .part\" .display fixture.json", [".records .part", "fixture.json"], [".display"]],
+            ["jq --arg key .display .display fixture.json", [".display", "fixture.json"], []],
+            ["jq --rawfile key \".records .part\" --from-file .program", [".records .part", ".program"], []],
+            ["jq .display --rawfile key \".records .part\"", [".records .part"], [".display"]],
+            ["jq --argfile key .records .display fixture.json", [".records", "fixture.json"], [".display"]],
+            ["jq --arg key .value --indent 2 -L .library .display .records", [".value", ".library", ".records"], [".display"]],
+            ["jq --unknown .display .records", [".display", ".records"], []],
+            ["jq --args .display .records", [".records"], [".display"]],
+            ["jq --unknown --rawfile key \".records .part\" .display", [".records .part", ".display"], []],
+            ["jq --arg key $VALUES .display .records", [".display", ".records"], []],
+            ["jq --indent $WIDTH .display .records", [".display", ".records"], []],
+            ["jq \".display$FIELD\" .records", [".display", ".records"], []],
+            ["jq --arg key " + sq + "$VALUES" + sq + " " + sq + ".display | {field: .part}" + sq + " .records", [".records"], [".display", ".part"]],
+            ["env LABEL=blue command jq .display .records >fixture.log", [".display", ".records", "fixture.log"], []],
+        ];
+        for (const [command, present, absent] of cases) {
+            const targets = extractTargets("Bash", { command });
+            for (const name of present) assert.ok(targets.includes(name), command + ": missing " + name);
+            for (const name of absent) assert.ok(!targets.includes(name), command + ": unexpected " + name);
+        }
+JS
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash jq scans complete argument roles before exempting a query" {
+    run node - "$HOOK_JS" <<'JS'
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[2]);
+        const cases = [
+            ["jq .display --arg key \"--\" \"fixture name.json\"", ["fixture name.json"], [".display"]],
+            ["jq .display fixture.json --from-file .program", [".display", ".program", "fixture.json"], []],
+            ["jq --from-file .program fixture.json", [".program", "fixture.json"], []],
+            ["jq .display -rf \".program file.jq\"", [".display", ".program file.jq"], []],
+            ["jq .display \".records file.json\"", [".records file.json"], [".display"]],
+            ["xargs jq .display fixture.json", [".display", "fixture.json"], []],
+            ["env -S \"jq --arg key\" .display fixture.json", [".display", "fixture.json"], []],
+            ["env LABEL=$VALUE jq .display fixture.json", [".display", "fixture.json"], []],
+            ["jq .display --arg key $VALUE fixture.json", [".display", "fixture.json"], []],
+            ["jq .display --unknown fixture.json", [".display", "fixture.json"], []],
+            ["jq --jsonargs .display .records", [".records"], [".display"]],
+            ["jq .display .records fixture.json", [".records", "fixture.json"], [".display"]],
+        ];
+        for (const [command, present, absent] of cases) {
+            const targets = extractTargets("Bash", { command });
+            for (const name of present) assert.ok(targets.includes(name), command + ": missing " + name);
+            for (const name of absent) assert.ok(!targets.includes(name), command + ": unexpected " + name);
+        }
+JS
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash jq preserves ordinary query fragments and uncertain decoded words" {
+    run node -e '
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[1]);
+        const parse = command => extractTargets("Bash", { command });
+        const literal = parse("jq \".display | length | fixtures/summary.json\" fixture.json");
+        assert.ok(!literal.includes(".display"));
+        assert.ok(literal.includes("length"));
+        assert.ok(literal.includes("fixtures/summary.json"));
+        assert.ok(literal.includes("fixture.json"));
+        const uncertain = parse("jq --arg key \"fixture name.json\" .display --unknown");
+        assert.ok(uncertain.includes("fixture name.json"));
+        assert.ok(uncertain.includes(".display"));
+    ' "$HOOK_JS"
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash gh query flag after terminator keeps earlier operands ordinary" {
+    run node -e '
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[1]);
+        const parse = command => extractTargets("Bash", { command });
+        assert.deepEqual(parse("gh api .display -- --jq .queryField").slice(1), parse("fixture-tool api .display -- --jq .queryField").slice(1));
+    ' "$HOOK_JS"
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash jq option-only modes and external wrapper roles stay conservative" {
+    run node -e '
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[1]);
+        const parse = command => extractTargets("Bash", { command });
+        assert.ok(!parse("jq --raw-output0 .display fixture.json").includes(".display"));
+        assert.ok(parse("jq --version .display fixture.json").includes(".display"));
+        assert.ok(parse("jq -V .display fixture.json").includes(".display"));
+        assert.ok(parse("nice command jq .display fixture.json").includes(".display"));
+        assert.ok(!parse("nice command gh api --jq .display fixture.json").includes(".display"));
+        assert.ok(parse("gh api --rawfile key \"fixture name.json\" --jq .display").includes("fixture"));
+    ' "$HOOK_JS"
+    [ "$status" -eq 0 ]
+}
+
+@test "Bash exec only introduces jq when shell resolves the builtin" {
+    run node -e '
+        const assert = require("node:assert/strict");
+        const { extractTargets } = require(process.argv[1]);
+        const parse = command => extractTargets("Bash", { command });
+        const builtin = parse("exec jq .display fixture.json");
+        const external = parse("nice exec jq .display fixture.json");
+        const execBuiltin = parse("exec command jq .display fixture.json");
+        assert.ok(!builtin.includes(".display"));
+        assert.ok(builtin.includes("fixture.json"));
+        assert.ok(external.includes(".display"));
+        assert.ok(external.includes("fixture.json"));
+        assert.ok(execBuiltin.includes(".display"));
+        assert.ok(execBuiltin.includes("fixture.json"));
+    ' "$HOOK_JS"
     [ "$status" -eq 0 ]
 }
 
@@ -520,34 +660,41 @@ guard_cmd() {
 
 @test "Bash jq operand scan does not treat words after -- as options" {
     run node -e '
+        const assert = require("node:assert/strict");
         const { extractTargets } = require(process.argv[1]);
-        const command = "jq -n .display -- --rawfile \"label with spaces\" \".inventory .display\"";
+        const command = "jq -n .display -- --rawfile \"label with spaces\" \".inventory file.json\"";
         const targets = extractTargets("Bash", { command });
-        if (targets.includes(".inventory .display")) throw new Error("Wrong targets: " + targets);
+        assert.ok(!targets.includes(".display"), "proven query must stay exempt");
+        assert.ok(targets.includes("label with spaces"), "word after terminator is positional");
+        assert.ok(targets.includes(".inventory file.json"), "complete positional input must remain");
     ' "$HOOK_JS"
     [ "$status" -eq 0 ]
 }
 
-@test "Bash jq operand scan does not change unrelated paths on an unfinished word" {
+@test "Bash jq unfinished word keeps ordinary candidates" {
     run node -e '
         const { extractTargets } = require(process.argv[1]);
         const targets = extractTargets("Bash", { command: "jq -n .display \\" });
-        if (targets.includes(".display")) throw new Error("Wrong targets: " + targets);
+        if (!targets.includes(".display")) throw new Error("Wrong targets: " + targets);
     ' "$HOOK_JS"
     [ "$status" -eq 0 ]
 }
 
 @test "Bash jq option values are not file-loading options" {
     run node -e '
+        const assert = require("node:assert/strict");
         const { extractTargets } = require(process.argv[1]);
-        const commands = [
-            "jq -n --arg label \"--rawfile\" \"public words\" .display",
-            "jq -n --arg \"--rawfile\" \"public words\" .display",
-            "jq -n --rawfile label \"--slurpfile\" \"public words\" .display",
+        const cases = [
+            ["jq -n --arg label \"--rawfile\" \"public words\" .display", true],
+            ["jq -n --arg \"--rawfile\" \"public words\" .display", false],
+            ["jq -n --rawfile label \"--slurpfile\" \"public words\" .display", true],
+            ["jq -n --arg label \"--rawfile\" .display fixture.json", false],
+            ["jq -n --rawfile label \"--slurpfile\" .display fixture.json", false],
         ];
-        for (const command of commands) {
+        for (const [command, positional] of cases) {
             const targets = extractTargets("Bash", { command });
-            if (targets.includes(".display")) throw new Error("Wrong targets for " + command + ": " + targets);
+            assert.equal(targets.includes(".display"), positional, command);
+            assert.ok(!targets.includes("public words"), command);
         }
     ' "$HOOK_JS"
     [ "$status" -eq 0 ]
