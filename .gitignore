@@ -20,6 +20,12 @@ iterm2/com.googlecode.iterm2.plist
 /reference/
 !claude/reference/
 
+# Machine-local Vaudeville shadow outputs in the canonical project checkout.
+/.vaudeville/dotfiles-stop-judge.receipt
+/.vaudeville/rules/stop-deferred-work.yaml
+/.vaudeville/rules/stop-missed-instruction.yaml
+/.vaudeville/rules/stop-recoverable-blocker.yaml
+
 # harness-climb local thread state (STOP, ledger, round verdicts)
 .harness-climb/
 

@@ -1,0 +1,20 @@
+default_model: typesafe:jev-1.13
+providers:
+  typesafe:
+    base_url: https://openrouter.ai/api
+    key_file_env: VAUDEVILLE_API_KEY_FILE
+  openrouter:
+    key_file_env: VAUDEVILLE_API_KEY_FILE
+{{ if eq (includeTemplate "stop-judge-enabled" . | trim) "true" -}}
+stop_judge:
+  projects:
+    - root: {{ joinPath .chezmoi.homeDir "Dev" "dotfiles" }}
+      route: openrouter_jev
+      tier: shadow
+      provider:
+        key_file_env: VAUDEVILLE_API_KEY_FILE
+      batch_rules:
+        - stop-deferred-work
+        - stop-missed-instruction
+        - stop-recoverable-blocker
+{{ end -}}

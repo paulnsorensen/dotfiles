@@ -134,7 +134,16 @@ This option keeps credentials out of configuration; it does not isolate them fro
 The three managed MCP consumers retain their separate system identities.
 Vaudeville does not add OpenRouter to `vault-provision` or store a BWS access token.
 
-[^vaudeville-config]: chezmoi/dot_vaudeville/config:1-7; Vaudeville vaudeville/server/user_config.py:30-58 and vaudeville/server/agents/model_resolution.py:90-91,128-137; commands/setup.md.
+### Dotfiles-only shadow Stop checks
+
+Leave `dotfilesStopJudgePlugin` unset unless this machine and its ZDR-only OpenRouter account are approved. A package version is not proof: check the active plugin directory and daemon revision first. Do not enable the rules while an older runner or daemon can see them. Ordinary Stop rules can send a final reply even without a `stop_judge.projects` entry.[^stop-judge]
+
+After verification, set `dotfilesStopJudgePlugin` under `[data]` in the machine's chezmoi configuration to the absolute path of the verified installation. Keep the existing `VAUDEVILLE=true` machine gate. Apply from the canonical dotfiles checkout. The template approves only `~/Dev/dotfiles` and deploys the three shadow rules there, not under `~/.vaudeville/rules`. The project uses `openrouter_jev` and the existing credential-file reference. It does not add a global instruction excerpt or change the default model.[^stop-judge]
+
+To switch off only these checks, remove the local `dotfilesStopJudgePlugin` entry. Apply only the managed targets: `chezmoi apply --include files,dirs ~/.vaudeville/config ~/Dev/dotfiles/.vaudeville`. Chezmoi uses the project receipt to remove the three managed rules as well as the approval. Do not disable the plugin or delete a rules directory. An isolated install proves only that install, not the daily runner.[^stop-judge]
+
+[^stop-judge]: `chezmoi/.chezmoitemplates/stop-judge-enabled`, `chezmoi/dot_vaudeville/config.tmpl`, `chezmoi/.chezmoiignore`, `chezmoi/Dev/dotfiles/dot_vaudeville/`, `tests/chezmoi-wiring.bats`; Vaudeville `docs/prototypes/stop-judge.md` at `eaff47e`.
+[^vaudeville-config]: chezmoi/dot_vaudeville/config.tmpl:1-7; Vaudeville vaudeville/server/user_config.py:30-58 and vaudeville/server/agents/model_resolution.py:90-91,128-137; commands/setup.md.
 [^vaudeville-loaders]: bin/lib/vault.sh:42-67; zsh/core.zsh:119-151; tests/cc-env.bats; tests/zsh-config.bats.
 [^vaudeville-example]: .env.example:33-39.
 

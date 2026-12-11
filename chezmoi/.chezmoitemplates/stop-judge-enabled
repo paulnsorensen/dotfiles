@@ -1,0 +1,3 @@
+{{- $plugin := get . "dotfilesStopJudgePlugin" -}}
+{{- $root := joinPath .chezmoi.homeDir "Dev" "dotfiles" -}}
+{{- if and (eq (env "VAUDEVILLE") "true") $plugin (hasPrefix "/" $plugin) (stat (joinPath $plugin "vaudeville/server/hook/stop_judge.py")) (stat (joinPath $root ".git")) -}}true{{- end -}}

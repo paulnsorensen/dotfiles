@@ -9,6 +9,7 @@ load test_helper
 
 setup() {
     setup_test_env
+    unset VAUDEVILLE
     export CHEZMOI_SYNC="$REAL_DOTFILES_DIR/chezmoi/.sync"
     export SYNC_LIB="$REAL_DOTFILES_DIR/.sync-lib.sh"
     # shellcheck source=../.sync-lib.sh
@@ -27,7 +28,44 @@ setup() {
 
 teardown() { teardown_test_env; }
 
-@test "Vaudeville config references only the machine-local key path" {
+vaudeville_source() {
+    local source_dir="$TEST_HOME/vaudeville-source"
+    mkdir -p "$source_dir"
+    cp -R "$REAL_DOTFILES_DIR/chezmoi/dot_vaudeville" "$source_dir/"
+    cp "$REAL_DOTFILES_DIR/chezmoi/.chezmoiignore" "$source_dir/"
+    if [[ -d "$REAL_DOTFILES_DIR/chezmoi/.chezmoitemplates" ]]; then
+        cp -R "$REAL_DOTFILES_DIR/chezmoi/.chezmoitemplates" "$source_dir/"
+    fi
+    if [[ -d "$REAL_DOTFILES_DIR/chezmoi/Dev" ]]; then
+        cp -R "$REAL_DOTFILES_DIR/chezmoi/Dev" "$source_dir/"
+    fi
+    echo "$source_dir"
+}
+
+vaudeville_apply() {
+    local source_dir="$1" plugin="${2:-}"
+    mkdir -p "$HOME/.config/chezmoi"
+    {
+        printf 'sourceDir = "%s"\n\n[data]\n' "$source_dir"
+        if [[ -n "$plugin" ]]; then
+            printf 'dotfilesStopJudgePlugin = "%s"\n' "$plugin"
+        fi
+    } > "$HOME/.config/chezmoi/chezmoi.toml"
+    chezmoi --source "$source_dir" apply --force
+}
+
+vaudeville_project() {
+    mkdir -p "$HOME/Dev/dotfiles/.git"
+}
+
+vaudeville_plugin() {
+    local plugin="$TEST_HOME/installed-vaudeville"
+    mkdir -p "$plugin/vaudeville/server/hook"
+    : > "$plugin/vaudeville/server/hook/stop_judge.py"
+    echo "$plugin"
+}
+
+vaudeville_expected_default() {
     cat > "$TEST_HOME/expected-config" <<'EOF'
 default_model: typesafe:jev-1.13
 providers:
@@ -37,8 +75,147 @@ providers:
   openrouter:
     key_file_env: VAUDEVILLE_API_KEY_FILE
 EOF
-    run diff -u "$TEST_HOME/expected-config" "$REAL_DOTFILES_DIR/chezmoi/dot_vaudeville/config"
+}
+
+@test "Vaudeville default config renders unchanged and leaves no project tree" {
+    local source_dir
+    source_dir=$(vaudeville_source)
+    vaudeville_expected_default
+    run vaudeville_apply "$source_dir"
     [ "$status" -eq 0 ]
+    run diff -u "$TEST_HOME/expected-config" "$HOME/.vaudeville/config"
+    [ "$status" -eq 0 ]
+    [ ! -e "$HOME/Dev" ]
+}
+
+@test "Vaudeville shadow without project approval deploys no Stop rules" {
+    local source_dir plugin rules
+    source_dir=$(vaudeville_source)
+    plugin=$(vaudeville_plugin)
+    vaudeville_project
+    vaudeville_expected_default
+    export VAUDEVILLE=true
+    rules="$HOME/Dev/dotfiles/.vaudeville/rules"
+    mkdir -p "$rules"
+    printf 'name: unrelated\n' > "$rules/unrelated.yaml"
+    run vaudeville_apply "$source_dir"
+    [ "$status" -eq 0 ]
+    run diff -u "$TEST_HOME/expected-config" "$HOME/.vaudeville/config"
+    [ "$status" -eq 0 ]
+    [ -e "$rules/unrelated.yaml" ]
+    [ ! -e "$rules/stop-deferred-work.yaml" ]
+    [ ! -e "$rules/stop-missed-instruction.yaml" ]
+    [ ! -e "$rules/stop-recoverable-blocker.yaml" ]
+    [ ! -e "$HOME/Dev/dotfiles/.vaudeville/dotfiles-stop-judge.receipt" ]
+    [ ! -e "$HOME/.vaudeville/rules" ]
+}
+
+@test "Vaudeville shadow requires the installed feature and canonical Git root" {
+    local source_dir plugin
+    source_dir=$(vaudeville_source)
+    plugin=$(vaudeville_plugin)
+    vaudeville_expected_default
+    export VAUDEVILLE=true
+    run vaudeville_apply "$source_dir" "$plugin"
+    [ "$status" -eq 0 ]
+    [ ! -e "$HOME/Dev" ]
+    vaudeville_project
+    rm "$plugin/vaudeville/server/hook/stop_judge.py"
+    run vaudeville_apply "$source_dir" "$plugin"
+    [ "$status" -eq 0 ]
+    [ ! -e "$HOME/Dev/dotfiles/.vaudeville" ]
+    run diff -u "$TEST_HOME/expected-config" "$HOME/.vaudeville/config"
+    [ "$status" -eq 0 ]
+}
+
+@test "Vaudeville shadow rejects a relative installed plugin path" {
+    local source_dir plugin
+    source_dir=$(vaudeville_source)
+    plugin=$(vaudeville_plugin)
+    vaudeville_project
+    vaudeville_expected_default
+    export VAUDEVILLE=true
+    run vaudeville_apply "$source_dir" "installed-vaudeville"
+    [ "$status" -eq 0 ]
+    run diff -u "$TEST_HOME/expected-config" "$HOME/.vaudeville/config"
+    [ "$status" -eq 0 ]
+    [ ! -e "$HOME/Dev/dotfiles/.vaudeville" ]
+}
+
+@test "Vaudeville shadow deploys only three approved project rules" {
+    local source_dir plugin rules
+    source_dir=$(vaudeville_source)
+    plugin=$(vaudeville_plugin)
+    vaudeville_expected_default
+    export VAUDEVILLE=true
+    vaudeville_project
+    run vaudeville_apply "$source_dir" "$plugin"
+    [ "$status" -eq 0 ]
+    run python3 -c 'import pathlib,sys; s=pathlib.Path(sys.argv[1]).read_text(); p=sys.argv[2]; expected=f"stop_judge:\n  projects:\n    - root: {p}\n      route: openrouter_jev\n      tier: shadow\n      provider:\n        key_file_env: VAUDEVILLE_API_KEY_FILE\n      batch_rules:\n        - stop-deferred-work\n        - stop-missed-instruction\n        - stop-recoverable-blocker\n"; assert s==pathlib.Path(sys.argv[3]).read_text()+expected, (s, expected)' "$HOME/.vaudeville/config" "$HOME/Dev/dotfiles" "$TEST_HOME/expected-config"
+    [ "$status" -eq 0 ]
+    rules="$HOME/Dev/dotfiles/.vaudeville/rules"
+    [ -e "$HOME/Dev/dotfiles/.vaudeville/dotfiles-stop-judge.receipt" ]
+    [ ! -e "$HOME/.vaudeville/rules" ]
+    run python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); names={"stop-deferred-work","stop-missed-instruction","stop-recoverable-blocker"}; fs=list(p.iterdir()); assert {x.stem for x in fs}==names; text=[x.read_text() for x in fs]; assert all("type: decide\nevent: Stop\nmodel: typesafe:jev-1.14.0\n" in s and "tier: shadow\n" in s and "test_cases:" not in s and "action: block\n" in s for s in text)' "$rules"
+    [ "$status" -eq 0 ]
+}
+
+@test "Vaudeville shadow opt-out removes owned rules and keeps unrelated guards" {
+    local source_dir plugin rules
+    source_dir=$(vaudeville_source)
+    plugin=$(vaudeville_plugin)
+    export VAUDEVILLE=true
+    vaudeville_project
+    rules="$HOME/Dev/dotfiles/.vaudeville/rules"
+    mkdir -p "$rules"
+    printf 'name: unrelated\n' > "$rules/unrelated.yaml"
+    run vaudeville_apply "$source_dir" "$plugin"
+    [ "$status" -eq 0 ]
+    run vaudeville_apply "$source_dir"
+    [ "$status" -eq 0 ]
+    [ -e "$rules/unrelated.yaml" ]
+    [ ! -e "$rules/stop-deferred-work.yaml" ]
+    [ ! -e "$rules/stop-missed-instruction.yaml" ]
+    [ ! -e "$rules/stop-recoverable-blocker.yaml" ]
+    [ ! -e "$HOME/Dev/dotfiles/.vaudeville/dotfiles-stop-judge.receipt" ]
+}
+
+@test "Vaudeville shadow feature loss removes owned rules" {
+    local source_dir plugin rules
+    source_dir=$(vaudeville_source)
+    plugin=$(vaudeville_plugin)
+    export VAUDEVILLE=true
+    vaudeville_project
+    rules="$HOME/Dev/dotfiles/.vaudeville/rules"
+    run vaudeville_apply "$source_dir" "$plugin"
+    [ "$status" -eq 0 ]
+    [ -e "$rules/stop-deferred-work.yaml" ]
+    rm "$plugin/vaudeville/server/hook/stop_judge.py"
+    run vaudeville_apply "$source_dir" "$plugin"
+    [ "$status" -eq 0 ]
+    [ ! -e "$rules/stop-deferred-work.yaml" ]
+    [ ! -e "$rules/stop-missed-instruction.yaml" ]
+    [ ! -e "$rules/stop-recoverable-blocker.yaml" ]
+    [ ! -e "$HOME/Dev/dotfiles/.vaudeville/dotfiles-stop-judge.receipt" ]
+}
+
+@test "Vaudeville shadow gate loss removes owned rules" {
+    local source_dir plugin rules
+    source_dir=$(vaudeville_source)
+    plugin=$(vaudeville_plugin)
+    vaudeville_project
+    rules="$HOME/Dev/dotfiles/.vaudeville/rules"
+    export VAUDEVILLE=true
+    run vaudeville_apply "$source_dir" "$plugin"
+    [ "$status" -eq 0 ]
+    [ -e "$rules/stop-deferred-work.yaml" ]
+    VAUDEVILLE=false
+    run vaudeville_apply "$source_dir" "$plugin"
+    [ "$status" -eq 0 ]
+    [ ! -e "$rules/stop-deferred-work.yaml" ]
+    [ ! -e "$rules/stop-missed-instruction.yaml" ]
+    [ ! -e "$rules/stop-recoverable-blocker.yaml" ]
+    [ ! -e "$HOME/Dev/dotfiles/.vaudeville/dotfiles-stop-judge.receipt" ]
 }
 
 @test "sccache config sets a 30 GiB local disk cache" {
