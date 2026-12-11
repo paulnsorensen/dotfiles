@@ -312,6 +312,13 @@ guard_cmd() {
         assert.deepEqual(failures, []);
     ' "$HOOK_JS" \
         field 'if jq' \
+        field 'command jq' \
+        field '"command" jq' \
+        field "'command' jq" \
+        field "'command' '/usr/bin/jq'" \
+        file '"command" -v jq' \
+        file "env 'command' jq" \
+        file '"command" gh api -q' \
         field 'LABEL="two words" jq' \
         field 'env LABEL="two words" jq' \
         field 'env "LABEL=two words" jq' \
@@ -396,6 +403,8 @@ guard_cmd() {
         'gh api fixture --input .input --jq ".left > .display"' \
         'gh api fixture -F item=@.input --jq ".display"' \
         'jq ".left > .display" &>.input' \
+        '"command" jq --rawfile item .input .display fixture.json' \
+        "'command' jq .display fixture.json > .input" \
         'jq .display >|.input 2>fixture.log' \
         'yq --expression .display doc.yaml &>.input' \
         'jq --rawfile item &>fixture.log .input .display' \

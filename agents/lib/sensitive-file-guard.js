@@ -201,7 +201,11 @@ function jqKind(words) {
   let i = 0;
   while (SHELL_KEYWORDS.has(words[i]?.raw)) i++;
   while (ASSIGNMENT_PREFIX.test(words[i]?.raw ?? '')) i++;
-  while (i < words.length) {
+  // A quoted command builtin in shell command position may introduce literal jq only.
+  const spelling = words[i]?.raw;
+  const quotedCommand = spelling === "'command'" || spelling === '"command"';
+  if (quotedCommand) i++;
+  while (!quotedCommand && i < words.length) {
     const raw = words[i].raw;
     const isEnv = unquote(raw) === 'env';
     if (!isEnv && !COMMAND_WRAPPERS.has(raw)) break;
@@ -214,7 +218,7 @@ function jqKind(words) {
   if (!name || unquote(name.raw) !== name.value || /[<>$*?`{}[\]]/.test(name.raw)) return '';
   const cmd = path.basename(name.value);
   if (cmd === 'jq') return 'jq';
-  if (cmd === 'gh') {
+  if (!quotedCommand && cmd === 'gh') {
     const hasQuery = words.slice(i + 1).some(({ value }) => value === '-q' || value === '--jq' || value.startsWith('--jq='));
     if (hasQuery) return 'gh';
   }
