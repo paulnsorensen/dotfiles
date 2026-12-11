@@ -425,7 +425,7 @@ JSON
     _agy_fixture
     local nojq="$TEST_HOME/nojq"
     mkdir -p "$nojq"
-    for cmd in bash dirname basename mkdir ln rm readlink mv mktemp cat; do
+    for cmd in bash dirname basename mkdir rmdir ln rm readlink mv mktemp cat; do
         ln -s "$(command -v "$cmd")" "$nojq/$cmd"
     done
     # Isolate XDG_DATA_HOME so the mise shim fallback is also absent.
@@ -609,6 +609,77 @@ JSON
     run jq -e '.auth.type == "oauth-personal" and .enableTerminalSandbox == true' \
         "$race_prof/antigravity-acp/settings.json"
     [ "$status" -eq 0 ]
+}
+
+# Run the peer after the wrapper checks the destination but before the real ln.
+# Unset the scheduler in the peer so a second launcher runs normally.
+_agy_run_with_plugin_peer() {
+    ln() {
+        if [[ "${*: -2:1}" == "$AGY_USER_GEMINI_DIR/config/plugins" ]]; then
+            unset -f ln
+            _agy_peer || return 1
+        fi
+        command ln "$@"
+    }
+    export -f ln _agy_peer
+    export AGY_BIN=/usr/bin/true
+    run --separate-stderr "$REAL_DOTFILES_DIR/bin/dotsagy/agy" \
+        acp --gemini-dir "$AGY_PROFILE" --app-data-dir antigravity-acp
+}
+
+@test "dotsagy keeps the plugins link won by a concurrent launcher" {
+    command -v jq >/dev/null 2>&1 || skip "jq not installed"
+    _agy_fixture
+    _agy_peer() {
+        "$REAL_DOTFILES_DIR/bin/dotsagy/agy" acp --gemini-dir "$AGY_PROFILE" --app-data-dir antigravity-acp \
+            >"$TEST_HOME/peer.log" 2>&1 || return 1
+        # Pin the symlink itself. Equal link text would not detect replacement.
+        command ln -P "$AGY_PROFILE/config/plugins" "$TEST_HOME/peer-link"
+    }
+
+    _agy_run_with_plugin_peer
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    [ -z "$stderr" ]
+    [ ! -s "$TEST_HOME/peer.log" ]
+    local name
+    for name in mcp_config.json plugins AGENTS.md; do
+        [ "$(readlink "$AGY_PROFILE/config/$name")" = "$AGY_USER_GEMINI_DIR/config/$name" ]
+    done
+    [ -z "$(find "$AGY_USER_GEMINI_DIR/config" -type l)" ]
+    [ -n "$(find "$TEST_HOME/peer-link" -links 2)" ]
+}
+
+@test "dotsagy warns and keeps a plugins directory created during launch" {
+    command -v jq >/dev/null 2>&1 || skip "jq not installed"
+    _agy_fixture
+    _agy_peer() {
+        mkdir "$AGY_PROFILE/config/plugins"
+        printf 'local plugin\n' > "$AGY_PROFILE/config/plugins/plugins"
+    }
+
+    _agy_run_with_plugin_peer
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    [ "$stderr" = "dotsagy: $AGY_PROFILE/config/plugins is a directory; left unchanged" ]
+    [ ! -L "$AGY_PROFILE/config/plugins" ]
+    [ "$(cat "$AGY_PROFILE/config/plugins/plugins")" = "local plugin" ]
+}
+
+@test "dotsagy keeps a profile file that replaced a stale plugins link" {
+    command -v jq >/dev/null 2>&1 || skip "jq not installed"
+    _agy_fixture
+    ln -s "$TEST_HOME/old-plugins" "$AGY_PROFILE/config/plugins"
+    _agy_peer() {
+        rm "$AGY_PROFILE/config/plugins"
+        printf 'local config\n' > "$AGY_PROFILE/config/plugins"
+    }
+
+    _agy_run_with_plugin_peer
+    [ "$status" -eq 0 ]
+    [ "$stderr" = "dotsagy: failed to link $AGY_PROFILE/config/plugins -> $AGY_USER_GEMINI_DIR/config/plugins" ]
+    [ ! -L "$AGY_PROFILE/config/plugins" ]
+    [ "$(cat "$AGY_PROFILE/config/plugins")" = "local config" ]
 }
 
 @test "dotsagy replaces a profile symlink to a directory without writing into that directory" {

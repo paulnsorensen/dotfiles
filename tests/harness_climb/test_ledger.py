@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -109,6 +110,7 @@ class StopTests(LedgerCase):
                 ],
             ],
             "ledger-tail": ["ledger", "tail", *common],
+            "log": ["log", *common, "--step", "2", "--note", "done"],
         }
         before = self.snapshot()
         for name, argv in commands.items():
@@ -120,6 +122,45 @@ class StopTests(LedgerCase):
                 )
                 self.assertEqual(self.snapshot(), before)
         self.assertFalse(self.ledger_file().exists())
+
+    def test_stop_precedes_freeze_target_component_validation(self) -> None:
+        stop = self.state / "t1" / "STOP"
+        stop.parent.mkdir(parents=True)
+        _ = stop.write_text("hold the climb for the audit\n")
+        argv = [
+            "freeze",
+            "--repo",
+            str(self.repo),
+            "--state-dir",
+            str(self.state),
+            "--thread",
+            "t1",
+            "--target",
+            "tilth",
+            "--round",
+            "1",
+            "--component",
+            "skill",
+            "--targeted-query",
+            "SELECT 1",
+        ]
+        before = self.snapshot()
+        rc, out = call(*argv)
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            out, {"status": "stopped", "reason": "hold the climb for the audit"}
+        )
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(stop.read_text(), "hold the climb for the audit\n")
+        self.assertFalse((self.state / "t1" / "runs.log").exists())
+
+        stop.unlink()
+        rc, out = call(*argv)
+        self.assertEqual(rc, 2)
+        self.assertEqual(
+            out["error"],
+            "--component skill is not a tilth component: tilth-preamble, tilth-tool-desc, tilth-instructions, tilth-hook, tilth-read, tilth-search, tilth-write, tilth-core",
+        )
 
     def test_stop_short_circuits_before_ref_resolution(self) -> None:
         stop = self.state / "t1" / "STOP"
@@ -397,6 +438,130 @@ class ThreadNameTests(LedgerCase):
     def test_lowercase_digit_hyphen_thread_is_accepted(self) -> None:
         proc = self.tail("t1-a2")
         self.assertEqual(proc.returncode, 0, proc.stderr)
+
+
+class RunLogTests(LedgerCase):
+    def run_log(self) -> list[str]:
+        path = self.state / "t1" / "runs.log"
+        return path.read_text().splitlines() if path.is_file() else []
+
+    def test_each_subcommand_appends_its_decision(self) -> None:
+        rc, _ = self.ledger("append", **self.fields(candidate="pending"))
+        self.assertEqual(rc, 0)
+        rc, _ = self.ledger("pending", **{"main-ref": "main"})
+        self.assertEqual(rc, 0)
+        lines = self.run_log()
+        self.assertEqual(len(lines), 2)
+        self.assertRegex(
+            lines[0],
+            r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \| ledger append \| round=1 \| exit=0 status=appended$",
+        )
+        self.assertTrue(
+            lines[1].endswith(
+                "| ledger pending | exit=0 status=ok pending=r1(unmerged)"
+            )
+        )
+
+    def test_a_refusal_logs_its_error_on_one_line(self) -> None:
+        rc, _ = self.ledger("append", **self.fields(claude="maybe\nnot"))
+        self.assertEqual(rc, 1)
+        (line,) = self.run_log()
+        self.assertIn("| ledger append | round=1 | exit=1 status=refused error=", line)
+
+    def test_tail_writes_no_line(self) -> None:
+        rc, _ = self.ledger("tail")
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.run_log(), [])
+
+    def test_log_appends_the_closing_line_of_a_run(self) -> None:
+        rc, out = call(
+            "log",
+            "--repo",
+            str(self.repo),
+            "--state-dir",
+            str(self.state),
+            "--thread",
+            "t1",
+            "--round",
+            "4",
+            "--step",
+            "5",
+            "--note",
+            "critic: outside-allowlist |\nno PR",
+        )
+        self.assertEqual((rc, out["status"]), (0, "logged"))
+        (line,) = self.run_log()
+        self.assertTrue(
+            line.endswith(
+                "| run-end | round=4 | step=5 | critic: outside-allowlist / no PR"
+            )
+        )
+        self.assertEqual(out["line"], line)
+
+    def test_field_gate_summary_names_each_harness_verdict(self) -> None:
+        import hc_runlog
+
+        got = hc_runlog.summarize(
+            {
+                "status": "ok",
+                "candidate": "keep",
+                "harnesses": {
+                    "codex": {"verdict": "inconclusive", "reason": "version-changed"},
+                    "claude": {"verdict": "keep", "reason": "target"},
+                },
+            }
+        )
+        self.assertEqual(
+            got,
+            "status=ok candidate=keep claude=keep(target) codex=inconclusive(version-changed)",
+        )
+
+    def audit_append(self, *, claude: str) -> subprocess.CompletedProcess[str]:
+        log = self.state / "t1" / "runs.log"
+        log.parent.mkdir(parents=True)
+        log.mkdir()
+        return run_cli(
+            "ledger",
+            "append",
+            "--repo",
+            str(self.repo),
+            "--state-dir",
+            str(self.state),
+            "--thread",
+            "t1",
+            "--round",
+            "1",
+            "--change",
+            "tighten the skill",
+            "--pr",
+            "https://example.com/pr/1",
+            "--lab",
+            "held",
+            "--claude",
+            claude,
+            "--codex",
+            "pending",
+            "--candidate",
+            "pending",
+            "--merge",
+            "none",
+        )
+
+    def test_audit_failure_after_append_keeps_one_result_and_one_row(self) -> None:
+        proc = self.audit_append(claude="pending")
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(json.loads(proc.stdout)["status"], "appended")
+        self.assertIn("run log write failed after command completed", proc.stderr)
+        self.assertIn("do not replay", proc.stderr)
+        self.assertEqual(len(self.ledger_file().read_text().splitlines()), 1)
+
+    def test_audit_failure_preserves_refusal_code(self) -> None:
+        proc = self.audit_append(claude="invalid")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(json.loads(proc.stdout)["status"], "refused")
+        self.assertIn("run log write failed after command failed (exit=1)", proc.stderr)
+        self.assertIn("do not replay", proc.stderr)
+        self.assertFalse(self.ledger_file().exists())
 
 
 if __name__ == "__main__":

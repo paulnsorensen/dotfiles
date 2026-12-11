@@ -82,6 +82,10 @@ A previous validation run used an unreferenced fixture file and no hashes, so it
 
 ## Outcome-first verification
 
+In the November 7–December 6 session review, four exchanges showed an immediate repeat of an instruction. Only one clearly deferred authorized work: the agent left review findings for later. The other three involved a checkout conflict or permission checks. The shared rule therefore treats severity as a guide to order, not a reason to drop a requested fix. One blocked item does not block independent fixes or grant extra permission.[^review-deferral]
+
+[^review-deferral]: `agents/AGENTS.md` (Authority); session-analytics checkpoint `session-deferrals-dec7`, revision `rev-dacc5305b512` (369 eligible exchanges across 113 sessions).
+
 Completion evidence must address the requested outcome, not only a passing test suite.
 For simplification work, the remaining complexity matters as much as the implementation's correctness.[^outcome-verification]
 

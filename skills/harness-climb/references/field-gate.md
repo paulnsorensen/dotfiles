@@ -31,8 +31,9 @@ These rules apply to a dotfiles round. A tilth round reads another deploy log; s
 - A session database with no `version` column gives `inconclusive` with reason `version-unavailable`.
 - A session database without the `parent_session_id` and `context_tokens` columns gives `inconclusive` with reason `schema-outdated`. Run `uvx agent-session-analytics==0.2.1 ingest --force` to fix it.
 - The before window ends where the after window starts. It begins `soak_days` earlier.
-- A harness version change inside the two windows does not clip a window. The gate keeps the dominant version: the version with at least `min_sessions` sessions in both windows and the most sessions in total. It drops the sessions of other versions. The result reports `version`, `versions`, and `excluded`, the count of dropped sessions.
-- No version with `min_sessions` in both windows gives `inconclusive` with reason `version-changed`.
+- The gate compares version lines, not releases. For both harnesses, a version line is the major and minor part: Claude `2.1.310` and `2.1.337` share `2.1`; Codex `0.166.0` and `0.166.1` share `0.166`. In round 1 of thread `harness`, no exact Claude release had `min_sessions` sessions in both windows.
+- A version line change inside the two windows does not clip a window. The gate keeps the dominant line: the line with at least `min_sessions` sessions in both windows and the most sessions in total. It drops the sessions of other lines. With multiple lines and a dominant line, `version` names the selected line, `versions` lists all lines, and `excluded` counts dropped sessions.
+- With multiple lines but no line with `min_sessions` in both windows, the result reports `versions` but not `version` or `excluded`. It gives `inconclusive` with reason `version-changed`.
 - A session database that the gate cannot refresh gives `inconclusive` with reason `db-stale`.
 
 ## Statistics

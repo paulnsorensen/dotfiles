@@ -38,6 +38,17 @@ VERDICTS = (KEEP, KEEP_CHEAPER, REVERT, INCONCLUSIVE)
 # --- windows ---------------------------------------------------------------
 
 
+def version_line(version: str | None) -> str | None:
+    """The major.minor line of a version: `2.1.310` and `2.1.337` share the line `2.1`.
+
+    Claude ships a patch release almost every day. A gate that needs one exact
+    version in both windows then has no version with enough sessions.
+    """
+    if not version:
+        return version
+    return ".".join(str(version).split(".")[:2])
+
+
 def dominant_version(
     before: list[dict[str, Any]], after: list[dict[str, Any]], min_sessions: int
 ) -> str | None:
@@ -198,7 +209,12 @@ def evaluate_harness(
     harness: str, gate: dict[str, Any], rows: list[dict], after_start: float
 ) -> dict[str, Any]:
     """Select windows for one harness, run the pre-checks, and judge."""
-    mine = [r for r in rows if r.get("harness") == harness]
+    # The gate compares version lines, not patch releases. See `version_line`.
+    mine = [
+        {**r, "version": version_line(r.get("version"))}
+        for r in rows
+        if r.get("harness") == harness
+    ]
     windows = select_windows(after_start, gate["soak_days"])
     before, after = (
         in_window(mine, windows["before"]),

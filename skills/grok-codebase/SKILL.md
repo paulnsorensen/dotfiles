@@ -31,8 +31,8 @@ and finish with an adaptive Socratic quiz.
 ## Hard rules (read first, no skipping)
 
 1. **Structural tools before raw reads.** Start with
-   `mcp__tilth__tilth_list` for the directory tree (token rollups per dir
-   give an instant size/shape read), then prefer
+   `mcp__tilth__tilth_read` on the repository root to list its immediate
+   entries. Then prefer
    `mcp__tilth__tilth_search`, `mcp__tilth__tilth_read` (outline mode), and
    `mcp__tilth__tilth_grok` over reading whole files. Whole-file `Read` is a
    last resort for non-code files (README, manifests, CI YAML, env templates).
@@ -63,9 +63,11 @@ Goal: enough context to confirm scope with the user.
 Run in parallel where possible:
 
 1. `git log --oneline -10 && git status` — recent activity, branch state.
-2. `mcp__tilth__tilth_list` for the top-level directory tree (per-dir token
-   rollups give an instant size/shape read, standing in for a LOC count) and
-   `mcp__tilth__tilth_search` on the top source dirs.
+2. Call `mcp__tilth__tilth_read` with the absolute checkout path as `cwd`
+   and `["."]` as `paths`. Add source directories to `paths` to inspect them.
+   Each directory view lists immediate entries, with token estimates for files
+   but no recursive totals. Then use `mcp__tilth__tilth_search` on the top source
+   directories.
 3. `Read` of `README.md`, the primary manifest (`package.json` /
    `pyproject.toml` / `go.mod` / `Cargo.toml` / `pom.xml`), and any
    `CLAUDE.md` / `AGENTS.md` at the repo root.
@@ -82,10 +84,9 @@ Output a **5-bullet "first impressions"** summary and ask the user:
 
 Workflow:
 
-1. `mcp__tilth__tilth_list` over the source tree — the directory layout and
-   per-dir token rollups are the closest quick proxy for a C4 Component
-   diagram. Cross-check against the module boundaries the manifest declares
-   (step 3).
+1. Read the source directories with `mcp__tilth__tilth_read`. Use their
+   layout to sketch a C4 Component diagram. Check its boundaries against the
+   modules declared in the manifest (step 3).
 2. For each top-level source directory, use `mcp__tilth__tilth_search` to
    identify public symbols and module boundaries.
 3. **TS/JS specifically:** read `package.json` `workspaces`, `exports`, and

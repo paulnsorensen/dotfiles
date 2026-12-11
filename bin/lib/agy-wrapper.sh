@@ -196,7 +196,7 @@ dots_agy_link_file() {
 # directories and regular files untouched. Removes a stale symlink to <src>
 # when <src> is gone.
 dots_agy_link_dir() {
-    local src="$1" dst="$2" real_src real_dst cur
+    local src="$1" dst="$2" real_src real_dst cur="" dst_dir stage link mv_flag=-n
     if [[ "$src" != /* ]]; then
         src="$(_dots_agy_realpath "$src")" || src="$1"
     fi
@@ -222,20 +222,28 @@ dots_agy_link_dir() {
         return 0
     fi
 
-    mkdir -p -- "$(dirname -- "$dst")"
-    if ln -sfn -- "$src" "$dst" 2>/dev/null; then
-        _dots_agy_is_link_to "$dst" "$src" && return 0
-        # agy recreated <dst> as a directory after rmdir, so ln put the link
-        # inside it. Remove that nested link.
-        if _dots_agy_is_link_to "$dst/${src##*/}" "$src"; then
-            rm -f -- "$dst/${src##*/}"
+    dst_dir="$(dirname -- "$dst")"
+    mkdir -p -- "$dst_dir"
+    if stage="$(mktemp -d "$dst_dir/.agy-link.XXXXXX")"; then
+        # Use the destination basename and move into its parent. This renames
+        # the link itself without following a directory that appeared at dst.
+        link="$stage/${dst##*/}"
+        if ln -s -- "$src" "$link" 2>/dev/null; then
+            # Keep a peer's entry unless it is still the stale link we saw.
+            if [[ -n "$cur" ]] && _dots_agy_is_link_to "$dst" "$cur"; then
+                mv_flag=-f
+            fi
+            mv "$mv_flag" -- "$link" "$dst_dir/" 2>/dev/null || :
         fi
-        echo "dotsagy: $dst is a directory; left unchanged" >&2
-        return 0
+        rm -f -- "$link"
+        rmdir -- "$stage"
     fi
-    # Concurrent launcher may have already installed the target link.
     _dots_agy_is_link_to "$dst" "$src" && return 0
-    echo "dotsagy: failed to link $dst -> $src" >&2
+    if [[ -d "$dst" && ! -L "$dst" ]]; then
+        echo "dotsagy: $dst is a directory; left unchanged" >&2
+    else
+        echo "dotsagy: failed to link $dst -> $src" >&2
+    fi
     return 0
 }
 

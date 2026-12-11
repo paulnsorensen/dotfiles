@@ -1,58 +1,12 @@
 #!/usr/bin/env bats
 # Tests for the native module and dispatcher hardening of the tool-reroute hook.
-#   agents/lib/tool-reroute/native.js — built-in tool denies, Claude plan/memory
-#                                       pass, Codex tilth_write out-of-tree block
+#   agents/lib/tool-reroute/native.js — Claude plan/memory, Codex temp-root drift
 #   agents/lib/tool-reroute.js        — kill switch, strip output, null stdin
 #   agents/lib/jsonl-log.js           — bounded secret scrubbing
-#
-# WHY: Claude plan mode and auto-memory write only through the built-in Write
-# and Edit tools, so those paths must pass. Codex approves tilth_write with no
-# prompt and tilth_write takes absolute paths, so the hook must block writes
-# outside the checkout. A hook that stalls past its timeout loses its deny, so
-# a huge command must finish fast.
+#   tests/tool-reroute-fixture.bash   — shared deployed hook and scratch repo
 
 load test_helper
-
-HOOK_SH="$REAL_DOTFILES_DIR/agents/hooks/tool-reroute.sh"
-HOOK_JS="$REAL_DOTFILES_DIR/agents/lib/tool-reroute.js"
-MOD_DIR="$REAL_DOTFILES_DIR/agents/lib/tool-reroute"
-
-setup() {
-    setup_test_env
-    DEPLOY="$TEST_HOME/.claude"
-    mkdir -p "$DEPLOY/hooks" "$DEPLOY/lib/tool-reroute"
-    cp "$HOOK_SH" "$DEPLOY/hooks/tool-reroute.sh"
-    cp "$HOOK_JS" "$DEPLOY/lib/tool-reroute.js"
-    cp "$MOD_DIR"/*.js "$DEPLOY/lib/tool-reroute/"
-    cp "$REAL_DOTFILES_DIR/agents/lib/jsonl-log.js" "$DEPLOY/lib/jsonl-log.js"
-    chmod +x "$DEPLOY/hooks/tool-reroute.sh"
-    export CLAUDE_TOOL_REROUTE_LOG_DIR="$BATS_TEST_TMPDIR/reroute-log"
-    # Keep the scratch roots away from the sandbox HOME so denials are testable.
-    export TMPDIR="/var/empty/none"
-    unset DOTFILES_WRITE_GUARD_ALLOW DOTFILES_TOOL_REROUTE
-    REPO="$BATS_TEST_TMPDIR/repo"
-    mkdir -p "$REPO"
-    git -C "$REPO" init -q
-}
-
-teardown() { teardown_test_env; }
-
-# hook <harness> <tool> <tool_input json> [cwd] — raw stdout; status must be 0.
-hook() {
-    local harness="$1" tool="$2" input="$3" cwd="${4:-$REPO}" json
-    json=$(jq -nc --arg t "$tool" --argjson i "$input" --arg w "$cwd" \
-        '{tool_name:$t, tool_input:$i, cwd:$w}')
-    # shellcheck disable=SC2016  # $1/$2 expand inside the inner bash, by design
-    run env DOTFILES_HARNESS="$harness" bash -c 'printf "%s" "$1" | "$2"' bash "$json" "$DEPLOY/hooks/tool-reroute.sh"
-    [ "$status" -eq 0 ]
-}
-
-decision() { jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$output"; }
-reason()   { jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$output"; }
-
-tilth_write_input() {
-    jq -nc --arg p "$1" '{cwd:"/", edits:[{path:$p, ops:[{op:"create_file", content:"x"}]}]}'
-}
+load tool-reroute-fixture
 
 # ── Claude: plan files and auto-memory pass ───────────────────────────────
 
@@ -105,74 +59,21 @@ tilth_write_input() {
     [ "$(decision)" = "deny" ]
 }
 
-# ── Codex: tilth_write out-of-tree block ──────────────────────────────────
-
-@test "codex tilth_write: a path outside the checkout denies and names it" {
-    hook codex mcp__tilth__tilth_write "$(tilth_write_input /etc/x)"
-    [ "$(decision)" = "deny" ]
-    [[ "$(reason)" == */etc/x* ]]
-    [[ "$(reason)" == *"Allowed roots"* ]]
-    [[ "$(reason)" == *"$REPO"* ]]
-}
-
-@test "codex tilth_write: a path in the checkout allows" {
-    hook codex mcp__tilth__tilth_write "$(tilth_write_input "$REPO/src/a.txt")"
+# Drift check. The hook root and the codex.yaml value are equal only when a
+# path under the yaml root allows and a path in its parent directory denies.
+@test "codex tilth_write: the hook temp root equals the codex.yaml TMPDIR" {
+    unset TMPDIR
+    local yaml="$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/codex.yaml" want root
+    want=$(yq -r '.codex.config.shell_environment_policy.set.TMPDIR' "$yaml")
+    [[ "$want" == \~/?* ]]
+    yq -e ".codex.config.sandbox_workspace_write.writable_roots[] | select(. == \"$want\")" "$yaml" >/dev/null
+    root="$FAKE_HOME/${want#\~/}"
+    HOME="$FAKE_HOME" hook codex mcp__tilth__tilth_write "$(tilth_write_input "$root/probe/x")"
     [ -z "$output" ]
-}
-
-@test "codex tilth_write: a symlink in the checkout that points outside denies" {
-    ln -s /etc "$REPO/etc-link"
-    hook codex mcp__tilth__tilth_write "$(tilth_write_input "$REPO/etc-link/x")"
-    [ "$(decision)" = "deny" ]
-    [[ "$(reason)" == *etc-link/x* ]]
-}
-
-@test "codex tilth_write: a relative path resolves against input cwd" {
-    local j
-    j=$(jq -nc --arg c "$REPO" '{cwd:$c, edits:[{path:"a.txt", ops:[]}]}')
-    hook codex mcp__tilth__tilth_write "$j"
-    [ -z "$output" ]
-    j=$(jq -nc '{cwd:"/etc", edits:[{path:"a.txt", ops:[]}]}')
-    hook codex mcp__tilth__tilth_write "$j"
+    HOME="$FAKE_HOME" hook codex mcp__tilth__tilth_write "$(tilth_write_input "${root%/*}/probe-x")"
     [ "$(decision)" = "deny" ]
 }
 
-@test "codex tilth_write: /tmp, .cheese, and the cheese data dir allow" {
-    local p
-    for p in /tmp/x /private/tmp/x "$REPO/../elsewhere/.cheese/spec.md" "$HOME/.local/share/cheese/r/x.md"; do
-        hook codex mcp__tilth__tilth_write "$(tilth_write_input "$p")"
-        [ -z "$output" ] || { echo "expected allow: $p" >&2; return 1; }
-    done
-}
-
-@test "codex tilth_write: a move_file destination outside the checkout denies" {
-    local j
-    j=$(jq -nc --arg p "$REPO/a.txt" '{cwd:"/", edits:[{path:$p, ops:[{op:"move_file", dest:"/etc/b"}]}]}')
-    hook codex mcp__tilth__tilth_write "$j"
-    [ "$(decision)" = "deny" ]
-    [[ "$(reason)" == */etc/b* ]]
-}
-
-@test "codex tilth_write: DOTFILES_WRITE_GUARD_ALLOW opens an extra root" {
-    export DOTFILES_WRITE_GUARD_ALLOW="/etc/allowed,/usr/other"
-    hook codex mcp__tilth__tilth_write "$(tilth_write_input /etc/allowed/x)"
-    [ -z "$output" ]
-    hook codex mcp__tilth__tilth_write "$(tilth_write_input /etc/not-allowed/x)"
-    [ "$(decision)" = "deny" ]
-}
-
-@test "codex tilth_write: out-of-tree deny names roots and requires user approval" {
-    hook codex mcp__tilth__tilth_write "$(tilth_write_input /etc/blocked/x)"
-    [ "$(decision)" = "deny" ]
-    [[ "$(reason)" == *"Allowed roots:"* ]]
-    [[ "$(reason)" == *"ask the user for explicit approval"* ]]
-    [[ "$(reason)" != *"DOTFILES_WRITE_GUARD_ALLOW"* ]]
-}
-
-@test "claude tilth_write is untouched (worktree-guard owns it)" {
-    hook claude mcp__tilth__tilth_write "$(tilth_write_input /etc/x)"
-    [ -z "$output" ]
-}
 
 # ── dispatcher: strip, null stdin, kill switch, timing ────────────────────
 

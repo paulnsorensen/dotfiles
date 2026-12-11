@@ -26,9 +26,10 @@ import hc_gate
 import hc_git
 import hc_ledger
 import hc_policy
+import hc_runlog
 import hc_stats
 import soak_check
-from hc_core import InputError, emit, repo_root, stopped
+from hc_core import InputError, emit, last_payload, repo_root, state_root, stopped
 from hc_db import IN_SCOPE, duck, resolve_db
 
 HARNESS_IN_LIST = re.compile(r"harness\s+IN\s*\(([^)]*)\)", re.IGNORECASE)
@@ -261,6 +262,22 @@ def _add_ledger(sub: Any) -> None:
         p.add_argument(f"--{key}")
 
 
+def cmd_log(args: argparse.Namespace) -> int:
+    root = state_root(args, repo_root(args.repo))
+    detail = hc_runlog.note(args.step, args.note)
+    line = hc_runlog.append(root, args.thread, "run-end", detail, args.round)
+    log = str(hc_runlog.log_path(root, args.thread))
+    emit({"status": "logged", "log": log, "line": line})
+    return 0
+
+
+def _add_log(sub: Any) -> None:
+    p = _subcommand(sub, "log", cmd_log)
+    p.add_argument("--round", type=int, help="round of the run, when it has one")
+    p.add_argument("--step", required=True, help="step where the run ended")
+    p.add_argument("--note", required=True, help="why the run ended there")
+
+
 def _add_soak_check(sub: Any) -> None:
     p = _subcommand(sub, "soak-check", soak_check.run, thread=False)
     p.add_argument(
@@ -281,6 +298,7 @@ def build_parser() -> argparse.ArgumentParser:
         _add_freeze,
         _add_field_gate,
         _add_ledger,
+        _add_log,
         _add_soak_check,
     ):
         add(sub)
@@ -298,21 +316,47 @@ def _resolve_refs(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        # A STOP file halts every subcommand before it writes, the run log too.
+        if hasattr(args, "thread") and stopped(args, repo_root(args.repo)):
+            return 0
         if args.command == "freeze":
-            # The parser takes the components of every target, so check this one first.
+            # The parser takes the components of every target, so check this target.
             components = hc_policy.TARGETS[args.target].components
             if args.component not in components:
                 raise InputError(
                     f"--component {args.component} is not a {args.target} component: "
                     f"{', '.join(components)}"
                 )
-        if hasattr(args, "thread") and stopped(args, repo_root(args.repo)):
-            return 0
         _resolve_refs(args)
-        return args.handler(args)
+        code = args.handler(args)
     except (hc_git.GitError, ValueError, OSError) as exc:
         emit({"status": "error", "error": str(exc)})
-        return 2
+        code = 2
+    return _record(args, code)
+
+
+def _record(args: argparse.Namespace, code: int) -> int:
+    """Append the decision without retrying a completed handler."""
+    if not hasattr(args, "thread") or args.command == "log":
+        return code
+    action = getattr(args, "action", None) if args.command == "ledger" else None
+    if action == "tail":
+        return code
+    command = f"{args.command} {action}" if action else args.command
+    detail = f"exit={code} {hc_runlog.summarize(last_payload())}".strip()
+    try:
+        root = state_root(args, repo_root(args.repo))
+        hc_runlog.append(
+            root, args.thread, command, detail, getattr(args, "round", None)
+        )
+    except (hc_git.GitError, OSError) as exc:
+        result = "completed" if code == 0 else f"failed (exit={code})"
+        print(
+            f"run log write failed after command {result}: {exc}; do not replay without checking state",
+            file=sys.stderr,
+        )
+        return code or 2
+    return code
 
 
 if __name__ == "__main__":

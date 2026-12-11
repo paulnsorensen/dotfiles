@@ -14,8 +14,18 @@ class InputError(ValueError):
     """The caller gave input the contract rejects."""
 
 
+_last: dict[str, Any] = {}
+
+
 def emit(payload: dict[str, Any]) -> None:
+    _last.clear()
+    _last.update(payload)
     print(json.dumps(payload, indent=2, sort_keys=True))
+
+
+def last_payload() -> dict[str, Any]:
+    """The payload that the latest `emit` printed. The run log reads it."""
+    return dict(_last)
 
 
 def read_json(path: Path, default: Any) -> Any:
