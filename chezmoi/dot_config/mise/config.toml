@@ -91,7 +91,7 @@
 "aqua:mozilla/sccache" = "v0.21.0"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
 "aqua:protocolbuffers/protobuf/protoc" = "v37.0"
-"aqua:astral-sh/uv" = "0.13.13"
+"aqua:astral-sh/uv" = "0.13.14"
 "aqua:rust-lang/rust-analyzer" = "2026-12-07"
 "aqua:taiki-e/cargo-llvm-cov" = "v0.9.4"
 "aqua:EmbarkStudios/cargo-deny" = "0.22.3"
