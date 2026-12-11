@@ -43,4 +43,4 @@ Pi, OpenCode, and Agy read the shared `~/.agents/skills` cache directly (Agy via
 | Skills | `skills/` plus `skills/_registry.yaml` | native trees and the shared `~/.agents/skills` cache |
 | System prompt | the tilth preamble plus `agents/preamble.md` (`tilth preamble --append`), and native addenda | Claude/Codex prompt files, OpenCode `instructions`, and OMP/Pi addenda |
 | Global instructions | `agents/AGENTS.md` | Claude, Codex, Pi, OpenCode, and Agy global context files |
-| Modal input | native package registries and settings | OMP `@sysid/pi-vim`; Pi `pi-vim`; Agy `editorMode: vim` |
+| Modal input | native package registries and settings | OMP none (`@sysid/pi-vim` removed); Pi `pi-vim`; Agy `editorMode: vim` |

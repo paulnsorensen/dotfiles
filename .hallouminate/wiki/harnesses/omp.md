@@ -51,7 +51,7 @@ Milknado task completion fails closed when the project defines no quality gates.
 
 ## Vim input mode
 
-`@sysid/pi-vim@1.0.3` provides OMP's modal prompt editor. It starts in INSERT, switches to NORMAL on `Esc`, and exposes the package's Vim motions and edits. The exact npm version lives under `omp.npmPlugins` in `chezmoi/.chezmoidata/omp.yaml`.
+OMP has no modal prompt editor. `@sysid/pi-vim@1.0.3` was removed from `omp.npmPlugins` in `chezmoi/.chezmoidata/omp.yaml`, because it imports `@mariozechner/pi-tui`, which omp 19.4.11 no longer ships. Its install failed and stopped `dots sync`.
 
 `sync_omp_plugins` installs missing or stale managed npm plugins while preserving unrelated user-installed npm plugins. OMP accepts the package's legacy `pi.extensions` manifest through its Pi-compatibility loader. `tests/omp-plugins.bats` proves missing, stale, converged, and unmanaged-package behavior; a live PTY smoke exercised INSERT → NORMAL with text retained.
 
