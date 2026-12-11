@@ -89,7 +89,7 @@
 "aqua:jdx/usage" = "v7.6.0"
 
 "aqua:mozilla/sccache" = "v0.21.0"
-"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.140"
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
 "aqua:protocolbuffers/protobuf/protoc" = "v37.0"
 "aqua:astral-sh/uv" = "0.13.13"
 "aqua:rust-lang/rust-analyzer" = "2026-12-07"
