@@ -19,6 +19,9 @@
 // Codex approves tilth_write without a prompt and tilth_write accepts absolute
 // paths, so the Codex harness gets an out-of-tree block here. On Claude,
 // worktree-guard owns that check.
+// The Codex roots include the Codex shell temp dir (CODEX_TMP_DIR). codex.yaml
+// sets that TMPDIR for the Codex shell only, so this hook process cannot read
+// it from its environment.
 // Read stays granted only because it is Claude's sole viewer for images,
 // PDFs, and notebooks, which tilth_read does not render.
 
@@ -29,6 +32,11 @@ const { isScratchPath, isHarnessOwnedPath, canonicalize } = require('./exempt');
 const MEDIA_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.pdf', '.ipynb']);
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'apply_patch']);
 const TILTH_WRITE = 'mcp__tilth__tilth_write';
+// The Codex shell temp dir, relative to HOME. The source of truth is
+// chezmoi/.chezmoidata/codex.yaml (shell_environment_policy.set.TMPDIR and
+// sandbox_workspace_write.writable_roots). tests/tool-reroute-native.bats
+// fails when this value and that file differ.
+const CODEX_TMP_DIR = '.cache/codex-tmp';
 
 function home() {
   return process.env.HOME || require('os').homedir();
@@ -105,6 +113,7 @@ function writeTargets(input, eventCwd) {
 function allowedRoots(eventCwd) {
   const roots = [gitToplevel(eventCwd), '/tmp', '/private/tmp'];
   if (process.env.TMPDIR) roots.push(process.env.TMPDIR.replace(/\/+$/, ''));
+  roots.push(path.join(home(), CODEX_TMP_DIR));
   const dataHome = process.env.XDG_DATA_HOME || path.join(home(), '.local', 'share');
   roots.push(path.join(dataHome, 'cheese'));
   for (const extra of (process.env.DOTFILES_WRITE_GUARD_ALLOW || '').split(',')) {
