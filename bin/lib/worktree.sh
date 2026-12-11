@@ -18,6 +18,46 @@ wt_env() {
         printf '%s\n' "$2"
     fi
 }
+
+# Read active T3 worktree paths. A failed query cannot prove that any external
+# worktree is unowned; an absent DB is uncertain under the configured T3 root.
+# load_t3_owned <state-db> <t3-root>
+load_t3_owned() {
+    local db="$1" root="$2" rows row phys
+    T3_OWNED=$'\n'
+    T3_ALL_OWNED=false
+    T3_ROOT_CANON="$(cd -P "$root" 2>/dev/null && pwd)" || T3_ROOT_CANON="$root"
+    if [[ ! -e "$db" ]]; then
+        T3_ROOT_UNCERTAIN=true
+        return 0
+    fi
+    T3_ROOT_UNCERTAIN=false
+    if command -v sqlite3 >/dev/null 2>&1 \
+        && rows="$(sqlite3 -readonly -cmd '.timeout 5000' "$db" \
+            "select distinct worktree_path from projection_threads where worktree_path is not null and archived_at is null and deleted_at is null" \
+            2>/dev/null)"; then
+        while IFS= read -r row; do
+            [[ -n "$row" ]] || continue
+            row="${row%/}"
+            T3_OWNED+="${row}"$'\n'
+            phys="$(cd -P "$row" 2>/dev/null && pwd)" || continue
+            [[ "$phys" == "$row" ]] || T3_OWNED+="${phys}"$'\n'
+        done <<<"$rows"
+    else
+        T3_ALL_OWNED=true
+        printf 'warning: cannot read T3 state DB %s; treating worktrees as possibly owned\n' "$db" >&2
+    fi
+}
+
+# is_t3_owned <path> <canonical-path> <t3-root> — active ownership or uncertain state.
+is_t3_owned() {
+    local wt="$1" canon="$2" root="$3"
+    if [[ "$T3_OWNED" == *$'\n'"$wt"$'\n'* || "$T3_OWNED" == *$'\n'"$canon"$'\n'* ]]; then
+        return 0
+    fi
+    if $T3_ALL_OWNED; then return 0; fi
+    $T3_ROOT_UNCERTAIN && [[ "$wt" == "$root"/* || "$canon" == "$T3_ROOT_CANON"/* ]]
+}
 # Resolve the repo's default branch (main / master / trunk / …) from
 # refs/remotes/origin/HEAD. If that's not set, probe the conventional
 # alternatives explicitly before defaulting — falling back to a literal

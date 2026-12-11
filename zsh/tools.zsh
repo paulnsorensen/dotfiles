@@ -73,3 +73,8 @@ fi
 
 # ─── vaudeville (SLM hook enforcement for Claude Code) ───────────────────
 export VAUDEVILLE_DEBUG="${VAUDEVILLE_DEBUG:-0}"
+
+# ─── disk-guard (devbox disk watcher) ────────────────────────────────────
+# ensure starts a detached daemon only where no systemd user bus runs the
+# bin-doctor timer; check prints nothing below 85% use of /home.
+if [[ -o interactive ]] && command -v disk-guard >/dev/null 2>&1; then disk-guard ensure; disk-guard check; fi
