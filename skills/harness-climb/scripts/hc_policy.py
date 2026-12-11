@@ -24,16 +24,26 @@ _CLASSES: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"^agents/registry\.yaml$"),
         re.compile(r"^agents/agent_definitions/.+"),
     ),
+    # `agents/lib/` holds the classifiers that the hook adapters call.
     "hook": (
         re.compile(r"^agents/hooks/.+"),
+        re.compile(r"^agents/lib/.+"),
         re.compile(r"^claude/hooks/.+"),
     ),
     "skill": (re.compile(r"^skills/[^/_][^/]*/.+"),),
 }
 COMPONENTS = tuple(_CLASSES)
 
-# The loop must not edit its own critic, gate, soak check, or measurement.
-SELF_EDIT_PREFIXES = ("skills/harness-climb/", "skills/session-analytics/")
+# The loop must not edit its own critic, gate, soak check, or measurement, or their tests.
+SELF_EDIT_PREFIXES = (
+    "skills/harness-climb/",
+    "skills/session-analytics/",
+    "tests/harness-climb",
+    "tests/harness_climb/",
+    "tests/session-analytics",
+    "tests/session_analytics/",
+    "tests/ci-soak-gate",
+)
 
 BUDGET_CONFIG = "agents/instruction-budgets.toml"
 RUNTIME_PREFIXES = (
@@ -141,6 +151,9 @@ DOTFILES = Target(
         ("scope", "self-edit", lambda p: p.casefold().startswith(SELF_EDIT_PREFIXES)),
     ),
     executable=("hook",),
+    # A top-level Bats file can change beside any component. A change to an
+    # existing one gives a `test change` warning. `tests/lib/` stays outside.
+    tests=(re.compile(r"^tests/[^/]+\.bats$"),),
     budget_cmd="bin/agent-instruction-budget agents/instruction-budgets.toml",
 )
 

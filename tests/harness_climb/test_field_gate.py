@@ -256,6 +256,35 @@ class VersionChangedCase(unittest.TestCase):
         self.assertEqual(hc_stats.combine(verdicts.values()), "keep")
 
 
+class VersionLineCase(unittest.TestCase):
+    gate = hc_gate.normalize_gate(gate_json(min_sessions=4))
+
+    def test_versionLine_keepsMajorAndMinor(self) -> None:
+        self.assertEqual(hc_stats.version_line("2.1.310"), "2.1")
+        self.assertEqual(hc_stats.version_line("0.166.0"), "0.166")
+        self.assertEqual(hc_stats.version_line("1"), "1")
+        self.assertIsNone(hc_stats.version_line(None))
+
+    def test_patchReleasesInsideTheWindows_areOneVersion(self) -> None:
+        # A daily patch release in each window: no exact version reaches min_sessions.
+        rows = make_rows("claude", AFTER - 3 * DAY, 3, "2.1.310", **side(10))
+        rows += make_rows("claude", AFTER - 2 * DAY, 3, "2.1.311", **side(10))
+        rows += make_rows("claude", AFTER + 3600, 3, "2.1.312", **side(5))
+        rows += make_rows("claude", AFTER + DAY, 3, "2.1.313", **side(5))
+        got = hc_stats.evaluate_harness("claude", self.gate, rows, AFTER)
+        self.assertEqual(got["verdict"], "keep")
+        self.assertEqual(got["sessions"], {"before": 6, "after": 6})
+        self.assertNotIn("excluded", got)
+
+    def test_minorReleaseBetweenTheWindows_isStillVersionChanged(self) -> None:
+        rows = window_rows(
+            "claude", side(10), side(5), "2.1.310", after_version="2.2.0"
+        )
+        got = hc_stats.evaluate_harness("claude", self.gate, rows, AFTER)
+        self.assertEqual(got["reason"], "version-changed")
+        self.assertEqual(got["versions"], ["2.1", "2.2"])
+
+
 class GateCase(RepoCase):
     """Field gate against a temp repo with a real merge commit and sync history."""
 
