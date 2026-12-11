@@ -96,6 +96,7 @@ omp:
         - wt-git
     tui:
       tight: true
+      vimMode: true
     # omp-introduced (v18): input-composer frame shape — folded at omp's live
     # default.
     composer:
@@ -238,9 +239,9 @@ omp:
     hallouminate:
       marketplace: hallouminate
       source: paulnsorensen/hallouminate
-  npmPlugins:
-    # renovate: datasource=npm depName=@sysid/pi-vim
-    "@sysid/pi-vim": 1.0.3
+  # @sysid/pi-vim was removed: v1.0.3 imports @mariozechner/pi-tui, which omp
+  # 19.4.11 no longer ships, so its install failed and stopped dots sync.
+  npmPlugins: {}
   # Local LLM stack — LiteLLM proxy front (~/local-llm), OpenAI-compatible.
   # Keyless: the proxy sets no master_key, so no Authorization header is sent.
   # contextWindow per model matches the backend's launched --ctx-size in

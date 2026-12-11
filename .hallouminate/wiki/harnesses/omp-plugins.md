@@ -13,7 +13,7 @@ sources:
 ---
 # OMP Native Plugins
 
-Milknado and hallouminate install as native OMP marketplace plugins; `@sysid/pi-vim` installs as a pinned npm extension. `sync_omp_plugins` reconciles both classes from `chezmoi/.chezmoidata/omp.yaml` on every `dots sync`. The marketplace cutover replaced hand-wired MCP entries and vendored OMP skill copies; the npm leg adds modal prompt editing without copying third-party source into chezmoi.
+Milknado and hallouminate install as native OMP marketplace plugins. `omp.npmPlugins` holds pinned npm extensions; it is empty since `@sysid/pi-vim` was removed. `sync_omp_plugins` reconciles both classes from `chezmoi/.chezmoidata/omp.yaml` on every `dots sync`. The marketplace cutover replaced hand-wired MCP entries and vendored OMP skill copies.
 
 ## Why CLI reconcile, not declarative files
 
@@ -34,6 +34,6 @@ Plugin-owned MCP servers must NOT also appear in `dot_omp/private_agent/mcp.json
 
 ## Scope decisions
 
-The registry manages the milknado and hallouminate marketplaces plus the pinned `@sysid/pi-vim` npm extension. Other npm plugins remain user-owned. cheese-flow's skills reach OMP through the easy-cheese vendor leg in `skills/_registry.yaml`; a native cheese-flow install would duplicate them. todoist-flow and vaudeville remain excluded.
+The registry manages the milknado and hallouminate marketplaces plus any pinned npm extensions (none today). Other npm plugins remain user-owned. cheese-flow's skills reach OMP through the easy-cheese vendor leg in `skills/_registry.yaml`; a native cheese-flow install would duplicate them. todoist-flow and vaudeville remain excluded.
 
 Related: [[omp]] (Todo→Milknado cutover, extensions), [[operations/sync-and-chezmoi]] (deploy mechanics).

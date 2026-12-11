@@ -59,6 +59,7 @@ STDIN"
     [ "$(yq '.read.toolResultPreview' "$OUT")" = "false" ]
     [ "$(yq '.skills.enableSkillCommands' "$OUT")" = "true" ]
     [ "$(yq '.tui.tight' "$OUT")" = "true" ]
+    [ "$(yq '.tui.vimMode' "$OUT")" = "true" ]
     [ "$(yq '.composer.shape' "$OUT")" = "box" ]
     [ "$(yq '.spelling.autocomplete' "$OUT")" = "false" ]
     [ "$(yq '.startup.quiet' "$OUT")" = "true" ]
@@ -82,6 +83,22 @@ STDIN"
     [ "$(yq '.disabledProviders | join(",")' "$OUT")" = "claude,codex,cursor,gemini,github,agents-md,agent-plugins" ]
     # setupVersion is machine state — never authored on a fresh machine.
     [ "$(yq 'has("setupVersion")' "$OUT")" = "false" ]
+}
+
+@test "omp-config: real CLI enables Vim only for the rendered managed config" {
+    command -v omp >/dev/null 2>&1 || skip "omp not installed"
+    cd "$HOME"
+    [ "$(omp config path)" = "$HOME/.omp/agent" ]
+
+    run omp config get tui.vimMode --json
+    [ "$status" -eq 0 ]
+    [ "$(printf '%s' "$output" | jq -r '.value')" = "false" ]
+
+    mkdir -p "$HOME/.omp/agent"
+    CHEZMOI_SOURCE_DIR="$CZ_SRC" sh "$SCRIPT" </dev/null > "$HOME/.omp/agent/config.yml"
+    run omp config get tui.vimMode --json
+    [ "$status" -eq 0 ]
+    [ "$(printf '%s' "$output" | jq -r '.value')" = "true" ]
 }
 
 @test "omp-config: managed-key drift is wiped, setupVersion preserved" {

@@ -51,9 +51,9 @@ Milknado task completion fails closed when the project defines no quality gates.
 
 ## Vim input mode
 
-`@sysid/pi-vim@1.0.3` provides OMP's modal prompt editor. It starts in INSERT, switches to NORMAL on `Esc`, and exposes the package's Vim motions and edits. The exact npm version lives under `omp.npmPlugins` in `chezmoi/.chezmoidata/omp.yaml`.
+OMP 19.4.11 has a [native Vim editing mode](https://github.com/can1357/oh-my-pi/blob/v19.4.11/docs/keybindings.md#vim-editing-mode). The repo enables it with `tui.vimMode: true` in `chezmoi/.chezmoidata/omp.yaml`. Each prompt starts in Insert mode by default; `Escape` switches to Normal mode. The repo does not set `tui.vimStartMode`, so OMP keeps that default.
 
-`sync_omp_plugins` installs missing or stale managed npm plugins while preserving unrelated user-installed npm plugins. OMP accepts the package's legacy `pi.extensions` manifest through its Pi-compatibility loader. `tests/omp-plugins.bats` proves missing, stale, converged, and unmanaged-package behavior; a live PTY smoke exercised INSERT → NORMAL with text retained.
+`@sysid/pi-vim@1.0.3` remains absent from `omp.npmPlugins`. It imports `@mariozechner/pi-tui`, which OMP 19.4.11 no longer ships; its install failed and stopped `dots sync`. This OMP setting is separate from standalone Pi's `pi-vim` package. `tests/omp-config.bats` checks the rendered setting with the installed OMP CLI, while `tests/omp-plugins.bats` checks plugin reconciliation.
 
 ## Hook isolation
 
