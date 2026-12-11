@@ -67,7 +67,7 @@
 "aqua:charmbracelet/glow" = "v3.1.0"
 "aqua:ast-grep/ast-grep" = "0.51.3"
 "aqua:git-lfs/git-lfs" = "v3.8.1"
-"aqua:tmux/tmux-builds" = "v3.8"
+"aqua:tmux/tmux-builds" = "v3.8a"
 "aqua:j178/prek" = "v0.6.1"
 "aqua:ajeetdsouza/zoxide" = "v0.11.0"
 "aqua:atuinsh/atuin" = "v18.27.0"
@@ -98,7 +98,7 @@
 "aqua:axodotdev/cargo-dist" = "v0.34.0"
 "aqua:rust-lang/mdBook" = "v0.5.4"
 "aqua:anthropics/claude-code" = "v2.1.345"
-"aqua:openai/codex" = "0.166.0"
+"aqua:openai/codex" = "0.175.0"
 "aqua:google-antigravity/antigravity-cli" = "1.5.28"
 
 node = "26.15.0"
