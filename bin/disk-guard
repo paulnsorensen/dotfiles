@@ -15,6 +15,10 @@
 set -uo pipefail
 
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+# shellcheck source=bin/lib/worktree.sh
+source "$(dirname "$SELF")/lib/worktree.sh"
+T3_DB="$(wt_env SWEEP_T3_DB "${HOME}/.t3/userdata/state.sqlite")"
+T3_ROOT="$(wt_env SWEEP_T3_ROOT "${HOME}/.t3/worktrees")"
 MOUNT="${DISK_GUARD_MOUNT:-/home}"
 REPOS="${DISK_GUARD_REPOS:-$HOME/multiplier}"
 PROC_ROOT="${DISK_GUARD_PROC:-/proc}"
@@ -51,58 +55,72 @@ do_check() {
     return 0
 }
 
-# worktree_paths — print every worktree path of each managed repo.
+# Print only unlocked worktrees from each configured repository.
 worktree_paths() {
-    local repo
+    local repo rows line wt='' locked=false
     local -a repos
     IFS=: read -ra repos <<< "$REPOS"
     for repo in "${repos[@]}"; do
         [[ -n "$repo" ]] || continue
-        git -C "$repo" worktree list --porcelain | sed -n 's/^worktree //p'
+        rows="$(git -C "$repo" worktree list --porcelain 2>/dev/null)" || continue
+        wt=''
+        locked=false
+        while IFS= read -r line; do
+            case "$line" in
+                'worktree '*)
+                    [[ -z "$wt" || "$locked" == true ]] || printf '%s\n' "$wt"
+                    wt="${line#worktree }"
+                    locked=false
+                    ;;
+                'locked' | 'locked '*) locked=true ;;
+            esac
+        done <<< "$rows"
+        [[ -z "$wt" || "$locked" == true ]] || printf '%s\n' "$wt"
     done
 }
 
-# has_recent_change <dir> — succeed when a file outside .nx, node_modules and
-# dist changed in the last 24 hours.
-has_recent_change() {
-    local hit
-    hit="$(find "$1" \( -name .nx -o -name node_modules -o -name dist \) -prune \
-        -o -type f -mmin -1440 -print -quit 2>/dev/null)"
-    [[ -n "$hit" ]]
-}
-
-# has_process_inside <dir> — succeed when a process has its cwd in <dir>.
+# A failed process probe is uncertain. Never prune in that case.
 has_process_inside() {
     local link cwd
+    [[ -d "$PROC_ROOT" && -r "$PROC_ROOT" ]] || return 0
     for link in "$PROC_ROOT"/[0-9]*/cwd; do
-        cwd="$(readlink "$link" 2>/dev/null)" || continue
+        [[ -e "$link" || -L "$link" ]] || continue
+        cwd="$(readlink "$link" 2>/dev/null)" || return 0
         [[ "$cwd" == "$1" || "$cwd" == "$1"/* ]] && return 0
     done
     return 1
 }
 
 prune_nx() {
-    local dry_run="$1" wt target
+    local dry_run="$1" wt name result
+    mkdir -p "$STATE_DIR" || return 1
+    exec 8>"$STATE_DIR/prune.lock" || return 1
+    if ! flock -n 8; then
+        log 'skip nx prune: another prune holds the lock'
+        exec 8>&-
+        return 0
+    fi
+    load_t3_owned "$T3_DB" "$T3_ROOT"
     while IFS= read -r wt; do
-        [[ -d "$wt" ]] || continue
-        if has_recent_change "$wt"; then
-            log "skip $wt: source changed in the last 24 h"
+        [[ -d "$wt" && ! -L "$wt" ]] || continue
+        # The fd-relative helper rejects symlinked ancestors before traversal.
+        if is_t3_owned "$wt" "$wt" "$T3_ROOT"; then
+            log "skip $wt: T3 owns or may own this worktree"
             continue
         fi
         if has_process_inside "$wt"; then
-            log "skip $wt: a process works inside it"
+            log "skip $wt: a process works inside it or the process probe failed"
             continue
         fi
-        for target in "$wt/.nx/cache" "$wt/.nx/workspace-data"; do
-            [[ -d "$target" ]] || continue
-            if [[ "$dry_run" == true ]]; then
-                log "would delete $(du -sh "$target" 2>/dev/null | cut -f1) $target"
-            else
-                log "delete $target"
-                rm -rf "$target"
-            fi
+        for name in cache workspace-data; do
+            result="$(python3 "$(dirname "$SELF")/../scripts/disk-guard-prune.py" "$wt" "$name" "$dry_run")" || {
+                log "skip $wt/.nx/$name: prune probe failed"
+                continue
+            }
+            log "$result"
         done
     done < <(worktree_paths)
+    exec 8>&-
 }
 
 do_run() {

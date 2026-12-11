@@ -16,25 +16,28 @@
 #   wt-sweep --dry-run --strict  Preview the --strict removals and the skip reasons
 #   wt-sweep --path DIR        Scan DIR instead of ~/Dev
 #
-# --strict removes a worktree only when all of these hold; else it prints one
-# skip reason. The branch has a MERGED or CLOSED PR (no PR, an OPEN PR, or a
-# failed lookup keeps it). The tree is clean, untracked files included. HEAD is
-# the PR head or an ancestor of origin/<default>. No process has its cwd in the
-# worktree, and no live pid holds its git lock (a lock with a dead pid is
-# released first). Removal is plain `git worktree remove`: never --force, never
-# rm -rf, never a branch delete. A failed removal is reported and the sweep goes
-# on. --strict needs --auto or --dry-run and cannot combine with --archive or
-# --reclaim.
+# --strict removes a worktree only when all checks pass; else it prints one
+# skip reason. The branch has a MERGED or CLOSED PR, the tree is clean (including
+# untracked files), and HEAD is the PR head or an ancestor of origin/<default>.
+# Ignored files must match a configured regenerable name or path. An unreadable
+# ignored-file scan, an ignored worktree container, .cheese/, a nested checkout,
+# or a surviving Nx cache or workspace-data directory keeps the worktree.
+# Active or uncertain T3 ownership, a recent worktree, a live process cwd, or
+# a live or ambiguous git lock also keeps it. A lock with a dead pid is released
+# first. Removal is plain `git worktree remove`: never --force, never rm -rf,
+# never a branch delete. A failed removal is reported and the sweep goes on.
+# --strict needs --auto or --dry-run and cannot combine with --archive or --reclaim.
 #
 # --archive and --reclaim need --auto or --dry-run. Automatic actions never touch
 # a DIRTY worktree, a worktree with a live process in it, a worktree of an active
 # T3 Code thread, or a branch with an open PR.
 #
-# A .cheese/ dir that holds only throwaway files (review sidecars, cut/,
-# scratch, loose top-level files, and cook/ or press/ reports of a merged
-# branch) does not make a worktree DIRTY. wt-sweep copies it to
-# WT_SWEEP_CHEESE_ARCHIVE before it removes or archives the worktree, and keeps
-# the worktree when the copy fails. Other .cheese/ files keep the worktree DIRTY.
+# In non-strict mode, a .cheese/ dir that holds only throwaway files (review
+# sidecars, cut/, scratch, loose top-level files, and cook/ or press/ reports of
+# a merged branch) does not make a worktree DIRTY. Before removal, wt-sweep
+# copies it to WT_SWEEP_CHEESE_ARCHIVE and keeps the tree if the copy fails.
+# Other .cheese/ files keep the worktree DIRTY. Strict keeps any .cheese/ dir
+# and does not archive sidecars.
 #
 # Environment (each WT_SWEEP_* also reads its former CCW_SWEEP_* name):
 #   WT_SWEEP_SAFE_IDLE_DAYS (1), WT_SWEEP_ARCHIVE_IDLE_DAYS (30),
@@ -211,8 +214,15 @@ fi
 # One find call reads every link: a multi-operand readlink stops at the first
 # unreadable link on some coreutils builds (uutils).
 load_live_cwds() {
-    local cwds=""
-    if [[ -e /proc/self/cwd ]]; then
+    local cwds="" proc_root="${WT_SWEEP_PROC_ROOT:-/proc}"
+    LIVE_PROBE_UNCERTAIN=false
+    if [[ -n "${WT_SWEEP_PROC_ROOT:-}" ]]; then
+        # The isolated test probe must exist and be readable. An unavailable
+        # override cannot turn a possibly live worktree into an idle one.
+        if [[ ! -e "$proc_root/self/cwd" ]] || ! cwds="$(find "$proc_root" -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\n' 2>/dev/null)"; then
+            LIVE_PROBE_UNCERTAIN=true
+        fi
+    elif [[ -e /proc/self/cwd ]]; then
         cwds="$(find /proc -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\n' 2>/dev/null || true)"
     elif command -v lsof >/dev/null 2>&1; then
         cwds="$(lsof -a -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' || true)"
@@ -221,47 +231,11 @@ load_live_cwds() {
 }
 
 # has_live_process <canonical-path> — exit 0 when a live process cwd is the
-# path or lies inside it.
+# path or lies inside it, or when the isolated probe could not be read.
 has_live_process() {
-    [[ "$LIVE_CWDS" == *$'\n'"$1"$'\n'* || "$LIVE_CWDS" == *$'\n'"$1"/* ]]
+    $LIVE_PROBE_UNCERTAIN || [[ "$LIVE_CWDS" == *$'\n'"$1"$'\n'* || "$LIVE_CWDS" == *$'\n'"$1"/* ]]
 }
 
-# load_t3_owned — read the worktree paths of active T3 Code threads once per
-# run into T3_OWNED. When the DB exists but cannot be read, every worktree
-# under T3_ROOT counts as owned (safe bias) and one warning prints.
-load_t3_owned() {
-    T3_OWNED=$'\n'
-    T3_ALL_OWNED=false
-    T3_ROOT_CANON="$(cd -P "$T3_ROOT" 2>/dev/null && pwd)" || T3_ROOT_CANON="$T3_ROOT"
-    [[ -e "$T3_DB" ]] || return 0
-    local rows
-    if command -v sqlite3 >/dev/null 2>&1 \
-        && rows="$(sqlite3 -readonly -cmd '.timeout 5000' "$T3_DB" \
-            "select distinct worktree_path from projection_threads where worktree_path is not null and archived_at is null and deleted_at is null" \
-            2>/dev/null | sed 's:/*$::')"; then
-        T3_OWNED+="${rows}"$'\n'
-        # T3 may store a path that crosses a symlink (macOS /var). Also list
-        # the physical path, which is what git and is_t3_owned compare.
-        local row phys
-        while IFS= read -r row; do
-            [[ -n "$row" ]] || continue
-            phys="$(cd -P "$row" 2>/dev/null && pwd)" || continue
-            [[ "$phys" == "$row" ]] || T3_OWNED+="${phys}"$'\n'
-        done <<<"$rows"
-    else
-        T3_ALL_OWNED=true
-        echo -e "${YELLOW}warning: cannot read T3 state DB ${T3_DB}; every worktree under ${T3_ROOT} counts as owned${RESET}" >&2
-    fi
-}
-
-# is_t3_owned <path> <canonical-path> — exit 0 when an active T3 thread owns it.
-is_t3_owned() {
-    local wt="$1" canon="$2"
-    if [[ "$T3_OWNED" == *$'\n'"$wt"$'\n'* || "$T3_OWNED" == *$'\n'"$canon"$'\n'* ]]; then
-        return 0
-    fi
-    $T3_ALL_OWNED && [[ "$wt" == "$T3_ROOT"/* || "$canon" == "$T3_ROOT_CANON"/* ]]
-}
 
 # load_repo_caches <repo-root> <default-branch> — once per repo: the branches
 # merged into origin/<default> (MERGED_BRANCHES) and every PR as
@@ -408,27 +382,33 @@ ignored_dir_regenerable() {
     $found
 }
 
-# scan_ignored <wt> — classify the worktree's ignored entries (one git call, plus
-# one per whole ignored dir whose name is not in REGENERABLE).
-# Sets IGNORED_BAD (not regenerable: blocks automatic removal) and
-# IGNORED_RECLAIM (whole ignored target/.venv/node_modules dirs that --reclaim
-# may delete). Skips .cheese (DIRTY already covers it) and nested-worktree
-# containers.
+# scan_ignored <wt> [strict] — classify ignored entries. Strict mode checks the
+# Git listing and treats ignored nested-worktree containers as local data.
+# Sets IGNORED_BAD and IGNORED_RECLAIM. Non-strict mode preserves the existing
+# regenerable-directory and nested-worktree handling.
 scan_ignored() {
-    local wt="$1" listing entry name
+    local wt="$1" strict="${2:-false}" listing entry name
     IGNORED_BAD=()
     IGNORED_RECLAIM=()
-    listing="$(git -C "$wt" ls-files --others --ignored --exclude-standard --directory 2>/dev/null || true)"
-    if [[ $'\n'"$listing"$'\n' == *$'\n'".claude/"$'\n'* ]]; then
+    if $strict; then
+        listing="$(git -C "$wt" ls-files --others --ignored --exclude-standard --directory 2>/dev/null)" || return 1
+    else
+        listing="$(git -C "$wt" ls-files --others --ignored --exclude-standard --directory 2>/dev/null || true)"
+    fi
+    if ! $strict && [[ $'\n'"$listing"$'\n' == *$'\n'".claude/"$'\n'* ]]; then
         listing+=$'\n'"$(git -C "$wt" ls-files --others --ignored --exclude-standard \
             -- .claude ':(exclude).claude/worktrees' 2>/dev/null || true)"
     fi
     while IFS= read -r entry; do
         case "$entry" in
-            ''|.claude/|.cheese|.cheese/*|.worktrees|.worktrees/*|.claude/worktrees|.claude/worktrees/*) continue ;;
+            '') continue ;;
+            .cheese|.cheese/*) continue ;;
+            .claude/|.worktrees|.worktrees/*|.claude/worktrees|.claude/worktrees/*)
+                if $strict; then IGNORED_BAD+=("${entry%/}"); fi
+                continue ;;
         esac
         name="${entry%/}"
-        if ! in_regenerable_dir "$name" && ! ignored_dir_regenerable "$wt" "$entry"; then
+        if ! in_regenerable_dir "$name" && { $strict || ! ignored_dir_regenerable "$wt" "$entry"; }; then
             IGNORED_BAD+=("$name")
             continue
         fi
@@ -482,7 +462,7 @@ nested_child_blocks() {
     wt_is_locked "$child" && return 0
     canon="$(cd -P "$child" 2>/dev/null && pwd)" || canon="$child"
     has_live_process "$canon" && return 0
-    is_t3_owned "$child" "$canon" && return 0
+    is_t3_owned "$child" "$canon" "$T3_ROOT" && return 0
     # Subshell: scan_ignored sets globals that the parent's own scan owns. The
     # child can belong to another repo, so it gets its own repo's entries.
     ( select_regenerable "$child"; scan_ignored "$child"; (( ${#IGNORED_BAD[@]} > 0 )) )
@@ -741,7 +721,7 @@ check_worktree() {
         locked=true
         reasons+=("locked (git worktree lock)")
     fi
-    if is_t3_owned "$wt_path" "$canon"; then
+    if is_t3_owned "$wt_path" "$canon" "$T3_ROOT"; then
         t3=true
         reasons+=("owned by an active T3 thread")
     fi
@@ -908,7 +888,7 @@ check_worktree() {
             recent)  SKIP_RECENT=$((SKIP_RECENT + 1)) ;;
             cheese)  SKIP_CHEESE=$((SKIP_CHEESE + 1)) ;;
         esac
-        if $RECLAIM && ! $live && ! $locked && (( idle >= RECLAIM_IDLE_DAYS && ${#IGNORED_RECLAIM[@]} > 0 )); then
+        if $RECLAIM && ! $live && ! $locked && ! $t3 && (( idle >= RECLAIM_IDLE_DAYS && ${#IGNORED_RECLAIM[@]} > 0 )); then
             reclaim_worktree "$wt_path"
         fi
     fi
@@ -1002,7 +982,7 @@ strict_lock_line() {
 # STRICT_UNLOCK=true means a lock held by a dead pid must be released first.
 strict_check() {
     local wt="$1" repo_root="$2" default_branch="$3" canon="$4" branch="$5" head="$6"
-    local state oid closed_pr=false head_is_pr=false porcelain lock_line pid
+    local state oid closed_pr=false head_is_pr=false porcelain lock_line pid nested_git
     STRICT_UNLOCK=false
     if [[ -z "$branch" || -z "$head" ]]; then
         STRICT_REASON="detached or unborn HEAD, no branch"; return 1
@@ -1029,6 +1009,41 @@ strict_check() {
     fi
     if ! $head_is_pr && ! git -C "$wt" merge-base --is-ancestor "$head" "origin/${default_branch}" 2>/dev/null; then
         STRICT_REASON="HEAD ${head:0:12} is not the PR head and not in origin/${default_branch}"; return 1
+    fi
+    # disk-guard prunes Nx before this sweep. A surviving cache may be held,
+    # recent, mounted, or uncertain; strict removal must not bypass that guard.
+    # Check .nx itself first so a symlink cannot lead this probe elsewhere.
+    if [[ -L "$wt/.nx" ]]; then
+        STRICT_REASON="Nx cache or workspace data remains after pruning"; return 1
+    fi
+    if ! python3 "${SCRIPT_DIR}/../scripts/disk-guard-prune.py" --check-subtree "$canon"; then
+        STRICT_REASON="mount in worktree or uncertain mount state"; return 1
+    fi
+    if [[ -e "$wt/.nx/cache" || -L "$wt/.nx/cache" ||
+          -e "$wt/.nx/workspace-data" || -L "$wt/.nx/workspace-data" ]]; then
+        STRICT_REASON="Nx cache or workspace data remains after pruning"; return 1
+    fi
+    if ! scan_ignored "$wt" true; then
+        STRICT_REASON="ignored-file scan failed"; return 1
+    fi
+    if (( ${#IGNORED_BAD[@]} > 0 )); then
+        STRICT_REASON="ignored files are not regenerable"; return 1
+    fi
+    if [[ -e "$wt/.cheese" || -L "$wt/.cheese" ]]; then
+        STRICT_REASON=".cheese notes or sidecars not archived in strict mode"; return 1
+    fi
+    if ! nested_git="$(find "$wt" -mindepth 2 -name .git -print -quit 2>/dev/null)"; then
+        STRICT_REASON="nested-checkout scan failed"; return 1
+    fi
+    if [[ -n "$nested_git" ]]; then
+        STRICT_REASON="nested worktree or checkout"; return 1
+    fi
+    load_t3_owned "$T3_DB" "$T3_ROOT"
+    if is_t3_owned "$wt" "$canon" "$T3_ROOT"; then
+        STRICT_REASON="active T3 thread or uncertain T3 state"; return 1
+    fi
+    if (( $(idle_days "$wt") < SAFE_IDLE_DAYS )); then
+        STRICT_REASON="recent (idle below ${SAFE_IDLE_DAYS}d)"; return 1
     fi
     # Read process cwds and the lock again right before removal.
     load_live_cwds
@@ -1065,12 +1080,17 @@ strict_action() {
         REMOVED=$((REMOVED + 1))
         return 0
     fi
-    echo "         action: remove (strict)"
     if $STRICT_UNLOCK && ! err="$(git -C "$repo_root" worktree unlock "$wt" 2>&1)"; then
         echo -e "         ${RED}could not unlock: ${err}${RESET}"
         SKIPPED=$((SKIPPED + 1))
         return 0
     fi
+    if ! python3 "${SCRIPT_DIR}/../scripts/disk-guard-prune.py" --check-subtree "$4"; then
+        echo "         action: keep: mount in worktree or uncertain mount state"
+        SKIPPED=$((SKIPPED + 1))
+        return 0
+    fi
+    echo "         action: remove (strict)"
     if err="$(git -C "$repo_root" worktree remove "$wt" 2>&1)"; then
         echo -e "         ${GREEN}Removed${RESET}"
         REMOVED=$((REMOVED + 1))
@@ -1115,7 +1135,7 @@ echo -e "${BOLD}Scanning ${SCAN_ROOT} for worktrees...${RESET}"
 echo ""
 
 load_live_cwds
-load_t3_owned
+load_t3_owned "$T3_DB" "$T3_ROOT"
 
 FOUND_REPOS=0
 VISITED_REPOS=()

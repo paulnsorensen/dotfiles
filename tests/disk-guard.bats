@@ -6,13 +6,21 @@
 # the build cache of a worktree that a person or a process still uses.
 
 # shellcheck disable=SC2016  # stub bodies stay literal until the stub runs
-DISK_GUARD="$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)/bin/disk-guard"
+DISK_GUARD="${DISK_GUARD_OVERRIDE:-$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)/bin/disk-guard}"
 
 setup() {
     T=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/diskguard.XXXXXX")" && pwd)
-    export HOME="$T/home"
-    export XDG_STATE_HOME="$T/state"
-    mkdir -p "$HOME" "$T/stubs" "$T/proc"
+    unset SSH_AUTH_SOCK DBUS_SESSION_BUS_ADDRESS TMUX TMUX_PANE XAUTHORITY
+    unset DISK_GUARD_ONCE DISK_GUARD_RUN_INTERVAL DISK_GUARD_CHECK_INTERVAL
+    unset WT_SWEEP_NOW WT_SWEEP_PROC_ROOT WT_SWEEP_SAFE_IDLE_DAYS
+    export HOME="$T/home" TZ=UTC
+    export XDG_STATE_HOME="$T/state" XDG_CONFIG_HOME="$T/config" XDG_CACHE_HOME="$T/cache" XDG_RUNTIME_DIR="$T/runtime"
+    export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+    export WT_SWEEP_T3_DB="$T/t3/state.sqlite" WT_SWEEP_T3_ROOT="$T/t3/worktrees"
+    export DISK_GUARD_MOUNTINFO="$T/mountinfo"
+    mkdir -p "$HOME" "$T/stubs" "$T/proc" "$T/t3/worktrees" "$T/config" "$T/cache" "$T/runtime"
+    printf '1 0 0:1 / / rw - tmpfs tmpfs rw\n' > "$DISK_GUARD_MOUNTINFO"
+    cd "$T" || return 1
     STATE="$T/state/disk-guard"
     CALLS="$T/calls.log"
     : > "$CALLS"
@@ -28,8 +36,12 @@ setup() {
 }
 
 teardown() {
+    local pid
     if [[ -f "$STATE/daemon.pid" ]]; then
-        kill "$(cat "$STATE/daemon.pid")" 2>/dev/null || true
+        pid="$(<"$STATE/daemon.pid")"
+        if [[ "$pid" =~ ^[0-9]+$ ]] && [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$T" ]]; then
+            kill "$pid" 2>/dev/null || true
+        fi
     fi
     rm -rf "$T"
 }
@@ -42,7 +54,9 @@ stub() {
 # A repo with one linked worktree; both carry .nx caches.
 make_repo() {
     git init --quiet "$T/repo"
-    git -C "$T/repo" -c user.email=t@e -c user.name=t commit --quiet --allow-empty -m init
+    printf '/.nx/cache/\n/.nx/workspace-data/\n' > "$T/repo/.gitignore"
+    git -C "$T/repo" add .gitignore
+    git -C "$T/repo" -c user.email=t@e -c user.name=t commit --quiet -m init
     git -C "$T/repo" worktree add --quiet "$T/wt1" -b wt1
     WT="$T/wt1"
     mkdir -p "$WT/.nx/cache" "$WT/.nx/workspace-data" "$WT/src" "$WT/node_modules/pkg" "$WT/dist"
@@ -89,6 +103,17 @@ make_repo() {
     [ ! -e "$WT/.nx/workspace-data" ]
 }
 
+@test "run keeps a same-named cache that Git does not ignore" {
+    printf '/.nx/workspace-data/\n' > "$WT/.gitignore"
+    touch -d '3 days ago' "$WT/.gitignore"
+    printf 'user bytes\n' > "$WT/.nx/cache/user-note"
+    find "$WT/.nx/cache" -exec touch -d '3 days ago' {} +
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ "$(<"$WT/.nx/cache/user-note")" = 'user bytes' ]
+    [ ! -e "$WT/.nx/workspace-data" ]
+}
+
 @test "run keeps .nx when a source file changed within 24 hours" {
     touch "$WT/src/app.ts"
     run "$DISK_GUARD" run
@@ -96,11 +121,19 @@ make_repo() {
     [ -f "$WT/.nx/cache/blob" ]
 }
 
-@test "run ignores changes under node_modules, dist and .nx" {
+@test "run keeps a cache when the linked Git pointer is recent" {
+    touch "$WT/.git"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+}
+
+@test "run ignores recent build outputs but keeps a recent cache" {
     touch "$WT/node_modules/pkg/index.js" "$WT/dist/out.js" "$WT/.nx/cache/blob"
     run "$DISK_GUARD" run
     [ "$status" -eq 0 ]
-    [ ! -e "$WT/.nx/cache" ]
+    [ -f "$WT/.nx/cache/blob" ]
+    [ ! -e "$WT/.nx/workspace-data" ]
 }
 
 @test "run keeps .nx when a process has its cwd inside the worktree" {
@@ -116,6 +149,138 @@ make_repo() {
     run "$DISK_GUARD" run
     grep -qx "wt-sweep --auto --strict --path $T/repo" "$CALLS"
     [ ! -e "$WT/.nx/cache" ]
+}
+
+@test "run keeps caches in a Git-locked worktree" {
+    git -C "$T/repo" worktree lock "$WT"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+    [ -f "$WT/.nx/workspace-data/blob" ]
+}
+
+@test "run keeps a worktree owned by T3" {
+    mkdir -p "$(dirname "$WT_SWEEP_T3_DB")"
+    sqlite3 "$WT_SWEEP_T3_DB" 'create table projection_threads (worktree_path text, archived_at text, deleted_at text);'
+    sqlite3 "$WT_SWEEP_T3_DB" "insert into projection_threads values ('$WT', null, null);"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+}
+
+@test "run keeps uncertain T3 ownership" {
+    export WT_SWEEP_T3_ROOT="$T"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+}
+
+@test "run keeps caches when process state is unavailable" {
+    export DISK_GUARD_PROC="$T/missing-proc"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+}
+
+@test "run shares a nonblocking prune lock and removes after release" {
+    mkdir -p "$STATE"
+    exec 7>"$STATE/prune.lock"
+    flock -n 7
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+    flock -u 7
+    exec 7>&-
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ ! -e "$WT/.nx/cache" ]
+}
+
+@test "run and preview keep exact data behind .nx and target symlinks" {
+    mkdir -p "$T/outside/cache" "$T/outside/workspace-data"
+    printf 'outside cache bytes\n' > "$T/outside/cache/blob"
+    printf 'outside workspace bytes\n' > "$T/outside/workspace-data/blob"
+    find "$T/outside" -exec touch -d '3 days ago' {} +
+    mv "$WT/.nx" "$WT/nx-old"
+    ln -s "$T/outside" "$WT/.nx"
+    run "$DISK_GUARD" run --dry-run
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"would delete"*"$WT/.nx/cache"* ]]
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -L "$WT/.nx" ]
+    [ "$(<"$T/outside/cache/blob")" = 'outside cache bytes' ]
+    [ "$(<"$T/outside/workspace-data/blob")" = 'outside workspace bytes' ]
+    rm "$WT/.nx"
+    mv "$WT/nx-old" "$WT/.nx"
+    mv "$WT/.nx/cache" "$WT/cache-old"
+    ln -s "$T/outside/cache" "$WT/.nx/cache"
+    run "$DISK_GUARD" run --dry-run
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"would delete"*"$WT/.nx/cache"* ]]
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -L "$WT/.nx/cache" ]
+    [ "$(<"$T/outside/cache/blob")" = 'outside cache bytes' ]
+    [ -f "$WT/cache-old/blob" ]
+}
+
+@test "run and preview keep caches at simulated nested mounts" {
+    local point
+    for point in "$WT" "$WT/.nx" "$WT/.nx/cache" "$WT/.nx/cache/nested"; do
+        printf '1 0 0:1 / / rw - tmpfs tmpfs rw\n2 1 0:2 / %s rw - tmpfs tmpfs rw\n' "$point" > "$DISK_GUARD_MOUNTINFO"
+        run "$DISK_GUARD" run --dry-run
+        [ "$status" -eq 0 ]
+        [[ "$output" != *"would delete"*"$WT/.nx/cache"* ]]
+        run "$DISK_GUARD" run
+        [ "$status" -eq 0 ]
+        [ -f "$WT/.nx/cache/blob" ]
+    done
+}
+
+@test "run keeps a mounted cache through the real strict sweep" {
+    local branch
+    branch="$(git -C "$T/repo" branch --show-current)"
+    git init --bare -b "$branch" --quiet "$T/origin.git"
+    git -C "$T/repo" remote add origin "$T/origin.git"
+    GIT_ALLOW_PROTOCOL='file' git -C "$T/repo" push --quiet origin "$branch"
+    git -C "$T/repo" remote set-head origin "$branch"
+    export GIT_ALLOW_PROTOCOL=file WT_SWEEP_FETCH_PR_HEADS=0
+    export WT_SWEEP_NOW="$(($(date +%s) + 3 * 86400))"
+    export WT_SWEEP_PROC_ROOT="$T/sweep-proc"
+    mkdir -p "$WT_SWEEP_PROC_ROOT/self"
+    ln -s "$T" "$WT_SWEEP_PROC_ROOT/self/cwd"
+    export PR_HEAD="$(git -C "$WT" rev-parse HEAD)"
+    stub gh 'printf "wt1\tMERGED\t%s\t5\n" "$PR_HEAD"'
+    export REAL_SWEEP="$(dirname "$DISK_GUARD")/wt-sweep"
+    stub wt-sweep 'exec "$REAL_SWEEP" "$@"'
+    printf '1 0 0:1 / / rw - tmpfs tmpfs rw\n2 1 0:2 / %s rw - tmpfs tmpfs rw\n' "$WT/.nx/cache" > "$DISK_GUARD_MOUNTINFO"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -d "$WT" ]
+    [ "$(<"$WT/.nx/cache/blob")" = data ]
+    [[ "$output" == *'action: keep: mount in worktree or uncertain mount state'* ]]
+}
+
+@test "run keeps a nested checkout in a cache" {
+    mkdir "$WT/.nx/cache/child"
+    printf 'nested git metadata\n' > "$WT/.nx/cache/child/.git"
+    find "$WT/.nx/cache" -exec touch -d '3 days ago' {} +
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ "$(<"$WT/.nx/cache/child/.git")" = 'nested git metadata' ]
+}
+
+@test "private helper rejects unknown target and ambiguous preview flag" {
+    mkdir -p "$WT/.nx/notes"
+    printf 'keep bytes\n' > "$WT/.nx/notes/blob"
+    find "$WT/.nx" -exec touch -d '3 days ago' {} +
+    run python3 "$(dirname "$DISK_GUARD")/../scripts/disk-guard-prune.py" "$WT" notes false
+    [ "$status" -eq 2 ]
+    [ "$(<"$WT/.nx/notes/blob")" = 'keep bytes' ]
+    run python3 "$(dirname "$DISK_GUARD")/../scripts/disk-guard-prune.py" "$WT" cache --dry-run
+    [ "$status" -eq 2 ]
+    [ -f "$WT/.nx/cache/blob" ]
 }
 
 @test "ensure does nothing on Darwin" {
@@ -156,18 +321,18 @@ wait_pid() {
     sleep 0.5
     [ "$(cat "$STATE/daemon.pid")" = "$pid" ]
     kill -0 "$pid"
-    [ "$(pgrep -fc "$DISK_GUARD daemon")" -eq 1 ]
+    ! flock -n "$STATE/daemon.lock" true
 }
 
 @test "concurrent ensure calls leave one daemon" {
     stub uname 'echo Linux'
     stub systemctl 'exit 1'
-    export DISK_GUARD_CHECK_INTERVAL=60 DISK_GUARD_RUN_INTERVAL=1000
+    export DISK_GUARD_CHECK_INTERVAL=1 DISK_GUARD_RUN_INTERVAL=1000
     for _ in 1 2 3 4 5; do "$DISK_GUARD" ensure & done
     wait
     pid="$(wait_pid)"
     sleep 0.5
-    [ "$(pgrep -fc "$DISK_GUARD daemon")" -eq 1 ]
+    ! flock -n "$STATE/daemon.lock" true
     kill -0 "$pid"
 }
 
@@ -185,13 +350,14 @@ wait_pid() {
 }
 
 @test "a second daemon exits while the first holds the lock" {
-    export DISK_GUARD_CHECK_INTERVAL=60 DISK_GUARD_RUN_INTERVAL=1000
+    export DISK_GUARD_CHECK_INTERVAL=1 DISK_GUARD_RUN_INTERVAL=1000
     "$DISK_GUARD" daemon </dev/null >/dev/null 2>&1 &
     first=$!
     for _ in $(seq 50); do [ -s "$STATE/daemon.pid" ] && break; sleep 0.1; done
     [ "$(cat "$STATE/daemon.pid")" = "$first" ]
     DISK_GUARD_ONCE=1 run timeout 5 "$DISK_GUARD" daemon
     kill "$first" 2>/dev/null || true
+    wait "$first" 2>/dev/null || true
     [ "$status" -eq 0 ]
     [ "$(cat "$STATE/daemon.pid")" = "$first" ]
 }

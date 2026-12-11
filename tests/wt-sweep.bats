@@ -125,15 +125,19 @@ setup() {
   ORIGINAL_HOME="$HOME"
   HOME=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/ccw-home.XXXXXX")" && pwd -P)
   export HOME
-
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  unset GIT_SSH_COMMAND SSH_AUTH_SOCK GH_HOST GH_TOKEN GITHUB_TOKEN
+  cd "$HOME" || return 1
   # Fixture worktrees are seconds old; the existing cases expect --auto to
   # remove them, so drop the SAFE idle threshold for every test by default.
+  # No inherited sweep setting may point a fixture at a real state or socket.
+  unset "${!CCW_SWEEP_@}" "${!WT_SWEEP_@}" FAKE_GH_TSV
   export CCW_SWEEP_SAFE_IDLE_DAYS=0
-  unset CCW_SWEEP_ARCHIVE_IDLE_DAYS CCW_SWEEP_RECLAIM_IDLE_DAYS CCW_SWEEP_NOW \
-    CCW_SWEEP_REGENERABLE CCW_SWEEP_T3_ROOT CCW_SWEEP_CHEESE_ARCHIVE FAKE_GH_TSV
-  # WT_SWEEP_* wins over CCW_SWEEP_*, so a value exported in the caller's
-  # shell would override the fixtures above.
-  unset "${!WT_SWEEP_@}"
+  export WT_SWEEP_PROC_ROOT="$HOME/proc"
+  mkdir -p "$WT_SWEEP_PROC_ROOT/self"
+  ln -s "$HOME" "$WT_SWEEP_PROC_ROOT/self/cwd"
   # T3 state DB inside the temp HOME: absent unless a test creates it.
   export CCW_SWEEP_T3_DB="$HOME/.t3/userdata/state.sqlite"
   # Stub gh: fails (no PR info) unless FAKE_GH_TSV names a TSV file to print.
@@ -663,6 +667,8 @@ make_t3_db() {
     [[ "$(readlink "/proc/$BG_PID/cwd" 2>/dev/null)" == "$wt" ]] && break
     sleep 0.1
   done
+  mkdir -p "$WT_SWEEP_PROC_ROOT/$BG_PID"
+  ln -s "$wt" "$WT_SWEEP_PROC_ROOT/$BG_PID/cwd"
 
   run ccw-sweep --auto --path "$SCAN"
   kill "$BG_PID" 2>/dev/null || true
@@ -1579,6 +1585,22 @@ assert_kept() {
   [[ -d "$SCAN/repo/.worktrees/$1" ]] || { echo "worktree $1 was removed"; return 1; }
 }
 
+# An ignored regenerable file under a tracked Nx root reaches strict removal.
+strict_nx_sentinel() {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  local wt="$SCAN/repo/.worktrees/w"
+  mkdir -p "$wt/.nx"
+  printf 'tracked source\n' > "$wt/.nx/README"
+  git -C "$wt" add .nx/README
+  git -C "$wt" commit -m 'tracked Nx root' --quiet
+  strict_pr w MERGED "$(strict_head w)"
+  exclude_in "$wt" '.nx/*.log'
+  printf 'mounted sentinel bytes\n' > "$HOME/sentinel.expected"
+  cp "$HOME/sentinel.expected" "$wt/.nx/sentinel.log"
+  export DISK_GUARD_MOUNTINFO="$HOME/mountinfo"
+}
+
 @test "strict keeps a worktree whose branch has no PR" {
   create_repo "$SCAN/repo"
   add_diverged_worktree "$SCAN/repo" "w"
@@ -1669,6 +1691,8 @@ assert_kept() {
     [[ "$(readlink "/proc/$BG_PID/cwd" 2>/dev/null)" == "$SCAN/repo/.worktrees/w" ]] && break
     sleep 0.1
   done
+  mkdir -p "$WT_SWEEP_PROC_ROOT/$BG_PID"
+  ln -s "$SCAN/repo/.worktrees/w" "$WT_SWEEP_PROC_ROOT/$BG_PID/cwd"
 
   run wt-sweep --auto --strict --path "$SCAN"
   assert_success
@@ -1745,6 +1769,274 @@ assert_kept() {
   assert_success
   assert_contains "would remove (strict)"
   assert_kept w
+}
+
+@test "strict keeps ignored non-regenerable files" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  exclude_in "$SCAN/repo/.worktrees/w" '.env'
+  echo proof > "$SCAN/repo/.worktrees/w/.env"
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: ignored files"
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: ignored files"
+  [[ "$(<"$SCAN/repo/.worktrees/w/.env")" == proof ]]
+  assert_kept w
+}
+
+@test "strict keeps ignored notes in nested-worktree containers" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  local wt="$SCAN/repo/.worktrees/w" container
+  exclude_in "$wt" '.worktrees/' '.claude/worktrees/'
+
+  for container in .worktrees .claude/worktrees; do
+    mkdir -p "$wt/$container"
+    echo proof > "$wt/$container/note.txt"
+    run wt-sweep --dry-run --strict --path "$SCAN"
+    assert_success
+    assert_contains "keep: ignored files"
+    assert_not_contains "would remove (strict)"
+    run wt-sweep --auto --strict --path "$SCAN"
+    assert_success
+    assert_contains "keep: ignored files"
+    [[ "$(<"$wt/$container/note.txt")" == proof ]]
+    rm "$wt/$container/note.txt"
+  done
+  assert_kept w
+}
+
+@test "strict keeps an ignored Nx cache left by the pruner" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  local wt="$SCAN/repo/.worktrees/w"
+  exclude_in "$wt" '.nx/cache/'
+  mkdir -p "$wt/.nx/cache"
+  echo proof > "$wt/.nx/cache/sentinel"
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: Nx cache"
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: Nx cache"
+  [[ "$(<"$wt/.nx/cache/sentinel")" == proof ]]
+  assert_kept w
+}
+
+@test "strict keeps a mounted Nx root without standard cache children" {
+  strict_nx_sentinel
+  local wt="$SCAN/repo/.worktrees/w"
+  printf '1 0 0:1 / / rw - tmpfs tmpfs rw\n2 1 0:2 / %s rw - tmpfs tmpfs rw\n' "$wt/.nx" > "$DISK_GUARD_MOUNTINFO"
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "action: keep:"
+  assert_not_contains "would remove (strict)"
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "action: keep:"
+  assert_kept w
+  cmp -s "$wt/.nx/sentinel.log" "$HOME/sentinel.expected"
+}
+
+@test "strict keeps an eligible worktree when mount state is incomplete" {
+  strict_nx_sentinel
+  local wt="$SCAN/repo/.worktrees/w" table
+  for table in empty malformed no-root missing; do
+    case "$table" in
+      empty) : > "$DISK_GUARD_MOUNTINFO" ;;
+      malformed) printf 'not mountinfo\n' > "$DISK_GUARD_MOUNTINFO" ;;
+      no-root) printf '2 1 0:2 / %s rw - tmpfs tmpfs rw\n' "$HOME" > "$DISK_GUARD_MOUNTINFO" ;;
+      missing) rm -f "$DISK_GUARD_MOUNTINFO" ;;
+    esac
+    run wt-sweep --dry-run --strict --path "$SCAN"
+    assert_success
+    assert_contains "keep: mount in worktree or uncertain mount state"
+    assert_not_contains "would remove (strict)"
+    run wt-sweep --auto --strict --path "$SCAN"
+    assert_success
+    assert_contains "keep: mount in worktree or uncertain mount state"
+    assert_kept w
+    cmp -s "$wt/.nx/sentinel.log" "$HOME/sentinel.expected"
+  done
+}
+
+@test "strict keeps an eligible worktree with a mount elsewhere below it" {
+  strict_nx_sentinel
+  local wt="$SCAN/repo/.worktrees/w"
+  mkdir -p "$wt/build"
+  printf '1 0 0:1 / / rw - tmpfs tmpfs rw\n2 1 0:2 / %s rw - tmpfs tmpfs rw\n' "$wt/build" > "$DISK_GUARD_MOUNTINFO"
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: mount in worktree or uncertain mount state"
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: mount in worktree or uncertain mount state"
+  assert_kept w
+  cmp -s "$wt/.nx/sentinel.log" "$HOME/sentinel.expected"
+}
+
+@test "strict removes an eligible worktree with a complete mount table and no subtree mount" {
+  strict_nx_sentinel
+  printf '1 0 0:1 / / rw - tmpfs tmpfs rw\n' > "$DISK_GUARD_MOUNTINFO"
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "would remove (strict)"
+  assert_kept w
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "remove (strict)"
+  [[ ! -d "$SCAN/repo/.worktrees/w" ]]
+}
+
+@test "strict keeps a dangling Nx cache link" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  local wt="$SCAN/repo/.worktrees/w"
+  exclude_in "$wt" '.nx/cache'
+  mkdir -p "$wt/.nx"
+  ln -s "$HOME/missing-cache" "$wt/.nx/cache"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: Nx cache"
+  [[ -L "$wt/.nx/cache" ]]
+  assert_kept w
+}
+
+@test "strict keeps a symlinked Nx root without following it" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  local wt="$SCAN/repo/.worktrees/w"
+  exclude_in "$wt" '.nx'
+  mkdir -p "$HOME/nx-external/cache"
+  echo proof > "$HOME/nx-external/cache/sentinel"
+  ln -s "$HOME/nx-external" "$wt/.nx"
+
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: Nx cache"
+  [[ -L "$wt/.nx" && "$(<"$HOME/nx-external/cache/sentinel")" == proof ]]
+  assert_kept w
+}
+
+@test "strict keeps review sidecars that it does not archive" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  exclude_in "$SCAN/repo/.worktrees/w" '.cheese/'
+  mkdir -p "$SCAN/repo/.worktrees/w/.cheese/age"
+  echo proof > "$SCAN/repo/.worktrees/w/.cheese/age/report.md"
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: .cheese"
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: .cheese"
+  [[ "$(<"$SCAN/repo/.worktrees/w/.cheese/age/report.md")" == proof ]]
+  assert_kept w
+}
+
+@test "strict keeps a parent with a clean nested checkout" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  add_nested_child "$SCAN/repo/.worktrees/w" child
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "action: keep:"
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "action: keep:"
+  [[ -f "$SCAN/repo/.worktrees/w/.worktrees/child/.git" ]]
+  assert_kept w
+}
+
+@test "strict keeps active T3 ownership outside the configured root" {
+  command -v sqlite3 >/dev/null || skip "sqlite3 CLI not installed"
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  make_t3_db "$SCAN/repo/.worktrees/w" null
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: active T3 thread"
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: active T3 thread"
+  assert_kept w
+}
+
+@test "strict keeps a worktree under T3 root when the DB is absent" {
+  create_repo "$SCAN/repo"
+  export CCW_SWEEP_T3_ROOT="$HOME/.t3/worktrees"
+  git -C "$SCAN/repo" worktree add "$CCW_SWEEP_T3_ROOT/w" -b claude/w --quiet
+  strict_pr w MERGED "$(git -C "$CCW_SWEEP_T3_ROOT/w" rev-parse HEAD)"
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: active T3 thread"
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: active T3 thread"
+  [[ -f "$CCW_SWEEP_T3_ROOT/w/.git" ]]
+}
+
+@test "strict honors safe idle threshold" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  export CCW_SWEEP_SAFE_IDLE_DAYS=1
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: recent"
+  assert_kept w
+}
+
+@test "strict keeps an external worktree when an existing T3 DB cannot be queried" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" w
+  strict_pr w MERGED "$(strict_head w)"
+  mkdir -p "$(dirname "$CCW_SWEEP_T3_DB")"
+  echo invalid > "$CCW_SWEEP_T3_DB"
+
+  run wt-sweep --dry-run --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: active T3 thread"
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: active T3 thread"
+  assert_kept w
+}
+
+@test "non-strict reclaim keeps build output in an active T3 worktree" {
+  command -v sqlite3 >/dev/null || skip "sqlite3 CLI not installed"
+  create_repo "$SCAN/repo"
+  add_diverged_worktree "$SCAN/repo" w
+  local wt="$SCAN/repo/.worktrees/w"
+  exclude_in "$wt" target/
+  mkdir -p "$wt/target"
+  echo build > "$wt/target/app"
+  make_t3_db "$wt" null
+  export CCW_SWEEP_NOW="$(days_from_now 8)"
+
+  run wt-sweep --auto --reclaim --path "$SCAN"
+  assert_success
+  assert_not_contains "action: reclaim"
+  [[ -f "$wt/target/app" ]]
 }
 
 @test "auto without strict still removes a worktree that has no PR" {
