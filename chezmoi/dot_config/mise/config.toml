@@ -97,7 +97,7 @@
 "aqua:EmbarkStudios/cargo-deny" = "0.22.3"
 "aqua:axodotdev/cargo-dist" = "v0.34.0"
 "aqua:rust-lang/mdBook" = "v0.5.4"
-"aqua:anthropics/claude-code" = "v2.1.345"
+"aqua:anthropics/claude-code" = "v2.1.346"
 "aqua:openai/codex" = "0.177.2"
 "aqua:google-antigravity/antigravity-cli" = "1.5.29"
 
