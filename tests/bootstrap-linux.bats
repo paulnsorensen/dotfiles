@@ -36,7 +36,7 @@ packages:
   - markdownlint-cli2: { source: npm }
   - ralphify: { source: uv }
   - gh-stack: { source: gh-extension, pkg: github/gh-stack }
-  - pyenv: { dev: true }
+  - dev-tool: { dev: true }
 YAML
 }
 
@@ -62,7 +62,7 @@ YAML
     assert_output_not_contains "markdownlint-cli2" # npm
     assert_output_not_contains "ralphify"         # uv
     assert_output_not_contains "gh-stack"         # gh-extension
-    assert_output_not_contains "pyenv"            # dev-gated
+    assert_output_not_contains "dev-tool"         # dev-gated
 }
 
 @test "get_bootstrap_taps returns only tap sources" {

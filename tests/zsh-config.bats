@@ -325,14 +325,15 @@ SH
     local mise_activation="eval \"\$(mise activate zsh)\""
     grep -Fq "$mise_activation" "$core_file"
 
-    # mise activation must come after the pyenv block so its shims win PATH
-    # over any stale pyenv shim of the same tool name.
-    local pyenv_line mise_line
-    pyenv_line=$(grep -n 'pyenv init' "$core_file" | cut -d: -f1)
-    mise_line=$(grep -n 'mise activate zsh' "$core_file" | cut -d: -f1)
-    [ -n "$pyenv_line" ]
-    [ -n "$mise_line" ]
-    [ "$mise_line" -gt "$pyenv_line" ]
+    # A locally installed pyenv must not change Python selection at startup.
+    command -v zsh &>/dev/null || skip "zsh not installed"
+    run zsh -f -c '
+        unset PYENV_INITIALIZED
+        pyenv() { print -r -- "export PYENV_INITIALIZED=yes"; }
+        source "$1" || exit
+        [[ -z ${PYENV_INITIALIZED-} ]]
+    ' zsh "$core_file"
+    assert_success
 }
 
 @test "core.zsh sources cleanly in zsh even when mise is not on PATH" {
