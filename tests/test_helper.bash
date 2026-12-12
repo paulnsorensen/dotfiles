@@ -6,18 +6,20 @@ REAL_DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export REAL_DOTFILES_DIR
 export PATH="$REAL_DOTFILES_DIR/bin:$PATH"
 
-# Test environment setup
-# macOS exports TMPDIR with a trailing slash (/var/folders/.../T/), so the
-# naive "${TMPDIR}/dotfiles-test-$$" carries a double slash. Every consumer
-# that normalizes a path collapses it — bash `cd` rewrites PWD, Python's
-# os.path.abspath rewrites its result — so a test comparing normalized output
-# against a raw "$TEST_HOME/..." literal fails on macOS while passing on Linux,
-# where TMPDIR is usually unset and the base is a bare /tmp. Normalize the base
-# once here instead of teaching each assertion to tolerate both spellings.
+# Tests derive paths from TEST_HOME while loading, before setup. Pick a name
+# now, but claim it with mkdir only in setup. PID namespaces can repeat $$.
 _tmp_base="${TMPDIR:-/tmp}"
+_test_home_locks=false
+if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 401 )) && command -v flock >/dev/null; then
+    _test_home_locks=true
+else
+    # Without descriptor locks, leave interrupted tests to Bats' own cleanup.
+    _tmp_base="${BATS_TEST_TMPDIR:-$_tmp_base}"
+fi
+# macOS supplies a trailing slash. Keep the path identical to cd/pwd output.
 while [[ "$_tmp_base" == */ ]]; do _tmp_base="${_tmp_base%/}"; done
-export TEST_HOME="$_tmp_base/dotfiles-test-$$"
-unset _tmp_base
+export TEST_HOME="$_tmp_base/dotfiles-test-$$.$RANDOM.$RANDOM"
+unset _tmp_base _owned_test_home _test_home_fd
 
 # Override DOTFILES_DIR for tests to point to the real location
 export DOTFILES_DIR="$REAL_DOTFILES_DIR"
@@ -30,9 +32,43 @@ export YELLOW='\033[1;33m'
 export BLUE='\033[0;34m'
 export NC='\033[0m'
 
-# The suite owns TMPDIR. Never sweep another run's homes by probing PIDs:
-# a sandbox can deny kill -0 even when the owner is still running.
+_remove_test_home() {
+    # Go caches can contain read-only directories. Retry only on failure.
+    if [[ -d "$1" && ! -L "$1" ]] && ! rm -rf "$1" 2>/dev/null; then
+        chmod -R u+w "$1" 2>/dev/null || true
+        rm -rf "$1"
+    fi
+}
+
+_sweep_stale_test_homes() {
+    [[ $_test_home_locks == true ]] || return 0
+    local dir marker
+    for marker in "${TEST_HOME%/*}"/dotfiles-test-*.*.*/.dotfiles-test-home; do
+        dir="${marker%/*}"
+        [[ -O "$dir" && ! -L "$dir" && ! -L "$marker" ]] || continue
+        # A failed kill -0 can mean the PID is hidden. Hold the directory
+        # lock through removal and check the marker again under the lock.
+        (
+            exec 9<"$dir" || exit 1
+            flock -n 9 && [[ -f "$marker" ]] && _remove_test_home "$dir"
+        ) 2>/dev/null || true
+    done
+}
+
 setup_test_env() {
+    mkdir -m 700 "$TEST_HOME" || return 1
+    _owned_test_home="$TEST_HOME"
+    if [[ $_test_home_locks == true ]]; then
+        # Other runs must not see the marker until we hold the lock.
+        exec {_test_home_fd}<"$TEST_HOME"
+        if flock -n "$_test_home_fd"; then
+            : > "$TEST_HOME/.dotfiles-test-home"
+        fi
+        # Scan once per suite, not once per parallel test.
+        if [[ -z ${BATS_RUN_TMPDIR:-} ]] || mkdir "$BATS_RUN_TMPDIR/.test-homes-swept" 2>/dev/null; then
+            _sweep_stale_test_homes
+        fi
+    fi
     mkdir -p "$DOTFILES_STATE_DIR"
 
     # Backup original HOME
@@ -63,6 +99,7 @@ setup_test_env() {
 
 # Teardown test environment
 teardown_test_env() {
+    [[ -n ${_owned_test_home:-} ]] || return 0
     # Restore original HOME
     export HOME="$ORIGINAL_HOME"
 
@@ -71,12 +108,11 @@ teardown_test_env() {
     [[ "$ORIGINAL_XDG_DATA_HOME"   != "__unset__" ]] && export XDG_DATA_HOME="$ORIGINAL_XDG_DATA_HOME"
     [[ "$ORIGINAL_XDG_CACHE_HOME"  != "__unset__" ]] && export XDG_CACHE_HOME="$ORIGINAL_XDG_CACHE_HOME"
 
-    # Most sandboxes remove cleanly. Go's module cache can contain read-only
-    # files, so only pay for the recursive chmod traversal after removal fails.
-    if [[ -d "$TEST_HOME" ]] && ! rm -rf "$TEST_HOME" 2>/dev/null; then
-        chmod -R u+w "$TEST_HOME" 2>/dev/null || true
-        rm -rf "$TEST_HOME"
+    _remove_test_home "$_owned_test_home"
+    if [[ -n ${_test_home_fd:-} ]]; then
+        exec {_test_home_fd}<&-
     fi
+    unset _owned_test_home _test_home_fd
 }
 
 # Create a mock git repository

@@ -33,7 +33,7 @@ Keep the real mount check in cleanup tests. Fixtures can add mounts but cannot h
 
 Refresh the weights from all four JUnit artifacts of the same CI run. Run 48938367573 reported 152.64 seconds of test time for analytics, which had a weight of 3. The scheduler adds these weights, not elapsed job times. Recheck them after changing fixture costs. It uses the median for a new file until the next refresh.[^weights-december]
 
-[^fixture-copies]: tests/setup_suite.bash:3-17; tests/test_helper.bash:33-39; tests/analytics-skill-scripts.bats:17-42; tests/wt-sweep.bats:81-106; tests/disk-guard.bats:66-81.
+[^fixture-copies]: tests/setup_suite.bash:3-17; tests/test_helper.bash:43-72; tests/analytics-skill-scripts.bats:17-42; tests/wt-sweep.bats:81-106; tests/disk-guard.bats:66-81.
 [^native-probes]: scripts/disk-guard-prune.py:13-21,52-122; bin/lib/worktree.sh:22-52; tests/disk-guard.bats:302-310.
 [^weights-december]: tests/shard-weights.tsv; tests/lib/shard.sh:24-62; GitHub Actions run 48938367573, artifacts `bats-timings-1` through `bats-timings-4`.
 
