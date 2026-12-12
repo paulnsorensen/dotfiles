@@ -40,6 +40,7 @@ stub_upgrade_dotfiles() {
     local stub_dir="$1"
     mkdir -p "$stub_dir/packages" "$stub_dir/bin" "$stub_dir/chezmoi/lib" "$stub_dir/skills"
     cp "$DOTFILES_DIR/bin/dots" "$stub_dir/bin/dots"
+    cp "$DOTFILES_DIR/.sync-lib.sh" "$stub_dir/.sync-lib.sh"
     : > "$stub_dir/skills/_registry.yaml"
     cat > "$stub_dir/.sync" <<'STUB'
 #!/bin/bash
@@ -173,13 +174,15 @@ STUB
     assert_output_not_contains "stub-skill-sync"
 }
 
-@test "dots sync --dry-run does not settle the mise pin PR" {
+@test "dots sync --dry-run fails before settling the mise pin PR" {
     local stub_dir="$TEST_HOME/stub-dotfiles"
     stub_upgrade_dotfiles "$stub_dir"
     stub_pin_settle "$stub_dir"
     PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" sync --dry-run
-    assert_success
+    assert_failure
+    assert_output_contains "Unsupported sync argument: --dry-run"
     assert_output_not_contains "stub-settle"
+    assert_output_not_contains "stub-dotsync"
 }
 
 @test "dots sync still runs .sync when the settle step fails" {
@@ -234,21 +237,110 @@ stub_bin_doctor() {
     assert_output_contains "cleanup"
 }
 
-@test "dots sync --dry-run skips the cleanup" {
+@test "dots sync --dry-run fails before cleanup" {
     local stub_dir="$TEST_HOME/stub-dotfiles"
     stub_upgrade_dotfiles "$stub_dir"
     stub_bin_doctor "$stub_dir"
     PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" sync --dry-run
-    assert_success
+    assert_failure
     assert_output_not_contains "stub-bin-doctor"
+    assert_output_not_contains "stub-dotsync"
 }
 
-@test "dots sync --dry-run skips the skill refresh" {
+@test "dots sync --dry-run fails before skill refresh" {
     local stub_dir="$TEST_HOME/stub-dotfiles"
     stub_upgrade_dotfiles "$stub_dir"
     PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" sync --dry-run
-    assert_success
+    assert_failure
     assert_output_not_contains "stub-skill-sync"
+    assert_output_not_contains "stub-dotsync"
+}
+
+@test "dots sync, up, and update reject unsupported arguments before work" {
+    local stub_dir="$TEST_HOME/stub-dotfiles" command arg
+    stub_upgrade_dotfiles "$stub_dir"
+    stub_pin_settle "$stub_dir"
+    for command in sync up update; do
+        for arg in --dry-run --accept-agent-drift unexpected; do
+            PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" "$command" "$arg"
+            assert_failure
+            assert_output_contains "Unsupported sync argument: $arg"
+            assert_output_not_contains "stub-git"
+            assert_output_not_contains "stub-settle"
+            assert_output_not_contains "stub-dotsync"
+            assert_output_not_contains "stub-skill-sync"
+        done
+    done
+}
+
+@test "dots up help is informational before git pull" {
+    local stub_dir="$TEST_HOME/stub-dotfiles"
+    stub_upgrade_dotfiles "$stub_dir"
+    PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" up --help
+    assert_success
+    assert_output_contains "stub-dotsync args=--help"
+    assert_output_not_contains "stub-git"
+    assert_output_not_contains "stub-skill-sync"
+}
+
+@test "dots update forwards sync options after pulling from upstream" {
+    local upstream="$TEST_HOME/upstream" checkout="$TEST_HOME/checkout" base tip
+    git init -q -b main "$upstream"
+    mkdir -p "$upstream/bin"
+    cp "$DOTFILES_DIR/bin/dots" "$upstream/bin/dots"
+    cp "$DOTFILES_DIR/.sync-lib.sh" "$upstream/.sync-lib.sh"
+    printf '#!/bin/bash\nexit 1\n' > "$upstream/.sync"
+    chmod +x "$upstream/.sync"
+    git -C "$upstream" add .
+    git -C "$upstream" -c user.name=T -c user.email=t@example.com commit -qm base
+    base=$(git -C "$upstream" rev-parse HEAD)
+    git clone -q "$upstream" "$checkout"
+
+    cat > "$upstream/.sync" <<'STUB'
+#!/bin/bash
+printf 'sync arg=<%s>\n' "$@"
+STUB
+    git -C "$upstream" -c user.name=T -c user.email=t@example.com commit -qam recorder
+    tip=$(git -C "$upstream" rev-parse HEAD)
+
+    [[ "$(git -C "$checkout" rev-parse HEAD)" == "$base" ]]
+    DOTFILES_DIR="$checkout" run "$checkout/bin/dots" update --no-upgrade refresh
+    assert_success
+    [[ "$(git -C "$checkout" rev-parse HEAD)" == "$tip" ]]
+    [[ "$(printf '%s\n' "$output" | awk '/^sync arg=/')" == $'sync arg=<--no-upgrade>\nsync arg=<refresh>' ]]
+}
+
+@test "direct .sync validates once before starting sync" {
+    cd "$TEST_HOME"
+    local blocked="$TEST_HOME/not-a-directory"
+    : > "$blocked"
+    # Stop at the first state write, before any package or configuration work.
+    DOTFILES_STATE_DIR="$blocked" run bash -x "$DOTFILES_DIR/.sync" --no-upgrade refresh
+    assert_failure
+    assert_output_contains "record_sync_time"
+    assert_output_contains "Setting upgrade=false"
+    assert_output_contains "Setting force_packages=true"
+    [[ "$(printf '%s\n' "$output" | grep -c '^+ validate_sync_args ')" -eq 1 ]]
+}
+
+@test "direct .sync rejects unsupported options before work, even with help" {
+    cd "$TEST_HOME"
+    local state="$TEST_HOME/unwritten"
+    DOTFILES_STATE_DIR="$state" run "$DOTFILES_DIR/.sync" --help --dry-run
+    [[ "$status" -eq 2 ]]
+    assert_output_contains "Unsupported sync argument: --dry-run"
+    assert_output_not_contains "Usage:"
+    [[ ! -e "$state" ]]
+}
+
+@test "direct .sync help does not start sync" {
+    cd "$TEST_HOME"
+    local state="$TEST_HOME/unwritten"
+    DOTFILES_STATE_DIR="$state" run "$DOTFILES_DIR/.sync" --no-upgrade --help
+    assert_success
+    assert_output_contains "Usage:"
+    assert_output_not_contains "Setting upgrade=false"
+    [[ ! -e "$state" ]]
 }
 
 @test "dots with no arguments shows status" {
@@ -339,6 +431,7 @@ STUB
     create_mock_repo "$stub_dir"
     mkdir -p "$stub_dir/bin"
     cp "$DOTFILES_DIR/bin/dots" "$stub_dir/bin/dots"
+    cp "$DOTFILES_DIR/.sync-lib.sh" "$stub_dir/.sync-lib.sh"
 
     DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" u 2>&1
     assert_success
@@ -379,6 +472,7 @@ STUB
     local stub_dir="$TEST_HOME/sync-dotfiles"
     mkdir -p "$stub_dir/bin" "$stub_dir/chezmoi/lib" "$stub_dir/skills"
     cp "$DOTFILES_DIR/bin/dots" "$stub_dir/bin/dots"
+    cp "$DOTFILES_DIR/.sync-lib.sh" "$stub_dir/.sync-lib.sh"
     : > "$stub_dir/skills/_registry.yaml"
     cat > "$stub_dir/.sync" <<'STUB'
 #!/bin/bash
@@ -487,4 +581,16 @@ stub_claude_gate() {
     assert_success
     assert_output_contains "default=true"
     assert_output_contains "optout=false"
+}
+
+@test "sync parser leaves inherited settings alone for help" {
+    source "$REAL_DOTFILES_DIR/.sync-lib.sh"
+    DOTFILES_DEV=false
+    UPGRADE_MODE=false
+    FORCE_PACKAGES=false
+    parse_sync_args dev refresh --help
+    [[ "$SYNC_HELP" == true ]]
+    [[ "$DOTFILES_DEV" == false ]]
+    [[ "$UPGRADE_MODE" == false ]]
+    [[ "$FORCE_PACKAGES" == false ]]
 }

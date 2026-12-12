@@ -71,6 +71,16 @@ teardown() {
     grep -q "alias zrl=" "$aliases_file"
 }
 
+@test "ps uses the system command when procs is discoverable" {
+    command -v zsh &>/dev/null || skip "zsh not installed"
+    mkdir -p "$TEST_HOME/.test-bin"
+    ln -s /usr/bin/false "$TEST_HOME/.test-bin/procs"
+    run env PATH="$TEST_HOME/.test-bin:$PATH" zsh -c "source '$REAL_DOTFILES_DIR/zsh/aliases.zsh'; [[ -z \${aliases[ps]-} ]] && whence -p ps"
+
+    assert_success
+    [[ "$output" == */ps ]]
+}
+
 @test "mtmux enables adaptive predictive echo for remote tmux sessions" {
     command -v zsh &>/dev/null || skip "zsh not installed"
     run zsh -c "mosh() { printf '%s\n' \"\$@\"; }; source '$REAL_DOTFILES_DIR/zsh/aliases.zsh'; mtmux edge main"
