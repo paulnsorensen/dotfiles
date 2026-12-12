@@ -775,6 +775,7 @@ JS
         [[ "$reason" == *"checked-in template"* ]]
         [[ "$reason" == *"non-secret result"* ]]
         [[ "$reason" == *"ask the user for explicit approval"* ]]
+        [[ "$reason" == *"report the block to the caller"* ]]
         [[ "$reason" != *"paste"* ]]
         [[ "$reason" != *"CLAUDE_SENSITIVE_GUARD=0"* ]]
         [[ "$reason" != *"CLAUDE_SENSITIVE_GUARD_ALLOW="* ]]

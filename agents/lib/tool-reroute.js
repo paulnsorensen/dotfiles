@@ -70,7 +70,8 @@ function classifyWith(modules, toolName, input, cwd, harness) {
 
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT_LENGTH = 2000;
-const APPROVAL_HINT = '\nIf no compliant route works, ask the user for explicit approval before changing guard controls.';
+const APPROVAL_HINT = '\nIf no compliant route works, ask the user for explicit approval before changing guard controls.' +
+  '\nIf no user can answer, as in a sub-agent or an unattended run, report the block to the caller and finish the rest.';
 
 // Slice before scrubbing so the regex work stays bounded on huge input.
 function safeText(value) {

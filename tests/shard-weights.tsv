@@ -73,7 +73,6 @@ just-check.bats	0.99
 drift-gate.bats	0.98
 rectangle.bats	0.90
 shard-split.bats	0.85
-deep-think-nudge.bats	0.82
 skills-local.bats	0.81
 install-prompts.bats	0.77
 git-file-risk.bats	0.76

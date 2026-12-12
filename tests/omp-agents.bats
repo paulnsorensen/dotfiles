@@ -186,12 +186,13 @@ expected_omp_thinking() {
     [[ "$(frontmatter '.thinkingLevel' "$OMP_AGENTS/cheese-reviewer.md")" == "xhigh" ]]
 }
 
-@test "every OMP sub-agent compacts at the registry's window" {
-    local window expected actual
-    window=$(yq -oy -r '[.agents[].autoCompactWindow] | unique | .[]' "$REGISTRY")
-    [[ "$window" == "150000" ]]
+@test "every OMP sub-agent compacts at the fixed OMP window" {
+    # OMP runs GPT-6 models and keeps 150000. The Claude registry window is
+    # per model (175000 for sonnet and opus, 150000 for haiku), so OMP does
+    # not mirror it.
+    local expected actual
     expected=$({ omp_agent_names; printf '%s\n' scout security-reviewer task sonic; } | sort | paste -sd, -)
     actual=$(yq -oy -r '.omp.config.task.agentCompactionThresholdOverrides | keys | .[]' "$OMP_CONFIG" | sort | paste -sd, -)
     [[ "$actual" == "$expected" ]] || { echo "override keys drifted: $actual != $expected" >&2; return 1; }
-    [[ "$(yq -oy -r '[.omp.config.task.agentCompactionThresholdOverrides[]] | unique | .[]' "$OMP_CONFIG")" == "$window" ]]
+    [[ "$(yq -oy -r '[.omp.config.task.agentCompactionThresholdOverrides[]] | unique | .[]' "$OMP_CONFIG")" == "150000" ]]
 }

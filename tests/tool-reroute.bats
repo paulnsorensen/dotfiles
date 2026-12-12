@@ -165,6 +165,7 @@ no_permission_decision() { jq -e '.hookSpecificOutput | has("permissionDecision"
     [[ "$(decision "$out")" == "deny" ]]
     [[ "$(reason "$out")" == *tilth_read* ]]
     [[ "$(reason "$out")" == */repo/src/main.rs* ]]
+    [[ "$(reason "$out")" == *"report the block to the caller"* ]]
 }
 
 @test "tool-reroute/native: Read on an image, PDF, or notebook runs unchanged" {
