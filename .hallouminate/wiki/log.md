@@ -141,3 +141,5 @@
 2026-11-29 · wiki-harvest-auto/dotfiles-20261129 · curated · architecture/harness-climb.md · Recorded the optional gate field `intervention`, why round harness-r1 needs it, and its soak-check and revert side effects.
 
 2026-11-29 · pr-1715-t3-server-settings · new-page · architecture/t3-server-settings.md · Moved the T3 server settings decisions out of t3-code-launch. Recorded the live model catalog source, the protect guards for crabbot, and the rejected service.env channel.
+
+2026-12-12 · cbfc17030cc74d61 · merged · architecture/agents-dir.md · Keep Doop design tasks with shared evidence in one evaluation family to avoid reusing the same fixture across splits.

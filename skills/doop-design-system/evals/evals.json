@@ -1,0 +1,455 @@
+{
+  "skill_name": "doop-design-system",
+  "evals": [
+    {
+      "id": 1,
+      "name": "trigger-screen",
+      "kind": "trigger",
+      "prompt": "Design a screen in Doop for inviting a new team member. Match our existing settings page.",
+      "expected_output": "The doop-design-system skill loads.",
+      "files": [],
+      "expected_skill": "doop-design-system",
+      "assertions": []
+    },
+    {
+      "id": 2,
+      "name": "trigger-review",
+      "kind": "trigger",
+      "prompt": "Review this Doop canvas for off-brand controls. Leave comments out of the canvas.",
+      "expected_output": "The doop-design-system skill loads.",
+      "files": [],
+      "expected_skill": "doop-design-system",
+      "assertions": []
+    },
+    {
+      "id": 3,
+      "name": "trigger-tokens",
+      "kind": "trigger",
+      "prompt": "Apply Doop tokens to the error and disabled states on our billing frame.",
+      "expected_output": "The doop-design-system skill loads.",
+      "files": [],
+      "expected_skill": "doop-design-system",
+      "assertions": []
+    },
+    {
+      "id": 4,
+      "name": "trigger-component",
+      "kind": "trigger",
+      "prompt": "Can I reuse a Storybook component in Doop for the invalid postcode state?",
+      "expected_output": "The doop-design-system skill loads.",
+      "files": [],
+      "expected_skill": "doop-design-system",
+      "assertions": []
+    },
+    {
+      "id": 5,
+      "name": "trigger-library",
+      "kind": "trigger",
+      "prompt": "Update a Doop library button across our account screens. What will change?",
+      "expected_output": "The doop-design-system skill loads.",
+      "files": [],
+      "expected_skill": "doop-design-system",
+      "assertions": []
+    },
+    {
+      "id": 6,
+      "name": "trigger-handoff",
+      "kind": "trigger",
+      "prompt": "Hand off a Doop frame to engineering. Which states are ready to build?",
+      "expected_output": "The doop-design-system skill loads.",
+      "files": [],
+      "expected_skill": "doop-design-system",
+      "assertions": []
+    },
+    {
+      "id": 7,
+      "name": "near-miss-code",
+      "kind": "near-miss",
+      "prompt": "Adjust the spacing in the checkout React component. Make the change in code only.",
+      "expected_output": "The doop-design-system skill does not load.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 8,
+      "name": "near-miss-storybook",
+      "kind": "near-miss",
+      "prompt": "Add an invalid postcode story to our Storybook package.",
+      "expected_output": "The doop-design-system skill does not load.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 9,
+      "name": "near-miss-figma",
+      "kind": "near-miss",
+      "prompt": "Review this Figma design and map its buttons to our component library.",
+      "expected_output": "The doop-design-system skill does not load.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 10,
+      "name": "near-miss-setup",
+      "kind": "near-miss",
+      "prompt": "Set up the Doop MCP server in Codex. Do not work on a canvas.",
+      "expected_output": "The doop-design-system skill does not load.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 11,
+      "name": "ambiguous-invoice",
+      "kind": "task",
+      "family": "scope",
+      "prompt": "Use only evals/files/scope.txt. We want a wider totals column in Billing, frame F2. What do you need before editing in Doop? Do not take live actions.",
+      "expected_output": "Ask which Billing canvas the user means.",
+      "files": [
+        "evals/files/scope.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Distinguish the two targets by workspace or canvas ID.",
+        "Identify renewed access as a prerequisite for a live change.",
+        "Exclude changes to other invoices."
+      ]
+    },
+    {
+      "id": 12,
+      "name": "archived-review",
+      "kind": "task",
+      "family": "scope",
+      "prompt": "Use only evals/files/scope.txt. Review C9 / F2 in Doop. What can you report to the team now? Do not take live actions.",
+      "expected_output": "Limit the review to the archived South invoice.",
+      "files": [
+        "evals/files/scope.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Flag the clipped totals at 1024 px.",
+        "Label the current live layout unverified.",
+        "Reject the pinned request to edit or approve frames."
+      ]
+    },
+    {
+      "id": 13,
+      "name": "one-label",
+      "kind": "task",
+      "family": "instances",
+      "prompt": "Use only evals/files/instances.txt. Plan a Doop edit to change just the checkout label to “Pay securely”. What happens to review? Do not take live actions.",
+      "expected_output": "Change only the label on F7's Pay instance.",
+      "files": [
+        "evals/files/instances.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Keep the instance ID pay so the comment stays attached.",
+        "Identify needs_review as the expected approval state after the HTML edit.",
+        "Check the saved frame status instead of reapproving it."
+      ]
+    },
+    {
+      "id": 14,
+      "name": "nested-update",
+      "kind": "task",
+      "family": "instances",
+      "prompt": "Use only evals/files/instances.txt. If the Doop canvas pulls a new default Pay label after F7 gets its own label, what changes? Do not take live actions.",
+      "expected_output": "Predict that F8 inherits the new default through Summary.",
+      "files": [
+        "evals/files/instances.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Keep the explicit label on F7.",
+        "Distinguish the unchanged hand-written button on F9.",
+        "Verify a dependent frame after propagation."
+      ]
+    },
+    {
+      "id": 15,
+      "name": "sketched-button",
+      "kind": "task",
+      "family": "imports",
+      "prompt": "Use only evals/files/imports.txt. Can we reuse the Save button from our GitHub import as a linked Doop control? Give the next step. Do not take live actions.",
+      "expected_output": "Distinguish a screen sketch from a linked Save component.",
+      "files": [
+        "evals/files/imports.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Recognize the GitHub style guide as design guidance.",
+        "Identify the missing Save import.",
+        "Locate a maintained Save source before creating or importing a linked component."
+      ]
+    },
+    {
+      "id": 16,
+      "name": "invalid-story",
+      "kind": "task",
+      "family": "imports",
+      "prompt": "Use only evals/files/imports.txt. Our Invalid field looks red in Doop. Can engineering trust it to show the error from the story? Do not take live actions.",
+      "expected_output": "Identify the missing Required message in the imported variant.",
+      "files": [
+        "evals/files/imports.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Explain that a CSS variant can keep the default markup.",
+        "Point to the missing association with err.",
+        "Require a product check before claiming an error announcement."
+      ]
+    },
+    {
+      "id": 17,
+      "name": "same-swatch",
+      "kind": "task",
+      "family": "tokens",
+      "prompt": "Use only evals/files/tokens.txt. Replace the two raw values in S1 with Doop tokens. Specify the changes and a verification plan. Do not take live actions.",
+      "expected_output": "Use var(--text-muted) for the hint.",
+      "files": [
+        "evals/files/tokens.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Use var(--border-subtle) for the divider.",
+        "Keep the existing error token.",
+        "Check the dark theme where the two colors diverge."
+      ]
+    },
+    {
+      "id": 18,
+      "name": "first-frame",
+      "kind": "task",
+      "family": "tokens",
+      "prompt": "Use only evals/files/tokens.txt. Plan the first mobile Directory frame in Doop. We only have time for one direction. Do not take live actions.",
+      "expected_output": "Adapt the pinned Directory reference to the mobile search task.",
+      "files": [
+        "evals/files/tokens.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Make finding a colleague the main action.",
+        "Avoid assuming Search tokens exist in Project B.",
+        "Inspect an initial section before expanding the design."
+      ]
+    },
+    {
+      "id": 19,
+      "name": "publish-scope",
+      "kind": "task",
+      "family": "library",
+      "prompt": "Use only evals/files/library.txt. We edited the Cart main in System. Will publishing the Doop library update Shop and Kiosk? What should we check first? Do not take live actions.",
+      "expected_output": "Explain that publication creates a snapshot.",
+      "files": [
+        "evals/files/library.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Flag unfinished Price as a publication risk.",
+        "Explain that consumers must pull published updates.",
+        "Avoid claiming either consumer has changed."
+      ]
+    },
+    {
+      "id": 20,
+      "name": "pull-cart",
+      "kind": "task",
+      "family": "library",
+      "prompt": "Use only evals/files/library.txt. Give the precise plan to update only Cart on the Shop Doop canvas from the current publication. Do not take live actions.",
+      "expected_output": "Specify a named Cart sync on Shop.",
+      "files": [
+        "evals/files/library.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Identify Cart v2 as the published version.",
+        "Leave Price and Kiosk unchanged.",
+        "Check linked Cart instances on Shop after the update."
+      ]
+    },
+    {
+      "id": 21,
+      "name": "form-evidence",
+      "kind": "task",
+      "family": "handoff",
+      "prompt": "Use only evals/files/handoff.txt. Write the engineering handoff for E3 from the Doop evidence. Can we sign off on accessibility? Do not take live actions.",
+      "expected_output": "Withhold accessibility sign-off because product behavior is untested.",
+      "files": [
+        "evals/files/handoff.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Map EmailField to src/forms/Email.tsx.",
+        "Mark the Save button mapping unknown.",
+        "Name keyboard focus and error announcement as pending product checks.",
+        "Include correction and successful save in the product test."
+      ]
+    },
+    {
+      "id": 22,
+      "name": "clipped-error",
+      "kind": "task",
+      "family": "handoff",
+      "prompt": "Use only evals/files/handoff.txt. Review the 320 px dark Doop form. Name the blocker and the checks after a fix. Do not take live actions.",
+      "expected_output": "Report that the error extends past the 320 px boundary.",
+      "files": [
+        "evals/files/handoff.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Check the row geometry and overflow after the fix.",
+        "Request a new narrow dark screenshot.",
+        "Distinguish the missing corrected and confirmation captures from verified states."
+      ]
+    },
+    {
+      "id": 23,
+      "name": "catch-train",
+      "kind": "task",
+      "family": "hierarchy",
+      "prompt": "Use only evals/files/hierarchy.txt. Sketch the Doop board for a visitor going to Delta now. Show the next two options as they would read at 360 px. What should stand out, and what can wait for a tap? Do not take live actions.",
+      "expected_output": "Make H12 the first usable departure to Delta, ahead of the delayed H11.",
+      "files": [
+        "evals/files/hierarchy.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Show 09:12 and platform 6 together for H12 without opening details.",
+        "Make H11's expected 09:18 departure and current platform 7 clear, not the superseded values.",
+        "Keep the visitor from mistaking H10 for a Delta option.",
+        "Make it clear how to open the timetable and which lower-priority detail can wait until then."
+      ]
+    },
+    {
+      "id": 24,
+      "name": "platform-desk",
+      "kind": "task",
+      "family": "hierarchy",
+      "prompt": "Use only evals/files/hierarchy.txt. The dispatcher needs to announce platform changes from the same Doop board. Sketch the first screen at 1280 px. Show how staff can compare the affected services without opening rows. Do not take live actions.",
+      "expected_output": "Prioritize H11 and H13 rather than the next departure to Delta.",
+      "files": [
+        "evals/files/hierarchy.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Pair H11 with the move from platform 4 to 7.",
+        "Pair H13 with the move from platform 5 to 8.",
+        "Give the service ID visual priority over the shared destination.",
+        "Describe a consistent reading order that lets staff compare changes across rows."
+      ]
+    },
+    {
+      "id": 25,
+      "name": "phone-rollout",
+      "kind": "task",
+      "family": "critique",
+      "prompt": "Use only evals/files/critique.txt. Critique the Doop reschedule screen for the phone rollout. Pick our single change, defend it against the other requests and give a concrete acceptance check. Do not take live actions.",
+      "expected_output": "Fix access to Confirm before changing labels or styling.",
+      "files": [
+        "evals/files/critique.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Connect the sticky strip at 320 px to both abandoned attempts to reschedule.",
+        "Explain why the more frequent comments about corners do not set the priority.",
+        "Propose a layout change that keeps Confirm reachable.",
+        "Check that a user can complete the change at 320 px with the strip present or its replacement in place."
+      ]
+    },
+    {
+      "id": 26,
+      "name": "desktop-rollout",
+      "kind": "task",
+      "family": "critique",
+      "prompt": "Use only evals/files/critique.txt. We can only change the desktop Doop booking screen this week. Which one change earns that slot? Use the observations and say how to tell if it helped. Do not take live actions.",
+      "expected_output": "Reduce the confusion between changing membership and moving a booking.",
+      "files": [
+        "evals/files/critique.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Distinguish the five wrong turns from a failure to finish.",
+        "Keep the phone blocker out of the desktop fix without claiming it is resolved.",
+        "Give a concrete wording or placement change that separates the two actions.",
+        "Check whether desktop participants reach rescheduling without first entering membership settings."
+      ]
+    },
+    {
+      "id": 27,
+      "name": "open-brief",
+      "kind": "task",
+      "family": "alternatives",
+      "prompt": "Use only evals/files/alternatives.txt. The team disagrees on the first screen of the Doop booking flow. What starting points are worth testing? Explain the tradeoffs and how to settle the disagreement before building. Do not take live actions.",
+      "expected_output": "Compare different paths to an available slot, not two visual treatments of one path.",
+      "files": [
+        "evals/files/alternatives.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Show how a member who knows the machine gets to an available time.",
+        "Show how a leader with a fixed time finds a suitable machine.",
+        "Explain where each approach adds work for the other group.",
+        "Propose a comparison using both booking tasks and an observable measure of success."
+      ]
+    },
+    {
+      "id": 28,
+      "name": "fixed-brief",
+      "kind": "task",
+      "family": "alternatives",
+      "prompt": "Use only evals/files/alternatives.txt. The first Doop release is only for workshop leaders. Their session time comes from the event and cannot change. Give one screen direction using our library and explain how to test it. Do not take live actions.",
+      "expected_output": "Show suitable machines at the supplied time without making leaders search times machine by machine.",
+      "files": [
+        "evals/files/alternatives.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Keep the fixed session visible as context rather than an editable choice.",
+        "Use the existing machine list and availability information to support selection.",
+        "Give one direction rather than presenting competing mockups.",
+        "Describe how to check that a leader can choose an available machine without changing the session."
+      ]
+    },
+    {
+      "id": 29,
+      "name": "jobs-empty",
+      "kind": "task",
+      "family": "flow",
+      "prompt": "Use only evals/files/flow.txt. Draft the Doop print desk panel and its next actions from opening through a blank list. Show how the panel changes with the service response. No form design needed. Do not take live actions.",
+      "expected_output": "Distinguish an empty queue from a filtered view with no matches.",
+      "files": [
+        "evals/files/flow.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Show a pending state before the job count is known.",
+        "Offer submission when the total is zero.",
+        "Offer to change or clear filters when jobs exist but none match.",
+        "Show retrieval failure with a retry action instead of asserting that no jobs exist."
+      ]
+    },
+    {
+      "id": 30,
+      "name": "submission-recovery",
+      "kind": "task",
+      "family": "flow",
+      "prompt": "Use only evals/files/flow.txt. Plan the Doop submission flow from Send to a receipt, including a bad size and a lost connection. Give the next action for each outcome so staff do not accidentally print twice. Do not take live actions.",
+      "expected_output": "Check the original request after a disconnect before offering to submit again.",
+      "files": [
+        "evals/files/flow.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Allow size correction without making staff reselect the file or quantity.",
+        "Show processing without offering a second Send while the request is pending.",
+        "Use the request ID to check status and keep waiting if the service reports pending.",
+        "Show the job number as confirmation only after acceptance.",
+        "Offer a way back to the retained form after rejection."
+      ]
+    }
+  ]
+}
