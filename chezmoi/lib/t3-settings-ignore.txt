@@ -1,5 +1,5 @@
 # Dot-paths that T3 Code owns at runtime in ~/.t3/userdata/settings.json. The
-# guard chezmoi/dot_t3/userdata/modify_settings.json keeps their live values
+# guard chezmoi/dot_t3/private_userdata/modify_settings.json keeps their live values
 # without a warning (prefix semantics: the path and its whole subtree), unless
 # the registry owns the same leaf. Blank lines and "#" comments are ignored.
 
@@ -23,3 +23,7 @@ providerInstances
 observability
 usageLimitSources
 usagePriceOverrides
+
+# T3 client preference and one-time provider display-name migration.
+githubStarPromptDismissed
+providerDisplayNamesMigrated

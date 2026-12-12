@@ -13,6 +13,7 @@ Covers the behaviour added when the cheese sub-agents began rendering through
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -284,6 +285,9 @@ def test_codex_sandbox_read_only_from_whitelist(tmp_path: Path) -> None:
     )
     content = (tmp_path / ".codex" / "agents" / "ghostbuster.toml").read_text()
     assert 'sandbox_mode = "read-only"' in content
+    body = tomllib.loads(content)["developer_instructions"]
+    assert "Do not edit files or cause side effects" in body
+    assert "isolated temporary scratch" in body
 
 
 def test_codex_sandbox_read_only_from_disallowed(tmp_path: Path) -> None:
@@ -314,6 +318,8 @@ def test_codex_no_sandbox_when_tilth_writer_survives(tmp_path: Path) -> None:
     )
     content = (tmp_path / ".codex" / "agents" / "ghostbuster.toml").read_text()
     assert "sandbox_mode" not in content
+    body = tomllib.loads(content)["developer_instructions"]
+    assert "Do not edit files or cause side effects" not in body
 
 
 def test_codex_no_sandbox_when_writable(tmp_path: Path) -> None:

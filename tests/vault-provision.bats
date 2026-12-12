@@ -186,3 +186,54 @@ EOF
     [ -f "$INSTALL_ROOT/etc/dotfiles/agent-secret/credentials/context7.credential" ]
     [ -f "$INSTALL_ROOT/etc/dotfiles/agent-secret/credentials/tavily.credential" ]
 }
+
+setup_bitwarden_fixture() {
+    printf 'DOTFILES_VAULT_PROVIDER=bitwarden\nBWS_PROJECT_ID=test-project\n' > "$FIXTURE_DOTFILES/.env"
+    export BWS_ACCESS_TOKEN=test-token
+    export BWS_LOG="$TEST_HOME/bws.log"
+    cat > "$TEST_HOME/fake-bin/security" <<'EOF'
+#!/usr/bin/env bash
+printf 'test-token\n'
+EOF
+    cat > "$TEST_HOME/fake-bin/bws" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$BWS_LOG"
+[[ "$*" == 'secret list test-project -o env' ]] || exit 98
+case "$BWS_CASE" in
+    present) printf 'CONTEXT7_API_KEY=context7-fixture\nTAVILY_API_KEY=tavily-fixture\n' ;;
+    missing) printf 'TAVILY_API_KEY=tavily-fixture\n' ;;
+    empty) printf 'CONTEXT7_API_KEY=\nTAVILY_API_KEY=tavily-fixture\n' ;;
+    failure) exit 7 ;;
+esac
+EOF
+    chmod +x "$TEST_HOME/fake-bin/security" "$TEST_HOME/fake-bin/bws"
+}
+
+@test "Bitwarden provisioning reads existing secrets without creating them" {
+    setup_bitwarden_fixture
+    run env -u TODOIST BWS_CASE=present DESTDIR="$INSTALL_ROOT" \
+        "$FIXTURE_DOTFILES/bin/vault-provision" \
+        --request-user "$(id -un)" --operator-user root
+    assert_success
+    [ -z "$output" ]
+    [ "$(cat "$INSTALL_ROOT/etc/dotfiles/agent-secret/credentials/context7.credential")" = context7-fixture ]
+    [ "$(cat "$INSTALL_ROOT/etc/dotfiles/agent-secret/credentials/tavily.credential")" = tavily-fixture ]
+    ! grep -q 'secret create' "$BWS_LOG"
+}
+
+@test "Bitwarden provisioning fails closed on missing, empty, and failed reads" {
+    setup_bitwarden_fixture
+    local case_name
+    for case_name in missing empty failure; do
+        : > "$BWS_LOG"
+        run env -u TODOIST BWS_CASE="$case_name" DESTDIR="$INSTALL_ROOT" \
+            "$FIXTURE_DOTFILES/bin/vault-provision" \
+            --request-user "$(id -un)" --operator-user root
+        [ "$status" -ne 0 ]
+        [[ "$output" == *'create it in the Bitwarden Secrets Manager web application'* ]]
+        [[ "$output" != *'Enter CONTEXT7_API_KEY'* ]]
+        [ ! -e "$INSTALL_ROOT/etc/dotfiles/agent-secret/credentials/context7.credential" ]
+        [ ! -e "$INSTALL_ROOT/usr/local/libexec/dotfiles/node-24.18.0" ]
+        ! grep -q 'secret create' "$BWS_LOG"
+    done
+}

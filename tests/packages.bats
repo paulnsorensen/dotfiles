@@ -65,6 +65,8 @@ setup() {
     unset DOTFILES_DEV
 
     write_mock_codesign
+    write_mock_sysctl 1
+    write_mock_hash
     export PATH="$MOCK_BIN:$PATH"
 }
 
@@ -122,10 +124,37 @@ if [ -n "\$out" ] && [ "$exit_status" -eq 0 ]; then
         version="\${version#v}"
     fi
     printf '#!/bin/bash\nprintf "omp/%s\\\\n"\n' "\$version" > "\$out" || exit 1
+    printf '%s\n' "\${url##*/}" > "\$out.asset"
 fi
 exit $exit_status
 MOCKCURL
     chmod +x "$MOCK_BIN/curl"
+}
+
+write_mock_hash() {
+    local hash_tool real_hash
+    if command -v sha256sum >/dev/null 2>&1; then
+        hash_tool=sha256sum
+    else
+        hash_tool=shasum
+    fi
+    real_hash="$(command -v "$hash_tool")"
+    cat > "$MOCK_BIN/$hash_tool" << MOCKHASH
+#!/bin/bash
+file="\${@: -1}"
+if [[ "\$file" == */.omp-stage.*/omp ]]; then
+    source "$REAL_DOTFILES_DIR/packages/lib-pinned-assets.sh"
+    asset="\$(<"\$file.asset")"
+    pin="\$(sed -n 's/^OMP_PIN="\([^"]*\)"/\1/p' "$REAL_DOTFILES_DIR/packages/sync.sh")"
+    digest="\$(pinned_asset_sha256 "\$pin" "\$asset")" || exit 1
+    if [[ "\${MOCK_HASH_TAMPER:-false}" == true ]]; then digest=0000000000000000000000000000000000000000000000000000000000000000; fi
+    echo "sha256 \$file" >> "\$EVENT_LOG"
+    printf '%s  %s\n' "\$digest" "\$file"
+else
+    exec "$real_hash" "\$@"
+fi
+MOCKHASH
+    chmod +x "$MOCK_BIN/$hash_tool"
 }
 
 write_mock_codesign() {
@@ -138,6 +167,41 @@ echo "codesign \$*" >> "$EVENT_LOG"
 exit $exit_status
 MOCKCODESIGN
     chmod +x "$MOCK_BIN/codesign"
+}
+
+@test "pinned release digests cover the exact OMP and yq versions and assets" {
+    source "$REAL_DOTFILES_DIR/packages/lib-linux-bootstrap.sh"
+    local asset digest count=0 omp_pin yq_pin
+    omp_pin="$(omp_pin_version)"
+    yq_pin="$(yq_pinned_version)"
+    for asset in omp-darwin-arm64 omp-darwin-x64 omp-linux-arm64 omp-linux-musl-arm64 omp-linux-musl-x64 omp-linux-x64; do
+        digest="$(pinned_asset_sha256 "$omp_pin" "$asset")"
+        [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+        ((count+=1))
+    done
+    for asset in yq_linux_amd64 yq_linux_arm64; do
+        digest="$(pinned_asset_sha256 "$yq_pin" "$asset")"
+        [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+        ((count+=1))
+    done
+    [[ "$count" -eq 8 ]]
+    ! pinned_asset_sha256 v0.0.0 omp-linux-x64
+    ! pinned_asset_sha256 "$omp_pin" omp-no-such-asset
+}
+
+@test "real SHA-256 verification accepts an intact file and rejects tampering" {
+    source "$REAL_DOTFILES_DIR/packages/lib-pinned-assets.sh"
+    local fixture="$TEST_HOME/asset" digest
+    printf 'trusted fixture\n' > "$fixture"
+    digest="$(shasum -a 256 "$fixture")"
+    digest="${digest%% *}"
+    run verify_sha256_file "$fixture" "$digest"
+    assert_success
+    printf 'tampered\n' > "$fixture"
+    run verify_sha256_file "$fixture" "$digest"
+    assert_failure
+    run verify_sha256_file "$fixture" invalid
+    assert_failure
 }
 
 write_mock_uname() {
@@ -238,7 +302,7 @@ teardown() {
 
 # Usage: write_mock_brew [installed_formulae] [installed_casks] [fail_pkg] [outdated_greedy_casks] [info_json]
 write_mock_brew() {
-    local formulae="${1:-}" casks="${2:-}" fail_pkg="${3:-}" outdated_casks="${4:-}" info_json="${5:-}"
+    local formulae="${1:-}" casks="${2:-}" fail_pkg="${3:-}" outdated_casks="${4:-}" info_json="${5:-}" outdated_formulae="${6:-}"
     [[ -z "$info_json" ]] && info_json='{"casks":[]}'
     rm -f "$MOCK_BIN/brew"
     cat > "$MOCK_BIN/brew" << MOCKBREW
@@ -253,9 +317,11 @@ case "\$1" in
         fi
         ;;
     outdated)
-        # Only the greedy-cask probe returns names here; bare \`brew outdated\`
-        # in other contexts is unused by sync.sh.
-        echo "$outdated_casks"
+        if [[ "\$2" == "--formula" ]]; then
+            echo "$outdated_formulae"
+        else
+            echo "$outdated_casks"
+        fi
         ;;
     tap)
         if [[ \$# -eq 1 ]]; then echo ""; fi
@@ -480,12 +546,12 @@ packages:
   - tree
 YAML
     # A lingering mise-migrated formula must not be pulled into the upgrade set.
-    write_mock_brew "ripgrep"
+    write_mock_brew "ripgrep" "" "" "" "" $'tree\nripgrep'
 
     DOTFILES_DEV=false UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
     assert_success
 
-    grep -q -- "brew upgrade --formula curl tree" "$BREW_LOG"
+    grep -qxF 'brew upgrade --formula tree' "$BREW_LOG"
     ! grep -q -E '^brew upgrade --formula$' "$BREW_LOG"
     ! grep -q -- "brew upgrade --formula.*ripgrep" "$BREW_LOG"
 }
@@ -1221,7 +1287,7 @@ MOCKRUSTUP
     UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
     assert_success
     grep -q "brew update" "$BREW_LOG"
-    grep -q "brew upgrade" "$BREW_LOG"
+    grep -q "brew outdated --formula --quiet" "$BREW_LOG"
 }
 
 @test "UPGRADE_MODE plain upgrade is formula-scoped (never touches casks/docker)" {
@@ -1230,9 +1296,10 @@ MOCKRUSTUP
     # pass must be --formula only; all cask upgrades route through the
     # exclusion-aware greedy pass.
     write_test_yaml
+    write_mock_brew "" "" "" "" "" "tree"
     UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
     assert_success
-    grep -q "brew upgrade --formula" "$BREW_LOG"
+    grep -q "brew upgrade --formula tree" "$BREW_LOG"
     ! grep -qE "^brew upgrade\$" "$BREW_LOG"
 }
 
@@ -1540,6 +1607,28 @@ YAML
     [[ "$("$TEST_HOME/.local/bin/omp")" == "omp/0.0.1" ]]
 }
 
+@test "tampered omp download fails before chmod or signing and keeps the live binary" {
+    write_live_omp "0.0.1"
+    write_test_yaml
+    export MOCK_HASH_TAMPER=true
+    local real_chmod
+    real_chmod="$(command -v chmod)"
+    cat > "$MOCK_BIN/chmod" << MOCKCHMOD
+#!/bin/bash
+echo "chmod \$*" >> "$EVENT_LOG"
+exec "$real_chmod" "\$@"
+MOCKCHMOD
+    chmod +x "$MOCK_BIN/chmod"
+
+    run_sync
+    assert_failure
+    assert_output_contains "omp SHA-256 verification failed"
+    assert_output_contains "cache NOT saved"
+    [[ "$("$TEST_HOME/.local/bin/omp")" == "omp/0.0.1" ]]
+    [[ ! -s "$CODESIGN_LOG" ]]
+    ! grep -q "chmod.*omp-stage" "$EVENT_LOG"
+}
+
 # An upstream that starts appending its platform to `--version` must not turn
 # a correct binary into a permanent hard failure.
 @test "a version line with a suffix past the pin still converges" {
@@ -1563,9 +1652,10 @@ YAML
 
     local omp_pin staged expected_events
     omp_pin="$(omp_pin_version)"
-    staged="$TEST_HOME/.local/bin/.omp-stage/omp"
-    expected_events=$(printf 'curl -o %s https://github.com/can1357/oh-my-pi/releases/download/%s/omp-darwin-arm64\ncodesign --force --sign - %s' \
-        "$staged" "$omp_pin" "$staged")
+    staged="$(awk 'NR == 1 { print $3 }' "$EVENT_LOG")"
+    [[ "$staged" == "$TEST_HOME/.local/bin/.omp-stage."*"/omp" ]]
+    expected_events=$(printf 'curl -o %s https://github.com/can1357/oh-my-pi/releases/download/%s/omp-darwin-arm64\nsha256 %s\ncodesign --force --sign - %s' \
+        "$staged" "$omp_pin" "$staged" "$staged")
     run cat "$EVENT_LOG"
     [[ "$output" == "$expected_events" ]]
 }
@@ -1799,7 +1889,7 @@ MOCKMISE
     assert_success
     grep -q "mise install config=$MISE_CONFIG_FILE" "$MISE_LOG"
     # The bump runs against the live file alone: no MISE_GLOBAL_CONFIG_FILE.
-    grep -q "mise -C $HOME upgrade --bump --yes config=unset" "$MISE_LOG"
+    grep -q "mise -C $HOME upgrade --bump --yes --exclude aqua:codeberg.org/mergiraf/mergiraf --exclude aqua:mikefarah/yq config=unset" "$MISE_LOG"
     grep -q 'aqua:example/tool' "$MISE_CONFIG_FILE"
     cmp -s "$live" "$MISE_CONFIG_FILE"
     [[ "$output" == *"mise pins bumped in $MISE_CONFIG_FILE"* ]]
@@ -2173,7 +2263,7 @@ pin_branches() {
     UPGRADE_MODE=true run env -u MISE_CONFIG_FILE bash "$SYNC_SCRIPT"
     assert_success
     grep -q "mise install config=$live" "$MISE_LOG"
-    grep -q "mise -C $HOME upgrade --bump --yes config=unset" "$MISE_LOG"
+    grep -q "mise -C $HOME upgrade --bump --yes --exclude aqua:codeberg.org/mergiraf/mergiraf --exclude aqua:mikefarah/yq config=unset" "$MISE_LOG"
     grep -q 'aqua:example/tool' "$MISE_BOOTSTRAP_CONFIG_FILE"
     cmp -s "$live" "$MISE_BOOTSTRAP_CONFIG_FILE"
     [[ "$output" == *"mise pins bumped in $MISE_BOOTSTRAP_CONFIG_FILE"* ]]
@@ -2358,6 +2448,15 @@ MOCKCARGO
 @test "retired harness cleanup removes brew, mise, and native installs" {
     write_test_yaml
     write_mock_brew $'crush'
+    rm -f "$MOCK_BIN/mise"
+    cat > "$MOCK_BIN/mise" << 'MOCKMISE'
+#!/bin/bash
+echo "mise $* config=${MISE_GLOBAL_CONFIG_FILE:-unset}" >> "$MISE_LOG"
+if [[ "$1" == ls && "$2" == --installed ]]; then
+    printf 'aqua:charmbracelet/crush 0.1.0\naqua:anomalyco/opencode 1.0.0\nnpm:@opencode/cli 2.0.0\n'
+fi
+MOCKMISE
+    chmod +x "$MOCK_BIN/mise"
     mkdir -p "$TEST_HOME/.local/bin"
     touch "$TEST_HOME/.local/bin/crush"
 
@@ -2385,4 +2484,115 @@ MOCKCARGO
     run grep -q "uninstall.*npm:@opencode/cli" "$MISE_LOG"
     assert_failure
     [[ ! -e "$TEST_HOME/.local/bin/opencode" ]]
+}
+
+@test "UPGRADE_MODE upgrades only outdated declared tap and dev formulae" {
+    cat > "$PACKAGES_FILE" << 'YAML'
+packages:
+  - curl
+  - owner/tap/tool: { source: brew }
+  - pyenv: { source: brew, dev: true }
+YAML
+    write_mock_brew "" "" "" "" "" $'curl\ntool\npyenv\nundeclared'
+
+    DOTFILES_DEV=true UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
+    assert_success
+    grep -qxF 'brew upgrade --formula curl owner/tap/tool pyenv' "$BREW_LOG"
+    ! grep -q 'brew upgrade --formula.*undeclared' "$BREW_LOG"
+}
+
+@test "UPGRADE_MODE warns when brew formula outdated query fails" {
+    write_test_yaml
+    rm -f "$MOCK_BIN/brew"
+    cat > "$MOCK_BIN/brew" << 'MOCKBREW'
+#!/bin/bash
+echo "brew $*" >> "$BREW_LOG"
+case "$1" in
+    outdated) [[ "$2" == "--formula" ]] && exit 1 ;;
+    list|tap) : ;;
+esac
+exit 0
+MOCKBREW
+    chmod +x "$MOCK_BIN/brew"
+
+    UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
+    assert_success
+    assert_output_contains 'brew outdated --formula failed; skipping formula upgrade'
+    ! grep -q '^brew upgrade --formula' "$BREW_LOG"
+}
+
+@test "retired harness cleanup skips absent Aqua backends without touching npm OpenCode" {
+    write_test_yaml
+    rm -f "$MOCK_BIN/mise"
+    cat > "$MOCK_BIN/mise" << 'MOCKMISE'
+#!/bin/bash
+echo "mise $* config=${MISE_GLOBAL_CONFIG_FILE:-unset}" >> "$MISE_LOG"
+if [[ "$1" == ls && "$2" == --installed ]]; then
+    printf 'npm:@opencode/cli 2.0.0\n'
+fi
+MOCKMISE
+    chmod +x "$MOCK_BIN/mise"
+
+    run_sync
+    assert_success
+    grep -q '^mise ls --installed ' "$MISE_LOG"
+    ! grep -q '^mise uninstall ' "$MISE_LOG"
+}
+
+@test "mise bump excludes only manually managed and bootstrap-coupled Aqua pins" {
+    write_test_yaml
+    local live="${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml"
+    mkdir -p "$(dirname "$live")"
+    cp "$MISE_CONFIG_FILE" "$live"
+    write_mock_mise_bumping_live "$live"
+
+    UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
+    assert_success
+    grep -q -- 'upgrade --bump --yes --exclude aqua:codeberg.org/mergiraf/mergiraf --exclude aqua:mikefarah/yq' "$MISE_LOG"
+    grep -q 'aqua:example/tool' "$MISE_CONFIG_FILE"
+}
+
+@test "manifest uses the Grok Build cask and keeps Cursor CLI separate" {
+    grep -q 'grok-build-app: { source: cask, platform: mac, greedy: false }' "$REAL_DOTFILES_DIR/packages/packages.yaml"
+    ! grep -q '  - cursor: { source: cask' "$REAL_DOTFILES_DIR/packages/packages.yaml"
+    grep -q 'cursor-cli: { source: cask, platform: mac }' "$REAL_DOTFILES_DIR/packages/packages.yaml"
+}
+
+@test "retired harness cleanup reports mise inspection failures" {
+    write_test_yaml
+    rm -f "$MOCK_BIN/mise"
+    cat > "$MOCK_BIN/mise" << 'MOCKMISE'
+#!/bin/bash
+echo "mise $* config=${MISE_GLOBAL_CONFIG_FILE:-unset}" >> "$MISE_LOG"
+if [[ "$1" == ls && "$2" == --installed ]]; then exit 1; fi
+exit 0
+MOCKMISE
+    chmod +x "$MOCK_BIN/mise"
+
+    run_sync
+    assert_failure
+    assert_output_contains 'failed to inspect the retired mise package aqua:charmbracelet/crush'
+    assert_output_contains 'failed to inspect the retired mise package aqua:anomalyco/opencode'
+    ! grep -q '^mise uninstall ' "$MISE_LOG"
+}
+
+@test "retired harness cleanup reports real uninstall failures" {
+    write_test_yaml
+    rm -f "$MOCK_BIN/mise"
+    cat > "$MOCK_BIN/mise" << 'MOCKMISE'
+#!/bin/bash
+echo "mise $* config=${MISE_GLOBAL_CONFIG_FILE:-unset}" >> "$MISE_LOG"
+if [[ "$1" == ls && "$2" == --installed ]]; then
+    printf 'aqua:charmbracelet/crush 0.1.0\n'
+fi
+if [[ "$1" == uninstall ]]; then exit 1; fi
+exit 0
+MOCKMISE
+    chmod +x "$MOCK_BIN/mise"
+
+    run_sync
+    assert_failure
+    assert_output_contains 'failed to uninstall the retired mise package aqua:charmbracelet/crush'
+    grep -q '^mise uninstall --yes --all aqua:charmbracelet/crush ' "$MISE_LOG"
+    ! grep -q '^mise uninstall --yes --all aqua:anomalyco/opencode ' "$MISE_LOG"
 }

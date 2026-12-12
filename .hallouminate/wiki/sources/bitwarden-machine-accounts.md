@@ -9,8 +9,8 @@ Machine accounts authenticate automated workloads rather than people. A machine 
 
 ## Project relevance
 
-A dotfiles machine account needs read access when all three Secret objects are created and updated by a human in the web application. Grant write access only when `vault-provision` is intentionally allowed to create missing records.
+Grant the dotfiles machine account read access to the one project. A human creates and rotates the Secret objects in the web application. `vault-provision` cannot create missing records.
 
 Project-scoped least privilege limits the access token to the one Secrets Manager project used by the local credential brokers.
 
-_Source: <https://bitwarden.com/help/machine-accounts/> · Updated: 2026-08-09 · Supersedes: none_
+_Source: <https://bitwarden.com/help/machine-accounts/> and `bin/vault-provision` · Updated: 2026-12-11 · Supersedes: optional provisioning write access_

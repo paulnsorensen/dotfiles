@@ -126,6 +126,24 @@ run_assembly() {
     [ -f "$SRC/dot_claude/exact_lib/helper.js" ]
 }
 
+@test "chezmoi apply: preserves account-synced skills and removes stale siblings" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    run_assembly
+    [ "$status" -eq 0 ]
+
+    cp "$REAL_DOTFILES_DIR/chezmoi/.chezmoiignore" "$SRC/.chezmoiignore"
+    local dest="$TEST_HOME/destination"
+    mkdir -p "$dest/.claude/skills/synced/account-skill" "$dest/.claude/skills/stale-skill"
+    printf '# account\n' > "$dest/.claude/skills/synced/account-skill/SKILL.md"
+    printf '# stale\n' > "$dest/.claude/skills/stale-skill/SKILL.md"
+
+    run chezmoi apply --source "$SRC" --destination "$dest" --no-tty
+    [ "$status" -eq 0 ]
+    [ -f "$dest/.claude/skills/synced/account-skill/SKILL.md" ]
+    [ ! -e "$dest/.claude/skills/stale-skill" ]
+    [ -f "$dest/.claude/skills/alpha-skill/SKILL.md" ]
+}
+
 @test "assembly: renders agent frontmatter from registry metadata" {
     run_assembly
     [ "$status" -eq 0 ]

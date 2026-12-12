@@ -11,6 +11,9 @@
 # duplicate them.
 ############################
 
+# shellcheck disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/lib-pinned-assets.sh"
+
 # Homebrew on Linux builds/bottles formulae with a system C toolchain plus a
 # few utilities; its installer assumes they're present and fails midway
 # without them. Install them up front so the sudo password prompt lands at the
@@ -109,8 +112,7 @@ yq_pinned_version() {
 # NOT Mike Farah's Go yq that this codebase is written against. Skip apt
 # and download the Go binary release into ~/.local/bin instead.
 bootstrap_yq_linux() {
-    local dest="$HOME/.local/bin/yq"
-    local arch
+    local dest="$HOME/.local/bin/yq" arch version asset expected url stage_dir staged
     case "$(uname -m)" in
         x86_64)  arch=amd64 ;;
         aarch64) arch=arm64 ;;
@@ -119,31 +121,51 @@ bootstrap_yq_linux() {
             return 1
             ;;
     esac
-    local version
     version=$(yq_pinned_version)
     if [[ -z "$version" ]]; then
         log_error "Could not resolve the pinned yq version from mise config; refusing to install an unpinned yq"
         return 1
     fi
+    asset="yq_linux_${arch}"
+    if ! expected="$(pinned_asset_sha256 "$version" "$asset")" || [[ ! "$expected" =~ ^[a-f0-9]{64}$ ]]; then
+        log_error "No valid SHA-256 pin for yq ${version}/${asset}"
+        return 1
+    fi
     mkdir -p "$HOME/.local/bin"
-    local url="https://github.com/mikefarah/yq/releases/download/${version}/yq_linux_${arch}"
+    if ! stage_dir="$(mktemp -d "$HOME/.local/bin/.yq-stage.XXXXXX")"; then
+        log_error "Could not stage yq download"
+        return 1
+    fi
+    staged="$stage_dir/yq"
+    url="https://github.com/mikefarah/yq/releases/download/${version}/${asset}"
     log_info "Downloading Mike Farah yq ${version} → $dest"
-    if ! curl -fsSL "$url" -o "$dest.tmp"; then
+    if ! curl -fsSL "$url" -o "$staged"; then
         log_warning "Failed to download yq from $url; trying go install"
-        rm -f "$dest.tmp"
+        rm -f "$staged"
         if command -v go &>/dev/null; then
-            if GOBIN="$HOME/.local/bin" go install "github.com/mikefarah/yq/v4@${version}"; then
+            if GOBIN="$stage_dir" go install "github.com/mikefarah/yq/v4@${version}" && [[ -f "$staged" ]] && mv -f "$staged" "$dest"; then
+                rm -rf "$stage_dir"
                 log_info "Installed yq via go install"
                 hash -r 2>/dev/null || true
                 return 0
             fi
             log_error "go install github.com/mikefarah/yq/v4@${version} failed"
         fi
+        rm -rf "$stage_dir"
         log_error "Failed to install yq (curl download and go install both failed)"
         return 1
     fi
-    chmod +x "$dest.tmp"
-    mv "$dest.tmp" "$dest"
+    if ! verify_sha256_file "$staged" "$expected"; then
+        rm -rf "$stage_dir"
+        log_error "yq SHA-256 verification failed for ${version}/${asset}"
+        return 1
+    fi
+    if ! chmod +x "$staged" || ! mv -f "$staged" "$dest"; then
+        rm -rf "$stage_dir"
+        log_error "Failed to promote verified yq"
+        return 1
+    fi
+    rm -rf "$stage_dir"
     log_info "Installed yq via curl download"
     hash -r 2>/dev/null || true
 }

@@ -153,6 +153,11 @@ class CodexRenderer:
                 doc["model_reasoning_effort"] = effort
             if shared.agent_is_read_only(item):
                 doc["sandbox_mode"] = "read-only"
+                body += (
+                    "\n\nYou are read-only. Do not edit files or cause side effects. "
+                    "When tests require scratch files, use isolated temporary scratch only. "
+                    "Do not change repository files or external state.\n"
+                )
             doc["developer_instructions"] = tomlkit.string(body, multiline=True)
 
             rel = f".codex/agents/{name}.toml"
