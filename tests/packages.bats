@@ -1239,17 +1239,17 @@ MOCKRUSTUP
 @test "UPGRADE_MODE excludes greedy:false casks (docker-desktop) from greedy upgrade" {
     [[ "$(uname)" == "Darwin" ]] || skip "macOS only (sync_brew not invoked on Linux)"
 
-    # Both docker-desktop (greedy:false) and cursor (greedy default) report as
-    # greedy-outdated. cursor must be upgraded; docker-desktop must not.
-    write_mock_brew "" "docker-desktop" "" $'docker-desktop\ncursor'
+    # Both docker-desktop (greedy:false) and rectangle (greedy default) report as
+    # greedy-outdated. rectangle must be upgraded; docker-desktop must not.
+    write_mock_brew "" "docker-desktop" "" $'docker-desktop\nrectangle'
     write_test_yaml
     UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
     assert_success
 
     # No blanket greedy upgrade — the exclusion path enumerates instead.
     ! grep -q "brew upgrade --cask --greedy-auto-updates" "$BREW_LOG"
-    # cursor gets upgraded explicitly; docker-desktop is never passed to upgrade.
-    grep -q "brew upgrade --cask cursor" "$BREW_LOG"
+    # rectangle gets upgraded explicitly; docker-desktop is never passed to upgrade.
+    grep -q "brew upgrade --cask rectangle" "$BREW_LOG"
     ! grep -qE "brew upgrade --cask .*docker-desktop" "$BREW_LOG"
 }
 

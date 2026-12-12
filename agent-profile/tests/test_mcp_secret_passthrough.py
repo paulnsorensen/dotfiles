@@ -3,8 +3,8 @@
 MCP-secret-passthrough: ``ap`` carries the literal ``${VAR}`` from ingest to
 each renderer instead of baking the resolved secret. This module is the
 cross-harness backstop: render a ``${VAR}``-bearing MCP through each
-``ap`` renderer that writes persistent MCP config (Claude plugin scope, Codex,
-and Cursor) with real secret values present, then assert no secret leaked.
+``ap`` renderer that writes persistent MCP config (Claude plugin scope
+and Codex) with real secret values present, then assert no secret leaked.
 
 copilot is excluded from the ``ap`` MCP default membership, so its live
 config is written by the chezmoi template, not a renderer here — that arm is
@@ -18,7 +18,6 @@ from pathlib import Path
 from agent_profile.parse import Manifest
 from agent_profile.renderers.claude import ClaudeRenderer
 from agent_profile.renderers.codex import CodexRenderer
-from agent_profile.renderers.cursor import CursorRenderer
 
 SECRET = "sk-real-secret-VALUE-do-not-leak"
 VARNAME = "CONTEXT7_API_KEY"
@@ -35,7 +34,7 @@ def _manifest() -> Manifest:
                 "command": "npx",
                 "args": ["-y", "@upstash/context7-mcp"],
                 "env": {VARNAME: f"${{{VARNAME}}}"},
-                # Default membership = [claude, codex, cursor].
+                # Default membership = [claude, codex].
                 "_source_dir": ".",
             }
         ],
@@ -72,7 +71,6 @@ def test_no_renderer_bakes_the_secret(tmp_path, monkeypatch):
     for renderer in (
         ClaudeRenderer(),
         CodexRenderer(),
-        CursorRenderer(),
     ):
         renderer.render(_manifest(), target)
 

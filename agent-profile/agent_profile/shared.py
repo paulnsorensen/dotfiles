@@ -3,8 +3,8 @@
 Behavioral port of agent-profile/lib/shared_writer.sh. Several harnesses
 read the same on-disk file shapes:
 
-  - ``.claude/agents/<n>.md``   -> Claude (via plugin), Cursor
-  - ``.agents/skills/<n>/``     -> Codex, Cursor
+  - ``.claude/agents/<n>.md``   -> Claude (via plugin)
+  - ``.agents/skills/<n>/``     -> Codex
 
 Each writer appends every file it writes (relative to ``target``) to the
 caller-supplied ``out_files`` accumulator, deduping, so the install
@@ -112,17 +112,14 @@ def agent_is_read_only(item: dict[str, Any]) -> bool:
 def claude_agent_frontmatter(item: dict[str, Any]) -> dict[str, str]:
     """Build the frontmatter dict for the shared ``.claude/agents/<n>.md`` file.
 
-    This file is read by Claude *and* Cursor, and — critically — Claude
+    This file is read by Claude, and — critically — Claude
     resolves it at user scope (``~/.claude/agents/``, priority 4), which wins
     over the same agent in a plugin tree (priority 5). So the shared file is
     the one Claude actually honors and must carry the full Claude metadata,
     not a model-neutral subset: ``model`` (claude), ``color``, ``effort``,
     ``autoCompactWindow`` and ``skills`` are all honored sub-agent frontmatter
     fields. (``autoCompactWindow`` is the token count at which Claude Code
-    compacts the sub-agent's context.) Cursor reads the
-    same file and ignores the fields it does not recognise; a Cursor-specific
-    model still overrides via ``.cursor/agents/<n>.md`` when ``models.cursor``
-    is set.
+    compacts the sub-agent's context.)
 
     Values are pre-stringified so :func:`_frontmatter_lines` emits clean YAML:
     ``tools`` as a CSV string, ``disallowedTools`` / ``skills`` as ``[a, b]``
@@ -233,52 +230,5 @@ def write_shared_claude_skill(
         shutil.rmtree(abs_path)
     abs_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source_dir, abs_path)
-
-    track_file(out_files, rel)
-
-
-_OVERRIDE_SUBDIRS = {
-    "agent": "agents",
-    "agents": "agents",
-    "agent_singular": "agent",
-    "command": "commands",
-    "commands": "commands",
-}
-
-
-def render_model_override(
-    target: Path,
-    harness: str,
-    kind: str,
-    name: str,
-    body_path: Path,
-    model: str,
-    out_files: list[str],
-) -> None:
-    """Render a per-harness ``model: <value>`` override file.
-
-    Writes ``.<harness>/<subdir>/<name>.md`` with a ``model:`` frontmatter
-    line prepended to the body. The ``inherit`` sentinel (or empty model)
-    writes nothing. Port of ``ap_render_model_override``.
-    """
-    if model in ("inherit", ""):
-        return
-
-    if not body_path.is_file():
-        raise FileNotFoundError(
-            f"ap_render_model_override: body not found: {body_path}"
-        )
-
-    subdir = _OVERRIDE_SUBDIRS.get(kind)
-    if subdir is None:
-        raise ValueError(f"ap_render_model_override: unknown kind '{kind}'")
-
-    rel = f".{harness}/{subdir}/{name}.md"
-    abs_path = Path(str(target).rstrip("/")) / rel
-
-    abs_path.parent.mkdir(parents=True, exist_ok=True)
-    abs_path.write_text(
-        f"---\nmodel: {model}\n---\n" + strip_frontmatter(body_path.read_text())
-    )
 
     track_file(out_files, rel)

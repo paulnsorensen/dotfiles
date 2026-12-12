@@ -16,7 +16,7 @@
 #     a denial-of-service) — covered by an early exit 0 on missing deps.
 #
 # Detection is the shared Node classifier (agents/lib/git-guard.js, the
-# source-of-truth used by the Claude/Codex/Cursor guards) — this hook does
+# source-of-truth used by the Claude/Codex guards) — this hook does
 # NOT re-implement it, so the Copilot adapter can never drift. We resolve the
 # dotfiles clone via $DOTFILES_DIR (exported by zsh/core.zsh), falling back to
 # ~/Dev/dotfiles, rather than shipping a second copy of the JS through chezmoi.

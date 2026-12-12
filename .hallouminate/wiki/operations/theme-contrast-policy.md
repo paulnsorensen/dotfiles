@@ -23,7 +23,6 @@ therefore takes dark text (base11), because white on `#799af9` is 2.5:1.
 Zed, and T3 Code from the scheme. The following surfaces hand-mirror palette hexes and
 must be updated together with any palette change:
 
-- `theme/cursor/chocolate-donut-color-theme.json` (Cursor, frozen pending migration)
 - `chezmoi/dot_omp/private_agent/themes/chocolate-donut.json` (OMP)
 - `chezmoi/dot_pi/private_agent/themes/chocolate-donut.json` (Pi)
 - `chezmoi/private_dot_gitconfig.tmpl` (git 256-color section; recompute

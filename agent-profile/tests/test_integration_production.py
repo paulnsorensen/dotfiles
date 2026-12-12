@@ -12,7 +12,7 @@ exact path ``__main__`` takes) and assert the cross-renderer interactions
 the per-curd goldens cannot see:
 
   - one ``cmd_install`` fans a multi-surface profile across Claude, Codex,
-    Cursor, and Copilot;
+    and Copilot;
   - the production round-trip removes all whole-file artifacts and leaves
     merged live MCP files unmanaged;
   - a user-authored ``.codex/config.toml`` comment survives the full
@@ -46,8 +46,8 @@ def prod_renderers():
 
 
 def _multi_surface_yaml(name: str) -> str:
-    # An agent spans every renderer, a skill spans Claude/Codex/Cursor/Copilot,
-    # the MCP is explicitly scoped to Codex/Cursor/Copilot, and the hook to Cursor.
+    # An agent spans every renderer, a skill spans Claude/Codex/Copilot,
+    # and the MCP is explicitly scoped to Codex/Copilot.
     return (
         f"name: {name}\n"
         "description: multi-surface profile\n"
@@ -62,12 +62,7 @@ def _multi_surface_yaml(name: str) -> str:
         "  - name: srv\n"
         "    command: /bin/true\n"
         "    args: [--flag]\n"
-        "    harnesses: [codex, cursor, copilot]\n"
-        "hooks:\n"
-        "  - name: h\n"
-        "    event: PreToolUse\n"
-        "    script: hooks/h.sh\n"
-        "    harnesses: [cursor]\n"
+        "    harnesses: [codex, copilot]\n"
     )
 
 
@@ -79,7 +74,6 @@ def _make_multi(root, name):
         {
             "agents/rev.md": f"{name} reviewer body\n",
             "skills/widget/SKILL.md": f"{name} widget\n",
-            "hooks/h.sh": "#!/bin/sh\necho hi\n",
         },
     )
 
@@ -98,15 +92,9 @@ def test_production_install_touches_all_surfaces(env, capsys, prod_renderers):
     assert (t / ".agents/skills/widget/SKILL.md").is_file()
     assert (t / ".codex/agents/rev.toml").is_file()
 
-    # Cursor hook surfaces are still renderer-owned whole files.
-    hooks = json.loads((t / ".cursor/hooks.json").read_text())
-    assert len(hooks) == 1 and hooks[0]["event"] == "PreToolUse"
-    assert (t / ".cursor/hooks/h.sh").is_file()
-
     # Non-isolated installs no longer own any merged live config/MCP surfaces.
     for merged in (
         ".codex/config.toml",
-        ".cursor/mcp.json",
     ):
         assert not (t / merged).exists(), f"{merged} should stay unmanaged"
 
@@ -115,12 +103,10 @@ def test_production_install_touches_all_surfaces(env, capsys, prod_renderers):
     assert files == sorted(set(files)), "tracked files must be sorted + deduped"
     for merged in (
         ".codex/config.toml",
-        ".cursor/mcp.json",
     ):
         assert merged not in files, f"{merged} is a merged file, must not be tracked"
     assert ".claude/agents/rev.md" in files
     assert ".codex/agents/rev.toml" in files
-    assert ".cursor/hooks.json" in files
 
 
 # ─── Seam 2: production round-trip is byte-clean ──────────────────────
@@ -143,7 +129,6 @@ def test_production_install_uninstall_roundtrip_clean(env, capsys, prod_renderer
 
     for merged in (
         ".codex/config.toml",
-        ".cursor/mcp.json",
     ):
         assert not (t / merged).exists(), f"merged {merged} should remain unmanaged"
 
@@ -201,7 +186,7 @@ def test_production_codex_user_config_preserved_through_cli(
 
 def test_production_refcount_shared_agent_full_install(env, capsys, prod_renderers):
     """Two profiles defining the same agent both write
-    ``.claude/agents/shared.md`` through the real Claude and Cursor renderers.
+    ``.claude/agents/shared.md`` through the real Claude renderer.
     The first uninstall keeps the file because beta still claims it; the second
     removes it."""
     for p, body in (("alpha", "alpha body"), ("beta", "beta body")):

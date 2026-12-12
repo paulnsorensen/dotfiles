@@ -1,12 +1,12 @@
 # The `agents/` Registry System
 
-`agents/` is the shared source for MCP servers, cross-cutting hooks, sub-agent definitions, system-prompt content, and the common name/quote bank. `ap` lowers compatible registries into four layouts (Claude, Codex, Cursor, Copilot); the OMP assembler consumes selected shared assets through its native chezmoi tree.
+`agents/` is the shared source for MCP servers, cross-cutting hooks, sub-agent definitions, system-prompt content, and the common name/quote bank. `ap` lowers compatible registries into three layouts (Claude, Codex, Copilot); the OMP assembler consumes selected shared assets through its native chezmoi tree.
 
 The split that matters: **`agents/` declares shared content; each harness adapter owns its native shape.** `ap` is one adapter, not the owner of every live harness.
 
 ## Why registries instead of per-harness config
 
-Harnesses want different native shapes: Claude uses a plugin tree, Codex uses `config.toml` plus agent TOML, Cursor uses MCP/plugin files, Copilot uses its own MCP and hook schemas, and OMP uses a native package tree. One shared declaration with explicit adapters prevents those copies from drifting.
+Harnesses want different native shapes: Claude uses a plugin tree, Codex uses `config.toml` plus agent TOML, Copilot uses its own MCP and hook schemas, and OMP uses a native package tree. One shared declaration with explicit adapters prevents those copies from drifting.
 
 The registries are also the stable **edit surface**: `mcp-edit`, `hook-edit`, `agent-edit`, `skill-edit` open the relevant YAML. You never hand-edit a rendered artifact — you edit a registry and re-run the deploy.
 
@@ -25,7 +25,7 @@ These four are unioned by the `base` profile — the only profile that reads *al
 
 A mapping of `name → {command, args, env, scope, harnesses, gate_unless, optional, description}`. The non-obvious fields:
 
-- **`harnesses`** — explicit membership list. The current shared default is the four `ap` targets; individual renderers can narrow their fallback, so read the renderer constant when absence semantics matter.
+- **`harnesses`** — explicit membership list. The current shared default is the three `ap` targets; individual renderers can narrow their fallback, so read the renderer constant when absence semantics matter.
 - **`gate_unless`** (Claude-only) — skips an MCP when the named environment flag is active, avoiding duplicate plugin-owned and user-scope servers. Non-Claude renderers ignore it.
 - **`optional`** — drops an entry non-fatally when a referenced environment variable is absent. Managed entries now use the credential broker, so this mainly survives for profile-local MCPs.
 - **`scope`** (Claude-only) — `user`, `project`, or `local`.
@@ -67,8 +67,8 @@ A mapping of `name → {event, script|command, shared_assets, harnesses, matcher
 The cheese sub-agents. Metadata lives in the registry; instruction bodies live as frontmatter-free Markdown at `body_path` under `agents/agent_definitions/`. This split keeps all per-harness metadata in one YAML file while bodies stay editable prose.
 
 - **`models` is per-harness**: each renderer reads its own key; `inherit` or absence means no override. The Copilot renderer emits `models.copilot` as one pinned `model:` line (Copilot CLI ≥ 1.0.83 honors it; before that it was stripped). No `model-policy` or fallback list is emitted — a list would need a registry schema change across every renderer, so it stays a follow-up. The phase agents leave `models.copilot` unset on purpose.
-- **`autoCompactWindow` is Claude frontmatter**: the shared Claude/Cursor file carries it, Claude compacts the sub-agent at that token count, and Cursor ignores it. It replaced `maxTurns` on 2026-10-20, because Claude Code never enforced `maxTurns`. See [[subagent-turn-budgets]].[^auto-compact]
-- **`tools` / `disallowedTools` are lists.** Claude/Cursor render CSV frontmatter; Codex derives sandbox/read-only intent. `shared.agent_is_read_only` also counts MCP write surfaces, not only `Edit`/`Write`.
+- **`autoCompactWindow` is Claude frontmatter**: the Claude file carries it, and Claude compacts the sub-agent at that token count. It replaced `maxTurns` on 2026-10-20, because Claude Code never enforced `maxTurns`. See [[subagent-turn-budgets]].[^auto-compact]
+- **`tools` / `disallowedTools` are lists.** Claude renders CSV frontmatter; Codex derives sandbox/read-only intent. `shared.agent_is_read_only` also counts MCP write surfaces, not only `Edit`/`Write`.
 
 Two tiers live here: narrow specialists (`ghostbuster`, `nih-scanner`, `roquefort-wrecker`, `duckdb-expert`, `whey-drainer`, `worktree-content-digest`) used as fork targets by dotfiles-local skills, and four general phase agents (`explorer`/`researcher`/`reviewer`/`coder`) modelling the explore→research→review→code loop. `judge` is a read-only agent for Workflow scripts, not a phase agent. Its prompt names `Judge mode: advise` (approve, revise, or stop an approach) or `Judge mode: verify` (re-run one acceptance check in a named worktree). It returns a verbatim `blocked: missing-contract` block when the line is missing, and it uses an allowlist (`Bash`, `ToolSearch`, tilth read and search) at `powerful` tier.[^judge] The former `/age` fork specialists (`fromage-age-arch`, `fromage-age-history`, `fromage-secaudit`, `fromage-fort`, `ricotta-reducer`) were removed 2026-07-31 — the reduced `/age` + `age-fanout` workflow dispatches only `explorer`/`reviewer` workers, leaving them dispatcher-less (see [[agent-vs-skill-tiering]]). Planning is intentionally *not* an agent: it owns the human-approval loop and a level-1 sub-agent can't fan out, so it stays an orchestrator concern.
 
@@ -209,7 +209,7 @@ User-only frontmatter and the Codex sidecar preserve explicit invocation across 
 
 #### Moving a local skill to an external source (2026-09-30)
 
-`skillz` moved the other way: the local `skills/skillz/` is retired, and `paulnsorensen/skillz-that-grillz` (no pin, so it tracks `main`) now ships it to every harness. The source lost its `harnesses: [claude]` filter, so the npx leg reaches Codex, Cursor, and Copilot and the chezmoi leg reaches OMP. `session-analytics` stays local: grillz bundles a private copy of the engine under `skillz/engine/`, but it ships no `session-analytics` skill, and `prompt-analytics`, `tool-efficiency`, `work-recovery`, and `duckdb-expert` still depend on the local one.
+`skillz` moved the other way: the local `skills/skillz/` is retired, and `paulnsorensen/skillz-that-grillz` (no pin, so it tracks `main`) now ships it to every harness. The source lost its `harnesses: [claude]` filter, so the npx leg reaches Codex, Cursor, and Copilot and the chezmoi leg reaches OMP (Cursor removed 2026-12-11). `session-analytics` stays local: grillz bundles a private copy of the engine under `skillz/engine/`, but it ships no `session-analytics` skill, and `prompt-analytics`, `tool-efficiency`, `work-recovery`, and `duckdb-expert` still depend on the local one.
 
 Gotcha: `install-external.sh` installs external sources first, then the local tree, then `reconcile_local_skills`. Before this change, the reconcile deleted every manifest name that the local tree dropped, so it removed the grillz `skillz` copy that the same run had just installed. Later syncs hit the external cache and never restored it. The reconcile now keeps a retired local name when a registry source provides it. When it cannot resolve a source's names, it skips cleanup and keeps the manifest, so the next sync retries.
 
@@ -220,7 +220,7 @@ Gotcha: `install-external.sh` installs external sources first, then the local tr
 ## The edit → render → deploy workflow
 
 1. **Edit the appropriate source.** Shared registry commands cover MCP, hooks, agents, and skills; native OMP settings stay in its own `.chezmoidata` registry.
-2. **Render or assemble.** `ap` compiles explicit profiles for Claude, Codex, Cursor, and Copilot. `.sync-lib.sh` assembles the exact Claude, Codex, and OMP payload trees.
+2. **Render or assemble.** `ap` compiles explicit profiles for Claude, Codex, and Copilot. `.sync-lib.sh` assembles the exact Claude, Codex, and OMP payload trees.
 3. **Deploy with `dots sync`.** Chezmoi applies native files, then harness-specific reconcilers converge CLI-managed MCPs and packages. `ap install global` is no longer the machine-convergence path.
 
 The standalone `agents/mcp/sync.sh` and `agents/hooks/sync.sh` remain legacy native-CLI helpers; `dots sync` does not call them.

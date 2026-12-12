@@ -224,7 +224,7 @@ NODE
 
     run yq -r '.plugins.hallouminate.harnesses | sort | join(",")' "$registry"
     [[ $status -eq 0 ]]
-    [[ "$output" == "claude,codex,copilot,cursor" ]]
+    [[ "$output" == "claude,codex,copilot" ]]
     [[ "$(yq -r '.plugins.hallouminate.native' "$registry")" == "true" ]]
 }
 

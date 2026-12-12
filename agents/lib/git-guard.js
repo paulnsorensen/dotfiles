@@ -282,7 +282,7 @@ function shouldBlock(command, cwd) {
   return null;
 }
 
-// Adapter entry point. The Cursor + Copilot shell hooks invoke this via
+// Adapter entry point. The Copilot shell hook invokes this via
 //   node -e 'require("…/git-guard.js").cliCheck()'
 // so the block decision and deny-reason text live here once instead of being
 // copied into each adapter's inline `node -e` script. Reads the command + cwd
@@ -324,5 +324,5 @@ function main() {
 
 if (require.main === module) main();
 
-// Exported for unit tests and the Cursor/Copilot adapters; harmless as a hook.
+// Exported for unit tests and the Copilot adapter; harmless as a hook.
 module.exports = { classify, classifyCommand, pathsDirty, shouldBlock, denyReason, isDisabled, cliCheck };

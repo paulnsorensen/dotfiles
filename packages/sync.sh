@@ -202,8 +202,8 @@ upgrade_casks_greedy() {
 # bundle was deleted out-of-band (e.g. dragged to the Trash). `brew list
 # --cask` still lists it, so the install pass skips it as already-present,
 # and there's no upgrade path that would ever reinstall it — real incident:
-# Cursor.app vanished from /Applications while `brew list --cask` still
-# showed `cursor`, requiring a manual `brew reinstall --cask cursor`.
+# an app vanished from /Applications while `brew list --cask` still listed
+# its cask, requiring a manual `brew reinstall --cask <token>`.
 # Two brew calls are cheap enough to run even when the manifest-hash cache
 # short-circuits the rest of sync_brew.
 heal_missing_cask_apps() {
@@ -335,7 +335,7 @@ sync_brew() {
         if ((${#upgrade_formulae[@]})); then
             brew upgrade --formula "${upgrade_formulae[@]}" </dev/null || log_warning "brew upgrade failed"
         fi
-        # Casks flagged `auto_updates true` (e.g. Cursor) are skipped by a plain
+        # Casks flagged `auto_updates true` (e.g. t3-code) are skipped by a plain
         # `brew upgrade`; --greedy-auto-updates version-checks them and reinstalls
         # only on a diff. Excludes `version :latest` casks (no version to compare,
         # would reinstall every run).

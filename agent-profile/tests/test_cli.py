@@ -245,7 +245,7 @@ def test_install_guard_fires_inside_git_repo_no_target(
 ):
     """WHY: a profile with no target_default, installed without --target from
     inside a git working tree, would resolve target to cwd and dump rendered
-    runtime (.codex/, .cursor/, manifest.json, …) into the repo. The guard
+    runtime (.codex/, manifest.json, …) into the repo. The guard
     must abort before any rendering touches disk."""
     make_basic_profile(env.profiles, "foo")  # no target_default
     repo = env.tmp / "somerepo"

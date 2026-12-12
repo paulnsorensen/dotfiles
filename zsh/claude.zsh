@@ -199,8 +199,8 @@ AGENTS_DOTFILES="$DOTFILES_DIR/agents"
 # Global claude config now deploys via chezmoi from
 # chezmoi/.chezmoidata/claude.yaml on `dots sync` (additions AND removals).
 # Codex followed (spec: chezmoi-authoritative-codex): chezmoi/.chezmoidata/
-# codex.yaml + private_dot_codex/ deploy ~/.codex the same way. Cursor and
-# Copilot remain frozen pending their own migration specs. `ap` remains only
+# codex.yaml + private_dot_codex/ deploy ~/.codex the same way. Copilot
+# remains frozen pending its own migration spec. `ap` remains only
 # for scoped/ephemeral profiles (`ccp <name>`).
 alias mcp='claude mcp'
 alias mcp-ls='claude mcp list'
@@ -388,18 +388,6 @@ plugin-refresh() {
     echo "Done. Restart Claude Code to apply."
 }
 alias cf-refresh='plugin-refresh cheese-flow local'
-
-# ═══════════════════════════════════════════════════════════════════
-# Cursor plugins (local source-of-truth lives in dotfiles/cursor/)
-# ═══════════════════════════════════════════════════════════════════
-# Cursor reads ~/.cursor/{skills,rules,commands,hooks,modes.json,hooks.json,
-# mcp.json}. The plugin source under cursor/plugins/local/ is deployed there
-# by chezmoi's run_onchange_install-cursor-plugins.sh.tmpl, which dispatches
-# to chezmoi/lib/install-cursor-plugin.sh per plugin folder. MCPs flow via
-# agents/mcp/sync.sh's cursor harness (jq-edits ~/.cursor/mcp.json).
-alias cursor-plugin-edit='${EDITOR:-vim} $DOTFILES_DIR/cursor/plugins/local'
-alias cursor-plugin-sync='chezmoi apply --force --source $DOTFILES_DIR/chezmoi'
-alias cursor-plugin-ls='ls -la ~/.cursor/skills/ ~/.cursor/rules/ ~/.cursor/commands/ ~/.cursor/hooks/ 2>/dev/null'
 
 # ═══════════════════════════════════════════════════════════════════
 # Vaudeville (SLM hook enforcement — Claude Code plugin)

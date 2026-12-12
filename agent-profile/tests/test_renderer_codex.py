@@ -1391,7 +1391,7 @@ def test_codex_native_skills_skipped(tmp_path):
 
 
 def test_codex_native_plugin_mcp_absent_from_config(tmp_path):
-    """After deduplication, an MCP scoped only to Cursor is absent from Codex
+    """After deduplication, an MCP scoped only to Copilot is absent from Codex
     config.
 
     Not vacuous: the item originally carried codex in harnesses; DEDUP removed
@@ -1403,7 +1403,7 @@ def test_codex_native_plugin_mcp_absent_from_config(tmp_path):
         "name": "milknado",
         "command": "uvx",
         "args": ["milknado-mcp"],
-        "harnesses": ["cursor"],  # Codex removed by deduplication
+        "harnesses": ["copilot"],  # Codex removed by deduplication
         "_source_dir": str(market_root),
     }]
     target = tmp_path / "home"

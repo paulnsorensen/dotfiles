@@ -1,7 +1,7 @@
 """base.py — the Renderer seam + shared helpers for all harness renderers.
 
 This module is the public contract the harness-renderer curds
-(Claude, Codex, Cursor, Copilot) build on. It defines the
+(Claude, Codex, Copilot) build on. It defines the
 :class:`Renderer` protocol and the helpers that replace the repeated bash
 ``jq``-extraction loop so each renderer inherits them instead of
 re-deriving membership filtering and MCP projection.
@@ -62,7 +62,7 @@ DEFAULT_HOOK_HARNESSES = ("claude",)
 
 class MergedConfigError(Exception):
     """Raised when a user-editable merged config such as
-    ``.cursor/mcp.json`` or ``.copilot/mcp-config.json`` is not a JSON object.
+    ``.copilot/mcp-config.json`` is not a JSON object.
     Mirrors :class:`~agent_profile.manifest.ManifestCorrupt`:
     surfaces a clean stderr line + exit 1 instead of an uncaught
     ``JSONDecodeError`` traceback. Caught by ``cli.main``."""
@@ -98,7 +98,7 @@ class Renderer(Protocol):
 
         Called by install reconciliation to remove servers that a prior render
         wrote into a persistent/user-owned file (Codex ``config.toml``,
-        Cursor/Copilot merged JSON, or Claude user-scope ``~/.claude.json``)
+        Copilot merged JSON, or Claude user-scope ``~/.claude.json``)
         and that have since been dropped from the registry.
         ``manifest`` carries ONLY the dropped MCPs — every other item list is
         empty — so an implementation must touch nothing but MCP entries."""
@@ -378,7 +378,7 @@ def dump_toml(path: Path, doc: tomlkit.TOMLDocument) -> None:
 def read_json_object(path: Path, label: str) -> dict[str, Any]:
     """Load an existing user-editable merged-config JSON object.
 
-    The merged-file renderers (Cursor and Copilot) read configs the user may
+    The merged-file renderer (Copilot) reads configs the user may
     hand-edit. A corrupt or non-object file raises :class:`MergedConfigError`
     (caught by ``cli.main`` → clean stderr +
     exit 1) instead of an uncaught ``JSONDecodeError`` / ``AttributeError``

@@ -95,7 +95,6 @@ All other packages (productivity tools, editors, optional CLIs). See catalog.
 | `.chezmoiroot` | COPY | Just contains `chezmoi/` |
 | `.sync` | COPY | Chezmoi wiring script |
 | `.chezmoiignore` | COPY | Standard ignores |
-| `lib/install-cursor-plugin.sh` | GENERICIZE | Fixed comment referencing old `cheese-grok` plugin name |
 | `lib/install-codex.sh` | COPY | Machinery lib |
 | `lib/install-prompts.sh` | COPY | Machinery lib |
 
@@ -117,16 +116,6 @@ All other packages (productivity tools, editors, optional CLIs). See catalog.
 | `agents/hooks/session-start-cheese-flair.sh` | SKIP | Personal flair hook |
 | `agents/AGENTS.md` | SKIP | Personal agent preferences |
 | `agents/reference/cheese-flair.md` | SKIP | Personal flair bank |
-
----
-
-## cursor/plugins/local/
-
-| Path | Decision | Reason |
-|---|---|---|
-| `cursor/plugins/local/cheese-grok/` | RENAMED to `repo-hooks/` | `cheese-grok` is a personal flair name; hooks themselves are generic |
-| `cursor/plugins/local/repo-hooks/hooks/` | GENERICIZE | Updated `cheese-grok:` prefixes in log output to `repo-hooks:` |
-| `cursor/plugins/local/repo-hooks/hooks/git-guard.sh` | GENERICIZE | Fixed hardcoded `$HOME/Dev/dotfiles` fallback; derives from `BASH_SOURCE` |
 
 ---
 
@@ -192,7 +181,7 @@ All other packages (productivity tools, editors, optional CLIs). See catalog.
 | `tests/packages.bats` | COPY | Tests packages machinery |
 | `tests/chezmoi-wiring.bats` | COPY (adapted) | Removed tests for stripped personal content |
 | `tests/install-base-profile.bats` | COPY | Tests base profile installer |
-| `tests/git-guard.bats` | COPY (adapted) | Updated cursor plugin path from `cheese-grok` to `repo-hooks` |
+| `tests/git-guard.bats` | COPY (adapted) | Updated plugin path from `cheese-grok` to `repo-hooks` |
 | `tests/sensitive-file-guard.bats` | COPY (adapted) | Updated path reference from `cheese-grok` to `repo-hooks` |
 | `tests/gh-pr-batch.bats` | COPY | Tests GH PR tools |
 | `tests/git-file-risk.bats` | COPY | Tests git-file-risk |
@@ -240,7 +229,6 @@ All other packages (productivity tools, editors, optional CLIs). See catalog.
 | `vhs/` | Personal VHS recordings |
 | `cargo/` | Personal cargo config |
 | `codex/` | Personal codex config |
-| `cursor/` (most) | Personal cursor config; only `repo-hooks/` plugin extracted |
 | `iterm2/` (plists) | Personal iTerm2 |
 | `.github/` | Personal GitHub config |
 
@@ -268,8 +256,6 @@ Items excluded from catalog:
 | Fix | File(s) | Why |
 |---|---|---|
 | `DOTFILES_DIR` derives from script location | `bin/dots:8` | Was hardcoded `$HOME/Dev/dotfiles`; breaks any non-standard clone path |
-| Same fix for hook script fallback | `cursor/plugins/local/repo-hooks/hooks/git-guard.sh:33` | Same hardcoded path |
-| `cheese-grok` → `repo-hooks` rename | `cursor/plugins/local/` dir + all references | `cheese-grok` is personal flair; banned by template-hygiene test |
 | `sync_apt` actually installs | `packages/sync.sh:530-548` | Was advisory-only; containers and fresh Linux installs need it to run |
 | `linux-install` root check relaxed | `bin/linux-install:37` | Container-as-root (no sudo) is valid; `_sudo` helper wraps all privilege calls |
 | Catalog round-trip tests | `tests/catalog-roundtrip.bats` | Catches malformed catalog entries before adopter acceptance |
