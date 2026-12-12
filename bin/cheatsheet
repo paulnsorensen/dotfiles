@@ -140,13 +140,6 @@ print_cheatsheet() {
     row "ralph"               "ralphify wrapper"
     row "rw <path>"           "run a ralph with sane defaults"
 
-    hdr "GitHub helpers (bin/)"
-    row "gh-pr-review <n>"    "PR metadata + diff + checks"
-    row "gh-pr-prep"          "prep branch for review"
-    row "gh-issue-context <n>" "fetch issue context"
-    row "gh-pr-batch <n..>"   "batch PR context"
-    row "gh-pr-checks-batch"  "batch CI status"
-
     hdr "tmux"
     note "tmux keys & zsh tmux/remote shortcuts -> run: tmux-cheatsheet  (prefix = Ctrl+Space)"
     printf "\n"

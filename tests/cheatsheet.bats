@@ -65,6 +65,12 @@ documented_tokens() {
     [[ "$clean" != *"base-sync"* ]]
 }
 
+@test "does not advertise the retired GitHub helpers" {
+    run cheatsheet
+    [[ $status -eq 0 ]]
+    [[ "$output" != *gh-pr-* && "$output" != *gh-issue-context* ]]
+}
+
 @test "points at tmux-cheatsheet for tmux keys" {
     run cheatsheet
     assert_section "tmux-cheatsheet"
