@@ -54,7 +54,7 @@ gh issue list --state open \
 Apply `--label` / `--search` filters if given. Unless `--refresh` was passed,
 drop any issue whose labels already include a `triage/*` entry.
 
-For `/rennet <N>`, use `gh issue view <N> --comments`, treat the
+For `/rennet <N>`, use `gh issue view <N> --json number,title,state,author,labels,assignees,body,comments`, treat the
 issue as deep mode (`needs_code: true`, `needs_research: true`), and skip to
 step 3 directly.
 
@@ -256,7 +256,7 @@ phase-agents.
 ```bash
 # Select
 gh issue list --state open --json number,title,body,labels,createdAt,updatedAt,comments --limit N
-gh issue view <N> --comments       # single-issue mode
+gh issue view <N> --json number,title,state,author,labels,assignees,body,comments       # single-issue mode
 
 # Label
 gh label list --json name
