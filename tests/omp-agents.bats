@@ -37,8 +37,8 @@ body() {
 
 expected_omp_model() {
     case "$1" in
-        gpt-6-astra) printf '%s\n' '@strong' ;;
-        gpt-6-sol) printf '%s\n' '@balanced' ;;
+        gpt-6.3-astra) printf '%s\n' '@strong' ;;
+        gpt-6.2-sol) printf '%s\n' '@balanced' ;;
         gpt-6-luna|gpt-5.4-mini) printf '%s\n' '@fast' ;;
         *) return 1 ;;
     esac

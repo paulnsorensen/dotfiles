@@ -23,7 +23,7 @@ codex:
   # with an absolute path (TOML cannot expand `~`). Omitting it here means the
   # merge preserves whatever that script set.
   config:
-    model: "gpt-6.1-sol"
+    model: "gpt-6.2-sol"
     model_reasoning_effort: "high"
     # Low verbosity shortens final answers. Codex sends it as the Responses API
     # text verbosity. The key is global, so it also covers every sub-agent.

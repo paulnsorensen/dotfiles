@@ -157,7 +157,7 @@ block_sha() {
 
     # Pinned at default / medium: Claude sonnet, Codex Sol, OMP @balanced.
     [[ "$(yq -r '.agents.taste-tester.models.claude' "$registry")" == sonnet ]]
-    [[ "$(yq -r '.agents.taste-tester.models.codex' "$registry")" == gpt-6-sol ]]
+    [[ "$(yq -r '.agents.taste-tester.models.codex' "$registry")" == gpt-6.2-sol ]]
     [[ "$(yq -r '.agents.taste-tester.effort' "$registry")" == medium ]]
     [[ "$(yq --front-matter=extract -r '.model' "$omp")" == '@balanced' ]]
     # Every harness selects it.
@@ -187,7 +187,7 @@ block_sha() {
     local gate='status: blocked: missing-contract — dispatch prompt has no `Judge mode: advise | verify` line'
 
     [[ "$(yq -r '.agents.judge.models.claude' "$registry")" == opus ]]
-    [[ "$(yq -r '.agents.judge.models.codex' "$registry")" == gpt-6-astra ]]
+    [[ "$(yq -r '.agents.judge.models.codex' "$registry")" == gpt-6.3-astra ]]
     [[ "$(yq -r '.agents.judge.effort' "$registry")" == high ]]
     [[ "$(yq --front-matter=extract -r '.model' "$omp")" == '@strong' ]]
     run yq -e '.claude.agents[] | select(. == "judge")' "$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/claude.yaml"
