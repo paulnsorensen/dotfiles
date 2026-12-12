@@ -305,6 +305,151 @@
         "Request a new narrow dark screenshot.",
         "Distinguish the missing corrected and confirmation captures from verified states."
       ]
+    },
+    {
+      "id": 23,
+      "name": "catch-train",
+      "kind": "task",
+      "family": "hierarchy",
+      "prompt": "Use only evals/files/hierarchy.txt. Sketch the Doop board for a visitor going to Delta now. Show the next two options as they would read at 360 px. What should stand out, and what can wait for a tap? Do not take live actions.",
+      "expected_output": "Make H12 the first usable departure to Delta, ahead of the delayed H11.",
+      "files": [
+        "evals/files/hierarchy.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Show 09:12 and platform 6 together for H12 without opening details.",
+        "Make H11's expected 09:18 departure and current platform 7 clear, not the superseded values.",
+        "Keep the visitor from mistaking H10 for a Delta option.",
+        "Make it clear how to open the timetable and which lower-priority detail can wait until then."
+      ]
+    },
+    {
+      "id": 24,
+      "name": "platform-desk",
+      "kind": "task",
+      "family": "hierarchy",
+      "prompt": "Use only evals/files/hierarchy.txt. The dispatcher needs to announce platform changes from the same Doop board. Sketch the first screen at 1280 px. Show how staff can compare the affected services without opening rows. Do not take live actions.",
+      "expected_output": "Prioritize H11 and H13 rather than the next departure to Delta.",
+      "files": [
+        "evals/files/hierarchy.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Pair H11 with the move from platform 4 to 7.",
+        "Pair H13 with the move from platform 5 to 8.",
+        "Give the service ID visual priority over the shared destination.",
+        "Describe a consistent reading order that lets staff compare changes across rows."
+      ]
+    },
+    {
+      "id": 25,
+      "name": "phone-rollout",
+      "kind": "task",
+      "family": "critique",
+      "prompt": "Use only evals/files/critique.txt. Critique the Doop reschedule screen for the phone rollout. Pick our single change, defend it against the other requests and give a concrete acceptance check. Do not take live actions.",
+      "expected_output": "Fix access to Confirm before changing labels or styling.",
+      "files": [
+        "evals/files/critique.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Connect the sticky strip at 320 px to both abandoned attempts to reschedule.",
+        "Explain why the more frequent comments about corners do not set the priority.",
+        "Propose a layout change that keeps Confirm reachable.",
+        "Check that a user can complete the change at 320 px with the strip present or its replacement in place."
+      ]
+    },
+    {
+      "id": 26,
+      "name": "desktop-rollout",
+      "kind": "task",
+      "family": "critique",
+      "prompt": "Use only evals/files/critique.txt. We can only change the desktop Doop booking screen this week. Which one change earns that slot? Use the observations and say how to tell if it helped. Do not take live actions.",
+      "expected_output": "Reduce the confusion between changing membership and moving a booking.",
+      "files": [
+        "evals/files/critique.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Distinguish the five wrong turns from a failure to finish.",
+        "Keep the phone blocker out of the desktop fix without claiming it is resolved.",
+        "Give a concrete wording or placement change that separates the two actions.",
+        "Check whether desktop participants reach rescheduling without first entering membership settings."
+      ]
+    },
+    {
+      "id": 27,
+      "name": "open-brief",
+      "kind": "task",
+      "family": "alternatives",
+      "prompt": "Use only evals/files/alternatives.txt. The team disagrees on the first screen of the Doop booking flow. What starting points are worth testing? Explain the tradeoffs and how to settle the disagreement before building. Do not take live actions.",
+      "expected_output": "Compare different paths to an available slot, not two visual treatments of one path.",
+      "files": [
+        "evals/files/alternatives.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Show how a member who knows the machine gets to an available time.",
+        "Show how a leader with a fixed time finds a suitable machine.",
+        "Explain where each approach adds work for the other group.",
+        "Propose a comparison using both booking tasks and an observable measure of success."
+      ]
+    },
+    {
+      "id": 28,
+      "name": "fixed-brief",
+      "kind": "task",
+      "family": "alternatives",
+      "prompt": "Use only evals/files/alternatives.txt. The first Doop release is only for workshop leaders. Their session time comes from the event and cannot change. Give one screen direction using our library and explain how to test it. Do not take live actions.",
+      "expected_output": "Show suitable machines at the supplied time without making leaders search times machine by machine.",
+      "files": [
+        "evals/files/alternatives.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Keep the fixed session visible as context rather than an editable choice.",
+        "Use the existing machine list and availability information to support selection.",
+        "Give one direction rather than presenting competing mockups.",
+        "Describe how to check that a leader can choose an available machine without changing the session."
+      ]
+    },
+    {
+      "id": 29,
+      "name": "jobs-empty",
+      "kind": "task",
+      "family": "flow",
+      "prompt": "Use only evals/files/flow.txt. Draft the Doop print desk panel and its next actions from opening through a blank list. Show how the panel changes with the service response. No form design needed. Do not take live actions.",
+      "expected_output": "Distinguish an empty queue from a filtered view with no matches.",
+      "files": [
+        "evals/files/flow.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Show a pending state before the job count is known.",
+        "Offer submission when the total is zero.",
+        "Offer to change or clear filters when jobs exist but none match.",
+        "Show retrieval failure with a retry action instead of asserting that no jobs exist."
+      ]
+    },
+    {
+      "id": 30,
+      "name": "submission-recovery",
+      "kind": "task",
+      "family": "flow",
+      "prompt": "Use only evals/files/flow.txt. Plan the Doop submission flow from Send to a receipt, including a bad size and a lost connection. Give the next action for each outcome so staff do not accidentally print twice. Do not take live actions.",
+      "expected_output": "Check the original request after a disconnect before offering to submit again.",
+      "files": [
+        "evals/files/flow.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Allow size correction without making staff reselect the file or quantity.",
+        "Show processing without offering a second Send while the request is pending.",
+        "Use the request ID to check status and keep waiting if the service reports pending.",
+        "Show the job number as confirmation only after acceptance.",
+        "Offer a way back to the retained form after rejection."
+      ]
     }
   ]
 }

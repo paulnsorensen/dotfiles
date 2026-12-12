@@ -168,6 +168,18 @@ These decisions hold:
 
 [^python-scaffold]: `skills/python-scaffold/SKILL.md`; `skills/python-scaffold/references/decisions.md`; `tests/python-scaffold.bats`.
 
+#### Doop design-system evaluation cases
+
+The Doop design-system skill pairs two tasks that use the same facts but require different design decisions.[^doop-cases]
+For example, a traveler needs the next usable departure. A dispatcher needs to compare platform changes.
+Keep both tasks in one `skillz` family so their shared fixture cannot appear in both training and evaluation.
+Check the assignments with `skillz-experiment.pyz plan --target skills/doop-design-system --edit prose` after adding a family.
+A new split can reuse previously scored cases. It does not make them unseen.
+
+[^doop-cases]: `skills/doop-design-system/SKILL.md:43`; `skills/doop-design-system/evals/evals.json:309`; `skills/doop-design-system/evals/files/hierarchy.txt:1`.
+
+*Source: Doop skill case design and local skillz plan · Updated: 2026-12-12 · Supersedes: none*
+
 #### Python BDD standard (2026-10-10)
 
 `/python-bdd` complements `/python-scaffold` with behavioral integration tests and build verification.[^python-bdd]

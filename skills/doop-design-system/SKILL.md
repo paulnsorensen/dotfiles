@@ -40,6 +40,22 @@ A Storybook import brings selected components, supported properties, source refe
 A variant can change CSS but keep the default markup.
 Compare the rendered story with the imported state before relying on extra content.
 
+## Design for the task
+
+- **Hierarchy:** Name the decision and primary action. Sketch the reading order with real labels and values.
+  Use size, spacing and alignment to make the next step clear.
+  Keep facts people compare together, even at narrow widths. Defer details they need only after choosing.
+- **Critique:** Lead with the biggest obstacle for this audience and device.
+  Weigh the impact on completion, how often it occurs and how hard it is to recover.
+  Separate observed failures from guesses. Propose the smallest fix and a task that would show whether it works.
+- **Alternatives:** If the path is open, compare two ways to reach the goal, not two color schemes.
+  Explain who benefits, what each path costs and how to test the difference.
+  Compare in words unless asked for frames. If the user chose a path, refine it instead.
+- **States and recovery:** Trace the task from entry to confirmed success.
+  Distinguish loading, no data, no matches and failure. Give the next action for each.
+  Keep valid input through correction. Show pending work and prevent duplicate actions.
+  If the outcome is unknown, check the original request before offering a retry.
+
 ## Design or change the screen
 
 - **New screen:** Follow the pinned direction or the canvas's `existingStyle`.
@@ -84,7 +100,8 @@ Label untested interaction and accessibility **unverified**. A screenshot proves
 Reuse the linked field and Save button.
 Check that the invalid address stays visible beside its error, including on a narrow dark screen.
 Compare the actual error text and role with the story.
-Show the corrected field and saved confirmation.
+Show the corrected field, Save in progress and the confirmed address.
+If saving fails, keep the edit and show how to continue.
 In the running product, test keyboard focus, error announcement, correction and save when authorized.
 Otherwise list those checks as pending in the handoff.
 
@@ -93,5 +110,8 @@ Otherwise list those checks as pending in the handoff.
 - For import limits, see [Doop import](https://doop.design/docs/import).
 - For shared controls, see [Doop components](https://doop.design/components).
 - For token roles, see [Atlassian design tokens](https://atlassian.design/foundations/tokens/design-tokens).
+- For information density, see [Nielsen Norman Group on list entries](https://www.nngroup.com/articles/list-entries/).
+- For exploration and selection, see the [Design Council's Double Diamond](https://www.designcouncil.org.uk/resources/the-double-diamond/).
+- For recovery, see [Carbon empty states](https://www.carbondesignsystem.com/building-blocks/core/patterns/empty-states) and [GOV.UK service failures](https://design-system.service.gov.uk/patterns/problem-with-the-service-pages/).
 - Before promoting a pattern, see [GOV.UK contribution criteria](https://design-system.service.gov.uk/community/contribution-criteria/).
 - For complete flows, see [W3C conformance guidance](https://www.w3.org/WAI/WCAG22/Understanding/conformance).
