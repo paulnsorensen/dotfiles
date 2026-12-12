@@ -52,6 +52,10 @@ Never edit a rendered target. Edit the source, then deploy.
 
 Implementation details (vault provisioning, codex merge semantics, credential isolation) live in the wiki — see [[operations/sync-and-chezmoi]] and [[architecture/chezmoi-authoritative-codex]].
 
+## T3 Code model favorites
+
+Keep each managed T3 Code favorite on the latest available model in its family. Check the live provider catalogs when a new model ships, and replace the old favorite in the T3 registry.
+
 ## Required gates
 
 1. Run `dots sync` after registry, skill, agent, plugin, or docs-source changes, and before committing (repo-local `.agents/skills/` excepted).
