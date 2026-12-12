@@ -67,6 +67,7 @@ load tool-reroute-fixture
     [ "$(decision)" = "deny" ]
     [[ "$(reason)" == *"Allowed roots:"* ]]
     [[ "$(reason)" == *"ask the user for explicit approval"* ]]
+    [[ "$(reason)" == *"report the block to the caller"* ]]
     [[ "$(reason)" != *"DOTFILES_WRITE_GUARD_ALLOW"* ]]
 }
 

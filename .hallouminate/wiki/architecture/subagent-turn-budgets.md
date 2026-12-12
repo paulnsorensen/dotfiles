@@ -20,9 +20,15 @@ Sub-agents now compact instead of stopping. There is no turn limit on any
 harness. The historical data below explains the old caps.
 
 - **Claude agents:** every `agents/registry.yaml` agent renders
-  `autoCompactWindow: 150000` (Claude Code v2.1.296+, range 100000 to 1000000).
+  `autoCompactWindow` (Claude Code v2.1.296+, range 100000 to 1000000).
   The window was 120000 in PR #1414 and rose to 150000 on 2026-10-21, so
-  compaction fires near 125K.
+  compaction fired near 125K. On 2026-12-11 the sonnet and opus agents and
+  the three built-in shadows moved to 175000, so compaction fires near 150K,
+  the API's default compaction trigger. The 120K "dumb zone" came from
+  Claude 4.x benchmarks; Claude Opus 5.5 and Claude Sonnet 5.5 have a 1M
+  window and a flat per-token price. The value is not yet measured on them.
+  The haiku agents keep 150000, because Claude Haiku 5.5 bills prompts over
+  100K at a higher rate. OMP and Codex still use 150000.
   `maxTurns` is gone from the registry, both renderers, and OpenCode `steps`.
 - **Built-in shadows:** `claude/agents/{Explore,Plan,general-purpose}.md` are
   user agents with the built-ins' names, so they override the built-ins. A
@@ -44,8 +50,9 @@ harness. The historical data below explains the old caps.
 - **Other harnesses:** OMP sets `task.agentCompactionThresholdOverrides` to
   150000 per agent. Codex sets a global `model_auto_compact_token_limit` of
   150000, which also covers the main session.
-- **No model exceptions:** the user considered keeping Fable (Claude) and
-  Astra (Codex) on their defaults, then chose 150000 for every model. Claude
+- **No per-model exceptions:** the user considered keeping Fable (Claude) and
+  Astra (Codex) on their defaults, then chose 150000 for every model (since
+  2026-12-11, 175000 for Claude sonnet and opus agents; see above). Claude
   can exclude a model through `modelSettings.<model>.autoCompactWindow: "auto"`
   in `settings.json`, but agent frontmatter acts as a ceiling over it. Codex
   can exclude a model only through a static `model_catalog_json`, which turns

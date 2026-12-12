@@ -135,7 +135,8 @@ function outOfTreeReason(blocked, roots) {
   return `Blocked: tilth_write targets outside the checkout: ${blocked.join(', ')}.
 
 Allowed roots: ${roots.join(', ')}, any .cheese/ directory.
-Ask the user for explicit approval before changing allowed roots. Do not retry through another tool.`;
+Ask the user for explicit approval before changing allowed roots. Do not retry through another tool.
+If no user can answer, as in a sub-agent or an unattended run, report the block to the caller and finish the rest.`;
 }
 
 function detectTilthWrite(input, eventCwd) {
