@@ -46,3 +46,10 @@ load test_helper
         return 1
     }
 }
+
+@test "sandbox: a test home belongs to this Bats run only" {
+    setup_test_env
+    [[ "$TEST_HOME" == "$BATS_RUN_TMPDIR/"* ]]
+    [[ -d "$DOTFILES_STATE_DIR" ]]
+    teardown_test_env
+}

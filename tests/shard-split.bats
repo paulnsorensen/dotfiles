@@ -86,6 +86,13 @@ union_of_shards() {
     [ "$median_shard" != "$zero_shard" ]
 }
 
+@test "shard_files: equal decimal totals choose the lower shard index" {
+    printf 'a.bats\t0.30\nb.bats\t0.20\nc.bats\t0.10\nd.bats\t0.05\n' > "$WEIGHTS"
+    run shard_files 1 2 "$WEIGHTS" a.bats b.bats c.bats d.bats
+    [ "$status" -eq 0 ]
+    [ "$output" = $'a.bats\nd.bats' ]
+}
+
 @test "shard_files: rejects index 0" {
     printf 'a.bats\t1\n' > "$WEIGHTS"
     run shard_files 0 4 "$WEIGHTS" a.bats

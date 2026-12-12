@@ -30,35 +30,10 @@ export YELLOW='\033[1;33m'
 export BLUE='\033[0;34m'
 export NC='\033[0m'
 
-# Remove sandboxes left by runs that were killed or timed out before teardown.
-# The suffix is the owning PID ($$), so a dir is stale once that PID is gone.
-_sweep_stale_test_homes() {
-    local dir pid
-    for dir in "${TEST_HOME%/*}"/dotfiles-test-*; do
-        [[ -d "$dir" ]] || continue
-        pid="${dir##*-}"
-        [[ "$pid" =~ ^[0-9]+$ ]] || continue
-        kill -0 "$pid" 2>/dev/null && continue
-        rm -rf "$dir" 2>/dev/null || { chmod -R u+w "$dir" 2>/dev/null; rm -rf "$dir" 2>/dev/null; } || true
-    done
-}
-
-# Setup test environment
+# The suite owns TMPDIR. Never sweep another run's homes by probing PIDs:
+# a sandbox can deny kill -0 even when the owner is still running.
 setup_test_env() {
-    _sweep_stale_test_homes
-    # Create test home directory
-    mkdir -p "$TEST_HOME"
     mkdir -p "$DOTFILES_STATE_DIR"
-
-    # A mise shim fails once HOME and MISE_DATA_DIR move, so pin the real binary first.
-    local cz_shim cz_real
-    cz_shim="$(command -v chezmoi 2>/dev/null || true)"
-    if [[ "$cz_shim" == */mise/shims/* ]] \
-        && cz_real="$("$(readlink -f "$cz_shim")" which chezmoi 2>/dev/null)" && [[ -x "$cz_real" ]]; then
-        mkdir -p "$TEST_HOME/.test-bin"
-        ln -sf "$cz_real" "$TEST_HOME/.test-bin/chezmoi"
-        export PATH="$TEST_HOME/.test-bin:$PATH"
-    fi
 
     # Backup original HOME
     export ORIGINAL_HOME="$HOME"

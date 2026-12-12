@@ -100,6 +100,8 @@
 "aqua:anthropics/claude-code" = "v2.1.346"
 "aqua:openai/codex" = "0.177.3"
 "aqua:google-antigravity/antigravity-cli" = "1.5.29"
+# The stable release lacks for_each and stdin_source. Pin a tested nightly.
+"github:fabro-sh/fabro" = "0.444.0-nightly.0"
 
 node = "26.15.0"
 bun = "1.4.5"

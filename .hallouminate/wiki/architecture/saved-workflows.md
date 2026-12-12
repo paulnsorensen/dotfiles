@@ -56,6 +56,19 @@ Rules: `skills/claude-workflows/references/parallel-writers.md`, `budget-recover
 
 The design rules live in `skills/claude-workflows/references/environment.md`; the cases are eval data in `skills/claude-workflows/evals/`. Run records for counting: `~/.claude/projects/*/<session>/workflows/wf_*.json`.
 
+**Fabro report-only ports.** These two native workflows do not replace the Claude scripts. Mise pins a nightly because the tested stable release (0.254.0) lacks dynamic `for_each` and `stdin_source`. Chezmoi embeds the Python stages in each graph so the worker does not need this dotfiles checkout. It leaves other workflows and provider settings alone.[^fabro]
+
+Run `fabro install` for initial provider setup. Use a trusted Git checkout and a worker with Git and Python 3.11+. The model receives source and, for triage, GitHub text. Use a provider approved for that data. Both graphs limit concurrency to four. Standalone validation warns about hosted Git settings; it does not enforce GitHub permissions. Give the triage worker read-only `gh` access to the matching repository.
+
+- `fabro run sliced-bread-audit --target-from "$PWD" -I scope=src` reviews tracked source at HEAD in 1–20 slices plus one import review. Narrow the scope if a packet exceeds 60 KiB. Bad citations fail the report. There is no independent refutation or filing step.[^fabro-audit]
+- `fabro run triage-sweep --target-from "$PWD" -I repo=owner/name -I scope=both -I limit=30` batches four issues or PRs at a time. Use `issues`, `prs` or `both`. The limit applies per kind (1–200). Each item includes up to 2,400 body characters and 4,000 characters from one referenced HEAD file, not a PR diff. Proposed closures and unsupported decisions go to human review. Nothing changes on GitHub.[^fabro-triage]
+
+Read the report with `fabro inspect RUN_ID --json | jq '.[0].stages["report@1"].output | fromjson'`. For a full audit or triage with dependency analysis, use the Claude workflows.
+
+[^fabro]: `chezmoi/dot_config/mise/config.toml:103`, `tests/fabro.bats:21`.
+[^fabro-audit]: `chezmoi/dot_fabro/workflows/sliced-bread-audit/workflow.fabro.tmpl:6`, `chezmoi/lib/fabro.py:135`.
+[^fabro-triage]: `chezmoi/dot_fabro/workflows/triage-sweep/workflow.fabro.tmpl:6`, `chezmoi/lib/fabro.py:188`.
+
 Related: [[architecture/cheese-board-workflow]], [[architecture/agents-dir]], [[operations/sync-and-chezmoi]], [[adr/cheese-factory-workflow]], [[architecture/move-my-cheese-workflow]].
 
 *Source: main-clone wiki page (untracked) + cheese-factory-workflow implementation session (PR #486) + barrier-age restructure session (2026-07-21) + cheese workflow session-analytics review (2026-10-14) · Updated: 2026-10-14 · Supersedes: untracked main-clone copy of this page*

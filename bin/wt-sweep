@@ -209,23 +209,12 @@ else
     mtime() { stat -f %m "$1" 2>/dev/null || echo 0; }
 fi
 
-# load_live_cwds — read the cwd of every live process once per run into
-# LIVE_CWDS (newline-framed). /proc links are canonical; lsof is the fallback.
-# One find call reads every link: a multi-operand readlink stops at the first
-# unreadable link on some coreutils builds (uutils).
+# Read the cwd of every live process once per scan, then again before strict removal.
 load_live_cwds() {
-    local cwds="" proc_root="${WT_SWEEP_PROC_ROOT:-/proc}"
+    local cwds
     LIVE_PROBE_UNCERTAIN=false
-    if [[ -n "${WT_SWEEP_PROC_ROOT:-}" ]]; then
-        # The isolated test probe must exist and be readable. An unavailable
-        # override cannot turn a possibly live worktree into an idle one.
-        if [[ ! -e "$proc_root/self/cwd" ]] || ! cwds="$(find "$proc_root" -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\n' 2>/dev/null)"; then
-            LIVE_PROBE_UNCERTAIN=true
-        fi
-    elif [[ -e /proc/self/cwd ]]; then
-        cwds="$(find /proc -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\n' 2>/dev/null || true)"
-    elif command -v lsof >/dev/null 2>&1; then
-        cwds="$(lsof -a -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' || true)"
+    if ! cwds="$(wt_process_cwds "${WT_SWEEP_PROC_ROOT:-}" 2>/dev/null)" || [[ -z "$cwds" ]]; then
+        LIVE_PROBE_UNCERTAIN=true
     fi
     LIVE_CWDS=$'\n'"${cwds}"$'\n'
 }

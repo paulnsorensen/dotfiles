@@ -44,6 +44,27 @@ add_worktree() {
   git -C "$repo" worktree add "$repo/.worktrees/$slug" -b "$branch" --quiet 2>/dev/null
 }
 
+@test "a partial lsof report cannot prove a worktree is idle" {
+  run wt_parse_lsof_cwds <<'ROWS'
+p123
+fcwd
+n/first dir
+p456
+fcwd
+ROWS
+  [ "$status" -eq 1 ]
+  run wt_parse_lsof_cwds <<'ROWS'
+p123
+fcwd
+n/first dir
+p456
+fcwd
+n/second
+ROWS
+  [ "$status" -eq 0 ]
+  [ "$output" = $'/first dir\n/second' ]
+}
+
 # ── wt_repo_name / wt_regen_select / wt_path_under ──────────────────────────
 
 @test "wt_repo_name: reads the name from ssh, https, and path origins" {

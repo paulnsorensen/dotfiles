@@ -22,8 +22,20 @@ The implementation extracts config/bootstrap/migration logic into sourced functi
 
 - `teardown_test_env` now tries `rm -rf` first, then uses `chmod -R` and retries only after failure. A few Go/prek caches can still require the fallback.[^8]
 - Workflow parsing is cached by path in `tests/workflows/harness.mjs`; each execution still receives a fresh VM context.
-- Reusing prepared Git repository histories through local clones/worktrees in `wt-sweep`, `git-file-risk`, and similar suites remains a measured follow-up.
+- `wt-sweep` and `disk-guard` copy a plain Git seed before adding linked worktrees. Each remote-backed copy gets its own bare origin. A linked seed would retain absolute paths to another test.[^fixture-copies]
 - Pytest's read-only shipped-manifest fixtures are module-scoped; repeated setup previously cost roughly one second per case.[^9]
+
+## Private test fixtures and CI weights (2026-12-11)
+
+Bats owns the temporary directory for each run. Resolve the chezmoi shim before replacing `HOME`. Do not sweep other runs by PID: a sandbox can deny a probe of a live process. Analytics ingests once per file. Each report gets a writable copy of the database and logs, not links to shared files.[^fixture-copies]
+
+Keep the real mount check in cleanup tests. Fixtures can add mounts but cannot hide one. macOS reads the native mount table and checks process directories with `lsof`. Linux uses `/proc`. A partial process list or a failed mount check cannot authorize deletion.[^native-probes]
+
+Refresh the weights from all four JUnit artifacts of the same CI run. Run 48938367573 reported 152.64 seconds of test time for analytics, which had a weight of 3. The scheduler adds these weights, not elapsed job times. Recheck them after changing fixture costs. It uses the median for a new file until the next refresh.[^weights-december]
+
+[^fixture-copies]: tests/setup_suite.bash:3-17; tests/test_helper.bash:33-39; tests/analytics-skill-scripts.bats:17-42; tests/wt-sweep.bats:81-106; tests/disk-guard.bats:66-81.
+[^native-probes]: scripts/disk-guard-prune.py:13-21,52-122; bin/lib/worktree.sh:22-52; tests/disk-guard.bats:302-310.
+[^weights-december]: tests/shard-weights.tsv; tests/lib/shard.sh:24-62; GitHub Actions run 48938367573, artifacts `bats-timings-1` through `bats-timings-4`.
 
 ## CI gate coverage
 

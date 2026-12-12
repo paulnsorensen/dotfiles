@@ -1,0 +1,24 @@
+_version = 1
+
+[workflow]
+graph = "workflow.fabro"
+
+[run]
+goal = "Triage open issues and pull requests against HEAD. Report only."
+
+[run.inputs]
+repo = ""
+scope = "both"
+limit = "30"
+
+[run.run_branch]
+enabled = false
+push = false
+
+[run.pull_request]
+enabled = false
+
+[run.integrations.github.permissions]
+contents = "read"
+issues = "read"
+pull_requests = "read"
