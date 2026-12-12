@@ -1,0 +1,7 @@
+Doop import log: Account
+GitHub: pinned style guide and Billing screen sketch, including a blue Save button.
+Storybook: imported TextField from ui/TextField.tsx, export TextField.
+Story Default: <input class="field">
+Story Invalid: <input class="invalid" aria-describedby="err"><p id="err">Required</p>
+Doop Invalid: <input class="invalid">
+The Save component was not selected for import.
