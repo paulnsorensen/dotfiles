@@ -104,7 +104,7 @@ YAML
 
 @test "worktree-settings: no MCP entries when registry missing" {
     result="$(bash "$GENERATOR" "$TMPDIR_TEST")"
-    count="$(jq '[.permissions.allow[] | select(startswith("mcp__")) | select(startswith("mcp__plugin_") | not) | select(startswith("mcp__claude_ai_") | not)] | length' <<< "$result")"
+    count="$(jq '[.permissions.allow[] | select(startswith("mcp__")) | select(startswith("mcp__plugin_") | not)] | length' <<< "$result")"
     [[ "$count" -eq 0 ]]
 }
 
@@ -170,24 +170,14 @@ YAML
     assert_no_entry "$result" "mcp__plugin_cheese_flow_cheese_flow__*"
 }
 
-@test "worktree-settings: pulls claude_ai MCPs from settings.json" {
+@test "worktree-settings: ignores permissions in a leftover claude/settings.json" {
+    local expected
+    expected="$(bash "$GENERATOR" "$TMPDIR_TEST")"
     cat > "${TMPDIR_TEST}/claude/settings.json" <<'JSON'
-{
-  "permissions": {
-    "allow": [
-      "Edit",
-      "mcp__claude_ai_Gmail__*",
-      "mcp__claude_ai_Excalidraw__*",
-      "Bash(git:*)"
-    ]
-  }
-}
+{"permissions":{"allow":["mcp__claude_ai_Gmail__*","Bash(git:*)"]}}
 JSON
     result="$(bash "$GENERATOR" "$TMPDIR_TEST")"
-    assert_has_entry "$result" "mcp__claude_ai_Gmail__*"
-    assert_has_entry "$result" "mcp__claude_ai_Excalidraw__*"
-    # Should NOT pull non-claude_ai entries
-    assert_no_entry "$result" "Bash(git:*)"
+    [[ "$result" == "$expected" ]]
 }
 
 @test "worktree-settings: output is valid JSON" {
@@ -228,13 +218,8 @@ YAML
 
 @test "worktree-settings: real output includes registry MCPs" {
     result="$(bash "$GENERATOR" "$DOTFILES_DIR")"
-    # Assert structurally, not by a specific server name. Excluding
-    # plugin-sourced (mcp__plugin_*, need an .mcp.json absent in CI) and
-    # Claude.ai (mcp__claude_ai_*, pulled from settings.json) entries leaves
-    # only agents/mcp/registry.yaml user-scope servers — the generator must
-    # emit at least one. Pinning a single name (the old mcp__serper__* /
-    # mcp__serena__* form) silently went stale when that server was renamed.
+    # Exclude plugin servers so only the shared MCP registry can satisfy this check.
     local registry_mcps
-    registry_mcps="$(jq '[.permissions.allow[] | select(startswith("mcp__")) | select(startswith("mcp__plugin_") | not) | select(startswith("mcp__claude_ai_") | not)] | length' <<< "$result")"
+    registry_mcps="$(jq '[.permissions.allow[] | select(startswith("mcp__")) | select(startswith("mcp__plugin_") | not)] | length' <<< "$result")"
     (( registry_mcps >= 1 ))
 }

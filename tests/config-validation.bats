@@ -256,29 +256,6 @@ NODE
     [[ -f "$DOTFILES_DIR/skills/_registry.yaml" ]]
 }
 
-@test "dots sync ignores the retired --accept-agent-drift flag (compat shim)" {
-    local shim="$BATS_TEST_TMPDIR/dots-home"
-    mkdir -p "$shim/Dev/dotfiles/chezmoi/lib" "$shim/Dev/dotfiles/skills"
-    run env DOTFILES_DIR="$shim/Dev/dotfiles" bash -c '
-        cp "$1/bin/dots" "$DOTFILES_DIR/dots"
-        : > "$DOTFILES_DIR/skills/_registry.yaml"
-        cat > "$DOTFILES_DIR/.sync" <<'"'"'SH'"'"'
-#!/usr/bin/env bash
-printf "DOTS_ACCEPT_AGENT_DRIFT=%s args=%s\n" "${DOTS_ACCEPT_AGENT_DRIFT:-}" "$*"
-SH
-        cat > "$DOTFILES_DIR/chezmoi/lib/install-external.sh" <<'"'"'SH'"'"'
-#!/usr/bin/env bash
-exit 0
-SH
-        chmod +x "$DOTFILES_DIR/.sync" "$DOTFILES_DIR/chezmoi/lib/install-external.sh"
-        "$DOTFILES_DIR/dots" sync --accept-agent-drift refresh
-    ' _ "$DOTFILES_DIR"
-    [[ $status -eq 0 ]]
-    # Flag swallowed with a retirement warning; env var no longer set.
-    [[ "$output" == *"DOTS_ACCEPT_AGENT_DRIFT= args=refresh"* ]]
-    [[ "$output" == *"retired"* ]]
-}
-
 @test "base-sync is retired from zsh/claude.zsh (chezmoi owns claude deploys)" {
     local claude_file="$DOTFILES_DIR/zsh/claude.zsh"
     # No function or alias may resurrect the ap live-install entry point.
