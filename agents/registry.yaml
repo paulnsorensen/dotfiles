@@ -7,7 +7,7 @@
 #
 # Bodies are instruction-only Markdown at body_path (frontmatter stripped);
 # all metadata lives here. tools/disallowedTools are LISTS; renderers join them
-# for Claude/Cursor and derive Codex sandbox policy.
+# for Claude and derive Codex sandbox policy.
 # models is per-harness; color/autoCompactWindow/skills are Claude fields; effort is shared by Claude and Codex.
 #
 # autoCompactWindow is the token count at which Claude Code compacts the
@@ -35,7 +35,6 @@ agents:
       claude: sonnet
       codex: gpt-6-sol
       opencode: gpt-6.1-sol
-      cursor: auto
     effort: medium
     disallowedTools:
     - Edit
@@ -58,7 +57,6 @@ agents:
       claude: sonnet
       codex: gpt-6-luna
       opencode: gpt-6-luna
-      cursor: auto
     effort: medium
     disallowedTools:
     - Edit
@@ -82,7 +80,6 @@ agents:
       claude: sonnet
       codex: gpt-6-luna
       opencode: gpt-6-luna
-      cursor: claude-haiku
     effort: medium
     # Body directs symbol/caller queries through tilth, which the allowlist did
     # not grant; ToolSearch accompanies it so the MCP schemas stay deferred.
@@ -103,7 +100,6 @@ agents:
       claude: haiku
       codex: gpt-6-luna
       opencode: gpt-6-luna
-      cursor: claude-haiku
     effort: low
     tools:
     - Bash
@@ -128,7 +124,6 @@ agents:
       claude: haiku
       codex: gpt-6-luna
       opencode: gpt-6-luna
-      cursor: claude-haiku
     effort: low
     tools:
     - Bash
@@ -143,7 +138,6 @@ agents:
       claude: haiku
       codex: gpt-6-luna
       opencode: gpt-6-luna
-      cursor: claude-haiku
     effort: low
     tools:
     - Bash

@@ -25,18 +25,18 @@ def test_valid_compile_targets_resolve_to_absolute_roots(env, monkeypatch):
         env,
         {
             "home": {"target_root": "$HOME", "harnesses": ["claude", "codex"]},
-            "cursor": {
-                "target_root": "${HOME}/.cursor",
-                "harnesses": ["cursor"],
+            "copilot": {
+                "target_root": "${HOME}/.copilot",
+                "harnesses": ["copilot"],
             },
         },
     )
 
     manifest = parse_manifest(env.profiles / "live")
 
-    assert [target.name for target in manifest.compile_targets] == ["home", "cursor"]
+    assert [target.name for target in manifest.compile_targets] == ["home", "copilot"]
     assert manifest.compile_targets[0].resolved_root == env.tmp / "home"
-    assert manifest.compile_targets[1].resolved_root == env.tmp / "home/.cursor"
+    assert manifest.compile_targets[1].resolved_root == env.tmp / "home/.copilot"
 
 
 @pytest.mark.parametrize(

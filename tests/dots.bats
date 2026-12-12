@@ -135,9 +135,9 @@ stub_real_pin_library() {
 @test "dots sync preserves caller skill exclusions" {
     local stub_dir="$TEST_HOME/stub-dotfiles"
     stub_upgrade_dotfiles "$stub_dir"
-    SKILL_EXCLUDE_AGENTS=cursor PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" sync
+    SKILL_EXCLUDE_AGENTS=codex PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" sync
     assert_success
-    assert_output_contains "exclude=cursor claude-code"
+    assert_output_contains "exclude=codex claude-code"
 }
 
 # A stub pin library records the settle call, so its order against .sync shows.

@@ -1,8 +1,7 @@
 # _permissions — canonical cross-harness allow/deny lists.
 #
 # Declared once here; each renderer lowers these onto its native permission
-# surface: Claude settings, Codex rules/config, Copilot launch/MCP config, and
-# Cursor CLI config. The lever split is DERIVED, not declared: an entry matching
+# surface: Claude settings, Codex rules/config, and Copilot launch/MCP config. The lever split is DERIVED, not declared: an entry matching
 # `mcp__*` is lever 3 (MCP-tool scoping); everything else is lever 1
 # (per-command/tool). So this is one flat list per allow/deny.
 #
@@ -80,8 +79,8 @@ settings:
   #   1. Search/IO routing. The tool-reroute hook (Claude and Codex) owns
   #      this. It denies built-in and shell file reads, writes, and searches
   #      in favor of the tilth MCP tools, so this list does not deny them.
-  #      This list also lowers onto Cursor and Copilot. Those harnesses keep
-  #      their native file tools and the routing system-prompt nudge.
+  #      This list also lowers onto Copilot. That harness keeps
+  #      its native file tools and the routing system-prompt nudge.
   #      The Bash(rg:*) allow stays removed. A stray rg then prompts instead
   #      of running unfiltered.
   #   2. Cross-harness safety floor (porting the retired bash-guard hook's

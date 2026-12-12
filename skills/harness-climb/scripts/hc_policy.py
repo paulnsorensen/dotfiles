@@ -51,7 +51,6 @@ RUNTIME_PREFIXES = (
     ".codex/",
     ".omp/",
     ".pi/",
-    ".cursor/",
     ".copilot/",
     "chezmoi/private_dot_codex/",
 )

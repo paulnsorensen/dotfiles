@@ -36,7 +36,6 @@ mise-pin-settle.bats	3.86
 omp-config.bats	3.52
 check-affected.bats	3.18
 analytics-skill-scripts.bats	3.06
-cursor-plugin.bats	2.73
 phase-agent-handoff.bats	2.72
 hill-climb.bats	2.70
 worktree-lib.bats	2.57

@@ -265,7 +265,7 @@ def cmd_install(
             f"{colors.RED}ap install: refusing to install profile '{name}' "
             f"into a git working tree (cwd: {Path.cwd()}).{colors.NC}\n"
             f"  Without --target and with no target_default, the rendered "
-            f"runtime (.codex/, .cursor/, manifest.json, …) would be dumped "
+            f"runtime (.codex/, manifest.json, …) would be dumped "
             f"into the repo.\n"
             f"  Pass --target <dir> to stage the render, or install an "
             f"install-overlay profile like 'global' (it targets $HOME)."
@@ -441,7 +441,7 @@ def _reconcile_dropped_mcps(
     """Evict MCP servers that fell out of a harness since the last install.
 
     Renderers MERGE MCPs into persistent/user-owned files (codex config.toml,
-    cursor/copilot JSON, claude user-scope ~/.claude.json), so a
+    copilot JSON, claude user-scope ~/.claude.json), so a
     server that stops rendering into a harness lingers — render only writes
     the current set. A server is "dropped" from a harness either by leaving
     the registry entirely OR by losing that harness from its membership (e.g.
@@ -724,7 +724,7 @@ def _launch_isolated(
 ) -> NoReturn:
     """Closed-world launch: dispatch to the per-harness isolation builder,
     inject the profile environment, and exec the harness. Claude and Codex
-    provide isolation builders; Cursor and Copilot fail loud because they have
+    provide isolation builders; Copilot fails loud because they have
     no runtime isolation lever."""
     from agent_profile.env import EnvResolutionError
     from agent_profile.overlay import IsolationError, build_isolated_launch

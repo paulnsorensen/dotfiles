@@ -3,7 +3,7 @@
 # install-external.sh — Install agent skills via `npx skills add` per source repo
 #
 # Reads SKILL_HARNESSES from .env (space-separated `skills`-CLI agent IDs, e.g.
-# "claude-code cursor github-copilot codex") and installs the skills from each
+# "claude-code github-copilot codex") and installs the skills from each
 # source repo in the given registry into every harness at user (global) scope.
 # A per-source `harnesses:` list (ap harness names, e.g. [claude]) restricts
 # installation to only those harnesses, overriding SKILL_HARNESSES for that entry.
@@ -51,11 +51,10 @@ LEGACY_CODEX_SKILLS_DIR="${LEGACY_CODEX_SKILLS_DIR:-$HOME/.codex/skills}"
 LOCAL_MANIFEST_NAME=".dotfiles-local-managed"
 
 # Native per-harness skill roots that older `skills` CLI releases populated by
-# copy. Cursor and Pi now read the shared ~/.agents/skills, so a same-name
+# copy. Pi now reads the shared ~/.agents/skills, so a same-name
 # copy in these roots is a frozen duplicate that can shadow the fresh one.
 # Sync evicts only those duplicates; manifest-owned and harness-only skills
 # stay. Overridable so the Bats suite can point them at a sandbox HOME.
-LEGACY_CURSOR_SKILLS_DIR="${LEGACY_CURSOR_SKILLS_DIR:-$HOME/.cursor/skills}"
 LEGACY_PI_SKILLS_DIR="${LEGACY_PI_SKILLS_DIR:-$HOME/.pi/agent/skills}"
 
 # Skill sync needs npx (Node) + yq + jq. `npx skills add` clones each source and
@@ -121,7 +120,7 @@ fi
 if [[ -z "$HARNESSES" ]]; then
     echo -e "${YELLOW}SKILL_HARNESSES is empty in .env — nothing to do.${NC}"
     echo "Set SKILL_HARNESSES in .env to a space-separated list of agent IDs."
-    echo "Example: SKILL_HARNESSES=\"claude-code cursor codex\""
+    echo "Example: SKILL_HARNESSES=\"claude-code codex\""
     exit 0
 fi
 
@@ -559,7 +558,6 @@ evict_legacy_codex_skills
 echo
 
 echo -e "${BLUE}Superseded native skill copies${NC}"
-evict_superseded_skill_copies cursor "$LEGACY_CURSOR_SKILLS_DIR"
 evict_superseded_skill_copies pi "$LEGACY_PI_SKILLS_DIR"
 echo
 

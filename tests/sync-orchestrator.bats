@@ -616,9 +616,8 @@ MOCK
     [[ ! -L "$TEST_HOME/.packages" ]]
 }
 
-# cursor is skipped so ~/.cursor stays a real dir owned by chezmoi's
-# install-cursor-plugin.sh — a whole-dir symlink leaked Cursor's runtime
-# state back into the dotfiles repo.
+# cursor stays in the skip list: the ignored cursor/ dir holds leftover
+# runtime state, and a whole-dir symlink would leak it back into the repo.
 @test "cursor directory is not symlinked into ~/.cursor" {
     cd "$FAKE_DOTFILES"
     mkdir -p "$FAKE_DOTFILES/cursor"

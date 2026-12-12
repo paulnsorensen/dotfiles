@@ -18,7 +18,7 @@ def live_profile_yaml(*, compile_targets: dict | None = None, **overrides: objec
         or {
             "home": {
                 "target_root": "$HOME",
-                "harnesses": ["claude", "codex", "cursor", "copilot"],
+                "harnesses": ["claude", "codex", "copilot"],
             },
         },
         "enabled_plugins": {"global@local": True},

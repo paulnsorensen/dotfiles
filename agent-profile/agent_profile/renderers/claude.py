@@ -15,7 +15,7 @@ Layout (under ``target``)::
 
 Plus the cross-harness shared paths::
 
-    .claude/agents/<name>.md        also read by Cursor
+    .claude/agents/<name>.md
     .claude/skills/<name>/          also read directly by Claude (priority 4)
 
 Agents are written exclusively to the cross-harness shared path
@@ -301,7 +301,7 @@ class ClaudeRenderer:
             body = body_abs(item)
             fm = shared.claude_agent_frontmatter(item)
 
-            # Cross-harness shared write (Claude + Cursor). The shared file
+            # Shared write. The shared file
             # wins precedence (priority 4 > plugin priority 5) and is the
             # single authoritative agent file — no plugin-scoped copy.
             if body is None:

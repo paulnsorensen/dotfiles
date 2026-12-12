@@ -55,11 +55,9 @@ def test_compile_live_writes_harness_fragments_and_target_manifest(
 
     claude_agent = out / "fragments/home/claude/.claude/agents/reviewer.md"
     codex_agent = out / "fragments/home/codex/.codex/agents/reviewer.md"
-    cursor_agent = out / "fragments/home/cursor/.cursor/agents/reviewer.md"
     copilot_agent = out / "fragments/home/copilot/.copilot/agents/reviewer.md"
     assert claude_agent.read_text() == "review body\n"
     assert codex_agent.read_text() == "review body\n"
-    assert cursor_agent.read_text() == "review body\n"
     assert copilot_agent.read_text() == "review body\n"
 
     data = json.loads((out / "manifest.json").read_text())
@@ -69,7 +67,7 @@ def test_compile_live_writes_harness_fragments_and_target_manifest(
             "name": "home",
             "symbolic_root": "$HOME",
             "resolved_root": str(home),
-            "harnesses": ["claude", "codex", "cursor", "copilot"],
+            "harnesses": ["claude", "codex", "copilot"],
         },
     ]
     assert {
@@ -78,13 +76,11 @@ def test_compile_live_writes_harness_fragments_and_target_manifest(
     } >= {
         ("home", "claude", ".claude/agents/reviewer.md"),
         ("home", "codex", ".codex/agents/reviewer.md"),
-        ("home", "cursor", ".cursor/agents/reviewer.md"),
         ("home", "copilot", ".copilot/agents/reviewer.md"),
     }
     disconnected = {
         ("home", "claude", ".claude/settings.json"),
         ("home", "codex", ".codex/config.toml"),
-        ("home", "cursor", ".cursor/mcp.json"),
         ("home", "copilot", ".copilot/mcp-config.json"),
     }
     assert {

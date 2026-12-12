@@ -21,7 +21,6 @@ per-harness config opts tilth out of deferral where the harness supports it:
 | Antigravity | yes | per-tool `tools.<tool>.eager: true` in `agy.yaml`; no per-server key |
 | Copilot CLI | yes | `"deferTools": "never"` in `chezmoi/private_dot_copilot/mcp-config.json.tmpl` |
 | OpenCode | no deferral found | none needed; tilth sets `codemode: false` |
-| Cursor CLI | yes, per a forum staff post | no opt-out found |
 | OMP | no | tilth is not an OMP MCP |
 | `ap` profile launch (Claude, Codex) | as the harness above | `alwaysLoad` and `omit_tools_from` on each tilth declaration; see below |
 
@@ -53,7 +52,7 @@ tilth entry in `agents/mcp/registry.yaml` set both `alwaysLoad: true` and
   `renderers/claude.py` (plugin `.mcp.json`) write `alwaysLoad`.
 - Codex: `overlay.py` `_codex_mcp_tables` (isolated `config.toml`) and
   `renderers/codex.py` (compiled `config.toml`) write `omit_tools_from`.
-- Cursor and Copilot build their own records and drop both keys. The `ap`
+- Copilot builds its own records and drops both keys. The `ap`
   Copilot renderer does not emit `deferTools`.
 
 `claude_mcp_opt_out` and `codex_mcp_opt_out` in `renderers/base.py` are the
@@ -72,10 +71,9 @@ and sourced in the 2026-06 research artifact under
 |---|---|---|
 | **Claude Code** | **Lazy / deferred by default** since v2.1.x (2026-01-14). Only tool *names* enter context at session start; full JSON schemas fetched on demand via `ToolSearch`. `ENABLE_TOOL_SEARCH` controls it (`true`/`false`/`auto`/`auto:N`); `alwaysLoad: true` opts a server out. Disabled on Vertex / non-first-party `ANTHROPIC_BASE_URL`. | A big MCP set costs ~names-only until used (~85% schema-token cut). |
 | **Codex CLI** | **Eager** — lazy load is an open FR (#9266, #14507), unshipped. | Full schema cost every request. |
-| **Cursor** | **Eager** + hard 40-tool cap (tools 41+ silently dropped). | Full cost + invisible tools past 40. |
 | **Copilot CLI** | **Eager** — compaction-based context mgmt, no deferral. | Full cost; large sets trigger compaction loops. |
 
-At the time, the other three `ap` render targets sent the configured schemas on
+At the time, the other three `ap` render targets (including Cursor, removed 2026-12-11) sent the configured schemas on
 every request, even when the model called no tools.
 
 ## Why this drives registry membership

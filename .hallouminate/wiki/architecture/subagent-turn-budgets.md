@@ -123,8 +123,8 @@ dumb zone. Quality-at-large-context is the orchestrator's problem (taste-test ga
 ## Shipped caps (PR #344) and the gap to the data
 
 `coder: 100`; all 14 other rendered agents: `50`. Claude honors the `maxTurns`
-frontmatter emitted by `claude_agent_frontmatter()`; Cursor reads the shared
-file but ignores that field, while Codex and Copilot render their own agent
+frontmatter emitted by `claude_agent_frontmatter()`; Cursor (removed 2026-12-11) read the shared
+file but ignored that field, while Codex and Copilot render their own agent
 frontmatter.
 
 These are a deliberate **flat, conservative tightening**, not the raw p95s — for

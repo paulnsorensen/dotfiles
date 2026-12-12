@@ -165,10 +165,10 @@ def test_isolated_launch_passthrough_appended_last(env, monkeypatch):
 
 
 def test_isolated_launch_unsupported_harness_rejected(env, capsys):
-    """Cursor and Copilot have no runtime-isolation lever; launching an
-    isolated profile against either fails loud."""
+    """Copilot has no runtime-isolation lever; launching an
+    isolated profile against it fails loud."""
     write_isolated_todo(env.profiles)
-    rc = cli.main(["launch", "cursor", "todo", "--target", str(env.target)])
+    rc = cli.main(["launch", "copilot", "todo", "--target", str(env.target)])
     assert rc == 1
     assert "unsupported" in capsys.readouterr().err.lower()
 
@@ -868,7 +868,7 @@ def _claude_manifest(tmp_path, **over):
     return Manifest(**base)
 
 
-@pytest.mark.parametrize("harness", ["cursor", "copilot", "bogus"])
+@pytest.mark.parametrize("harness", ["copilot", "bogus"])
 def test_dispatch_unsupported_harness_raises(tmp_path, harness):
     """Every harness without an isolation builder fails loud on dispatch."""
     m = _claude_manifest(tmp_path)

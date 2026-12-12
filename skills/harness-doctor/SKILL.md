@@ -3,7 +3,7 @@ name: harness-doctor
 model: sonnet
 effort: medium
 description: >
-  Audit harness configuration ownership and drift across Claude, Codex, Cursor,
+  Audit harness configuration ownership and drift across Claude, Codex,
   Copilot, OMP, and Pi. Report findings without changing files by default.
   Use for harness configuration audits or settings-local cleanup.
 ---
@@ -34,7 +34,7 @@ Classify each difference against the current owner.
 | Expected local | User-owned live content lacks repository provenance. | Report and leave it alone. |
 | Needs your call | Evidence cannot distinguish a bug from local content. | Ask the user. |
 
-Never classify every live-only entry as stale. Cursor and Copilot live files remain
+Never classify every live-only entry as stale. Copilot live files remain
 user-owned, and users may add valid entries.
 
 ## Ownership map
@@ -43,7 +43,6 @@ user-owned, and users may add valid entries.
 |---|---|---|
 | Claude | chezmoi/dot_claude/modify_settings.json, chezmoi/.chezmoidata/claude.yaml, and plugin overlays; chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-mcps.sh.tmpl owns user MCP registrations | ~/.claude/settings.json and ~/.claude.json |
 | Codex | chezmoi/private_dot_codex/modify_private_config.toml from chezmoi/.chezmoidata/codex.yaml; shared hook assembly | ~/.codex/config.toml, ~/.codex/hooks.json; preserve Codex runtime state |
-| Cursor | The live profile projection and Cursor source files | Treat ~/.cursor as user-owned; report extras without stale classification |
 | Copilot | Chezmoi templates and the live profile projection | Treat ~/.copilot as user-owned; report extras without stale classification |
 | OMP | chezmoi/.chezmoidata/omp.yaml and dot_omp/private_agent/modify_config.yml when in scope | ~/.omp/agent/config.yml; native plugins reconcile separately |
 | Pi | chezmoi/.chezmoidata/pi.yaml and dot_pi/private_agent/modify_settings.json | ~/.pi/agent/settings.json; preserve Pi runtime state |
@@ -101,7 +100,7 @@ Only .claude/settings.local.json may change. Never change settings.json.
 - Never run deployment or apply commands during an audit.
 - Never repair a live file without explicit authorization for that specific action.
 - Never publish a GitHub issue without explicit authorization for that specific action.
-- Never treat Cursor or Copilot extras as stale without repository provenance.
+- Never treat Copilot extras as stale without repository provenance.
 - Never overwrite Codex runtime state during comparison.
 - Never touch Claude JS guards or inline user hooks.
 - Never fabricate history or wiki claims.
