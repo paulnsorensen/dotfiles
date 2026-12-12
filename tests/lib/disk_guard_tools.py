@@ -6,29 +6,37 @@ import signal
 import sys
 
 
-def main(command, *args):
+def _flock(fd: int, operation: int, argv: list[str]) -> int:
+    try:
+        fcntl.flock(fd, operation)
+    except BlockingIOError:
+        return 1
+    if not argv:
+        return 0
+    os.set_inheritable(fd, True)
+    return os.execvp(argv[0], argv)
+
+
+def main(command: str, *args: str) -> int:
     if command == "flock":
-        flag, target, *args = args
+        flag, target, *argv = args
         operation = {"-n": fcntl.LOCK_EX | fcntl.LOCK_NB, "-u": fcntl.LOCK_UN}[flag]
-        if args:
-            fd = os.open(target, os.O_RDWR | os.O_CREAT, 0o600)
-            os.set_inheritable(fd, True)
-        else:
-            fd = int(target)
+        if not argv:
+            return _flock(int(target), operation, argv)
+        fd = os.open(target, os.O_RDWR | os.O_CREAT, 0o600)
         try:
-            fcntl.flock(fd, operation)
-        except BlockingIOError:
-            return 1
-        if not args:
-            return 0
-    elif command == "setsid":
+            return _flock(fd, operation, argv)
+        finally:
+            # A successful exec inherits the lock and never returns here.
+            os.close(fd)
+    if command == "setsid":
         os.setsid()
     elif command == "timeout":
-        seconds, *args = args
-        signal.alarm(int(seconds))
+        _ = signal.alarm(int(args[0]))
+        args = args[1:]
     else:
         raise ValueError(command)
-    os.execvp(args[0], args)
+    return os.execvp(args[0], args)
 
 
 if __name__ == "__main__":
