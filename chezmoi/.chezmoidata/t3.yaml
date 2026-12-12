@@ -95,7 +95,7 @@ t3:
       - {provider: codex, model: gpt-6.2-sol}
       - {provider: codex, model: gpt-6.1-terra}
       - {provider: codex, model: gpt-6-luna}
-      - {provider: codex, model: gpt-6.2-astra}
+      - {provider: codex, model: gpt-6.3-astra}
       - {provider: antigravity, model: gemini-4-neon}
     defaultRuntimeMode: auto
     defaultAutoPull: true
