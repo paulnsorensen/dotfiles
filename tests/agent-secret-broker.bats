@@ -4,7 +4,9 @@ load test_helper
 
 setup() {
     setup_test_env
-    export TEST_ROOT="$TEST_HOME/agent-secret"
+    # Use Bats' private directory directly. Nesting the control socket below
+    # TEST_HOME can exceed the macOS Unix socket path limit.
+    export TEST_ROOT="$BATS_TEST_TMPDIR"
     export SOCKET="$TEST_ROOT/request.sock"
     export CONTROL="$TEST_ROOT/control.sock"
     export POLICY="$TEST_ROOT/policy.json"
@@ -16,7 +18,6 @@ setup() {
     export CTL="$REAL_DOTFILES_DIR/bin/agent-secretctl"
     export PYTHON=/usr/bin/python3
 
-    mkdir -p "$TEST_ROOT"
     [[ -x "$PYTHON" ]] || skip "/usr/bin/python3 is required"
     printf 'sentinel-credential-value' > "$CREDENTIAL"
     cat > "$UPSTREAM" <<EOF

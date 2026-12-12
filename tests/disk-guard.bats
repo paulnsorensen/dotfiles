@@ -9,7 +9,7 @@
 DISK_GUARD="${DISK_GUARD_OVERRIDE:-$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)/bin/disk-guard}"
 
 setup() {
-    T=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/diskguard.XXXXXX")" && pwd)
+    T=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/diskguard.XXXXXX")" && pwd -P)
     unset SSH_AUTH_SOCK DBUS_SESSION_BUS_ADDRESS TMUX TMUX_PANE XAUTHORITY
     unset DISK_GUARD_ONCE DISK_GUARD_RUN_INTERVAL DISK_GUARD_CHECK_INTERVAL
     unset WT_SWEEP_NOW WT_SWEEP_PROC_ROOT WT_SWEEP_SAFE_IDLE_DAYS
@@ -27,8 +27,17 @@ setup() {
     export CALLS
     export PATH="$T/stubs:$PATH"
     export DISK_GUARD_PROC="$T/proc"
+    mkdir -p "$T/proc/self"
+    ln -s "$T" "$T/proc/self/cwd"
     export DISK_GUARD_REPOS="$T/repo"
     export DISK_GUARD_MOUNT="$T"
+    if [[ "$OSTYPE" == darwin* ]]; then
+        local tool
+        export DISK_GUARD_TOOLS="$BATS_TEST_DIRNAME/lib/disk_guard_tools.py"
+        for tool in flock setsid timeout; do
+            command -v "$tool" >/dev/null || stub "$tool" 'exec python3 "$DISK_GUARD_TOOLS" "${0##*/}" "$@"'
+        done
+    fi
     stub bin-doctor 'echo "bin-doctor $*" >> "$CALLS"'
     stub wt-sweep 'echo "wt-sweep $*" >> "$CALLS"'
     stub df 'printf "Filesystem 1K-blocks Used Available Use%% Mounted on\n/dev/x 100 %s 10 %s%% /home\n" "${FAKE_USE:-10}" "${FAKE_USE:-10}"'
@@ -39,8 +48,11 @@ teardown() {
     local pid
     if [[ -f "$STATE/daemon.pid" ]]; then
         pid="$(<"$STATE/daemon.pid")"
-        if [[ "$pid" =~ ^[0-9]+$ ]] && [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$T" ]]; then
-            kill "$pid" 2>/dev/null || true
+        if [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 ]]; then
+            if [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$T" ]] ||
+                { [[ "$OSTYPE" == darwin* ]] && /usr/sbin/lsof -a -p "$pid" -d cwd -Fn | grep -Fxq "n$T"; }; then
+                kill "$pid" 2>/dev/null || true
+            fi
         fi
     fi
     rm -rf "$T"
@@ -51,19 +63,25 @@ stub() {
     chmod +x "$T/stubs/$1"
 }
 
-# A repo with one linked worktree; both carry .nx caches.
+# Copy an ordinary repo, never a linked worktree with absolute Git pointers.
+setup_file() (
+    export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+    local repo="$BATS_FILE_TMPDIR/repo"
+    git init --quiet "$repo"
+    printf '/.nx/cache/\n/.nx/workspace-data/\n' > "$repo/.gitignore"
+    git -C "$repo" add .gitignore
+    git -C "$repo" -c user.email=t@e -c user.name=t commit --quiet -m init
+)
+
 make_repo() {
-    git init --quiet "$T/repo"
-    printf '/.nx/cache/\n/.nx/workspace-data/\n' > "$T/repo/.gitignore"
-    git -C "$T/repo" add .gitignore
-    git -C "$T/repo" -c user.email=t@e -c user.name=t commit --quiet -m init
+    cp -R "$BATS_FILE_TMPDIR/repo" "$T/repo"
     git -C "$T/repo" worktree add --quiet "$T/wt1" -b wt1
     WT="$T/wt1"
     mkdir -p "$WT/.nx/cache" "$WT/.nx/workspace-data" "$WT/src" "$WT/node_modules/pkg" "$WT/dist"
     echo data > "$WT/.nx/cache/blob"
     echo data > "$WT/.nx/workspace-data/blob"
     # Age everything so the worktree starts idle.
-    find "$WT" -exec touch -d '3 days ago' {} +
+    find "$WT" -exec touch -t 200001010000 {} +
 }
 
 @test "check is silent below 85 percent" {
@@ -105,9 +123,9 @@ make_repo() {
 
 @test "run keeps a same-named cache that Git does not ignore" {
     printf '/.nx/workspace-data/\n' > "$WT/.gitignore"
-    touch -d '3 days ago' "$WT/.gitignore"
+    touch -t 200001010000 "$WT/.gitignore"
     printf 'user bytes\n' > "$WT/.nx/cache/user-note"
-    find "$WT/.nx/cache" -exec touch -d '3 days ago' {} +
+    find "$WT/.nx/cache" -exec touch -t 200001010000 {} +
     run "$DISK_GUARD" run
     [ "$status" -eq 0 ]
     [ "$(<"$WT/.nx/cache/user-note")" = 'user bytes' ]
@@ -182,6 +200,15 @@ make_repo() {
     [ -f "$WT/.nx/cache/blob" ]
 }
 
+@test "run keeps caches when a process cwd is unreadable" {
+    mkdir -p "$T/proc/4242"
+    ln -s "$T/missing" "$T/proc/4242/cwd"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+    [ -f "$WT/.nx/workspace-data/blob" ]
+}
+
 @test "run shares a nonblocking prune lock and removes after release" {
     mkdir -p "$STATE"
     exec 7>"$STATE/prune.lock"
@@ -200,7 +227,7 @@ make_repo() {
     mkdir -p "$T/outside/cache" "$T/outside/workspace-data"
     printf 'outside cache bytes\n' > "$T/outside/cache/blob"
     printf 'outside workspace bytes\n' > "$T/outside/workspace-data/blob"
-    find "$T/outside" -exec touch -d '3 days ago' {} +
+    find "$T/outside" -exec touch -t 200001010000 {} +
     mv "$WT/.nx" "$WT/nx-old"
     ln -s "$T/outside" "$WT/.nx"
     run "$DISK_GUARD" run --dry-run
@@ -265,16 +292,26 @@ make_repo() {
 @test "run keeps a nested checkout in a cache" {
     mkdir "$WT/.nx/cache/child"
     printf 'nested git metadata\n' > "$WT/.nx/cache/child/.git"
-    find "$WT/.nx/cache" -exec touch -d '3 days ago' {} +
+    find "$WT/.nx/cache" -exec touch -t 200001010000 {} +
     run "$DISK_GUARD" run
     [ "$status" -eq 0 ]
     [ "$(<"$WT/.nx/cache/child/.git")" = 'nested git metadata' ]
 }
 
+@test "a fixture can add mounts but cannot hide a real host mount" {
+    local helper
+    helper="$(dirname "$DISK_GUARD")/../scripts/disk-guard-prune.py"
+    run python3 "$helper" --check-subtree "$WT"
+    [ "$status" -eq 0 ]
+    run python3 "$helper" --check-subtree /dev
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"mount in worktree"* ]]
+}
+
 @test "private helper rejects unknown target and ambiguous preview flag" {
     mkdir -p "$WT/.nx/notes"
     printf 'keep bytes\n' > "$WT/.nx/notes/blob"
-    find "$WT/.nx" -exec touch -d '3 days ago' {} +
+    find "$WT/.nx" -exec touch -t 200001010000 {} +
     run python3 "$(dirname "$DISK_GUARD")/../scripts/disk-guard-prune.py" "$WT" notes false
     [ "$status" -eq 2 ]
     [ "$(<"$WT/.nx/notes/blob")" = 'keep bytes' ]

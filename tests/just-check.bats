@@ -20,6 +20,16 @@ run_markdownlint() {
     )
 }
 
+@test "sandbox: a test home belongs to this Bats run only" {
+    # The sweep tests override TMPDIR. Check the real suite directory here.
+    load test_helper
+    [[ "$TMPDIR" == "$BATS_SUITE_TMPDIR" ]]
+    setup_test_env
+    [[ "$TEST_HOME" == "$BATS_RUN_TMPDIR/"* ]]
+    [[ -d "$DOTFILES_STATE_DIR" ]]
+    teardown_test_env
+}
+
 @test "just check uses read-only lint and test legs" {
     run just --justfile "$DOTFILES_DIR/justfile" --dry-run check
     [[ "$status" -eq 0 ]]
@@ -79,6 +89,21 @@ NPROC
     for wrapper in check-affected.bats hill-climb.bats junit-to-weights.bats; do
         [[ "$args" == *"$wrapper"* ]] || return 1
     done
+}
+
+@test "quiet Bats output counts actual TAP results and keeps failures" {
+    mkdir -p "$FIXTURE_DIR/bin" "$FIXTURE_DIR/home"
+    cat > "$FIXTURE_DIR/bin/bats" <<'BATS'
+#!/usr/bin/env bash
+printf '1..3\nok 1 first\nok 2 second # skip unavailable\nnot ok 3 third\n# diagnostic\n'
+exit 1
+BATS
+    chmod +x "$FIXTURE_DIR/bin/bats"
+    run env HOME="$FIXTURE_DIR/home" PATH="$FIXTURE_DIR/bin:$PATH" bash "$DOTFILES_DIR/tests/run-tests.sh"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"not ok 3 third"* ]]
+    [[ "$output" == *"# diagnostic"* ]]
+    [[ "$output" == *"1 passed, 1 failed, 1 skipped"* ]]
 }
 
 make_lint_stub() {

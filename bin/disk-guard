@@ -21,7 +21,7 @@ T3_DB="$(wt_env SWEEP_T3_DB "${HOME}/.t3/userdata/state.sqlite")"
 T3_ROOT="$(wt_env SWEEP_T3_ROOT "${HOME}/.t3/worktrees")"
 MOUNT="${DISK_GUARD_MOUNT:-/home}"
 REPOS="${DISK_GUARD_REPOS:-$HOME/multiplier}"
-PROC_ROOT="${DISK_GUARD_PROC:-/proc}"
+PROC_ROOT="${DISK_GUARD_PROC:-}"
 RUN_INTERVAL="${DISK_GUARD_RUN_INTERVAL:-86400}"
 CHECK_INTERVAL="${DISK_GUARD_CHECK_INTERVAL:-1800}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/disk-guard"
@@ -81,14 +81,11 @@ worktree_paths() {
 
 # A failed process probe is uncertain. Never prune in that case.
 has_process_inside() {
-    local link cwd
-    [[ -d "$PROC_ROOT" && -r "$PROC_ROOT" ]] || return 0
-    for link in "$PROC_ROOT"/[0-9]*/cwd; do
-        [[ -e "$link" || -L "$link" ]] || continue
-        cwd="$(readlink "$link" 2>/dev/null)" || return 0
-        [[ "$cwd" == "$1" || "$cwd" == "$1"/* ]] && return 0
-    done
-    return 1
+    local cwds
+    cwds="$(wt_process_cwds "$PROC_ROOT" 2>/dev/null)" || return 0
+    [[ -n "$cwds" ]] || return 0
+    cwds=$'\n'"${cwds}"$'\n'
+    [[ "$cwds" == *$'\n'"$1"$'\n'* || "$cwds" == *$'\n'"$1"/* ]]
 }
 
 prune_nx() {

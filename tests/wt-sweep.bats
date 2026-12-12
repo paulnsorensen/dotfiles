@@ -58,7 +58,7 @@ assert_not_contains() {
 # fixtures MUST be origin-backed to exercise the worktree-checking path.
 # The bare origin is a sibling dir with no .worktrees, so ccw-sweep's
 # discovery never treats it as a scannable repo.
-create_repo() {
+init_repo() {
   local dir="$1" default="${2:-main}"
   mkdir -p "$dir"
   git -C "$dir" init -b "$default" --quiet 2>/dev/null || {
@@ -76,6 +76,33 @@ create_repo() {
   git -C "$dir" remote add origin "$origin"
   git -C "$dir" push --quiet origin "$default"   # updates refs/remotes/origin/<default>
   git -C "$dir" remote set-head origin "$default" # writes refs/remotes/origin/HEAD
+}
+
+setup_file() (
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  init_repo "$BATS_FILE_TMPDIR/repo"
+)
+
+create_repo() {
+  local dir="$1" default="${2:-main}"
+  if [[ "$default" != main ]]; then
+    init_repo "$dir" "$default"
+    return
+  fi
+  # Each test owns both ends of the remote. Copy before adding any worktrees.
+  mkdir -p "$dir"
+  cp -R "$BATS_FILE_TMPDIR/repo/." "$dir/"
+  cp -R "$BATS_FILE_TMPDIR/repo.origin.git" "$dir.origin.git"
+  git -C "$dir" remote set-url origin "$dir.origin.git"
+}
+
+@test "a fixture push updates only its own bare origin" {
+  create_repo "$SCAN/a"
+  create_repo "$SCAN/b"
+  git -C "$SCAN/a" push --quiet origin HEAD:refs/heads/isolated
+  git -C "$SCAN/a.origin.git" rev-parse --verify refs/heads/isolated
+  run git -C "$SCAN/b.origin.git" rev-parse --verify refs/heads/isolated
+  [[ "$status" -ne 0 ]]
 }
 
 # Create a git repo + worktree with NO origin remote, to prove ccw-sweep
@@ -676,6 +703,17 @@ make_t3_db() {
   assert_contains "live process in worktree"
   assert_contains "Removed: 0"
   [[ -d "$wt" ]] || { echo "worktree with a live process removed"; return 1; }
+}
+
+@test "auto keeps an idle worktree if the process snapshot is incomplete" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+  mkdir -p "$WT_SWEEP_PROC_ROOT/4242"
+  ln -s "$HOME/missing" "$WT_SWEEP_PROC_ROOT/4242/cwd"
+  run wt-sweep --auto --path "$SCAN"
+  assert_success
+  assert_contains "live process in worktree"
+  assert_kept w
 }
 
 @test "auto keeps a locked worktree" {

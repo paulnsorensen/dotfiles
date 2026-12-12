@@ -19,6 +19,39 @@ wt_env() {
     fi
 }
 
+# lsof emits a PID, descriptor and absolute name for each visible cwd.
+# Reject warnings, escaped paths and incomplete records instead of omitting them.
+wt_parse_lsof_cwds() {
+    awk '
+        NR % 3 == 1 && /^p[0-9]+$/ { next }
+        NR % 3 == 2 && /^fcwd$/ { next }
+        NR % 3 == 0 && /^n\// && !/\\/ { print substr($0, 2); next }
+        { exit 1 }
+        END { if (!NR || NR % 3) exit 1 }'
+}
+
+# Print one physical cwd per process. A partial snapshot cannot prove idleness.
+wt_process_cwds() {
+    local root="$1" dir cwd
+    if [[ -n "$root" ]]; then
+        # Isolated proc snapshots also run on hosts without GNU find -printf.
+        [[ -r "$root" && -x "$root" && -L "$root/self/cwd" ]] || return 1
+        for dir in "$root"/*; do
+            [[ -L "$dir/cwd" ]] || return 1
+            cwd="$(cd -P "$dir/cwd" && pwd -P)" || return 1
+            printf '%s\n' "$cwd"
+        done
+    elif [[ "$OSTYPE" == darwin* ]]; then
+        local rows
+        rows="$(lsof -a -d cwd -Fn 2>&1)" || return 1
+        wt_parse_lsof_cwds <<< "$rows"
+    else
+        # One GNU find handles the real procfs without a fork per process.
+        [[ -L /proc/self/cwd ]] || return 1
+        find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\n'
+    fi
+}
+
 # Read active T3 worktree paths. A failed query cannot prove that any external
 # worktree is unowned; an absent DB is uncertain under the configured T3 root.
 # load_t3_owned <state-db> <t3-root>

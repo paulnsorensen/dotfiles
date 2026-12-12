@@ -6,6 +6,8 @@ How `dots sync` deploys this repo to a machine. Two mechanisms coexist: a custom
 
 `.sync` walks the repo and symlinks dotfiles into `$HOME`, dispatching per-directory `.sync` scripts for custom setup (fonts, iterm2, chezmoi).
 
+**Do not use `dots sync --dry-run` to preview a deployment.** The wrapper still calls `.sync`, which ignores that flag. This can install packages and redirect live settings to a temporary worktree. To preview managed files, run `chezmoi --source "$PWD/chezmoi" diff --exclude=scripts` instead. See `bin/dots:183` and `.sync-lib.sh:237`.
+
 - **Skip list** — dirs never symlinked to `$HOME`. Canonical source is `SYNC_SKIP_LIST` in `.sync-lib.sh`: `.git`, `.local`, `.worktrees`, `reference`, `packages`, `brew`, `apt`, `agents`, `agent-profile`, `codex`, `cursor`. `cursor` stays in the list after the repo removed Cursor (2026-12-11). The main checkout can still hold old Cursor runtime data, and the generic `ln -s "$dir/$file" ~/.$file` would make `~/.cursor` a whole-dir symlink into the repo. `/cursor/` is also gitignored. See [[../harnesses/cursor]].
 - **Hidden-directory dispatch** — visible dirs are iterated by `for file in *`; hidden dirs (leading `.`) by `sync_hidden_dirs`. Both share one rule: if `$dir/.sync` exists, run it. `chezmoi/` is a visible dir that owns its `.sync` and short-circuits before symlinking.
 - **`bin/` is special** — it is **never** copied or symlinked into `$HOME`. It runs live from the clone via `export PATH="$DOTFILES_DIR/bin:$PATH"` in `zsh/core.zsh`. There is no `dot_bin` chezmoi source. This is deliberate (PATH-from-clone, not copy-and-apply): edits to `dots`/`gh-*` helpers are live immediately, preserving the in-repo dev loop for the repo's own tooling.

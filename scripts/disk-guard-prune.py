@@ -11,6 +11,8 @@ FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
 
 def mount_id(fd):
+    if sys.platform == "darwin":
+        return os.fstat(fd).st_dev
     with open(f"/proc/self/fdinfo/{fd}", encoding="ascii") as info:
         for line in info:
             if line.startswith("mnt_id:"):
@@ -47,6 +49,58 @@ def mount_points(path):
     return points
 
 
+def darwin_mount_points():
+    """Read names directly: mount(8) text can contain ' on ' and newlines."""
+    import ctypes as c
+
+    # Darwin's 64-bit struct statfs (sys/mount.h). Keep the complete stride:
+    # getmntinfo returns a borrowed array, not one record at a time.
+    class StatFS(c.Structure):
+        _fields_ = [
+            ("bsize_iosize", c.c_uint32 * 2),
+            ("counts", c.c_uint64 * 5),
+            ("fsid", c.c_int32 * 2),
+            ("owner_type_flags_subtype", c.c_uint32 * 4),
+            ("fstypename", c.c_char * 16),
+            ("mntonname", c.c_char * 1024),
+            ("mntfromname", c.c_char * 1024),
+            ("flags_ext_reserved", c.c_uint32 * 8),
+        ]
+
+    libc = c.CDLL(None)
+    getmntinfo = getattr(libc, "getmntinfo$INODE64", libc.getmntinfo)
+    table = c.POINTER(StatFS)()
+    getmntinfo.argtypes = [c.POINTER(c.POINTER(StatFS)), c.c_int]
+    count = getmntinfo(c.byref(table), 2)  # MNT_NOWAIT
+    if count <= 0 or not table:
+        raise OSError("mount table unavailable")
+    points = []
+    for i in range(count):
+        name = table[i].mntonname
+        point = name.decode("utf-8")
+        if (
+            len(name) >= 1023
+            or not point.startswith("/")
+            or os.path.normpath(point) != point
+        ):
+            raise OSError("invalid or truncated mount path")
+        points.append(point)
+    if "/" not in points:
+        raise OSError("incomplete mount table")
+    return points
+
+
+def darwin_path(path):
+    # APFS may report the Data-volume spelling instead of the firmlink.
+    import unicodedata
+
+    path = unicodedata.normalize("NFD", path).casefold()
+    prefix = "/system/volumes/data"
+    if path == prefix or path.startswith(prefix + "/"):
+        return path[len(prefix) :] or "/"
+    return path
+
+
 def assert_no_subtree_mounts(worktree):
     if (
         not worktree.startswith("/")
@@ -54,11 +108,17 @@ def assert_no_subtree_mounts(worktree):
         or os.path.normpath(worktree) != worktree
     ):
         raise OSError("invalid worktree path")
-    points = mount_points("/proc/self/mountinfo")
+    darwin = sys.platform == "darwin"
+    points = darwin_mount_points() if darwin else mount_points("/proc/self/mountinfo")
     fixture = os.environ.get("DISK_GUARD_MOUNTINFO")
     if fixture and fixture != "/proc/self/mountinfo":
         points.extend(mount_points(fixture))
-    if any(point == worktree or point.startswith(worktree + "/") for point in points):
+    if darwin:
+        worktree = darwin_path(worktree)
+        points = [darwin_path(point) for point in points]
+    if worktree == "/" or any(
+        point == worktree or point.startswith(worktree + "/") for point in points
+    ):
         raise OSError("mount in worktree")
 
 
