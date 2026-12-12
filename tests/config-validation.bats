@@ -261,6 +261,7 @@ NODE
     mkdir -p "$shim/Dev/dotfiles/chezmoi/lib" "$shim/Dev/dotfiles/skills"
     run env DOTFILES_DIR="$shim/Dev/dotfiles" bash -c '
         cp "$1/bin/dots" "$DOTFILES_DIR/dots"
+        cp "$1/.sync-lib.sh" "$DOTFILES_DIR/.sync-lib.sh"
         : > "$DOTFILES_DIR/skills/_registry.yaml"
         cat > "$DOTFILES_DIR/.sync" <<'"'"'SH'"'"'
 #!/usr/bin/env bash

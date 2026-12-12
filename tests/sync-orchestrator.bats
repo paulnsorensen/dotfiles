@@ -78,6 +78,7 @@ set -euo pipefail
 export HOME="$TEST_HOME"
 export DOTFILES_STATE_DIR="$TEST_HOME/.local/state/dotfiles"
 eval "$(awk '/^########## Main$/{exit} {print}' "$SYNC_SCRIPT")"
+[[ "${CALL_SYNC_NO_PIPEFAIL:-}" == 1 ]] && set +o pipefail
 if [[ -n "${FAKE_DIR:-}" ]]; then
     dir="$FAKE_DIR"
     cd "$FAKE_DIR"
@@ -128,6 +129,72 @@ setup() {
 
 teardown() {
     teardown_test_env
+}
+
+mock_prek_install() {
+    rm -f "$MOCK_BIN/prek"
+    export PREK_CALLS_LOG="$TEST_HOME/prek-calls.log"
+    cat > "$MOCK_BIN/prek" <<'MOCK'
+#!/bin/bash
+printf '%s\n' "$*" >> "$PREK_CALLS_LOG"
+case "$MOCK_PREK_MODE:$*" in
+    success:install)
+        printf 'hooks installed\n'
+        exit 0 ;;
+    scope:install|retry-fail:install)
+        printf 'error: Worktree-scoped hooks require Git 2.54 or later. To install for all worktrees, run `prek install --scope repo`.\n' >&2
+        exit 2 ;;
+    scope:install\ --scope\ repo)
+        printf 'repository hooks installed\n'
+        exit 0 ;;
+    retry-fail:install\ --scope\ repo)
+        printf 'repository install failed\n' >&2
+        exit 7 ;;
+    unrelated:install)
+        printf 'unrelated install error\n' >&2
+        exit 3 ;;
+esac
+exit 99
+MOCK
+    chmod +x "$MOCK_BIN/prek"
+}
+
+@test "prek hook install succeeds without a retry" {
+    mock_prek_install
+    export MOCK_PREK_MODE=success
+    run call-sync-fn install_prek_hooks
+    assert_success
+    [[ "$output" == *"hooks installed"* ]]
+    [[ "$(cat "$PREK_CALLS_LOG")" == "install" ]]
+}
+
+@test "prek hook install retries only the worktree scope diagnostic without pipefail" {
+    mock_prek_install
+    export MOCK_PREK_MODE=scope CALL_SYNC_NO_PIPEFAIL=1
+    run call-sync-fn install_prek_hooks
+    assert_success
+    [[ "$output" == *"Worktree-scoped hooks require Git 2.54 or later"* ]]
+    [[ "$output" == *"repository hooks installed"* ]]
+    [[ "$(cat "$PREK_CALLS_LOG")" == $'install\ninstall --scope repo' ]]
+}
+
+@test "prek hook install propagates a scoped retry failure" {
+    mock_prek_install
+    export MOCK_PREK_MODE=retry-fail
+    run call-sync-fn install_prek_hooks
+    [[ "$status" -eq 7 ]]
+    [[ "$output" == *"Worktree-scoped hooks require Git 2.54 or later"* ]]
+    [[ "$output" == *"repository install failed"* ]]
+    [[ "$(cat "$PREK_CALLS_LOG")" == $'install\ninstall --scope repo' ]]
+}
+
+@test "prek hook install propagates unrelated failures without retry" {
+    mock_prek_install
+    export MOCK_PREK_MODE=unrelated
+    run call-sync-fn install_prek_hooks
+    [[ "$status" -eq 3 ]]
+    [[ "$output" == *"unrelated install error"* ]]
+    [[ "$(cat "$PREK_CALLS_LOG")" == "install" ]]
 }
 
 assert_explicit_provider_package_handoff() {
@@ -286,6 +353,26 @@ MOCK
     assert_success
     [[ -z "$output" ]]
     [[ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]]
+}
+
+@test "direct .sync rejects unsupported arguments without creating state" {
+    cd "$FAKE_DOTFILES"
+    run bash "$SYNC_SCRIPT" --dry-run
+    assert_failure
+    assert_output_contains "Unsupported sync argument: --dry-run"
+    [ ! -e "$TEST_HOME/.local/state/dotfiles/last_sync" ]
+    [ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]
+    [ ! -e "$TEST_HOME/.dotfiles.bak" ]
+}
+
+@test "direct .sync help leaves state untouched" {
+    cd "$FAKE_DOTFILES"
+    run bash "$SYNC_SCRIPT" --help
+    assert_success
+    assert_output_contains "Usage:"
+    [ ! -e "$TEST_HOME/.local/state/dotfiles/last_sync" ]
+    [ ! -e "$TEST_HOME/.local/state/dotfiles/tilth-history.log" ]
+    [ ! -e "$TEST_HOME/.dotfiles.bak" ]
 }
 
 @test "tilth history: successful sync run appends one line" {

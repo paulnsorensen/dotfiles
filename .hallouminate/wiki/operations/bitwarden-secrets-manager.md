@@ -28,7 +28,7 @@ These are Secrets Manager **Secret** records, not Password Manager login items. 
 
 Enter and edit values in the web application so secret material never appears in process arguments.
 
-When a Secret is missing, `bin/vault-provision:148-166` falls back to a hidden prompt and then runs `bws secret create "$key" "$value" "$project_id"` — which places the value in `bws` process arguments, visible to anything that can read the process table. That fallback also requires a write-capable machine account. Creating all three records in the web application first avoids both.
+`bin/vault-provision` only reads existing Secrets. It stops before installation if a required value is missing, empty, or unreadable. Check the project and access token first. Create missing records in the web application, then rerun provisioning. The CLI creation command would expose a value in process arguments.
 
 ### Single-line values only
 
@@ -55,7 +55,7 @@ Never put `BWS_ACCESS_TOKEN` or any provider credential in `.env`, shell startup
 
 Create a Secrets Manager machine account, grant it access to this project, and issue an access token as documented in [[../sources/bitwarden-machine-accounts]] and [[../sources/bitwarden-access-tokens]].
 
-Grant **read** permission. The fetch path only lists secrets in the one configured project. Grant **read and write** only if you intend to use the missing-record fallback above; with all three records present, the runtime machine account stays read-only.
+Grant **read** permission on this project. The machine account does not need write access for provisioning or rotation.
 
 ## Linux access-token boundary
 
@@ -93,7 +93,7 @@ Revoking or expiring the BWS token blocks later Bitwarden fetches. It does not r
 
 ## What provisioning installs
 
-`bin/vault-provision` writes each value to `/etc/dotfiles/agent-secret/credentials/<consumer>.credential`, root-owned mode `0600` (`bin/vault-provision:255-263`). It snapshots the selected Node runtime into a root-owned non-writable tree and pins exact MCP package versions (`bin/vault-provision:90-133,292-297`), then records non-secret provider provenance in `/etc/dotfiles/agent-secret/provider.json` (`bin/vault-provision:301-303`).
+`bin/vault-provision` writes each value to `/etc/dotfiles/agent-secret/credentials/<consumer>.credential`, root-owned mode `0600`. It snapshots the selected Node runtime into a root-owned non-writable tree and pins exact MCP package versions. It records non-secret provider provenance in `/etc/dotfiles/agent-secret/provider.json`.
 
 `tests/vault-provision.bats:56-129` locks the credential modes, the absence of credential values in policy files, the pinned upstream argv, the per-consumer tool ceilings, and the provenance record.
 
@@ -114,8 +114,8 @@ If the provider cannot keep two keys active, steps 1–5 become a brief non-over
 
 `bws project list --output table` is safe for confirming project access because it does not print secret values. Run it only inside the temporary privileged token session. Avoid printing `bws secret list` output to a terminal: documented object output contains secret values. See [[../sources/bitwarden-secrets-manager-cli]].
 
-Provisioning fails before installing anything when the provider is unresolved (`bin/vault-provision:60-64`), and `bin/lib/vault.sh:196-208` names the exact cause — missing `bws`, unset `BWS_PROJECT_ID`, or an empty token. A missing Secret reports `Bitwarden secret '<KEY>' is missing` at `bin/lib/vault.sh:339-342`.
+When the provider is unavailable, check `bws`, `BWS_PROJECT_ID`, and the operator's access token. If `vault-provision` cannot read a key, verify that the record belongs to the selected project and that the machine account can read it. The diagnostic names the key, not its value.
 
 After a successful provision, test the changed consumer rather than inspecting its credential file. Agents should receive MCP results, never raw secret values.
 
-_Source: Bitwarden official documentation and the PR #616 broker implementation as of `b09e39c` · Updated: 2026-08-09 · Supersedes: ad hoc `.env` credential export and undocumented key-rotation procedure_
+_Source: Bitwarden documentation, `bin/vault-provision` and `tests/vault-provision.bats` · Updated: 2026-12-11 · Supersedes: the missing-record prompt and write-capable account fallback_

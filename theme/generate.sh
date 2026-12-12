@@ -696,7 +696,7 @@ T3_EXTRA_SCHEMES="chocolate-donut-2"
 source "$SCRIPT_DIR/lib-t3.sh"
 
 generate_t3_theme() {
-  local out_dir="$REPO_DIR/chezmoi/dot_t3/userdata/themes"
+  local out_dir="$REPO_DIR/chezmoi/dot_t3/private_userdata/themes"
   mkdir -p "$out_dir"
 
   write_t3_theme "$out_dir/dotfiles-theme.json"

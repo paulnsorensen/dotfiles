@@ -40,6 +40,7 @@ stub_upgrade_dotfiles() {
     local stub_dir="$1"
     mkdir -p "$stub_dir/packages" "$stub_dir/bin" "$stub_dir/chezmoi/lib" "$stub_dir/skills"
     cp "$DOTFILES_DIR/bin/dots" "$stub_dir/bin/dots"
+    cp "$DOTFILES_DIR/.sync-lib.sh" "$stub_dir/.sync-lib.sh"
     : > "$stub_dir/skills/_registry.yaml"
     cat > "$stub_dir/.sync" <<'STUB'
 #!/bin/bash
@@ -162,13 +163,15 @@ STUB
     [[ "$settle_line" -lt "$sync_line" ]]
 }
 
-@test "dots sync --dry-run does not settle the mise pin PR" {
+@test "dots sync --dry-run fails before settling the mise pin PR" {
     local stub_dir="$TEST_HOME/stub-dotfiles"
     stub_upgrade_dotfiles "$stub_dir"
     stub_pin_settle "$stub_dir"
     PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" sync --dry-run
-    assert_success
+    assert_failure
+    assert_output_contains "Unsupported sync argument: --dry-run"
     assert_output_not_contains "stub-settle"
+    assert_output_not_contains "stub-dotsync"
 }
 
 @test "dots sync still runs .sync when the settle step fails" {
@@ -223,20 +226,49 @@ stub_bin_doctor() {
     assert_output_contains "cleanup"
 }
 
-@test "dots sync --dry-run skips the cleanup" {
+@test "dots sync --dry-run fails before cleanup" {
     local stub_dir="$TEST_HOME/stub-dotfiles"
     stub_upgrade_dotfiles "$stub_dir"
     stub_bin_doctor "$stub_dir"
     PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" sync --dry-run
-    assert_success
+    assert_failure
     assert_output_not_contains "stub-bin-doctor"
+    assert_output_not_contains "stub-dotsync"
 }
 
-@test "dots sync --dry-run skips the skill refresh" {
+@test "dots sync --dry-run fails before skill refresh" {
     local stub_dir="$TEST_HOME/stub-dotfiles"
     stub_upgrade_dotfiles "$stub_dir"
     PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" sync --dry-run
+    assert_failure
+    assert_output_not_contains "stub-skill-sync"
+    assert_output_not_contains "stub-dotsync"
+}
+
+@test "dots sync, up, and update reject unsupported arguments before work" {
+    local stub_dir="$TEST_HOME/stub-dotfiles" command arg
+    stub_upgrade_dotfiles "$stub_dir"
+    stub_pin_settle "$stub_dir"
+    for command in sync up update; do
+        for arg in --dry-run unexpected; do
+            PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" "$command" "$arg"
+            assert_failure
+            assert_output_contains "Unsupported sync argument: $arg"
+            assert_output_not_contains "stub-git"
+            assert_output_not_contains "stub-settle"
+            assert_output_not_contains "stub-dotsync"
+            assert_output_not_contains "stub-skill-sync"
+        done
+    done
+}
+
+@test "dots up help is informational before git pull" {
+    local stub_dir="$TEST_HOME/stub-dotfiles"
+    stub_upgrade_dotfiles "$stub_dir"
+    PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" up --help
     assert_success
+    assert_output_contains "stub-dotsync args=--help"
+    assert_output_not_contains "stub-git"
     assert_output_not_contains "stub-skill-sync"
 }
 
@@ -328,6 +360,7 @@ STUB
     create_mock_repo "$stub_dir"
     mkdir -p "$stub_dir/bin"
     cp "$DOTFILES_DIR/bin/dots" "$stub_dir/bin/dots"
+    cp "$DOTFILES_DIR/.sync-lib.sh" "$stub_dir/.sync-lib.sh"
 
     DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" u 2>&1
     assert_success
@@ -368,6 +401,7 @@ STUB
     local stub_dir="$TEST_HOME/sync-dotfiles"
     mkdir -p "$stub_dir/bin" "$stub_dir/chezmoi/lib" "$stub_dir/skills"
     cp "$DOTFILES_DIR/bin/dots" "$stub_dir/bin/dots"
+    cp "$DOTFILES_DIR/.sync-lib.sh" "$stub_dir/.sync-lib.sh"
     : > "$stub_dir/skills/_registry.yaml"
     cat > "$stub_dir/.sync" <<'STUB'
 #!/bin/bash
@@ -476,4 +510,16 @@ stub_claude_gate() {
     assert_success
     assert_output_contains "default=true"
     assert_output_contains "optout=false"
+}
+
+@test "sync parser leaves inherited settings alone for help" {
+    source "$REAL_DOTFILES_DIR/.sync-lib.sh"
+    DOTFILES_DEV=false
+    UPGRADE_MODE=false
+    FORCE_PACKAGES=false
+    parse_sync_args dev refresh --help
+    [[ "$SYNC_HELP" == true ]]
+    [[ "$DOTFILES_DEV" == false ]]
+    [[ "$UPGRADE_MODE" == false ]]
+    [[ "$FORCE_PACKAGES" == false ]]
 }

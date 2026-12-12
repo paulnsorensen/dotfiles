@@ -53,11 +53,11 @@ record_sync_time() {
 
 # Main sync function
 run_sync() {
+    parse_sync_args "$@" || return $?
     record_sync_time
     # A sync that fails or aborts can still install a new tilth build.
     # So record the installed build when the script exits, on every path.
     trap record_tilth_history EXIT
-    parse_sync_args "$@"
 
     # Export the package-policy decision before packages/sync.sh runs. Explicit
     # provider intent wins; auto preserves the no-package-churn op-presence rule.
@@ -176,11 +176,9 @@ show_help() {
 
 ########## Main
 
-case "${1:-sync}" in
-    help|--help|-h)
-        show_help
-        ;;
-    *)
-        run_sync "$@"
-        ;;
-esac
+validate_sync_args "$@"
+if [[ "$SYNC_HELP" == true ]]; then
+    show_help
+else
+    run_sync "$@"
+fi
