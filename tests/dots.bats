@@ -40,10 +40,13 @@ stub_upgrade_dotfiles() {
     local stub_dir="$1"
     mkdir -p "$stub_dir/packages" "$stub_dir/bin" "$stub_dir/chezmoi/lib" "$stub_dir/skills"
     cp "$DOTFILES_DIR/bin/dots" "$stub_dir/bin/dots"
+    cp "$DOTFILES_DIR/.sync-lib.sh" "$stub_dir/"
     : > "$stub_dir/skills/_registry.yaml"
     cat > "$stub_dir/.sync" <<'STUB'
 #!/bin/bash
 echo "stub-dotsync args=$*"
+source "$(dirname "$0")/.sync-lib.sh"
+parse_sync_args "$@"
 bash "$(dirname "$0")/packages/sync.sh"
 STUB
     cat > "$stub_dir/packages/sync.sh" <<'STUB'
@@ -101,7 +104,7 @@ stub_real_pin_library() {
     PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" up --no-upgrade
     assert_success
     assert_output_contains "stub-dotsync args=--no-upgrade"
-    assert_output_contains "stub-sync UPGRADE_MODE=true"
+    assert_output_contains "stub-sync UPGRADE_MODE=false"
 }
 
 @test "dots up shorthand uses the same pull, sync, and skill-refresh flow" {

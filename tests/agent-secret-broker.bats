@@ -91,10 +91,6 @@ proxy_call() {
     printf '%s\n' "$1" | "$PROXY" --socket "$SOCKET"
 }
 
-pending_nonce() {
-    python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["pending"][0]["nonce"])'
-}
-
 @test "initialize, tools/list filtering, and allowed read never return the credential" {
     run proxy_call '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
     assert_success

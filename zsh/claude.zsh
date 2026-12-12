@@ -192,7 +192,6 @@ copilot() {
 # ═══════════════════════════════════════════════════════════════════
 # MCP Management (thin wrappers around native commands)
 # ═══════════════════════════════════════════════════════════════════
-CLAUDE_DOTFILES="$DOTFILES_DIR/claude"
 AGENTS_DOTFILES="$DOTFILES_DIR/agents"
 
 # base-sync is RETIRED (spec: chezmoi-authoritative-claude, decision E1/A2).

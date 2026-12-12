@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
-import tomllib
 from agent_profile import cli, overlay
 from agent_profile import fetch as overlay_fetch
 from agent_profile.discover import find_profile_dir
@@ -173,47 +173,21 @@ def test_isolated_launch_unsupported_harness_rejected(env, capsys):
     assert "unsupported" in capsys.readouterr().err.lower()
 
 
-def test_isolated_without_system_prompt_omits_flag(env, monkeypatch):
+def test_bare_profile_keeps_isolation_without_optional_flags(env, monkeypatch):
     write_profile(
         env.profiles,
         "bare",
-        "name: bare\nisolated: true\n"
-        "mcps:\n  - name: tilth\n    command: tilth\n",
+        "name: bare\nisolated: true\nmcps:\n  - name: tilth\n    command: tilth\n",
     )
     rec = _capture_exec(monkeypatch)
     with pytest.raises(SystemExit):
         cli.main(["launch", "claude", "bare", "--target", str(env.target)])
-    assert "--append-system-prompt-file" not in rec["args"]
-
-
-def test_isolated_without_tools_omits_flag(env, monkeypatch):
-    write_profile(
-        env.profiles,
-        "bare",
-        "name: bare\nisolated: true\n"
-        "mcps:\n  - name: tilth\n    command: tilth\n",
-    )
-    rec = _capture_exec(monkeypatch)
-    with pytest.raises(SystemExit):
-        cli.main(["launch", "claude", "bare", "--target", str(env.target)])
-    assert "--tools" not in rec["args"]
-
-
-def test_isolated_without_deny_omits_settings(env, monkeypatch):
-    write_profile(
-        env.profiles,
-        "bare",
-        "name: bare\nisolated: true\n"
-        "mcps:\n  - name: tilth\n    command: tilth\n",
-    )
-    rec = _capture_exec(monkeypatch)
-    with pytest.raises(SystemExit):
-        cli.main(["launch", "claude", "bare", "--target", str(env.target)])
-    # no permissions_deny => no generated --settings
-    assert "--settings" not in rec["args"]
-    # but a closed MCP world still applies
-    assert "--strict-mcp-config" in rec["args"]
-    assert "--setting-sources" in rec["args"]
+    args = rec["args"]
+    assert "--append-system-prompt-file" not in args
+    assert "--tools" not in args
+    assert "--settings" not in args
+    assert "--strict-mcp-config" in args
+    assert "--setting-sources" in args
 
 
 def test_isolated_permissions_allow_restored_in_settings(env, monkeypatch):

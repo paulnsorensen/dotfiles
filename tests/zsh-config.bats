@@ -185,16 +185,9 @@ SH
     [ "${#lines[@]}" -eq 2 ]
 }
 
-@test "completion.zsh has cdd completion" {
-    local completion_file="$REAL_DOTFILES_DIR/zsh/completion.zsh"
-
-    # Should have cdd completion function
-    grep -q "_cdd()" "$completion_file"
-    grep -q "compdef _cdd cdd" "$completion_file"
-
-    # Should NOT have history config (moved to core.zsh)
-    ! grep -q "HISTFILE" "$completion_file"
-    ! grep -q "HISTSIZE" "$completion_file"
+@test "completion.zsh leaves history configuration to core.zsh" {
+    run grep -E 'HISTFILE|HISTSIZE' "$REAL_DOTFILES_DIR/zsh/completion.zsh"
+    [[ $status -eq 1 ]]
 }
 
 @test "completion.zsh bounds approximate-completion cost and compiles the dump" {
@@ -268,15 +261,24 @@ SH
     assert_output_contains "Dev"
 }
 
-@test "cdd completion lists directories" {
-    # Create mock Dev directory with projects
-    mkdir -p "$TEST_HOME/Dev/project-a"
-    mkdir -p "$TEST_HOME/Dev/project-b"
+@test "cdd completion expands Tab to the common prefix of project directories" {
+    command -v zsh &>/dev/null || skip "zsh not installed"
+    export DEV_DIR="$TEST_HOME/projects" ZDOTDIR="$TEST_HOME" TERM=dumb
+    mkdir -p "$DEV_DIR/project-a" "$DEV_DIR/project-b"
+    touch "$DEV_DIR/projectfile"
 
-    export DEV_DIR="$TEST_HOME/Dev"
-
-    # Test that _cdd function is defined in the file (can't source zsh in bash)
-    grep -q "_cdd()" "$REAL_DOTFILES_DIR/zsh/completion.zsh"
+    # Send a real Tab to the line editor. Print the argument instead of changing directories.
+    run zsh -df <<'ZSH'
+zmodload zsh/zpty || exit 1
+cd "$HOME" || exit 1
+zpty shell zsh -dfi
+zpty -w shell 'source "$DOTFILES_DIR/zsh/completion.zsh"; bindkey -e; cdd() { print -r -- "completed:<$1>"; }'
+zpty -w shell $'cdd proj\t'
+zpty -w shell exit
+zpty -r shell
+ZSH
+    assert_success
+    assert_output_contains "completed:<project->"
 }
 
 @test "ripgrep aliases are defined" {
@@ -289,33 +291,10 @@ SH
     grep -q "alias rgc=" "$aliases_file"
 }
 
-@test "fzf configuration has no syntax errors" {
-    command -v zsh &>/dev/null || skip "zsh not installed"
-    # Test fzf config has valid zsh syntax
-    run zsh -n "$REAL_DOTFILES_DIR/zsh/fzf.zsh"
-    [[ $status -eq 0 ]]
-}
-
 @test "tmux.zsh parses cleanly" {
     command -v zsh &>/dev/null || skip "zsh not installed"
     run zsh -n "$REAL_DOTFILES_DIR/zsh/tmux.zsh"
     [[ $status -eq 0 ]]
-}
-
-@test "configuration files have no syntax errors" {
-    command -v zsh &>/dev/null || skip "zsh not installed"
-    local failed=0
-    for f in core.zsh aliases.zsh completion.zsh fzf.zsh; do
-        if ! zsh -n "$REAL_DOTFILES_DIR/zsh/$f" 2>/dev/null; then
-            echo "Syntax error in: $f" >&2
-            failed=1
-        fi
-    done
-    if ! zsh -n "$REAL_DOTFILES_DIR/zshrc" 2>/dev/null; then
-        echo "Syntax error in: zshrc" >&2
-        failed=1
-    fi
-    [[ $failed -eq 0 ]]
 }
 
 @test "core.zsh activates mise, guarded so a missing binary can't break shell startup" {

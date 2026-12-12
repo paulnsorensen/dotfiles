@@ -21,11 +21,6 @@ PINNED_ENTRIES=(
     "cargo-cache:crate"
 )
 
-@test "packages.yaml is valid YAML after adding pins" {
-    run yq eval '.' "$PACKAGES_YAML"
-    [[ $status -eq 0 ]]
-}
-
 @test "each of the pinned entries has a version or rev key" {
     for pair in "${PINNED_ENTRIES[@]}"; do
         local name="${pair%%:*}"

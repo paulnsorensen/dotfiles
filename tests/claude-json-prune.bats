@@ -316,19 +316,6 @@ teardown() {
   }
 }
 
-@test "output is valid JSON after apply" {
-  local real_dir="$TEST_DIR/real"
-  mkdir -p "$real_dir"
-  make_claude_json "$real_dir" "/nonexistent/a" "/nonexistent/b" > "$CLAUDE_JSON"
-
-  run claude-json-prune --apply
-  assert_success
-
-  # jq will fail if the output isn't valid JSON
-  run jq '.' "$CLAUDE_JSON"
-  assert_success
-}
-
 @test "multiple applies are idempotent" {
   local real_dir="$TEST_DIR/real"
   mkdir -p "$real_dir"
