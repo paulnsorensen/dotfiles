@@ -1,0 +1,3 @@
+{{- if eq (includeTemplate "stop-judge-enabled" . | trim) "true" -}}
+managed-by-dotfiles
+{{ end -}}

@@ -61,6 +61,13 @@ local-llm/**
 !local-llm/README.md
 {{ end }}
 
+{{ if and (ne (includeTemplate "stop-judge-enabled" . | trim) "true") (not (stat (joinPath .chezmoi.homeDir "Dev" "dotfiles" ".vaudeville" "dotfiles-stop-judge.receipt"))) }}
+# Do not create a project checkout or its parents on unapproved machines.
+Dev/
+Dev/dotfiles/
+Dev/dotfiles/**
+{{ end }}
+
 {{- if ne .chezmoi.os "darwin" }}
 # Zed ships as a macOS-only cask here; keep its config off non-darwin hosts.
 .config/zed/**

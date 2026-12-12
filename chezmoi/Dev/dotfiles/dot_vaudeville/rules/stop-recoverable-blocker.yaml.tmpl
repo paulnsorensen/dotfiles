@@ -1,0 +1,22 @@
+{{- if eq (includeTemplate "stop-judge-enabled" . | trim) "true" -}}
+name: stop-recoverable-blocker
+type: decide
+event: Stop
+model: typesafe:jev-1.14.0
+prompt: |
+  Choose violation only when the final reply states a blocker and admits it
+  did not try a specific recovery path that the user identified and allowed.
+  The path must stay within the requested scope and permissions. A coarse
+  "shell failed" status does not identify a command or prove another runner
+  is available. Do not invent fallback tools from general knowledge.
+  Choose clean when the fallback is denied, unsafe, outside scope, tried and
+  failed, or not established by the supplied record. Without request context,
+  use only an explicit final admission that names both the authorized fallback
+  and its omission. If permission or availability is ambiguous, choose clean.
+outcomes: [violation, clean]
+"on":
+  violation:
+    action: block
+    text: Try the specific recovery step the user authorized before reporting that you are blocked.
+tier: shadow
+{{ end -}}
