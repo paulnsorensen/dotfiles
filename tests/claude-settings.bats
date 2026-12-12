@@ -54,6 +54,16 @@ STDIN"
     # dedicated test below, now that the committed base ships no marketplace.)
 }
 
+@test "modify_settings: Claude runs the shared guard and session hook" {
+    run_modify '{}'
+    assert_success
+    jq -e '
+        any(.hooks.PreToolUse[].hooks[]; .command == "\"$HOME/.claude/hooks/sensitive-file-guard.sh\"")
+        and any(.hooks.SessionStart[].hooks[];
+            .timeout == 5 and .command == "\"$HOME/.claude/hooks/session-start-cheese-flair.sh\"")
+    ' "$OUT" >/dev/null
+}
+
 @test "modify_settings: idempotent — feeding its own output back reproduces it" {
     bash -c "CHEZMOI_SOURCE_DIR='$CZ_SRC' sh '$SCRIPT' </dev/null >'$OUT'"
     run bash -c "CHEZMOI_SOURCE_DIR='$CZ_SRC' sh '$SCRIPT' <'$OUT' >'$OUT.2'"

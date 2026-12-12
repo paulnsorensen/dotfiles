@@ -1,12 +1,9 @@
 # Hook Registry — Source of truth for harness-agnostic coding-agent hooks.
-# Run `hook-sync` (or `dots sync`) to apply this to every installed harness.
+# Run `dots sync` to deploy the selected hooks.
 #
 # Per-entry fields:
 #   event          — one of SessionStart, UserPromptSubmit, PreToolUse,
-#                    PostToolUse, Stop, SubagentStop, PermissionRequest. The active set
-#                    lives in HOOK_EVENTS_VALID inside lib.sh;
-#                    hook_filter_for_harness fails loud on anything else
-#                    (catches typos like "evnt: PostToolUse").
+#                    PostToolUse, Stop, SubagentStop, or PermissionRequest.
 #                    PermissionRequest is claude-only — codex never fires it.
 #   script         — repo-relative path to the hook script (deployed per
 #                    harness into $HOME/.<harness>/hooks/<basename>).
@@ -17,24 +14,13 @@
 #   shared_assets  — optional list of repo-relative paths to data files the
 #                    hook script reads at runtime (libs, banks, …). Each
 #                    asset path must live under agents/<subdir>/<file> and
-#                    is deployed to $HOME/.<harness>/<subdir>/<file>. The
-#                    chezmoi installer derives its copy list from this
-#                    field, so adding a new hook is purely a registry edit.
+#                    is deployed to $HOME/.<harness>/<subdir>/<file>.
+#                    Claude's settings come from chezmoi/.chezmoidata/claude.yaml.
 #   harnesses      — list of harness names to install into;
 #                    default: [claude, codex]
-#   matcher        — event-dependent. The (event, harness) pairs that
-#                    actually write a matcher field into the outer block
-#                    are encoded in _hook_event_uses_matcher (lib.sh):
-#                      SessionStart   — codex only (source regex:
-#                                        startup|resume|clear). Claude
-#                                        ignores; matcher is dropped on
-#                                        write.
-#                      PreToolUse,    — both harnesses (tool-name regex).
-#                      PostToolUse
-#                      UserPromptSubmit, Stop — neither harness writes
-#                                        matcher; the field is dropped on
-#                                        write but kept in the registry
-#                                        for documentation if set.
+#   matcher        — Codex uses a source regex for SessionStart (e.g.
+#                    startup|resume). Claude omits it. Both harnesses
+#                    use tool-name regexes for PreToolUse and PostToolUse.
 #   timeout        — seconds (verified against
 #                    developers.openai.com/codex/hooks → "timeout is in
 #                    seconds"; Claude uses the same unit)

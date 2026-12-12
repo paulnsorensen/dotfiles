@@ -66,10 +66,8 @@ _MCP_DEFAULT = ("claude", "codex")
 _HOOK_DEFAULT = ("claude",)
 
 # Events for which Claude writes a `matcher` field into the outer hook block
-# (a tool-name regex). Mirrors `_hook_event_uses_matcher` for claude in
-# agents/hooks/lib.sh — keep the two in sync. For any other event (e.g. a
-# SessionStart entry carrying a codex-only source matcher) Claude ignores the
-# matcher, so it is dropped on write rather than emitted as a dead field.
+# (a tool-name regex). Claude ignores matchers on other events, including
+# the Codex source matcher for SessionStart, so omit them on write.
 _CLAUDE_MATCHER_EVENTS = frozenset({"PreToolUse", "PostToolUse"})
 
 # Name of the directory marketplace that backs the rendered plugin tree.

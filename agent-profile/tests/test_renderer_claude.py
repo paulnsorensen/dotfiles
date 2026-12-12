@@ -598,9 +598,7 @@ hooks:
 def test_hook_matcher_dropped_for_non_matcher_event(env):
     """A SessionStart entry carrying a matcher (the codex-only source regex,
     e.g. cheese-flair's "startup|resume") must render WITHOUT a matcher on the
-    Claude side — Claude only consumes matchers for PreToolUse/PostToolUse.
-    Locks parity with `_hook_event_uses_matcher` in agents/hooks/lib.sh so the
-    live `ap` render path doesn't leak a dead matcher field Claude ignores."""
+    Claude side — Claude only consumes matchers for PreToolUse/PostToolUse."""
     yaml_text = """\
 name: matcherhook
 description: SessionStart hook that carries a (codex-only) matcher
