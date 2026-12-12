@@ -228,8 +228,9 @@ EXPECTED
 
 @test "repo: every built-in shadow compacts at the registry's window" {
     local shadow window
-    window=$(yq -r '[.agents[].autoCompactWindow] | unique | .[]' "$REAL_DOTFILES_DIR/agents/registry.yaml")
-    [ "$window" = "150000" ]
+    # Shadows inherit the main model, so they follow the non-Haiku window.
+    window=$(yq -r '[.agents[] | select(.models.claude != "haiku") | .autoCompactWindow] | unique | .[]' "$REAL_DOTFILES_DIR/agents/registry.yaml")
+    [ "$window" = "175000" ]
     for shadow in Explore Plan general-purpose; do
         [ -f "$REAL_DOTFILES_DIR/claude/agents/$shadow.md" ]
         [ "$(yq --front-matter=extract -r '.name' "$REAL_DOTFILES_DIR/claude/agents/$shadow.md")" = "$shadow" ]

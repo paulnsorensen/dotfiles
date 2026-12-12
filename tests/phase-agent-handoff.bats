@@ -69,13 +69,17 @@ block_sha() {
 @test "phase-agent compaction windows are owned by the registry and role bodies" {
     local registry="$AGENTS_DIR/registry.yaml"
 
-    # Every registry agent compacts at 150k; no agent keeps a turn cap.
-    [[ "$(yq -r '[.agents[].autoCompactWindow] | unique | join(",")' "$registry")" == "150000" ]]
+    # Haiku agents compact at 150k, every other agent at 175k; no agent keeps a turn cap.
+    [[ "$(yq -r '[.agents[] | select(.models.claude == "haiku") | .autoCompactWindow] | unique | join(",")' "$registry")" == "150000" ]]
+    [[ "$(yq -r '[.agents[] | select(.models.claude != "haiku") | .autoCompactWindow] | unique | join(",")' "$registry")" == "175000" ]]
     [[ "$(yq -r '[.agents[] | select(has("maxTurns"))] | length' "$registry")" == "0" ]]
     run grep -Fq 'The registry'"'"'s `.agents.reviewer.autoCompactWindow` sets the context size' "$AGENTS_DIR/agent_definitions/reviewer.md"
     assert_success
-    run grep -Fq 'compacts your context at the registry'"'"'s `autoCompactWindow` (150k tokens)' "$AGENTS_DIR/agent_definitions/coder.md"
+    run grep -Fq 'compacts your context at the registry'"'"'s `.agents.coder.autoCompactWindow`' "$AGENTS_DIR/agent_definitions/coder.md"
     assert_success
+    # The registry owns the number; the role body must not repeat it.
+    run grep -Eq '(150|175)(k|000)' "$AGENTS_DIR/agent_definitions/coder.md"
+    assert_failure
     run grep -Fq 'maxTurns' "$AGENTS_DIR/agent_definitions/coder.md"
     assert_failure
 }
@@ -157,7 +161,7 @@ block_sha() {
 
     # Pinned at default / medium: Claude sonnet, Codex Sol, OMP @balanced.
     [[ "$(yq -r '.agents.taste-tester.models.claude' "$registry")" == sonnet ]]
-    [[ "$(yq -r '.agents.taste-tester.models.codex' "$registry")" == gpt-6-sol ]]
+    [[ "$(yq -r '.agents.taste-tester.models.codex' "$registry")" == gpt-6.2-sol ]]
     [[ "$(yq -r '.agents.taste-tester.effort' "$registry")" == medium ]]
     [[ "$(yq --front-matter=extract -r '.model' "$omp")" == '@balanced' ]]
     # Every harness selects it.
@@ -187,7 +191,7 @@ block_sha() {
     local gate='status: blocked: missing-contract — dispatch prompt has no `Judge mode: advise | verify` line'
 
     [[ "$(yq -r '.agents.judge.models.claude' "$registry")" == opus ]]
-    [[ "$(yq -r '.agents.judge.models.codex' "$registry")" == gpt-6-astra ]]
+    [[ "$(yq -r '.agents.judge.models.codex' "$registry")" == gpt-6.3-astra ]]
     [[ "$(yq -r '.agents.judge.effort' "$registry")" == high ]]
     [[ "$(yq --front-matter=extract -r '.model' "$omp")" == '@strong' ]]
     run yq -e '.claude.agents[] | select(. == "judge")' "$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/claude.yaml"

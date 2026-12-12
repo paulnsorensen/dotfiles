@@ -519,7 +519,8 @@ read into the agent context or modified by an automated tool.
 
 - For structure, use a checked-in template such as .env.example or .env.sample.
 - For a real value, ask the operator to run the action and return only a non-secret result.
-- If no compliant route works, ask the user for explicit approval before changing guard controls.`;
+- If no compliant route works, ask the user for explicit approval before changing guard controls.
+- If no user can answer, as in a sub-agent or an unattended run, report the block to the caller and finish the rest.`;
 }
 
 let stdin = '';

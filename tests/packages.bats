@@ -1478,28 +1478,28 @@ YAML
 # A real ELF is required to reproduce it: an interpreted script is only held
 # open for reading.
 @test "package sync converges omp while a running omp holds the live binary" {
-    local omp_path="$TEST_HOME/.local/bin/omp"
+    local omp_path="$TEST_HOME/.local/bin/omp" ready="$BATS_TEST_TMPDIR/holder-ready"
     mkdir -p "$TEST_HOME/.local/bin"
     cp "$(command -v bash)" "$omp_path"
-    # A trailing builtin stops bash exec-optimizing `-c` into sleep, which
-    # would release the binary and leave the busy window to a startup race.
-    # Detach all stdio: any inherited fd left open by the holder (or its
-    # forked sleep) keeps bats' output pipe alive and hangs the run.
-    "$omp_path" -c 'sleep 300; :' </dev/null >/dev/null 2>&1 &
-    local holder=$! waited=0
-    # Wait for the exec to land, else the install races past the busy window.
-    # A read-write open never truncates, so probing is safe.
-    until ! (exec 3<>"$omp_path") 2>/dev/null; do
-        kill -0 "$holder" 2>/dev/null && ((waited++ < 100)) ||
-            { kill "$holder" 2>/dev/null
-              echo "held omp binary never became busy" >&2
-              return 1; }
-        sleep 0.05
-    done
     write_test_yaml
 
-    run_sync
-    local sync_status="$status"
+    # The redirect creates an empty file before exec. Wait for the running
+    # copy to write to it so the probe cannot make that exec fail with ETXTBSY.
+    # The trailing builtin keeps bash from replacing itself with sleep.
+    "$omp_path" -c 'echo ready; sleep 300; :' </dev/null >"$ready" 2>/dev/null &
+    local holder=$! waited=0 sync_status=1
+    while [[ ! -s "$ready" ]] && kill -0 "$holder" 2>/dev/null && ((waited++ < 100)); do
+        sleep 0.05
+    done
+
+    if [[ ! -s "$ready" ]]; then
+        echo "omp holder did not start" >&2
+    elif (exec 3<>"$omp_path") 2>/dev/null; then
+        echo "running omp binary is writable" >&2
+    else
+        run_sync
+        sync_status="$status"
+    fi
     pkill -P "$holder" 2>/dev/null || true
     kill "$holder" 2>/dev/null || true
     wait "$holder" 2>/dev/null || true

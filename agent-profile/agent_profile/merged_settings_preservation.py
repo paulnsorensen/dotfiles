@@ -34,6 +34,7 @@ DISCONNECTED_GLOBAL_SETTINGS = frozenset(
     {
         ".claude/settings.json",
         ".codex/config.toml",
+        ".cursor/mcp.json",
         ".copilot/mcp-config.json",
     }
 )

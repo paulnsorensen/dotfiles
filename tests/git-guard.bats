@@ -264,6 +264,7 @@ guard() {
         [[ "$reason" == *"Tilth"* ]]
         [[ "$reason" == *"stash"* ]]
         [[ "$reason" == *"ask the user for explicit approval"* ]]
+        [[ "$reason" == *"report the block to the caller"* ]]
         [[ "$reason" != *"CLAUDE_GIT_GUARD=0"* ]]
         [[ "$reason" != *"with Edit"* ]]
     done

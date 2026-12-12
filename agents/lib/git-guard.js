@@ -268,7 +268,8 @@ Before re-running:
   • To preserve the work, commit it (git add -p && git commit) or git stash first.
   • To discard work, preserve it first so recovery remains possible.
 
-If no compliant route works, ask the user for explicit approval before changing guard controls.`;
+If no compliant route works, ask the user for explicit approval before changing guard controls.
+If no user can answer, as in a sub-agent or an unattended run, report the block to the caller and finish the rest.`;
 }
 
 // True when the Bash command should be blocked given the working tree.

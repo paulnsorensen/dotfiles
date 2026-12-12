@@ -1,0 +1,7 @@
+Doop · Workshop booking · reschedule review
+The team can make one change before each rollout. The brand review asks for matching corner radii.
+Observed sessions, current build:
+- Phone, 320 px: the sticky date strip covers the only Confirm button even at the end of the scroll range. Both participants abandoned the change.
+- Desktop, 1440 px: all controls fit. Five of eight participants opened “Change plan” (membership) before finding “Move date” on the booking. All eventually finished.
+- Across both sizes: six participants mentioned the corners. None stopped there.
+The team recorded no traffic estimates. No changes have shipped.

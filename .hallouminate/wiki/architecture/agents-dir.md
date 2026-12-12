@@ -87,8 +87,8 @@ The September 28, 2026 policy replaces Terra with Sol and promotes the high tier
 
 | Tier | Claude | Codex | OMP alias |
 |---|---|---|---|
-| `powerful` | `opus` | `gpt-6-astra` | `@strong` |
-| `default` | `sonnet` | `gpt-6-sol` | `@balanced` |
+| `powerful` | `opus` | `gpt-6.3-astra` | `@strong` |
+| `default` | `sonnet` | `gpt-6.2-sol` | `@balanced` |
 | `cheap` | `haiku` | `gpt-6-luna` | `@fast` |
 
 Coder, explorer, researcher, generalist, ghostbuster, and taste-tester use Sol on Codex.
@@ -167,6 +167,18 @@ These decisions hold:
 - The scaffold writes `AGENTS.md` and no `CLAUDE.md`. Reason: Claude Code reads `AGENTS.md` when no `CLAUDE.md` exists, so one file serves every harness. An existing `CLAUDE.md` imports `@AGENTS.md`. User decision, PR #1222.[^python-scaffold]
 
 [^python-scaffold]: `skills/python-scaffold/SKILL.md`; `skills/python-scaffold/references/decisions.md`; `tests/python-scaffold.bats`.
+
+#### Doop design-system evaluation cases
+
+The Doop design-system skill pairs two tasks that use the same facts but require different design decisions.[^doop-cases]
+For example, a traveler needs the next usable departure. A dispatcher needs to compare platform changes.
+Keep both tasks in one `skillz` family so their shared fixture cannot appear in both training and evaluation.
+Check the assignments with `skillz-experiment.pyz plan --target skills/doop-design-system --edit prose` after adding a family.
+A new split can reuse previously scored cases. It does not make them unseen.
+
+[^doop-cases]: `skills/doop-design-system/SKILL.md:43`; `skills/doop-design-system/evals/evals.json:309`; `skills/doop-design-system/evals/files/hierarchy.txt:1`.
+
+*Source: Doop skill case design and local skillz plan · Updated: 2026-12-12 · Supersedes: none*
 
 #### Python BDD standard (2026-10-10)
 
