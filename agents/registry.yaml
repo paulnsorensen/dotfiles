@@ -45,7 +45,7 @@ agents:
     description: Forensic examination of expired cheese — finds code that's gone off, specs pointing at empty shelves, and curds that never set. Dead code detector + spec cross-referencer. Categorizes findings as DEAD, ZOMBIE, GHOST, or DORMANT with severity-tier scoring. Read-only — never modifies code. Returns a categorized findings digest (~2 KB). Dispatched by the /ghostbuster skill; referenced by /nih-audit and /steel-thread.
     models:
       claude: sonnet
-      codex: gpt-6-sol
+      codex: gpt-6.2-sol
       opencode: gpt-6.1-sol
       cursor: auto
     effort: medium
@@ -179,7 +179,7 @@ agents:
       Mutable tool access means permission_enforcement: prompt-only and degraded: true for no-write requests, not OS enforcement; never modifies source or the parent canonical report. Models the easy-cheese explore phase. Use it when orientation needs reads across many files whose contents the parent does not need to keep — blast-radius scoping, broad "find me X" sweeps, or independent questions to run in parallel. For a lookup that takes a handful of tool calls, search directly.
     models:
       claude: sonnet
-      codex: gpt-6-sol
+      codex: gpt-6.2-sol
       opencode: gpt-6.1-sol
     disallowedTools:
     - Edit
@@ -199,7 +199,7 @@ agents:
     description: External-research agent. Answers questions outside the codebase — library/API docs, current web facts, version/changelog checks, best-practice comparisons, GitHub examples — via Context7, Tavily, web fetch, and gh, then writes a durable cited research slug under .cheese/research/. Read-only against code. Returns a condensed claim-level digest (the heavy fetch bodies stay on disk, out of the parent's context). Models the easy-cheese research phase. Use it when a decision needs current external sources and the fetches would be large, or when several research questions can run in parallel. For one known documentation page, fetch it directly.
     models:
       claude: sonnet
-      codex: gpt-6-sol
+      codex: gpt-6.2-sol
       opencode: gpt-6.1-sol
     # briesearch is preloaded rather than reached through the Skill tool: the
     # tool costs 11,355 tokens (it injects the whole skill listing) against
@@ -225,7 +225,7 @@ agents:
     # accepted for compatibility only.
     models:
       claude: opus
-      codex: gpt-6-astra
+      codex: gpt-6.3-astra
       opencode: gpt-6-astra
     disallowedTools:
     - Edit
@@ -247,7 +247,7 @@ agents:
     description: Fresh-context taste-tester. Runs the seven handoff lenses (Drift, Readability, Scope, Simplify, Production path, Wired callers, Locked decision) over one diff or draft against its contract and returns one pass/revise verdict per lens. Source-read-only — never fixes; never runs the ten-dimension /age review — dispatch `reviewer` for that. Models the easy-cheese `reviewer (taste-test)` role after /cook, /cure, and the /mold fork test. Two rounds per artifact; round 3 blocks.
     models:
       claude: sonnet
-      codex: gpt-6-sol
+      codex: gpt-6.2-sol
       opencode: gpt-6.1-sol
     disallowedTools:
     - Edit
@@ -271,7 +271,7 @@ agents:
       Read-only judge for Workflow scripts. `Judge mode: advise` approves, revises, or stops an approach before implementation and before done. `Judge mode: verify` independently runs one acceptance criterion's check, or a list of checks with one verdict per check id, against a named worktree. Never edits. Do NOT use for code review (use `reviewer`) or taste-tests (use `taste-tester`).
     models:
       claude: opus
-      codex: gpt-6-astra
+      codex: gpt-6.3-astra
       opencode: gpt-6-astra
     tools:
     - Bash
@@ -336,7 +336,7 @@ agents:
     description: TDD-disciplined implementer. Takes an approved spec or unambiguous task and drives the contract → cut → implement → taste-test loop through tilth MCP tools. Runs the project's test/lint/build gates and applies review fixes. Models the easy-cheese code phase (/cook, /press, /cure). Mutates the tree exclusively through tilth_write — the one phase agent that changes code. Use it when a workflow dispatches a code phase (/cook, /press, /cure), or for a sizeable change that can run in parallel with other work. Make a focused edit directly.
     models:
       claude: sonnet
-      codex: gpt-6-sol
+      codex: gpt-6.2-sol
       opencode: gpt-6.1-sol
     tools:
     - Bash
@@ -363,7 +363,7 @@ agents:
     description: General-purpose catch-all for an open-ended, multi-step task that does not fit a specialist phase agent — mixed research, code reading, and synthesis in one dispatch. The tilth-routed stand-in for the built-in general-purpose agent. Prefer a specialist when the task is cleanly one shape — explorer for "where/how/what" code questions, researcher for external/library/web facts, reviewer for checking a diff before it lands, coder for writing or changing code. Use this only as the fallback when no single specialist owns the task. Routes file I/O through the tilth MCP tools.
     models:
       claude: sonnet
-      codex: gpt-6-sol
+      codex: gpt-6.2-sol
       opencode: gpt-6.1-sol
     disallowedTools:
     - Agent
