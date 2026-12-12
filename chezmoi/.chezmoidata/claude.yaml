@@ -362,6 +362,7 @@ claude:
     - claude-local
     - claude-workflows
     - de-slop
+    - doop-design-system
     - ghostbuster
     - git-hygiene
     - git-risk

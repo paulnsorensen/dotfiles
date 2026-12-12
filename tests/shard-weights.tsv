@@ -42,7 +42,6 @@ worktree-skill-scripts.bats	5.08
 worktree-lib.bats	4.87
 opencode-config.bats	4.86
 hooks-blockers.bats	4.78
-cursor-plugin.bats	4.35
 wt-check.bats	4.25
 interactive-system-diagram.bats	4.24
 land-recipes.bats	3.92

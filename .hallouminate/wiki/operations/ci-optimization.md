@@ -71,7 +71,7 @@ Thus, `skills/hill-climb/scripts/ratchet.py` becomes `exact_scripts/executable_r
 Byte tests must use encoded source names, not deployed target names.[^assembly]
 
 OMP and profile paths consume local skills through their own assembly paths.[^assembly]
-PR #965 adds local-tree installation for configured CLI harnesses, including Codex, Cursor, and Copilot.
+PR #965 adds local-tree installation for configured CLI harnesses, including Codex, Cursor, and Copilot (Cursor removed 2026-12-11).
 The installer uses the existing harness filters and excludes chezmoi-managed Claude targets during sync.
 Local skills install after external skills, so local definitions retain priority.[^local-deploy]
 

@@ -1,0 +1,7 @@
+Doop · Makerspace reservations
+Goal: “Make it faster to find a slot.”
+Returning members know their machine but can move their visit.
+Workshop leaders have a fixed session time and can use any suitable machine.
+The team has not measured the mix of these groups.
+A pin shows the palette and typography. The library has a time grid, a machine list and availability badges.
+The current design opens a machine before showing its times.

@@ -19,8 +19,8 @@ harnesses reach the closed world by *different mechanisms* but fit one
 :func:`build_isolated_launch` selects a per-harness builder from
 :data:`_ISOLATION_BUILDERS` and returns ``(flags, env)``;
 ``cli._launch_isolated`` injects ``env`` into ``os.environ`` then execs
-``harness + flags + exec_args`` identically for both. Cursor and Copilot
-have no runtime-isolation levers, so an isolated launch against them raises
+``harness + flags + exec_args`` identically for both. Copilot
+has no runtime-isolation levers, so an isolated launch against it raises
 :class:`IsolationError` on the dispatch miss.
 
 Per-harness caveats (also in AGENTS.md § Profile System):
@@ -570,7 +570,7 @@ def build_isolated_launch(
     """Build an isolated profile's ``(flags, env)`` for ``harness``.
 
     Selects the per-harness builder from :data:`_ISOLATION_BUILDERS`. A
-    harness with no builder (Cursor or Copilot) raises
+    harness with no builder (Copilot) raises
     :class:`IsolationError`; the caller lowers it to a clean ``CliError``."""
     builder = _ISOLATION_BUILDERS.get(harness)
     if builder is None:

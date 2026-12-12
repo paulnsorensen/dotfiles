@@ -473,8 +473,8 @@ no_permission_decision() { jq -e '.hookSpecificOutput | has("permissionDecision"
     local prof="$REAL_DOTFILES_DIR/profiles/_permissions/profile.yaml"
     run yq -e '.settings.permissions_allow[] | select(. == "Bash(tilth:*)")' "$prof"
     [ "$status" -ne 0 ]
-    # The profile also lowers onto Cursor and Copilot, which keep native file
-    # tools, so it carries no static deny for them.
+    # The profile also lowers onto Copilot, which keeps native file
+    # tools, so it carries no static deny for it.
     run yq -e '.settings.permissions_deny[] | select(. == "Grep" or . == "Glob" or . == "Bash(grep:*)")' "$prof"
     [ "$status" -ne 0 ]
     # the rg allow stays removed (a stray rg prompts rather than running unfiltered)

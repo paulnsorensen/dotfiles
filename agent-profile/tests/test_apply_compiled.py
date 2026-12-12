@@ -87,25 +87,25 @@ def test_apply_updates_existing_file_in_place(tmp_path):
 
 def test_apply_writes_to_each_target_resolved_root(tmp_path):
     home = tmp_path / "home"
-    cursor = tmp_path / "cursor"
+    codex = tmp_path / "codex"
     cache = tmp_path / "compiled"
     f_home = _fragment(cache, "home", "claude", ".claude/agents/r.md", "h\n")
-    f_cursor = _fragment(cache, "cursor", "cursor", ".cursor/agents/r.md", "c\n")
+    f_codex = _fragment(cache, "codex", "codex", ".codex/agents/r.md", "c\n")
     targets = [
         _target("home", home),
         _target(
-            "cursor",
-            cursor,
-            symbolic="$HOME/.cursor",
-            harnesses=("cursor",),
+            "codex",
+            codex,
+            symbolic="$HOME/.codex",
+            harnesses=("codex",),
         ),
     ]
-    mpath = _write_manifest(cache, _manifest(targets, [f_home, f_cursor]))
+    mpath = _write_manifest(cache, _manifest(targets, [f_home, f_codex]))
 
     apply_compiled.apply_compiled(mpath)
 
     assert (home / ".claude/agents/r.md").read_text() == "h\n"
-    assert (cursor / ".cursor/agents/r.md").read_text() == "c\n"
+    assert (codex / ".codex/agents/r.md").read_text() == "c\n"
 
 
 def test_apply_writes_state_beside_manifest_by_default(tmp_path):

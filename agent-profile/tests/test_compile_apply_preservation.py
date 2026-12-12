@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from agent_profile import apply_compiled, compile_command
 from agent_profile.compiled_types import ApplyState
 from agent_profile.renderers.registry import build_registry
@@ -46,11 +48,12 @@ def test_live_global_settings_stay_unmanaged_across_compile_then_apply(
     assert json.loads(settings.read_text()) == {"userOwnedKey": "keep-me"}
 
 
+@pytest.mark.parametrize("relative_path", [".claude/settings.json", ".cursor/mcp.json"])
 def test_apply_does_not_delete_disconnected_global_settings_from_prior_state(
-    tmp_path,
+    tmp_path, relative_path
 ):
     root = tmp_path / "home"
-    settings = root / ".claude" / "settings.json"
+    settings = root / relative_path
     settings.parent.mkdir(parents=True)
     settings.write_text('{"userOwnedKey": "keep-me"}\n')
 

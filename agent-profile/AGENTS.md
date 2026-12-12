@@ -1,7 +1,7 @@
 # AGENTS.md — `agent-profile/` (the `ap` renderer)
 
 The Python package behind `ap`: it lowers the declarative registries + profiles
-into per-harness config for Claude, Codex, Cursor, and Copilot. Architecture
+into per-harness config for Claude, Codex, and Copilot. Architecture
 and rationale live in the wiki — ground there
 before non-trivial work:
 

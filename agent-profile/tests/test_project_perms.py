@@ -453,7 +453,7 @@ def test_cmd_perms_unsupported_harness_errors(tmp_path, env, capsys):
     silently no-op with exit 0. Mirrors the loud failure every other
     subcommand gives on an unknown harness."""
     _write_perm_fragment(tmp_path, allow=["Bash(git:*)"])
-    result = run(["perms", "--harness", "cursor", "--target", str(tmp_path)])
+    result = run(["perms", "--harness", "copilot", "--target", str(tmp_path)])
     assert result != 0
     err = capsys.readouterr().err
     assert "claude, codex" in err
@@ -469,11 +469,11 @@ def test_cmd_perms_mixed_supported_and_unsupported_harness_errors(
     all-harness default still filters quietly to Claude and Codex."""
     _write_perm_fragment(tmp_path, allow=["Bash(git:*)"])
     result = run(
-        ["perms", "--harness", "claude,cursor", "--target", str(tmp_path)]
+        ["perms", "--harness", "claude,copilot", "--target", str(tmp_path)]
     )
     assert result != 0
     err = capsys.readouterr().err
-    assert "cursor" in err
+    assert "copilot" in err
     assert "claude, codex" in err
     # The loud error must abort before any render.
     assert not (tmp_path / ".claude").exists()

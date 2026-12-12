@@ -37,6 +37,8 @@ A `null` value deletes the key from the live file, so T3 applies its default.
   The families are Claude opus, fable, sonnet, and haiku; Codex sol, terra, luna, and astra; and Antigravity `gemini-4-neon`.
   The registry list replaces the live list.
   A model that is not in the registry leaves the T3 favorites at the next sync.
+  Check the live provider catalogs when a new model ships and replace the old favorite in its family.
+  Model releases do not update the registry automatically. The registry keeps the same list on each machine until the next update.
 - **Model source.** Read model IDs from the live provider catalogs, not from `~/.t3/userdata/model-manifest.json`.
   The manifest is a dated subset.
   The first favorites list trusted it and pinned three older Codex models.[^models]

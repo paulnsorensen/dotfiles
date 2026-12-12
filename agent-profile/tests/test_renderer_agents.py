@@ -6,7 +6,7 @@ Covers the behaviour added when the cheese sub-agents began rendering through
   - a leading YAML frontmatter block is stripped from agent bodies, so no
     harness emits a double frontmatter block and codex does not leak
     frontmatter into ``developer_instructions``;
-  - ``disallowedTools`` survives into Claude, Cursor, and Copilot
+  - ``disallowedTools`` survives into Claude and Copilot
     frontmatter;
   - read-only intent maps to Codex ``sandbox_mode``.
 """
@@ -20,7 +20,6 @@ from agent_profile.parse import Manifest, parse_one
 from agent_profile.renderers.claude import ClaudeRenderer
 from agent_profile.renderers.codex import CodexRenderer
 from agent_profile.renderers.copilot import CopilotRenderer
-from agent_profile.renderers.cursor import CursorRenderer
 from agent_profile.shared import agent_is_read_only, strip_frontmatter
 
 _PLAIN_BODY = "You are the ghostbuster.\n"
@@ -220,30 +219,6 @@ def test_claude_shared_agent_carries_model_color_effort_skills_max_turns(
     assert "autoCompactWindow: 150000" in shared_file
 
 
-# ── cursor ────────────────────────────────────────────────────────────
-
-
-def test_cursor_shared_agent_strips_frontmatter(tmp_path: Path) -> None:
-    CursorRenderer().render(
-        _agent_manifest(tmp_path, body=_FRONTMATTERED_BODY, tools=["Read"]),
-        tmp_path,
-    )
-    content = (tmp_path / ".claude" / "agents" / "ghostbuster.md").read_text()
-    assert _delims(content) == 2
-    assert "stale frontmatter metadata" not in content
-
-
-def test_cursor_agent_disallowed_tools(tmp_path: Path) -> None:
-    CursorRenderer().render(
-        _agent_manifest(
-            tmp_path, tools=["Read"], disallowedTools=["Edit", "Write"]
-        ),
-        tmp_path,
-    )
-    content = (tmp_path / ".claude" / "agents" / "ghostbuster.md").read_text()
-    assert "disallowedTools: [Edit, Write]" in content
-
-
 # ── codex ─────────────────────────────────────────────────────────────
 
 
@@ -356,24 +331,6 @@ def test_copilot_agent_disallowed_tools(tmp_path: Path) -> None:
 # ── hardening (press) ─────────────────────────────────────────────────
 
 
-def test_cursor_model_override_strips_frontmatter(tmp_path: Path) -> None:
-    """A cursor model override writes ``.cursor/agents/<n>.md`` via
-    render_model_override, which reads the body itself — its strip must also
-    fire, or a frontmattered body double-frontmatters in that file."""
-    CursorRenderer().render(
-        _agent_manifest(
-            tmp_path,
-            body=_FRONTMATTERED_BODY,
-            models={"cursor": "claude-sonnet"},
-        ),
-        tmp_path,
-    )
-    content = (tmp_path / ".cursor" / "agents" / "ghostbuster.md").read_text()
-    assert _delims(content) == 2
-    assert "stale frontmatter metadata" not in content
-    assert content.rstrip().endswith("You are the ghostbuster.")
-
-
 def test_agent_writable_when_disallowed_is_non_write_only() -> None:
     assert not agent_is_read_only({"disallowedTools": ["WebSearch", "WebFetch"]})
 
@@ -405,12 +362,10 @@ def test_agent_harness_filtering_applies_to_all_agent_renderers(tmp_path: Path) 
     agent = _agent_manifest(tmp_path, harnesses=["codex"])
 
     ClaudeRenderer().render(agent, tmp_path / "claude")
-    CursorRenderer().render(agent, tmp_path / "cursor")
     CopilotRenderer().render(agent, tmp_path / "copilot")
     CodexRenderer().render(agent, tmp_path / "codex")
 
     assert not (tmp_path / "claude" / ".claude" / "agents" / "ghostbuster.md").exists()
-    assert not (tmp_path / "cursor" / ".claude" / "agents" / "ghostbuster.md").exists()
     assert not (tmp_path / "copilot" / ".github" / "agents" / "ghostbuster.agent.md").exists()
     content = (tmp_path / "codex" / ".codex" / "agents" / "ghostbuster.toml").read_text()
     assert 'name = "ghostbuster"' in content
@@ -466,12 +421,10 @@ def test_skill_harness_filtering_applies_to_all_skill_renderers(tmp_path: Path) 
     skill = _skill_manifest(tmp_path, harnesses=["codex"])
 
     ClaudeRenderer().render(skill, tmp_path / "claude")
-    CursorRenderer().render(skill, tmp_path / "cursor")
     CopilotRenderer().render(skill, tmp_path / "copilot")
     CodexRenderer().render(skill, tmp_path / "codex")
 
     assert not (tmp_path / "claude" / ".claude" / "skills" / "deslop").exists()
-    assert not (tmp_path / "cursor" / ".agents" / "skills" / "deslop").exists()
     assert not (tmp_path / "copilot" / ".github" / "skills" / "deslop").exists()
     codex_skill = tmp_path / "codex" / ".agents" / "skills" / "deslop" / "SKILL.md"
     assert codex_skill.read_text() == "# deslop\n"
