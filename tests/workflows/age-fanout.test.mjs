@@ -80,7 +80,7 @@ test('relative worktree_path and worktree_path with a .. segment are rejected', 
   }
 })
 
-test('worktree_path with @ or + characters is accepted, as in cheese-factory', async () => {
+test('worktree_path with @ or + characters is accepted', async () => {
   const workflow = await loadWorkflow(path)
   for (const good of ['/home/me+dev/@scope/repo/.claude/worktrees/a+b@c']) {
     const { globals, trace } = createRuntime({ respond: respondHappy() })
