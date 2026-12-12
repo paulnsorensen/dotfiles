@@ -145,6 +145,7 @@ hooks:
       - agents/lib/tool-reroute.js
       - agents/lib/jsonl-log.js
       - agents/lib/tool-reroute/shell.js
+      - agents/lib/tool-reroute/assignments.js
       - agents/lib/tool-reroute/exempt.js
       - agents/lib/tool-reroute/native.js
       - agents/lib/tool-reroute/search.js

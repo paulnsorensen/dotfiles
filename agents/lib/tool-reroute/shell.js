@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { isLiteralPath } = require('./exempt');
+const resolveAssigned = require('./assignments');
 // shell.js — a minimal shell-ish lexer shared by the tool-reroute modules.
 //
 // `parse(command)` splits a Bash command line into pipeline/command segments on
@@ -19,9 +20,9 @@ const { isLiteralPath } = require('./exempt');
 // `EOF`), so a body line never parses as a command. It parses the body of a
 // here-doc fed to an interpreter (bash, sh, …) as commands. An unquoted `#` at
 // token start begins a comment. Backticks and `$((…))` are handled; `$(…)`
-// bounds a segment. It is NOT a full POSIX parser: no `${...}` expansion, no
-// globbing. Unrecognized shapes fall
-// through and the hook fails open (a rewrite hook must never DoS).
+// bounds a segment. It is NOT a full POSIX parser: no globbing, and the only
+// expansion it resolves is a same-command literal variable (see assignments.js).
+// Unrecognized shapes fall through and the hook fails open (a rewrite hook must never DoS).
 //
 // Each returned segment is:
 //   { argv: string[],          // command + args, quotes/escapes stripped
@@ -32,8 +33,20 @@ const { isLiteralPath } = require('./exempt');
 //     inputRedirects: string[], // unquoted input redirects: '<', '<<', '<<-', '<<<'
 //     inputTargets: string[],   // the token after each input redirect (a file
 //                               //   for '<', a here-doc delimiter or string otherwise)
-//     sep: string|null }        // operator PRECEDING this segment ('|','&&',
+//     sep: string|null,         // operator PRECEDING this segment ('|','&&',
 //                               //   '||',';','&', or null for the first)
+//     assigns: number,          // argv words that are unquoted `NAME=value`
+//     literalDollar: boolean,   // a `$` here is text, not an expansion: it is
+//                               //   single-quoted or escaped, or a quote or an
+//                               //   escape splits it from its name
+//     group: boolean,           // grouping, backticks, or live arithmetic touched it
+//     heredoc?: true }          // parsed from a here-doc body sent to an interpreter
+//
+// Quote removal drops the facts behind `assigns`, `literalDollar`, and `group`
+// from the tokens, so the lexer records them for resolveAssigned.
+
+const NAME_CHAR = /[A-Za-z0-9_]/;
+const NAME_ONLY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function parse(command) {
   const segments = [];
@@ -48,24 +61,56 @@ function parse(command) {
   let cur = '';
   let hasTok = false; // an in-progress token exists
   let expectTarget = null; // 'out' | 'in' | 'heredoc' | 'heredoc-' — next token is a target
+  let assigns = 0;
+  let literalDollar = false;
+  let group = false;
+  let ctx = 0; // quote context id: every quote character and escape starts a new one
+  let tokQuoted = false; // the current token has a quote or an escape
+  let tokEq = false; // the current token has passed its first unquoted `=`
+  let tokAssign = false; // the current token is an unquoted `NAME=` word
+  let expCtx = -1; // context of the `$` whose `$NAME` / `${NAME}` head `cur` ends in, or -1
+  let expBrace = 0; // 1: a `{` may follow that `$`; 2: inside `${`
 
+  // Append one character. `live` is false for a single-quoted or escaped one.
+  // A `$NAME` / `${NAME}` head is an expansion only inside one quote context.
+  const put = (ch, live) => {
+    if (ch === '$') {
+      if (live) { expCtx = ctx; expBrace = 1; } else { literalDollar = true; expCtx = -1; }
+    } else if (expCtx !== -1) {
+      const head = NAME_CHAR.test(ch) || (ch === '{' && expBrace === 1) || (ch === '}' && expBrace === 2);
+      if (head && ctx !== expCtx) literalDollar = true;
+      if (!head || ch === '}') expCtx = -1;
+      else if (ch === '{') expBrace = 2;
+      else if (expBrace === 1) expBrace = 0;
+    }
+    cur += ch;
+  };
   const endTok = () => {
-    if (!hasTok) return;
-    if (expectTarget === 'out') redirectTargets.push(cur);
-    else if (expectTarget === 'in') inputTargets.push(cur);
-    else if (expectTarget) {
-      inputTargets.push(cur);
-      heredocs.push({ delim: cur, stripTabs: expectTarget === 'heredoc-', segIdx: segments.length });
-    } else argv.push(cur);
-    expectTarget = null;
-    cur = '';
-    hasTok = false;
+    if (hasTok) {
+      if (expectTarget === 'out') redirectTargets.push(cur);
+      else if (expectTarget === 'in') inputTargets.push(cur);
+      else if (expectTarget) {
+        inputTargets.push(cur);
+        heredocs.push({ delim: cur, stripTabs: expectTarget === 'heredoc-', segIdx: segments.length });
+      } else {
+        argv.push(cur);
+        if (tokAssign) assigns += 1;
+      }
+      expectTarget = null;
+      cur = '';
+      hasTok = false;
+    }
+    tokQuoted = false; tokEq = false; tokAssign = false; expCtx = -1;
+  };
+  const pushSeg = () => {
+    segments.push({ argv, redirects, redirectFds, redirectTargets, inputRedirects, inputTargets, sep, assigns, literalDollar, group });
   };
   const endSeg = (nextSep) => {
     endTok();
-    segments.push({ argv, redirects, redirectFds, redirectTargets, inputRedirects, inputTargets, sep });
+    pushSeg();
     argv = []; redirects = []; redirectFds = []; redirectTargets = [];
     inputRedirects = []; inputTargets = []; sep = nextSep;
+    assigns = 0; literalDollar = false; group = false;
     expectTarget = null;
   };
 
@@ -74,24 +119,34 @@ function parse(command) {
   while (i < n) {
     const c = command[i];
     if (c === '\\') { // backslash escape outside quotes → next char literal
-      if (i + 1 < n) { cur += command[i + 1]; hasTok = true; i += 2; } else i += 1;
+      ctx += 1; tokQuoted = true;
+      if (i + 1 < n) { put(command[i + 1], false); hasTok = true; i += 2; } else i += 1;
       continue;
     }
     if (c === "'") { // single quotes: everything literal up to the next '
       hasTok = true; i += 1;
-      while (i < n && command[i] !== "'") { cur += command[i]; i += 1; }
+      ctx += 1; tokQuoted = true;
+      while (i < n && command[i] !== "'") { put(command[i], false); i += 1; }
       if (i >= n) return [];
+      ctx += 1;
       i += 1;
       continue;
     }
     if (c === '"') { // double quotes: backslash escapes " \ $ `
       hasTok = true; i += 1;
+      ctx += 1; tokQuoted = true;
       while (i < n && command[i] !== '"') {
         if (command[i] === '\\' && i + 1 < n && /["\\$`]/.test(command[i + 1])) {
-          cur += command[i + 1]; i += 2;
-        } else { cur += command[i]; i += 1; }
+          ctx += 1; put(command[i + 1], false); i += 2;
+        } else if (command.startsWith('$$', i)) { // the PID consumes both dollars
+          put('$', true); put('$', true); i += 2;
+        } else {
+          if (command.startsWith('$((', i) || command.startsWith('$[', i)) group = true;
+          put(command[i], true); i += 1;
+        }
       }
       if (i >= n) return [];
+      ctx += 1;
       i += 1;
       continue;
     }
@@ -113,10 +168,13 @@ function parse(command) {
         if (command[j] === '(') depth += 1;
         else if (command[j] === ')' && (depth -= 1) === 0) break;
       }
-      if (j < n && command[j - 1] === ')') { cur += command.slice(i, j + 1); hasTok = true; i = j + 1; continue; }
+      if (j < n && command[j - 1] === ')') {
+        cur += command.slice(i, j + 1); hasTok = true; group = true; expCtx = -1; i = j + 1;
+        continue;
+      }
     }
-    if (c === '`') { cur += '`'; hasTok = true; endSeg(';'); i += 1; continue; }
-    if (c === ';' || c === '(' || c === ')') { endSeg(';'); i += 1; continue; }
+    if (c === '`') { cur += '`'; hasTok = true; group = true; endSeg(';'); i += 1; continue; }
+    if (c === ';' || c === '(' || c === ')') { if (c !== ';') group = true; endSeg(';'); i += 1; continue; }
     if (c === '&' && command[i + 1] === '>') { endTok(); i += 1; continue; } // `&>` / `&>>` write stdout
     if (c === '|' || c === '&') { // a run of | / & is one operator boundary
       endTok();
@@ -140,10 +198,14 @@ function parse(command) {
       expectTarget = op === '<<' ? 'heredoc' : op === '<<-' ? 'heredoc-' : 'in';
       continue;
     }
-    cur += c; hasTok = true; i += 1;
+    if (c === '=' && !tokEq) { // the first unquoted `=`: `NAME=value` is an assignment word
+      tokEq = true;
+      tokAssign = hasTok && !tokQuoted && NAME_ONLY.test(cur);
+    }
+    put(c, true); hasTok = true; i += 1;
   }
   endTok();
-  segments.push({ argv, redirects, redirectFds, redirectTargets, inputRedirects, inputTargets, sep });
+  pushSeg();
   return segments;
 }
 
@@ -169,6 +231,7 @@ function readHeredocs(command, i, heredocs, segments) {
     if (owner && INTERPRETERS.has(commandWord(owner.argv).word)) {
       const inner = parse(body.join('\n'));
       if (inner.length) inner[0].sep = ';';
+      for (const seg of inner) seg.heredoc = true;
       segments.push(...inner);
     }
   }
@@ -195,7 +258,11 @@ const XARGS_VALUED = new Set(['-n', '-P', '-I', '-L', '-s', '-d', '-E', '-a', '-
 const WRAPPERS = {
   sudo: (a, j) => skipOpts(a, j, new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U'])),
   env: (a, j) => skipOpts(a, j, new Set(['-u', '-C', '-S'])),
-  command: (a, j) => (a.slice(j).some((t) => t === '-v' || t === '-V') ? -1 : skipOpts(a, j, NO_VALUES)),
+  command: (a, j) => {
+    const k = skipOpts(a, j, NO_VALUES);
+    // Only command's own flags select lookup mode. Flags after its operand belong to that command.
+    return a.slice(j, k).some((t) => /^-p*[vV][pvV]*$/.test(t)) ? -1 : k;
+  },
   exec: (a, j) => skipOpts(a, j, new Set(['-a'])),
   builtin: (a, j) => j,
   nohup: (a, j) => j,
@@ -252,8 +319,14 @@ const COMPOUND_WORDS = new Set(['if', 'then', 'elif', 'else', 'fi', 'for', 'whil
 // relative path needs a known cwd; exempt.js judges an absolute path without it.
 // Only `cd <abs-or-./ literal> &&` keeps a known cwd. The lexer loses scope, so
 // a group, a subshell, or a function definition makes every `cd` unknown.
-function commandsWithCwd(command, cwd) {
-  const segs = commands(command);
+// With `resolve`, same-command literal variables carry their value, and the
+// result is null when the command has none.
+function commandsWithCwd(command, cwd, resolve = false) {
+  const parsed = resolve
+    ? resolveAssigned(parse(command), { ASSIGN, NAME_ONLY, COMPOUND_WORDS, commandWord })
+    : parse(command);
+  if (!parsed) return null;
+  const segs = parsed.flatMap((seg) => expand(seg, 0));
   let current = FUNCTION_DEF.test(command) ? null : (cwd || process.cwd());
   const grouped = /[(){}`]/.test(command);
   let changed = false;
@@ -284,6 +357,17 @@ function commandsWithCwd(command, cwd) {
     }
     return result;
   });
+}
+
+// Classify a command as written, then with its same-command literal variables
+// resolved. A hit stands only when both spellings hit. Resolution can therefore
+// lift a deny and can never add one. A hit on the resolved spelling names the
+// resolved paths.
+function detectResolved(command, cwd, detectSegs) {
+  const hit = detectSegs(commandsWithCwd(command, cwd));
+  if (!hit) return null;
+  const resolved = commandsWithCwd(command, cwd, true);
+  return resolved ? detectSegs(resolved) : hit;
 }
 
 function expand(seg, depth) {
@@ -364,4 +448,4 @@ function inputFiles(seg) {
   return realFiles(seg.inputTargets.filter((_, k) => seg.inputRedirects[k] === '<'));
 }
 
-module.exports = { parse, commands, commandsWithCwd, commandWord, shQuote, splitArgs, realFiles, pipedIn, inputFiles };
+module.exports = { parse, commands, commandsWithCwd, detectResolved, commandWord, shQuote, splitArgs, realFiles, pipedIn, inputFiles };
