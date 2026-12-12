@@ -147,3 +147,5 @@
 2026-12-12 · dca8b8daf3e78b40 · merged · harnesses/cursor.md · Archived the four cheese-grok skills and four commands from PR #1813. Recorded how hard they pressed for evidence and human authorship, what Reader mode denied, and how to recover the originals at 1346d858.
 
 2026-12-12 · d9b4dac5dc41ecb7 · merged · architecture/agents-dir.md · Retired the second MCP installer. Keep the profile registry and shared plugin helpers. Updated the shell library and credential handling examples.
+
+2026-12-12 · 6781fa3bc3e2fb5c · merged · operations/sync-and-chezmoi.md · Explained why dots sync must recognize help after other options before passing arguments to .sync.

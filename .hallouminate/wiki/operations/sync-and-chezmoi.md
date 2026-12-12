@@ -30,6 +30,10 @@ Combine it with `refresh` to bypass the package cache without enabling upgrade m
 `dots up` retains its Git pull and then uses the same sync path.
 `dots sync` does not pull Git changes.[^upgrade-first]
 
+`dots sync` checks for `help`, `-h`, or `--help` anywhere in the arguments before it starts a sync.
+The `.sync` script checks only the first argument.
+Without this step, a retired option before `--help` could turn a help request into a deployment.[^sync-help]
+
 `run_sync` uses this order:
 
 1. **Prepare:** Bootstrap chezmoi if necessary, then apply only the tracked mise manifest.
@@ -253,3 +257,7 @@ The separate export matches the persistent environment used by the real sync cal
 **No skillz pin:** the default-branch follow makes a `pin: dist` for skillz-that-grillz redundant. The easy-cheese `pin: dist` stays as an explicit choice.
 
 Bats: `tests/chezmoi-wiring.bats` "follows an unpinned source's default-branch move", "keeps the cached branch when the remote is unreachable", and "fails when a wedge.toml target has no scripts/<name>.pyz".
+
+[^sync-help]: `bin/dots:162-183`, `.sync:179-186`, `tests/dots.bats:165-174`.
+
+*Source: Sync help dispatch and its regression test · Updated: 2026-12-12 · Supersedes: none*

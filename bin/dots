@@ -163,34 +163,22 @@ do_sync() {
     echo -e "${BLUE}🔄 Syncing dotfiles...${NC}"
     cd_dotfiles
 
-    # --accept-agent-drift retired with the ap live-install path (spec:
-    # chezmoi-authoritative-claude) — accepted silently for muscle-memory
-    # compatibility, it no longer does anything.
-    local sync_args=()
-    while (($#)); do
-        case "$1" in
-            --accept-agent-drift)
-                echo -e "${YELLOW}⚠️  --accept-agent-drift is retired (ap live installs removed); ignoring.${NC}" >&2
-                shift
+    local arg informational=false
+    for arg in "$@"; do
+        case "$arg" in
+            help|--help|-h)
+                # .sync recognizes help only in the first position.
+                "$DOTFILES_DIR/.sync" --help
+                return
                 ;;
-            *)
-                sync_args+=("$1")
-                shift
-                ;;
+            --dry-run) informational=true ;;
         esac
     done
-
-    local informational=false
-    if ((${#sync_args[@]})); then
-        case " ${sync_args[*]} " in
-            *" --help "*|*" -h "*|*" --dry-run "*) informational=true ;;
-        esac
-    fi
 
     # Settle before .sync starts, so the fast-forward never rewrites a running script.
     [[ "$informational" == true ]] || settle_pin_bump
 
-    "$DOTFILES_DIR/.sync" "${sync_args[@]+"${sync_args[@]}"}"
+    "$DOTFILES_DIR/.sync" "$@"
 
     [[ "$informational" == true ]] && return 0
 
