@@ -59,14 +59,6 @@ Retired commands superseded by the easy-cheese kit live in `archive/`
 | `/setup-perms` | Scaffold `.claude/settings.local.json` with project permissions |
 | `/briesearch` | Multi-source research: library docs, codebase analysis, prior art (cheese-flow plugin) |
 
-### Learning Commands
-
-| Command | Description |
-|---------|-------------|
-| `/pingpong` | TDD pairing -- AI writes tests, you implement |
-| `/hint` | Progressive hints (3 levels) |
-| `/explain` | Concept explanation with quizzes |
-
 ---
 
 ## Agents (`agents/registry.yaml` + `agents/agent_definitions/`)
