@@ -648,3 +648,28 @@ SH
     occurrences=$(grep -o "$shims_dir" <<< "$output" | wc -l | tr -d ' ')
     [ "$occurrences" -eq 1 ]
 }
+
+# disk-guard watches the Linux devbox's /home. On macOS, /home is autofs and
+# `ensure` is a no-op, so the two bash startups only slowed every new shell.
+_tools_zsh_disk_guard_calls() {
+    local os="$1" fake_bin="$TEST_HOME/fake-bin" marker="$TEST_HOME/disk-guard-calls"
+    mkdir -p "$fake_bin"
+    # shellcheck disable=SC2016  # $1 belongs to the fake script, not this shell
+    printf '#!/bin/sh\necho "$1" >> "%s"\n' "$marker" > "$fake_bin/disk-guard"
+    chmod +x "$fake_bin/disk-guard"
+    rm -f "$marker"
+    zsh -f -i -c "PATH='$fake_bin':\$PATH; DOTFILES_OS='$os'; source '$REAL_DOTFILES_DIR/zsh/tools.zsh'" </dev/null >/dev/null 2>&1
+    cat "$marker" 2>/dev/null || true
+}
+
+@test "tools.zsh does not run disk-guard in a macOS shell" {
+    run _tools_zsh_disk_guard_calls macos
+    assert_success
+    [ -z "$output" ]
+}
+
+@test "tools.zsh runs disk-guard ensure and check in a Linux shell" {
+    run _tools_zsh_disk_guard_calls linux
+    assert_success
+    [ "$output" = $'ensure\ncheck' ]
+}
