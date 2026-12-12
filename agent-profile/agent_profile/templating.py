@@ -8,12 +8,8 @@ its arg or env values per harness via Go templates against ``$h``::
       env:
         HARNESS: '{{ if eq $h "claude" }}claude-code{{ else }}{{ $h }}{{ end }}'
 
-The retired ``agents/mcp/sync.sh`` ran the whole registry through ``chezmoi
-execute-template`` once per harness (HARNESS=<harness>) before deploying.
-The ``ap`` install path is the single deploy path now (``sync.sh`` is no
-longer the deploy path — the script still lives in the repo for the legacy
-native-CLI sync flow but ``dots sync`` no longer runs it), so the same
-render has to live here.
+When ``mcps_for`` selects servers for a profile, it renders each selected
+server's templated values with ``chezmoi execute-template``.
 
 Only values containing ``{{`` are shelled out — the common case is bare
 strings, which incur zero subprocess overhead. A missing ``chezmoi``
@@ -69,10 +65,7 @@ def needs_render(value: Any) -> bool:
     return isinstance(value, str) and "{{" in value
 
 
-# The legacy `agents/mcp/sync.sh` rendered the whole registry in one
-# chezmoi pass; the registry's leading `{{ $h := env "HARNESS" }}` line
-# put $h in scope for every entry. We render values one at a time, so
-# each render gets its own preamble — same effect, narrower blast radius.
+# Each value is a separate template. Bind $h for every render.
 _PREAMBLE = '{{ $h := env "HARNESS" }}'
 
 

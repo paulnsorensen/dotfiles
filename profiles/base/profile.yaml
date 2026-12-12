@@ -1,8 +1,8 @@
 # base — the union of the four separate registries (mcp, agents, skills, hooks)
 # plus the plugin registry (a 5th registry that decomposes cross-harness plugins
 # into MCP / skills / agents / hooks items at ingest time; commands unsupported).
-# This is the ONLY profile that reads the registries; `mcp-edit` /
-# `agent-edit` / `hook-edit` / `skill-edit` / `plugin-edit` keep editing them.
+# Edit profile MCPs in the registry below. `mcp-edit` opens the separate
+# global Claude registry.
 # `ap` expands `registries:` at parse time into the item lists. Specialized
 # profiles `include: [base]` to layer additively (isolated profiles do NOT —
 # they are closed worlds, so they reference the agents registry directly).

@@ -56,7 +56,6 @@ dotfiles/
 - `dots sync` — Sync dotfiles (symlinks, Homebrew, fonts)
 - `dots test` — Run test suite (validates shell loading, git hooks, symlinks, Claude config sync)
 - `shellcheck bin/* .sync` — Lint shell scripts
-- `mcp-sync` — Sync MCP servers from registry.yaml
 - `plugin-sync` — Sync plugins from registry.yaml
 
 ## What NOT to Do

@@ -35,7 +35,7 @@ claude/
 └── README.md         # This file
 ```
 
-> The shared global agent instructions live at `agents/AGENTS.md` (repo root) and are copied to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` by chezmoi. The MCP registry lives at `agents/mcp/registry.yaml` and is applied to both harnesses by `agents/mcp/sync.sh`.
+> The shared global agent instructions live at `agents/AGENTS.md` (repo root) and are copied to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` by chezmoi.
 
 ---
 
@@ -159,29 +159,11 @@ Code intelligence is provided by tilth; its routing is defined in the tilth prea
 
 ## MCP Servers
 
-Managed declaratively via the shared registry at `agents/mcp/registry.yaml` (driven by `agents/mcp/sync.sh`). Sync with `mcp-sync` (run `mcp-ls` to verify). Entries default to both harnesses; set `harnesses: [claude]` or `[codex]` to target one.
+For Claude user scope, run `mcp-edit` to edit `chezmoi/.chezmoidata/claude.yaml`, then run `dots sync`. The sync tracks the servers it manages in `~/.claude/.chezmoi-mcp-manifest`. It leaves servers you added by hand alone. Run `mcp-ls` to check the result.
 
-User-scope MCPs (registered here):
+For Codex, edit `chezmoi/.chezmoidata/codex.yaml`. On `dots sync`, chezmoi replaces the `mcp_servers` table in `~/.codex/config.toml`.
 
-| MCP | Purpose |
-|-----|---------|
-| `todoist` | Todoist task/project management |
-| `tilth` | AST-aware code search/read/edit (Tree-sitter); backs `cheez-*` skills. Gated by `gate_unless: CHEESE_FLOW` — installed only when the cheese-flow plugin is dark, since the plugin bundles its own tilth MCP |
-
-Plugin-provided MCPs (declared by `cheese-flow`'s `.mcp.json` when `CHEESE_FLOW=true`, session-wide and accessible to all skills):
-
-| MCP | Provider | Purpose |
-|-----|----------|---------|
-| `context7` | cheese-flow | Library/framework docs (React, Tailwind, Next.js, …) |
-| `tavily` | cheese-flow | AI-powered technical research |
-| `tilth` | cheese-flow | AST-aware code search/read; backs `cheez-*` skills (supersedes the registry entry above when active) |
-| `milknado` | cheese-flow | Mikado-method change graph for `milknado-*` skills |
-
-Profile-only MCPs (loaded per-profile via `--mcp-config`, not registry-managed):
-
-| MCP | Profile | Purpose |
-|-----|---------|---------|
-| `shadcn` | `fe` | Component registry for frontend work |
+Scoped profiles can declare their own servers. The `ap` base profile reads `agents/mcp/registry.yaml`. Editing that file does not change either global configuration.
 
 ---
 
