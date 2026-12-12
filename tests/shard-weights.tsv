@@ -54,7 +54,6 @@ interactive-system-diagram-press.bats	3.06
 phase-agent-handoff.bats	3.04
 just-check.bats	2.92
 local-llm.bats	2.82
-fabro.bats	2.77
 agent-skill-model-effort.bats	2.73
 shard-split.bats	2.71
 opencode-agents.bats	2.64

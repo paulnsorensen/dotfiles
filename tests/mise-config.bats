@@ -14,10 +14,10 @@ CONFIG="$DOTFILES_DIR/chezmoi/dot_config/mise/config.toml"
     [[ $status -eq 0 ]]
 }
 
-@test "mise config pins exactly 53 tools (44 aqua + 2 core-plugin + 7 backend)" {
+@test "mise config pins exactly 52 tools (44 aqua + 2 core-plugin + 6 backend)" {
     run yq -p=toml -o=json '.tools | length' "$CONFIG"
     [[ $status -eq 0 ]]
-    [[ "$output" == "53" ]]
+    [[ "$output" == "52" ]]
 }
 
 @test "mise config has no rust entry: rustup owns the toolchains" {
@@ -87,10 +87,6 @@ CONFIG="$DOTFILES_DIR/chezmoi/dot_config/mise/config.toml"
 tool_version() {
     yq -p=toml -o=json '.tools' "$CONFIG" |
         jq -r --arg tool "$1" '.[$tool] | if type == "object" then .version else . end'
-}
-
-@test "Fabro pins an exact GitHub release with workflow fan-out" {
-    [[ "$(tool_version 'github:fabro-sh/fabro')" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]+)?$ ]]
 }
 
 @test "eza vendors libgit2 (a host libgit2 link has no RUNPATH on Linux)" {
