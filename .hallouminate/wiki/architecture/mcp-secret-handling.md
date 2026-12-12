@@ -40,8 +40,8 @@ prevents the daily user or a package manager from replacing an upstream
 executable after provisioning.
 
 `.env` contains non-secret settings only. `zsh/core.zsh`, `bin/cc-env-exec`,
-`bin/dots`, and `agents/mcp/sync.sh` clear the retired credential names before
-launching a child. They also remove the obsolete
+and `bin/dots` clear the retired credential names before launching a child.
+They also remove the obsolete
 `$XDG_CACHE_HOME/dotfiles/secrets.env` file.
 
 `bws -o env` output quotes values. The legacy shell-sourcing flow stripped
@@ -139,3 +139,5 @@ Vaudeville does not add OpenRouter to `vault-provision` or store a BWS access to
 [^vaudeville-example]: .env.example:33-39.
 
 _Source: user-selected Jev setup and local configuration · Updated: 2026-10-01 · Supersedes: Haiku default, 2026-10-01_
+
+_Source: [[agents-dir]] · Updated: 2026-12-12 · Supersedes: the standalone MCP installer as a credential cleanup path._

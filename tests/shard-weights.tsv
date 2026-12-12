@@ -66,7 +66,6 @@ claude-mcp-reconcile.bats	1.18
 wt.bats	1.15
 copilot-guard.bats	1.14
 t3-config.bats	1.11
-mcp-lib.bats	1.07
 claude-plugin-reconcile.bats	1.05
 just-check.bats	0.99
 drift-gate.bats	0.98

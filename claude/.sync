@@ -16,8 +16,6 @@ SOURCE_DIR="$(cd "${BASH_SOURCE%/*}" && pwd)"
 # plugins/ stays Claude's own lifecycle: plugins/sync.sh registers local
 # marketplaces with the CLI and installs the registry's plugins.
 
-# MCP sync moved to chezmoi (see run_onchange_install-mcp.sh.tmpl).
-# Plugin sync stays here — it's claude-only and tied to local marketplace setup.
 if command -v claude &>/dev/null; then
   if [[ -x "$SOURCE_DIR/plugins/sync.sh" ]]; then
     echo "  Running plugin sync..."

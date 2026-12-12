@@ -1,10 +1,7 @@
 """test_templating.py — Go-template render of MCP args/env per harness.
 
-The retired ``agents/mcp/sync.sh`` ran the registry through
-``chezmoi execute-template`` once per harness with HARNESS=<name>.
-``ap`` is now the single deploy path, so the same render lives in
-``agent_profile.templating`` and is called from the MCP filter
-function (``mcps_for``).
+The profile renderer calls ``mcps_for`` to select servers and render
+their templated values for the target harness.
 
 Tests assert the rendered output per harness, idempotence for values
 without ``{{``, and the graceful fall-back when chezmoi is missing.

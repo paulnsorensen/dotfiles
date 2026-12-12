@@ -202,12 +202,12 @@ NODE
     [[ $failed -eq 0 ]]
 }
 
-# ── MCP & Plugin sync scripts ────────────────────────────────────────────────
+# ── MCP and plugin registries ───────────────────────────────────────────────
 
-@test "MCP registry is valid YAML" {
+@test "the base profile has a nonempty MCP registry" {
     local registry="$DOTFILES_DIR/agents/mcp/registry.yaml"
-    [[ -f "$registry" ]] || skip "MCP registry not found"
-    run yq '.' "$registry"
+    [[ -s "$registry" ]]
+    run yq -e '.mcps | (tag == "!!map" and length > 0)' "$registry"
     [[ $status -eq 0 ]]
 }
 
@@ -290,8 +290,7 @@ SH
     grep -qF 'chezmoi/.chezmoidata/claude.yaml' "$claude_file"
 }
 
-@test "the redundant *-sync mnemonics are retired (base-sync is the sole entry point)" {
-    # mcp-sync / hook-sync / agent-sync / skill-sync collapsed into base-sync.
+@test "the redundant *-sync mnemonics are retired" {
     # Guard against them silently returning as bare-cwd-install footholds.
     ! grep -qE "^alias (mcp|hook|agent)-sync=" "$DOTFILES_DIR/zsh/claude.zsh"
     ! grep -qE "^alias skill-sync=" "$DOTFILES_DIR/zsh/aliases.zsh"

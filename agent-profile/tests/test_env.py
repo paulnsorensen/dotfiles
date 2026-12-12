@@ -2,8 +2,7 @@
 
 Env refs in MCP/skill/hook items resolve at render time from a .env-style
 mapping; unset references fail loud unless the item is `optional`, in which
-case the item is dropped non-fatally. Mirrors the bash mcp_load_dotenv +
-mcp_build_env_flags / _mcp_first_unset_env_var semantics.
+case the item is dropped non-fatally.
 """
 
 from __future__ import annotations
@@ -78,9 +77,7 @@ def test_load_dotenv_empty_value(tmp_path):
 
 
 def test_load_dotenv_hash_inside_value_is_kept(tmp_path):
-    # Only whole-line comments are dropped (key starts with '#'). A '#' after
-    # the '=' is part of the value — the loader does not strip trailing
-    # comments (parity with mcp_load_dotenv, which keeps everything after '=').
+    # A hash after '=' is part of the value, not a comment.
     f = tmp_path / ".env"
     f.write_text("URL=https://x/y#frag\n")
     assert load_dotenv(f) == {"URL": "https://x/y#frag"}
