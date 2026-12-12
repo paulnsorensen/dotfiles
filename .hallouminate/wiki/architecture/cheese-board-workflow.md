@@ -1,5 +1,7 @@
 # cheese-board workflow
 
+**Retired.** This page describes the workflow at `22037740`, not a command to run. See [[architecture/saved-workflows]] for the current deployment.
+
 `claude/workflows/cheese-board.js` is the strategy layer above `cheese-factory`. It triages open issues and gathers ideas. It grounds them in the repo wiki, synthesizes themes and initiatives, and researches open external facts. It then mints validated mini-specs, and each spec is one `cheese-factory` input. It writes spec files, a report, and one wiki page. It never mutates GitHub and never runs `cheese-factory`.
 
 ## Shape

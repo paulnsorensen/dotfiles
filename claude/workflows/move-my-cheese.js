@@ -20,7 +20,7 @@ export const meta = {
 }
 
 // BEGIN shared prelude: sync.mjs copies this block from claude/workflow-prelude/prelude.js. Edit that file. Then run node claude/workflow-prelude/sync.mjs.
-// The runtime creates isolated worktrees under <main checkout>/.claude/worktrees/<id>. cheese-factory also builds SCRATCH_PREFIX_RE from this source.
+// The runtime creates isolated worktrees under <main checkout>/.claude/worktrees/<id>.
 const SCRATCH_PATH_SRC = String.raw`\/[A-Za-z0-9._/@+-]+\/\.claude\/worktrees\/[A-Za-z0-9._@+-]+`
 // The anchored form of SCRATCH_PATH_SRC matches a whole path.
 const SCRATCH_WORKTREE_RE = new RegExp(`^${SCRATCH_PATH_SRC}$`)
@@ -232,8 +232,8 @@ function matchAnswers(questions, raw) {
 // bounds). Agents make every judgment. The age fan-out threshold is inherited
 // from the previous version and predates ADR-5's age-route.
 //
-// Ground and Research follow cheese-board: recorded wiki decisions and settled
-// brie-ground answers reach the planners and the advisors. The landing keeps them
+// Ground and Research send recorded wiki decisions and settled brie-ground
+// answers to the planners and the advisors. The landing keeps them
 // in an optional grounding field, so a fold and the done advisor read them without
 // a new Ground run, and an approval made before Ground keeps its digest.
 //

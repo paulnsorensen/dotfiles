@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
 const read = (rel) => readFileSync(`${repo}${rel}`, 'utf8')
-const WORKFLOWS = ['claude/workflows/cheese-board.js', 'claude/workflows/cheese-factory.js', 'claude/workflows/move-my-cheese.js']
+const WORKFLOWS = ['claude/workflows/move-my-cheese.js']
 const sandbox = runInNewContext(`${read('claude/workflow-prelude/prelude.js')}\n({ stable, digestOf, matchAnswers })`, {})
 const { stable, digestOf } = sandbox
 // The sandbox has its own Array prototype, so a JSON round trip makes deepEqual comparable.
@@ -47,7 +47,7 @@ test('matchAnswers reports unknown keys, blank answers, duplicates, and empty or
   assert.match(matchAnswers(questions, null).errors[0], /must be an object/)
 })
 
-test('all three workflows carry the protocol in the prelude block and move-my-cheese keeps no local copy', () => {
+test('move-my-cheese carries the protocol only inside the prelude block', () => {
   for (const file of WORKFLOWS) {
     const text = read(file)
     const begin = text.indexOf('// BEGIN shared prelude')

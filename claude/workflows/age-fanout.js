@@ -1,7 +1,7 @@
 export const meta = {
   name: 'age-fanout',
   description:
-    "Shared child workflow implementing /age's scale-triggered fan-out (Seams 2-4: Packet, Review, Reconcile) for parent workflows (cheese-factory, move-my-cheese) via workflow('age-fanout', args). Zero copied review semantics -- agent prompts point at the deployed skill files, which agents read at runtime.",
+    "Shared child workflow implementing /age's scale-triggered fan-out (Seams 2-4: Packet, Review, Reconcile) for move-my-cheese via workflow('age-fanout', args). Zero copied review semantics -- agent prompts point at the deployed skill files, which agents read at runtime.",
   phases: [
     { title: 'Packet', detail: 'one explorer agent assembles the shared review packet per references/packet.md, plans subject assignments with age.pyz age-route, and takes the review lock' },
     { title: 'Review', detail: 'one opus reviewer per planned assignment, at most 5, fanned out in parallel; each investigates its assigned subjects read-only' },
@@ -11,7 +11,7 @@ export const meta = {
 
 // Tracked source: claude/workflows/age-fanout.js in the dotfiles repo.
 // Shared child workflow implementing /age's scale-triggered fan-out (Seams
-// 2-4) for parent workflows (cheese-factory, move-my-cheese) via
+// 2-4) for move-my-cheese via
 // workflow('age-fanout', args). Zero copied review semantics: every agent
 // prompt below POINTS at the deployed skill files
 // (~/.claude/skills/age/SKILL.md, references/dimensions.md,
@@ -42,7 +42,7 @@ const parsed = typeof args === 'string' ? (() => { try { return JSON.parse(args)
 // JSON.parse('null') and other non-object args become {}, so validation below reports them with the call shape.
 const input = parsed && typeof parsed === 'object' ? parsed : {}
 
-// SLUG_RE / SAFE_REF_RE match cheese-factory.js / move-my-cheese.js verbatim.
+// SLUG_RE / SAFE_REF_RE match move-my-cheese.js verbatim.
 const SLUG_RE = /^[a-z0-9][a-z0-9._-]*$/
 const SAFE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/
 // SAFE_REF_RE extended to allow one ".." or "..." range separator: a diff
