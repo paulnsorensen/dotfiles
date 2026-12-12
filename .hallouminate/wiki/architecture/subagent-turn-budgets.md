@@ -24,11 +24,14 @@ harness. The historical data below explains the old caps.
   The window was 120000 in PR #1414 and rose to 150000 on 2026-10-21, so
   compaction fired near 125K. On 2026-12-11 the sonnet and opus agents and
   the three built-in shadows moved to 175000, so compaction fires near 150K,
-  the API's default compaction trigger. The 120K "dumb zone" came from
-  Claude 4.x benchmarks; Claude Opus 5.5 and Claude Sonnet 5.5 have a 1M
-  window and a flat per-token price. The value is not yet measured on them.
-  The haiku agents keep 150000, because Claude Haiku 5.5 bills prompts over
-  100K at a higher rate. OMP and Codex still use 150000.
+  the API's default compaction trigger.[^compaction-default] The 120K "dumb
+  zone" came from Claude 4.x benchmarks; Claude Opus 5.5 and Claude Sonnet
+  5.5 have a 1M window and one price at every prompt length.[^model-5-5]
+  The value is not yet measured on them. The haiku agents keep 150000; this
+  re-tune leaves them unchanged. Claude Haiku 5.5 bills prompts over 100K
+  tokens at a higher rate,[^haiku-pricing] and 150000 already compacts above
+  100K, so the window does not keep haiku prompts on the lower rate. OMP and
+  Codex still use 150000.
   `maxTurns` is gone from the registry, both renderers, and OpenCode `steps`.
 - **Built-in shadows:** `claude/agents/{Explore,Plan,general-purpose}.md` are
   user agents with the built-ins' names, so they override the built-ins. A
@@ -287,3 +290,6 @@ Delegation still pays on genuinely independent, sizeable tracks. Full deltas:
 [^checkpoint-write]: `agents/lib/turn-budget-guard.js:499-545,603-630`; `tests/turn-budget-guard.bats:269-360`
 [^checkpoint-evidence]: <https://github.com/paulnsorensen/dotfiles/issues/552>
 [^checkpoint-ops]: <https://github.com/paulnsorensen/dotfiles/issues/894>; `agents/lib/turn-budget-guard.js` `CHECKPOINT_OPS`; `tests/turn-budget-guard.bats` "A2b: a create_file checkpoint"
+[^compaction-default]: Claude API compaction: "compaction trigger (default 150K)". Source: Claude Code bundled `claude-api` skill v2.1.337, `python/claude-api/README.md` § Compaction (read 2026-12-12).
+[^model-5-5]: Claude Code bundled `claude-api` skill v2.1.337, `shared/model-migration.md` § Migrating to Claude Opus 5.5 and § Migrating to Claude Sonnet 5.5: a 1M context window and one input and output rate for each model (read 2026-12-12).
+[^haiku-pricing]: Claude Code bundled `claude-api` skill v2.1.337, `shared/model-migration.md` § Migrating to Claude Haiku 5.5: "two rate cards, chosen by prompt length", with the higher card above 100K tokens (read 2026-12-12).

@@ -75,8 +75,11 @@ block_sha() {
     [[ "$(yq -r '[.agents[] | select(has("maxTurns"))] | length' "$registry")" == "0" ]]
     run grep -Fq 'The registry'"'"'s `.agents.reviewer.autoCompactWindow` sets the context size' "$AGENTS_DIR/agent_definitions/reviewer.md"
     assert_success
-    run grep -Fq 'compacts your context at the registry'"'"'s `autoCompactWindow` (175k tokens)' "$AGENTS_DIR/agent_definitions/coder.md"
+    run grep -Fq 'compacts your context at the registry'"'"'s `.agents.coder.autoCompactWindow`' "$AGENTS_DIR/agent_definitions/coder.md"
     assert_success
+    # The registry owns the number; the role body must not repeat it.
+    run grep -Eq '(150|175)(k|000)' "$AGENTS_DIR/agent_definitions/coder.md"
+    assert_failure
     run grep -Fq 'maxTurns' "$AGENTS_DIR/agent_definitions/coder.md"
     assert_failure
 }

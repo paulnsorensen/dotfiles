@@ -17,7 +17,8 @@
 # them. The old value, 150000, compacted near 125K, from a 120K "dumb zone"
 # measured on Claude 4.x models (see
 # .hallouminate/wiki/architecture/subagent-turn-budgets.md). Haiku agents keep
-# 150000: Claude Haiku 5.5 bills prompts over 100K at a higher rate. The
+# 150000; this re-tune leaves them unchanged. Claude Haiku 5.5 bills prompts
+# over 100K at a higher rate, and 150000 already compacts above 100K. The
 # field replaces the old maxTurns caps: Claude Code never enforced maxTurns,
 # and agents now compact instead of stopping. OMP keeps its own 150000 in
 # chezmoi/.chezmoidata/omp.yaml (task.agentCompactionThresholdOverrides),
@@ -168,8 +169,8 @@ agents:
   # concern (it owns the human approval loop and can fan out these agents; a
   # level-1 subagent cannot). Unlike the narrow specialist agents above, these
   # are full-phase workers an orchestrator dispatches to. Their descriptions
-  # carry PROACTIVE triggers so they fire under every easy-cheese skill and any
-  # user-installed skill that needs grounding before it acts. They route file
+  # state when to use each agent, under an easy-cheese skill or any
+  # user-installed skill. They route file
   # I/O through the tilth MCP tools, not host tools.
   # Copilot CLI renders these agents too, but ignores per-agent model overrides.
   explorer:
