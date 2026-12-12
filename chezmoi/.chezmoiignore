@@ -26,12 +26,15 @@ README*
 # They live inside the source dir for colocation, but chezmoi must not apply
 # them as $HOME files.
 lib/
-# The assembled ~/.claude payload (dot_claude/exact_*) carries .md/.txt skill,
-# agent, and command files; exempt the whole target subtree from the scratch
-# ignores above so every assembled file deploys (and stays under exact_
-# removal semantics). Patterns are target-relative, hence .claude not
-# dot_claude.
-!.claude/**
+# Exempt assembled Claude .md/.txt files from the scratch ignores without
+# exempting every path under .claude. Chezmoi applies exclusions before
+# ignores regardless of line order; a broad exclusion deletes synced skills.
+# Patterns use target paths, not dot_claude source paths.
+!.claude/**/*.{md,txt}
+# Claude owns account-synced skills, including the folder itself. Keep
+# exact_ cleanup for other skill siblings.
+.claude/skills/synced
+.claude/skills/synced/**
 # Global *.md ignore would otherwise skip managed harness prompt addenda.
 !.omp/agent/APPEND_SYSTEM.md
 !.pi/agent/**

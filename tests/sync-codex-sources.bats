@@ -48,6 +48,7 @@ source_type = "local"
 enabled = true
 
 [tui]
+input_mode = "vim"
 model_availability_nux = { "gpt-5.5" = 4 }
 EOF
 
@@ -61,17 +62,22 @@ EOF
     [ "$(yq -p=toml -oy -r '.hooks.state."/home/u/.codex/hooks.json:pre_tool_use:0:0".trusted_hash' "$out")" = "sha256:deadbeef" ]
     [ "$(yq -p=toml -oy -r '.marketplaces.hallouminate.source_type' "$out")" = "local" ]
     [ "$(yq -p=toml -oy -r '.plugins."hallouminate@hallouminate".enabled' "$out")" = "true" ]
-    # tui is DEEP-merged: the declared input_mode lands without evicting the
-    # CLI's own nux counters.
-    [ "$(yq -p=toml -oy -r '.tui.input_mode' "$out")" = "vim" ]
+    # Migrate the unsupported key while retaining the CLI's own nux counters.
+    [ "$(yq -p=toml -oy -r '.tui.input_mode // "ABSENT"' "$out")" = "ABSENT" ]
+    [ "$(yq -p=toml -oy -r '.tui.vim_mode_default | type' "$out")" = "!!bool" ]
+    [ "$(yq -p=toml -oy -r '.tui.vim_mode_default' "$out")" = "true" ]
     [ "$(yq -p=toml -oy -r '.tui.model_availability_nux."gpt-5.5"' "$out")" = "4" ]
+    run --separate-stderr sh "$MERGE" <"$out"
+    [ "$status" -eq 0 ]
+    printf '%s' "$output" >"$TEST_HOME/twice.toml"
+    cmp "$out" "$TEST_HOME/twice.toml"
     # An undeclared root scalar owned by another sync leg is preserved.
     [ "$(yq -p=toml -oy -r '.model_instructions_file' "$out")" = "/home/u/.codex/preamble.md" ]
     # Declared routing and protected execution policy stay exact.
     [ "$(yq -p=toml -oy -r '.model' "$out")" = "gpt-6.2-sol" ]
     [ "$(yq -p=toml -oy -r '.model_reasoning_effort' "$out")" = "high" ]
     [ "$(yq -p=toml -oy -r '.approval_policy' "$out")" = "on-request" ]
-    [ "$(yq -p=toml -oy -r '.approvals_reviewer' "$out")" = "guardian_subagent" ]
+    [ "$(yq -p=toml -oy -r '.approvals_reviewer' "$out")" = "auto_review" ]
     [ "$(yq -p=toml -oy -r '.sandbox_mode' "$out")" = "workspace-write" ]
     [ "$(yq -p=toml -oy -r '.sandbox_workspace_write.network_access' "$out")" = "true" ]
     [ "$(yq -p=toml -oy -r '.service_tier' "$out")" = "default" ]
@@ -122,6 +128,7 @@ EOF
     cat >"$live" <<'EOF'
 [agents]
 max_threads = 64
+max_concurrent_threads_per_session = 12
 max_depth = 4
 custom_runtime_key = "keep"
 EOF
@@ -129,13 +136,18 @@ EOF
     run --separate-stderr sh "$MERGE" <"$live"
     [ "$status" -eq 0 ]
     printf '%s' "$output" >"$TEST_HOME/out.toml"
-    [ "$(yq -p=toml -oy -r '.agents.max_threads' "$TEST_HOME/out.toml")" = "32" ]
+    [ "$(yq -p=toml -oy -r '.agents.max_concurrent_threads_per_session' "$TEST_HOME/out.toml")" = "32" ]
+    [ "$(yq -p=toml -oy -r '.agents.max_threads // "ABSENT"' "$TEST_HOME/out.toml")" = "ABSENT" ]
     [ "$(yq -p=toml -oy -r '.agents.max_depth' "$TEST_HOME/out.toml")" = "1" ]
     [ "$(yq -p=toml -oy -r '.agents.custom_runtime_key' "$TEST_HOME/out.toml")" = "keep" ]
     [ "$(yq -oy -r '.codex.agents | type' "$CHEZMOI_SOURCE_DIR/.chezmoidata/codex.yaml")" = "!!seq" ]
     [ "$(yq -p=toml -oy -r '.model_context_window // "ABSENT"' "$TEST_HOME/out.toml")" = "ABSENT" ]
     # The registry sets one global compaction limit for Codex sessions and sub-agents.
     [ "$(yq -p=toml -oy -r '.model_auto_compact_token_limit // "ABSENT"' "$TEST_HOME/out.toml")" = "150000" ]
+    run --separate-stderr sh "$MERGE" <"$TEST_HOME/out.toml"
+    [ "$status" -eq 0 ]
+    printf '%s' "$output" >"$TEST_HOME/twice.toml"
+    cmp "$TEST_HOME/out.toml" "$TEST_HOME/twice.toml"
 }
 
 @test "modify_config.toml evicts an MCP server absent from the registry" {
@@ -345,6 +357,19 @@ for n in sel:
         _cz_render_codex_agent "$reg" "$name" "$REAL_DOTFILES_DIR" "$TEST_HOME/$name.toml"
         [ "$(yq -p=toml -oy -r '.sandbox_mode' "$TEST_HOME/$name.toml")" = "read-only" ]
     done
+}
+
+@test "read-only Codex agents receive an explicit no-edit prompt, but writers do not" {
+    source "$REAL_DOTFILES_DIR/.sync-lib.sh"
+    local reg="$REAL_DOTFILES_DIR/agents/registry.yaml"
+    _cz_render_codex_agent "$reg" ghostbuster "$REAL_DOTFILES_DIR" "$TEST_HOME/ghostbuster.toml"
+    _cz_render_codex_agent "$reg" coder "$REAL_DOTFILES_DIR" "$TEST_HOME/coder.toml"
+    local read_only_body writer_body
+    read_only_body=$(yq -p=toml -oy -r '.developer_instructions' "$TEST_HOME/ghostbuster.toml")
+    writer_body=$(yq -p=toml -oy -r '.developer_instructions' "$TEST_HOME/coder.toml")
+    [[ "$read_only_body" == *"Do not edit files or cause side effects"* ]]
+    [[ "$read_only_body" == *"isolated temporary scratch"* ]]
+    [[ "$writer_body" != *"Do not edit files or cause side effects"* ]]
 }
 
 @test "rendered codex agent carries the registry model and a TOML body" {

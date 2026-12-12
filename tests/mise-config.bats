@@ -14,10 +14,16 @@ CONFIG="$DOTFILES_DIR/chezmoi/dot_config/mise/config.toml"
     [[ $status -eq 0 ]]
 }
 
-@test "mise config pins exactly 53 tools (44 aqua + 2 core-plugin + 7 backend)" {
+@test "mise config pins exactly 52 tools (43 aqua + 2 core-plugin + 7 backend)" {
     run yq -p=toml -o=json '.tools | length' "$CONFIG"
     [[ $status -eq 0 ]]
-    [[ "$output" == "53" ]]
+    [[ "$output" == "52" ]]
+}
+
+@test "mise config does not pin procs" {
+    run yq -p=toml -o=json '.tools | has("aqua:dalance/procs")' "$CONFIG"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "false" ]]
 }
 
 @test "mise config has no rust entry: rustup owns the toolchains" {

@@ -22,7 +22,7 @@
 # — and a wholesale rewrite would destroy it (re-prompting every hook approval
 # and forgetting every trusted project). So this script overlays ONLY what the
 # registry declares and leaves every other key untouched. Deep-merging `tui`
-# is why model_availability_nux survives alongside the declared input_mode.
+# is why model_availability_nux survives alongside vim_mode_default.
 #
 # `mcp_servers` is the single exception: it is REPLACED wholesale, so a server
 # deleted from codex.yaml is EVICTED from the live file. The predecessor
@@ -94,6 +94,7 @@ printf '%s' "$live_json" | jq --arg home "$HOME" --argjson repo "$repo_json" --a
         | {event: .value.event, basename: (.value.script | split("/") | last)}
       ) as $hook ({}; .[$hook.event] = ((.[$hook.event] // []) + [$hook.basename]))) as $managed
     | (. * $cfg)
+    | del(.agents.max_threads, .tui.input_mode)
     | if ($mcps | length) > 0 then .mcp_servers = $mcps else del(.mcp_servers) end
     | if (.hooks? | type) == "object" then
         .hooks |= reduce (to_entries[]) as $entry

@@ -15,6 +15,10 @@ The local developer-experience tooling that isn't agent config: git diff/merge t
 
 Managed by [prek](https://prek.j178.dev/) via `prek.toml`. Hooks run on commit: trailing-whitespace, secret detection, shellcheck, large-file checks, and a **claude-config-sync check**.
 
+In a linked worktree, prek 0.6.1 normally installs a worktree-only hook. Git versions before 2.54 do not support it. When prek reports that specific error, `install_prek_hooks` retries once with `prek install --scope repo`. This uses the same shared hook as the main checkout. All other installation errors still stop sync.[^prek-scope]
+
+[^prek-scope]: [prek 0.6.1 release notes](https://prek.j178.dev/0.6.1/changelog/), `.sync-lib.sh` and `tests/sync-orchestrator.bats`, verified 2026-12-11.
+
 **Always `dots sync` before committing** — the sync check blocks the commit if `~/.claude/` (settings, agents, commands, hooks, skills) is out of sync with the repo. `git commit --no-verify` overrides, but only for rare temporary cases; fix the underlying issue (e.g. a detected secret) instead. Run `prek install` after cloning to set up the hooks.
 
 ### CI ruff pin and local ruff drift (2026-10-09)

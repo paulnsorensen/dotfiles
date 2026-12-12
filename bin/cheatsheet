@@ -127,7 +127,6 @@ print_cheatsheet() {
     hdr "System tools"
     row "top"                 "btm (bottom)"
     row "du"                  "dust"
-    row "ps"                  "procs"
     row "uuidg"               "UUID -> clipboard"
     row "c"                   "code -r . (VS Code)"
 

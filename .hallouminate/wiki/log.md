@@ -141,3 +141,15 @@
 2026-11-29 · wiki-harvest-auto/dotfiles-20261129 · curated · architecture/harness-climb.md · Recorded the optional gate field `intervention`, why round harness-r1 needs it, and its soak-check and revert side effects.
 
 2026-11-29 · pr-1715-t3-server-settings · new-page · architecture/t3-server-settings.md · Moved the T3 server settings decisions out of t3-code-launch. Recorded the live model catalog source, the protect guards for crabbot, and the rejected service.env channel.
+
+2026-12-11 · 7ad28046e15eec62 · merged · operations/bitwarden-secrets-manager.md, sources/bitwarden-secrets.md, sources/bitwarden-machine-accounts.md · Require pre-created Bitwarden records and a read-only machine account.
+
+2026-12-11 · a5cf622fc997e500 · merged · harnesses/codex.md, architecture/chezmoi-authoritative-codex.md · Use canonical Codex keys and clarify what enforces read-only access.
+
+2026-12-11 · f5845782efa5e838 · merged · architecture/t3-server-settings.md, architecture/t3-code-launch.md · Protect T3 userdata and recognize the two app-owned flags.
+
+2026-12-11 · 1008adfff59c6f47 · merged · operations/sync-and-chezmoi.md · Explain sync argument checks, separate previews, pinned downloads and account-owned Claude skills.
+
+2026-12-11 · 61a0ba8d7b08e03d · merged · operations/dev-environment.md · Record why older Git needs one repository-scope retry in a linked worktree.
+
+2026-12-11 · 21686b2766b15380 · merged · architecture/chezmoi-authoritative-codex.md · Record the supported Codex Vim setting and the strict startup failure with the old key.

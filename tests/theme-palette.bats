@@ -160,7 +160,7 @@ T3_ROLES="canvas chrome toolbar toolbarForeground toolbarBorder toolbarControl
     # The extra scheme runs last; a leaked palette would rename the final log line.
     [[ "$output" == *"All targets generated for: Brownfield"* ]]
 
-    local dir="$THEME_REPO/chezmoi/dot_t3/userdata/themes"
+    local dir="$THEME_REPO/chezmoi/dot_t3/private_userdata/themes"
     local theme_file="$dir/dotfiles-theme.json"
     local extra_file="$dir/chocolate-donut-2.json"
     assert_file_exists "$theme_file"

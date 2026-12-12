@@ -237,13 +237,16 @@ EOF
     cat > "$MOCK_BIN/go" << EOF
 #!/bin/bash
 echo "GOBIN=\$GOBIN \$*" > "$TEST_HOME/go-argv.log"
+printf '#!/bin/bash\nexit 0\n' > "\$GOBIN/yq"
+chmod +x "\$GOBIN/yq"
 exit 0
 EOF
     chmod +x "$MOCK_BIN/go"
     PATH="$MOCK_BIN:$PATH" run bootstrap_yq_linux
     assert_success
     run cat "$TEST_HOME/go-argv.log"
-    assert_output_contains "GOBIN=$HOME/.local/bin"
+    assert_output_contains "GOBIN=$HOME/.local/bin/.yq-stage."
+    [[ -x "$HOME/.local/bin/yq" ]]
     assert_output_contains "install github.com/mikefarah/yq/v4@$(yq_pinned_version)"
     assert_output_not_contains "@latest"
 }
@@ -257,8 +260,9 @@ EOF
 @test "main handles accepted, missing, wrong-vendor, and failed yq bootstrap" {
     local tools="$TEST_HOME/yq-tools" tool state
     mkdir -p "$tools"
-    for tool in dirname grep mkdir chmod mv cp rm; do
-        ln -s "$(command -v "$tool")" "$tools/$tool"
+    for tool in dirname grep mkdir chmod mv cp rm mktemp sha256sum shasum; do
+        tool_path="$(command -v "$tool" 2>/dev/null || true)"
+        [[ -z "$tool_path" ]] || ln -s "$tool_path" "$tools/$tool"
     done
     printf '#!/bin/bash\necho x86_64\n' > "$tools/uname"
     chmod +x "$tools/uname"
@@ -273,6 +277,35 @@ printf '%s\n' "$*" >> "$HOME/yq-download.log"
 cp "$HOME/downloaded-yq" "$4"
 EOF
     chmod +x "$MOCK_BIN/curl" "$TEST_HOME/downloaded-yq"
+    local hash_tool
+    if command -v sha256sum >/dev/null 2>&1; then hash_tool=sha256sum; else hash_tool=shasum; fi
+    cat > "$MOCK_BIN/$hash_tool" <<'EOF'
+#!/bin/bash
+file="${@: -1}"
+if [[ "$file" == */.yq-stage.*/yq ]]; then
+    echo "$file" >> "$YQ_HASH_LOG"
+    if [[ "${YQ_HASH_TAMPER:-false}" == true ]]; then
+        printf '%064d  %s\n' 0 "$file"
+    else
+        source "$REAL_DOTFILES_DIR/packages/lib-linux-bootstrap.sh"
+        digest="$(pinned_asset_sha256 "$(yq_pinned_version)" yq_linux_amd64)" || exit 1
+        printf '%s  %s\n' "$digest" "$file"
+    fi
+else
+    exit 1
+fi
+EOF
+    chmod +x "$MOCK_BIN/$hash_tool"
+    export YQ_CHMOD_LOG="$TEST_HOME/yq-chmod.log"
+    export YQ_HASH_LOG="$TEST_HOME/yq-hash.log"
+    local real_chmod
+    real_chmod="$(command -v chmod)"
+    cat > "$MOCK_BIN/chmod" << EOF
+#!/bin/bash
+[[ "\$*" != *yq-stage* ]] || echo "\$*" >> "$YQ_CHMOD_LOG"
+exec "$real_chmod" "\$@"
+EOF
+    chmod +x "$MOCK_BIN/chmod"
     PLATFORM=Linux
     bootstrap_brew_deps_linux() { :; }
     bootstrap_brew() {
@@ -280,9 +313,9 @@ EOF
         return 1
     }
 
-    for state in accepted missing wrong-vendor failed; do
-        rm -f "$MOCK_BIN/yq" "$HOME/.local/bin/yq" "$TEST_HOME/yq-download.log"
-        export YQ_DOWNLOAD_FAIL=false
+    for state in accepted missing wrong-vendor failed tampered; do
+        rm -f "$MOCK_BIN/yq" "$HOME/.local/bin/yq" "$TEST_HOME/yq-download.log" "$YQ_CHMOD_LOG" "$YQ_HASH_LOG"
+        export YQ_DOWNLOAD_FAIL=false YQ_HASH_TAMPER=false
         case "$state" in
             accepted) cp "$TEST_HOME/downloaded-yq" "$MOCK_BIN/yq" ;;
             wrong-vendor)
@@ -290,22 +323,34 @@ EOF
                 chmod +x "$MOCK_BIN/yq"
                 ;;
             failed) export YQ_DOWNLOAD_FAIL=true ;;
+            tampered)
+                export YQ_HASH_TAMPER=true
+                printf '#!/bin/bash\necho old-yq\n' > "$HOME/.local/bin/yq"
+                chmod +x "$HOME/.local/bin/yq"
+                ;;
         esac
 
         PATH="$MOCK_BIN:$tools" run main
         assert_failure
         assert_output_not_contains "command not found"
-        if [[ "$state" == failed ]]; then
-            assert_output_contains "Failed to install yq"
+        if [[ "$state" == failed || "$state" == tampered ]]; then
             assert_output_not_contains "gate-ready:"
-            [[ ! -e "$HOME/.local/bin/yq" ]]
+            if [[ "$state" == failed ]]; then
+                assert_output_contains "Failed to install yq"
+                [[ ! -e "$HOME/.local/bin/yq" ]]
+            else
+                assert_output_contains "yq SHA-256 verification failed"
+                [[ "$("$HOME/.local/bin/yq")" == old-yq ]]
+                [[ -s "$YQ_HASH_LOG" ]]
+                [[ ! -s "$YQ_CHMOD_LOG" ]]
+            fi
         else
             assert_output_contains "gate-ready: yq (https://github.com/mikefarah/yq/) version downloaded"
         fi
         if [[ "$state" == accepted ]]; then
             [[ ! -e "$TEST_HOME/yq-download.log" ]]
         else
-            [[ "$(<"$TEST_HOME/yq-download.log")" == "-fsSL https://github.com/mikefarah/yq/releases/download/$(yq_pinned_version)/yq_linux_amd64 -o $HOME/.local/bin/yq.tmp" ]]
+            [[ "$(<"$TEST_HOME/yq-download.log")" == "-fsSL https://github.com/mikefarah/yq/releases/download/$(yq_pinned_version)/yq_linux_amd64 -o $HOME/.local/bin/.yq-stage."*"/yq" ]]
         fi
     done
 }
