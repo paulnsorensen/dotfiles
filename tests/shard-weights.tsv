@@ -109,7 +109,6 @@ resume.bats	0.49
 claude-wrapper.bats	0.47
 dots-pull-sync.bats	0.45
 reconcile-claude-mcps.bats	0.45
-gh-pr-batch.bats	0.45
 opencode-plugin.bats	0.44
 junit-to-weights.bats	0.42
 tpm-plugin-install.bats	0.36

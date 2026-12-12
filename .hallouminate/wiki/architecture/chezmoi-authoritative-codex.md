@@ -42,7 +42,8 @@ ones. Clobbering Codex's state would re-prompt every hook approval and forget ev
 trusted project. `tui` is deep-merged so `model_availability_nux` survives beside
 the declared `vim_mode_default`. Codex 0.177.3 rejects the old `tui.input_mode` in strict mode. Set `tui.vim_mode_default = true` both here and in isolated `ap` profiles to start the composer in Vim normal mode.[^vim-startup]
 
-[^vim-startup]: [Codex configuration reference](https://developers.openai.com/codex/config-reference), `codex app-server --strict-config --print-startup-config` and `agent-profile/agent_profile/overlay.py`, verified 2026-12-11.
+[^vim-startup]: [Codex configuration reference](https://developers.openai.com/codex/config-reference), `codex app-server --strict-config --print-startup-config` (verified 2026-12-11).
+    Isolated render: `agent-profile/agent_profile/overlay.py:419` and `agent-profile/tests/test_overlay.py:1116-1120`.
 
 `mcp_servers` is the single exception: **replaced wholesale**, so deleting a server
 from the registry evicts it from the live file. That is the serena fix.
@@ -114,6 +115,8 @@ See also [[codex-first-class-review]], [[../harnesses/codex-hooks-schema]],
 [[../operations/sync-and-chezmoi]], [[config-drift]].
 
 [^1]: chezmoi/private_dot_codex/modify_private_config.toml; agents/hooks/registry.yaml
-[^2]: agents/registry.yaml; agent-profile/agent_profile/shared.py:63-108; tests/sync-codex-sources.bats
+[^2]: `agents/registry.yaml`; `agent-profile/agent_profile/shared.py:63-108`.
+    Isolated render: `agent-profile/agent_profile/renderers/codex.py:154-161` and `agent-profile/tests/test_renderer_agents.py:257-265,287-297`.
+    Global render: `.sync-lib.sh:835-843` and `tests/sync-codex-sources.bats:362-373`.
 [^milknado]: `chezmoi/.chezmoidata/codex.yaml:83-85`.
 [^ortools]: [OR-Tools 9.15.6755 release files](https://pypi.org/project/ortools/9.15.6755/#files).

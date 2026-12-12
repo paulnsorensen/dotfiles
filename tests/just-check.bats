@@ -106,6 +106,25 @@ BATS
     [[ "$output" == *"1 passed, 1 failed, 1 skipped"* ]]
 }
 
+@test "quiet Bats output rejects a truncated zero-exit TAP stream" {
+    mkdir -p "$FIXTURE_DIR/bin" "$FIXTURE_DIR/home"
+    cat > "$FIXTURE_DIR/bin/bats" <<'BATS'
+#!/usr/bin/env bash
+printf '1..2\nok 1 first\n'
+if [[ "${COMPLETE_TAP:-}" == true ]]; then
+    printf 'ok 2 second\n'
+fi
+exit 0
+BATS
+    chmod +x "$FIXTURE_DIR/bin/bats"
+    run env HOME="$FIXTURE_DIR/home" PATH="$FIXTURE_DIR/bin:$PATH" COMPLETE_TAP=false bash "$DOTFILES_DIR/tests/run-tests.sh"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"1 passed, 0 failed, 0 skipped"* ]]
+    run env HOME="$FIXTURE_DIR/home" PATH="$FIXTURE_DIR/bin:$PATH" COMPLETE_TAP=true bash "$DOTFILES_DIR/tests/run-tests.sh"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"2 passed, 0 failed, 0 skipped"* ]]
+}
+
 make_lint_stub() {
     local name="$1"
     cat > "$FIXTURE_DIR/$name" <<'STUB'

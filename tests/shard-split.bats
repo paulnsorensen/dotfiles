@@ -93,6 +93,13 @@ union_of_shards() {
     [ "$output" = $'a.bats\nd.bats' ]
 }
 
+@test "shard_files: 0.60 plus 0.30 ties 0.90" {
+    printf 'a.bats\t0.90\nb.bats\t0.60\nc.bats\t0.30\nd.bats\t0.05\n' > "$WEIGHTS"
+    run shard_files 1 2 "$WEIGHTS" a.bats b.bats c.bats d.bats
+    [ "$status" -eq 0 ]
+    [ "$output" = $'a.bats\nd.bats' ]
+}
+
 @test "shard_files: rejects index 0" {
     printf 'a.bats\t1\n' > "$WEIGHTS"
     run shard_files 0 4 "$WEIGHTS" a.bats

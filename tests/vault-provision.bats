@@ -218,7 +218,8 @@ EOF
     [ -z "$output" ]
     [ "$(cat "$INSTALL_ROOT/etc/dotfiles/agent-secret/credentials/context7.credential")" = context7-fixture ]
     [ "$(cat "$INSTALL_ROOT/etc/dotfiles/agent-secret/credentials/tavily.credential")" = tavily-fixture ]
-    ! grep -q 'secret create' "$BWS_LOG"
+    run grep -q 'secret create' "$BWS_LOG"
+    [ "$status" -eq 1 ]
 }
 
 @test "Bitwarden provisioning fails closed on missing, empty, and failed reads" {
@@ -234,6 +235,7 @@ EOF
         [[ "$output" != *'Enter CONTEXT7_API_KEY'* ]]
         [ ! -e "$INSTALL_ROOT/etc/dotfiles/agent-secret/credentials/context7.credential" ]
         [ ! -e "$INSTALL_ROOT/usr/local/libexec/dotfiles/node-24.18.0" ]
-        ! grep -q 'secret create' "$BWS_LOG"
+        run grep -q 'secret create' "$BWS_LOG"
+        [ "$status" -eq 1 ]
     done
 }

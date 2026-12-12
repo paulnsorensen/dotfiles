@@ -33,7 +33,8 @@ A test file is selected for a changed path when:
 3. It calls a `tests/*.bash` helper function whose body names the path (for example `omp_pin_version` reads `packages/sync.sh`).
 4. It selects a non-Markdown file that names the changed file as a whole word: a source, an import, a run by path, or a chezmoi `includeTemplate`. The closure is transitive, up to five levels. It also follows same-directory relative sources such as `. "$DIR/lib.sh"`. A shared basename also matches as `parent.stem` for Python modules.
 
-`tests/test_helper.bash`, `tests/run-tests.sh`, and `tests/install-bats.sh` select the whole Bats suite.
+`tests/test_helper.bash`, `tests/run-tests.sh`, `tests/install-bats.sh`, `tests/setup_suite.bash`, and `tests/lib/summarize-tap.awk` select the whole Bats suite.
+The suite setup and the result counter affect every test, even when only a few files name them.[^bats-all]
 `tests/workflows/harness.mjs` and `tests/workflows-test.sh` select the whole smoke suite.
 
 ## Decisions and why
@@ -59,3 +60,7 @@ Over the last 10 non-merge commits before this change, the selector chose a medi
 [^bdd]: bats-core docs (writing-tests, usage) and CHANGELOG 1.8.0; nx.dev/ci/features/affected; bazel.build/query/language; martinfowler.com/articles/rise-test-impact-analysis.html; cucumber.io/docs/cucumber/api/#tags; github.com/shellspec/shellspec.
 
 Related: [[just-check-read-only-gate]], [[test-suite-performance]].
+
+[^bats-all]: tests/lib/affected.py:59-68; tests/lib/test_affected.py:266.
+
+_Source: PR #1821, shared Bats runner checks · Updated: 2026-12-12_

@@ -106,6 +106,19 @@ yq_pinned_version() {
     grep -oE '"aqua:mikefarah/yq"[[:space:]]*=[[:space:]]*"v[0-9.]+"' "$mise_config" 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+'
 }
 
+promote_yq_binary() {
+    local staged="$1" dest="$2"
+    if [[ -d "$dest" ]]; then
+        log_error "Refusing to replace yq directory destination: $dest"
+        return 1
+    fi
+    case "$OSTYPE" in
+        # BSD mv has no -T. Use rename(2) to keep the target exact.
+        darwin*) perl -e 'rename($ARGV[0], $ARGV[1]) or die "rename: $!\n"' "$staged" "$dest" ;;
+        *) mv -fT -- "$staged" "$dest" ;;
+    esac
+}
+
 # Bootstrap Mike Farah's Go yq into ~/.local/bin on Linux.
 #
 # Linux note: Ubuntu's apt yq is kislyuk/yq (a jq wrapper using jq syntax),
@@ -143,7 +156,7 @@ bootstrap_yq_linux() {
         log_warning "Failed to download yq from $url; trying go install"
         rm -f "$staged"
         if command -v go &>/dev/null; then
-            if GOBIN="$stage_dir" go install "github.com/mikefarah/yq/v4@${version}" && [[ -f "$staged" ]] && mv -f "$staged" "$dest"; then
+            if GOBIN="$stage_dir" go install "github.com/mikefarah/yq/v4@${version}" && [[ -f "$staged" ]] && promote_yq_binary "$staged" "$dest"; then
                 rm -rf "$stage_dir"
                 log_info "Installed yq via go install"
                 hash -r 2>/dev/null || true
@@ -160,7 +173,7 @@ bootstrap_yq_linux() {
         log_error "yq SHA-256 verification failed for ${version}/${asset}"
         return 1
     fi
-    if ! chmod +x "$staged" || ! mv -f "$staged" "$dest"; then
+    if ! chmod +x "$staged" || ! promote_yq_binary "$staged" "$dest"; then
         rm -rf "$stage_dir"
         log_error "Failed to promote verified yq"
         return 1

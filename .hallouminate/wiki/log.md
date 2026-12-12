@@ -157,3 +157,7 @@
 2026-12-12 · cbfc17030cc74d61 · merged · architecture/agents-dir.md · Keep Doop design tasks with shared evidence in one evaluation family to avoid reusing the same fixture across splits.
 
 2026-12-12 · dca8b8daf3e78b40 · merged · harnesses/cursor.md · Archived the four cheese-grok skills and four commands from PR #1813. Recorded how hard they pressed for evidence and human authorship, what Reader mode denied, and how to recover the originals at 1346d858.
+
+2026-12-12 · f4f6bc082310c99b · merged · operations/test-suite-performance.md · Require a working directory for each final process except the completed inventory command. Keep live files when macOS hides processes or reports an alias.
+
+2026-12-12 · f4f6bc082310c99b · merged · operations/affected-check-gate.md · Select the whole Bats suite for shared setup and TAP counter changes because individual tests need not name these files.

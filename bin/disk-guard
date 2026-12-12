@@ -79,15 +79,6 @@ worktree_paths() {
     done
 }
 
-# A failed process probe is uncertain. Never prune in that case.
-has_process_inside() {
-    local cwds
-    cwds="$(wt_process_cwds "$PROC_ROOT" 2>/dev/null)" || return 0
-    [[ -n "$cwds" ]] || return 0
-    cwds=$'\n'"${cwds}"$'\n'
-    [[ "$cwds" == *$'\n'"$1"$'\n'* || "$cwds" == *$'\n'"$1"/* ]]
-}
-
 prune_nx() {
     local dry_run="$1" wt name result
     mkdir -p "$STATE_DIR" || return 1
@@ -100,12 +91,14 @@ prune_nx() {
     load_t3_owned "$T3_DB" "$T3_ROOT"
     while IFS= read -r wt; do
         [[ -d "$wt" && ! -L "$wt" ]] || continue
+        [[ -d "$wt/.nx" && ! -L "$wt/.nx" ]] || continue
         # The fd-relative helper rejects symlinked ancestors before traversal.
         if is_t3_owned "$wt" "$wt" "$T3_ROOT"; then
             log "skip $wt: T3 owns or may own this worktree"
             continue
         fi
-        if has_process_inside "$wt"; then
+        wt_load_process_cwds "$PROC_ROOT" || :
+        if wt_process_cwd_inside "$wt" || [[ $? -eq 2 ]]; then
             log "skip $wt: a process works inside it or the process probe failed"
             continue
         fi

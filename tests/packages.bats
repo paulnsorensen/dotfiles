@@ -185,8 +185,10 @@ MOCKCODESIGN
         ((count+=1))
     done
     [[ "$count" -eq 8 ]]
-    ! pinned_asset_sha256 v0.0.0 omp-linux-x64
-    ! pinned_asset_sha256 "$omp_pin" omp-no-such-asset
+    run pinned_asset_sha256 v0.0.0 omp-linux-x64
+    [[ "$status" -eq 1 ]]
+    run pinned_asset_sha256 "$omp_pin" omp-no-such-asset
+    [[ "$status" -eq 1 ]]
 }
 
 @test "real SHA-256 verification accepts an intact file and rejects tampering" {
@@ -431,11 +433,11 @@ packages:
   - trash: { platform: mac }
   - xclip: { platform: linux }
   - docker-desktop: { source: cask, dev: true, platform: mac, greedy: false }
-  - pyenv: { dev: true }
+  - dev-tool: { dev: true }
   - cargo-audit: { source: cargo }
   - gh-stack: { source: gh-extension, pkg: github/gh-stack }
   - markdownlint-cli2: { source: npm }
-  - graphite: { source: npm, pkg: "@withgraphite/graphite-cli", platform: linux }
+  - linux-tool: { source: npm, pkg: "@test/linux-cli", platform: linux }
 YAML
 }
 
@@ -506,7 +508,7 @@ run_sync() {
     local migrated=(
         jq yq fzf gh shellcheck bats-core ripgrep fd eza bat glow ast-grep
         git-delta git-lfs tmux prek zoxide atuin bottom dust procs yazi
-        difftastic mergiraf lazygit git-town sesh just chezmoi duckdb node bun
+        difftastic mergiraf lazygit sesh just chezmoi duckdb node bun
         sd vhs sccache cargo-nextest protobuf uv rustup
         rust-analyzer cargo-llvm-cov bash-language-server yaml-language-server
         basedpyright gopls oven-sh/bun joshmedeski/sesh
@@ -518,6 +520,15 @@ run_sync() {
             return 1
         fi
     done
+}
+
+@test "default manifests keep gh-stack without Graphite, Git Town or pyenv" {
+    local packages tools
+    packages=$(yq -r '.packages[] | (select(kind == "map") | keys | .[]), select(kind == "scalar")' "$REAL_DOTFILES_DIR/packages/packages.yaml")
+    tools=$(yq -p=toml -oy -r '.tools | keys | .[]' "$REAL_DOTFILES_DIR/chezmoi/dot_config/mise/config.toml")
+    grep -qxF gh-stack <<<"$packages"
+    run grep -E '(^|[:/])(graphite|git-town|pyenv)$' <<<"$packages"$'\n'"$tools"
+    [ "$status" -eq 1 ]
 }
 
 # --- Integration: sync installs the right packages ---
@@ -766,7 +777,7 @@ path_without_buildtools() {
     run_sync
     assert_success
 
-    ! grep -q "brew install pyenv" "$BREW_LOG"
+    ! grep -q "brew install dev-tool" "$BREW_LOG"
     ! grep -q "brew install.*docker" "$BREW_LOG"
 }
 
@@ -775,7 +786,7 @@ path_without_buildtools() {
     DOTFILES_DEV=true run_sync
     assert_success
 
-    grep -q "brew install pyenv" "$BREW_LOG"
+    grep -q "brew install dev-tool" "$BREW_LOG"
 }
 
 @test "sync installs dev casks when DOTFILES_DEV=true" {
@@ -973,7 +984,7 @@ YAML
     # Positive control: the npm path ran and installed a both-platforms package,
     # so the absence below is real exclusion, not an empty npm phase.
     grep -q "npm install -g markdownlint-cli2" "$NPM_LOG"
-    ! grep -q "graphite-cli" "$NPM_LOG"
+    ! grep -q "linux-cli" "$NPM_LOG"
 }
 
 # --- Integration: cache behavior ---
@@ -2486,19 +2497,56 @@ MOCKMISE
     [[ ! -e "$TEST_HOME/.local/bin/opencode" ]]
 }
 
-@test "UPGRADE_MODE upgrades only outdated declared tap and dev formulae" {
+@test "UPGRADE_MODE reuses declarations and upgrades only outdated formulae in install order" {
     cat > "$PACKAGES_FILE" << 'YAML'
 packages:
   - curl
-  - owner/tap/tool: { source: brew }
+  - owner/tap/short-tool: { source: brew }
+  - owner/tap/full-tool: { source: brew }
+  - owner/tap/similar: { source: brew }
   - pyenv: { source: brew, dev: true }
+  - docker-desktop: { source: cask, platform: mac }
 YAML
-    write_mock_brew "" "" "" "" "" $'curl\ntool\npyenv\nundeclared'
+    write_mock_brew "" "" "" "" "" $'pyenv\nowner/tap/full-tool\nreplacement\nshort-tool\nsimilar-extra\ncurl\ndocker-desktop'
+    mv "$MOCK_BIN/brew" "$MOCK_BIN/brew-fixture"
+    cat > "$MOCK_BIN/brew" << 'MOCKBREW'
+#!/bin/bash
+if [[ "$1" == update ]]; then
+    printf 'packages:\n  - replacement\n' > "$PACKAGES_FILE"
+fi
+exec "$0-fixture" "$@"
+MOCKBREW
+    chmod +x "$MOCK_BIN/brew"
 
     DOTFILES_DEV=true UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
     assert_success
-    grep -qxF 'brew upgrade --formula curl owner/tap/tool pyenv' "$BREW_LOG"
-    ! grep -q 'brew upgrade --formula.*undeclared' "$BREW_LOG"
+    grep -qxF 'brew install owner/tap/short-tool' "$BREW_LOG"
+    grep -qxF 'brew install pyenv' "$BREW_LOG"
+    run grep '^brew upgrade --formula' "$BREW_LOG"
+    assert_success
+    [[ "$output" == 'brew upgrade --formula curl owner/tap/short-tool owner/tap/full-tool pyenv' ]]
+}
+
+@test "UPGRADE_MODE excludes dev formulae without DOTFILES_DEV and skips an empty outdated list" {
+    cat > "$PACKAGES_FILE" << 'YAML'
+packages:
+  - curl
+  - pyenv: { source: brew, dev: true }
+YAML
+    write_mock_brew "" "" "" "" "" $'pyenv\ncurl'
+    UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
+    assert_success
+    run grep '^brew upgrade --formula' "$BREW_LOG"
+    assert_success
+    [[ "$output" == 'brew upgrade --formula curl' ]]
+
+    : > "$BREW_LOG"
+    write_mock_brew
+    FORCE_PACKAGES=true UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
+    assert_success
+    grep -qxF 'brew outdated --formula --quiet' "$BREW_LOG"
+    run grep '^brew upgrade --formula' "$BREW_LOG"
+    [[ "$status" -eq 1 ]]
 }
 
 @test "UPGRADE_MODE warns when brew formula outdated query fails" {
@@ -2518,17 +2566,19 @@ MOCKBREW
     UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
     assert_success
     assert_output_contains 'brew outdated --formula failed; skipping formula upgrade'
-    ! grep -q '^brew upgrade --formula' "$BREW_LOG"
+    run grep -q '^brew upgrade --formula' "$BREW_LOG"
+    [[ "$status" -eq 1 ]]
 }
 
-@test "retired harness cleanup skips absent Aqua backends without touching npm OpenCode" {
+@test "retired harness cleanup skips similarly named backends without touching npm OpenCode" {
     write_test_yaml
     rm -f "$MOCK_BIN/mise"
     cat > "$MOCK_BIN/mise" << 'MOCKMISE'
 #!/bin/bash
 echo "mise $* config=${MISE_GLOBAL_CONFIG_FILE:-unset}" >> "$MISE_LOG"
 if [[ "$1" == ls && "$2" == --installed ]]; then
-    printf 'npm:@opencode/cli 2.0.0\n'
+    printf '%s\n' 'npm:@opencode/cli 2.0.0' \
+        'aqua:charmbracelet/crush-extra 0.1.0' 'aqua:anomalyco/opencode-helper 1.0.0'
 fi
 MOCKMISE
     chmod +x "$MOCK_BIN/mise"
@@ -2536,7 +2586,8 @@ MOCKMISE
     run_sync
     assert_success
     grep -q '^mise ls --installed ' "$MISE_LOG"
-    ! grep -q '^mise uninstall ' "$MISE_LOG"
+    run grep -q '^mise uninstall ' "$MISE_LOG"
+    [[ "$status" -eq 1 ]]
 }
 
 @test "mise bump excludes only manually managed and bootstrap-coupled Aqua pins" {
@@ -2573,7 +2624,8 @@ MOCKMISE
     assert_failure
     assert_output_contains 'failed to inspect the retired mise package aqua:charmbracelet/crush'
     assert_output_contains 'failed to inspect the retired mise package aqua:anomalyco/opencode'
-    ! grep -q '^mise uninstall ' "$MISE_LOG"
+    run grep -q '^mise uninstall ' "$MISE_LOG"
+    [[ "$status" -eq 1 ]]
 }
 
 @test "retired harness cleanup reports real uninstall failures" {
@@ -2594,5 +2646,6 @@ MOCKMISE
     assert_failure
     assert_output_contains 'failed to uninstall the retired mise package aqua:charmbracelet/crush'
     grep -q '^mise uninstall --yes --all aqua:charmbracelet/crush ' "$MISE_LOG"
-    ! grep -q '^mise uninstall --yes --all aqua:anomalyco/opencode ' "$MISE_LOG"
+    run grep -q '^mise uninstall --yes --all aqua:anomalyco/opencode ' "$MISE_LOG"
+    [[ "$status" -eq 1 ]]
 }

@@ -272,6 +272,66 @@ stub_bin_doctor() {
     assert_output_not_contains "stub-skill-sync"
 }
 
+@test "dots update forwards sync options after pulling from upstream" {
+    local upstream="$TEST_HOME/upstream" checkout="$TEST_HOME/checkout" base tip
+    git init -q -b main "$upstream"
+    mkdir -p "$upstream/bin"
+    cp "$DOTFILES_DIR/bin/dots" "$upstream/bin/dots"
+    cp "$DOTFILES_DIR/.sync-lib.sh" "$upstream/.sync-lib.sh"
+    printf '#!/bin/bash\nexit 1\n' > "$upstream/.sync"
+    chmod +x "$upstream/.sync"
+    git -C "$upstream" add .
+    git -C "$upstream" -c user.name=T -c user.email=t@example.com commit -qm base
+    base=$(git -C "$upstream" rev-parse HEAD)
+    git clone -q "$upstream" "$checkout"
+
+    cat > "$upstream/.sync" <<'STUB'
+#!/bin/bash
+printf 'sync arg=<%s>\n' "$@"
+STUB
+    git -C "$upstream" -c user.name=T -c user.email=t@example.com commit -qam recorder
+    tip=$(git -C "$upstream" rev-parse HEAD)
+
+    [[ "$(git -C "$checkout" rev-parse HEAD)" == "$base" ]]
+    DOTFILES_DIR="$checkout" run "$checkout/bin/dots" update --no-upgrade refresh
+    assert_success
+    [[ "$(git -C "$checkout" rev-parse HEAD)" == "$tip" ]]
+    [[ "$(printf '%s\n' "$output" | awk '/^sync arg=/')" == $'sync arg=<--no-upgrade>\nsync arg=<refresh>' ]]
+}
+
+@test "direct .sync validates once before starting sync" {
+    cd "$TEST_HOME"
+    local blocked="$TEST_HOME/not-a-directory"
+    : > "$blocked"
+    # Stop at the first state write, before any package or configuration work.
+    DOTFILES_STATE_DIR="$blocked" run bash -x "$DOTFILES_DIR/.sync" --no-upgrade refresh
+    assert_failure
+    assert_output_contains "record_sync_time"
+    assert_output_contains "Setting upgrade=false"
+    assert_output_contains "Setting force_packages=true"
+    [[ "$(printf '%s\n' "$output" | grep -c '^+ validate_sync_args ')" -eq 1 ]]
+}
+
+@test "direct .sync rejects unsupported options before work, even with help" {
+    cd "$TEST_HOME"
+    local state="$TEST_HOME/unwritten"
+    DOTFILES_STATE_DIR="$state" run "$DOTFILES_DIR/.sync" --help --dry-run
+    [[ "$status" -eq 2 ]]
+    assert_output_contains "Unsupported sync argument: --dry-run"
+    assert_output_not_contains "Usage:"
+    [[ ! -e "$state" ]]
+}
+
+@test "direct .sync help does not start sync" {
+    cd "$TEST_HOME"
+    local state="$TEST_HOME/unwritten"
+    DOTFILES_STATE_DIR="$state" run "$DOTFILES_DIR/.sync" --no-upgrade --help
+    assert_success
+    assert_output_contains "Usage:"
+    assert_output_not_contains "Setting upgrade=false"
+    [[ ! -e "$state" ]]
+}
+
 @test "dots with no arguments shows status" {
     # Don't try to create repo in actual dotfiles dir - it already exists
     # Just run the command

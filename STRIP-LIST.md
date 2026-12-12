@@ -30,11 +30,6 @@ Distilled from `.cheese/notes/strip-log.md` + Phase D decisions.
 | `bin/wt-check` | COPY | Generic worktree check |
 | `bin/wt-sweep` | COPY | Generic worktree sweep |
 | `bin/colors` | COPY | Generic color utility |
-| `bin/gh-issue-context` | COPY | Generic GH context tool |
-| `bin/gh-pr-batch` | COPY | Generic GH PR batch tool |
-| `bin/gh-pr-checks-batch` | COPY | Generic GH PR checks batch tool |
-| `bin/gh-pr-prep` | COPY | Generic GH PR prep tool |
-| `bin/gh-pr-review` | COPY | Generic GH PR review tool |
 | `bin/git-file-risk` | COPY | Generic git file risk scorer |
 | `bin/gopls` | COPY | Generic gopls wrapper |
 | `bin/install-linux-server` | COPY | Generic Linux server installer |
@@ -183,7 +178,6 @@ All other packages (productivity tools, editors, optional CLIs). See catalog.
 | `tests/install-base-profile.bats` | COPY | Tests base profile installer |
 | `tests/git-guard.bats` | COPY (adapted) | Updated plugin path from `cheese-grok` to `repo-hooks` |
 | `tests/sensitive-file-guard.bats` | COPY (adapted) | Updated path reference from `cheese-grok` to `repo-hooks` |
-| `tests/gh-pr-batch.bats` | COPY | Tests GH PR tools |
 | `tests/git-file-risk.bats` | COPY | Tests git-file-risk |
 | `tests/template-hygiene.bats` | NEW+EXTEND | Phase C: 17 tests; bans personal strings + `cheese-grok` directory name |
 | `tests/catalog.bats` | NEW | Phase B: validates catalog YAML structure and coverage |

@@ -39,6 +39,8 @@ source "$SCRIPT_DIR/lib-gh-resolve.sh"
 source "$SCRIPT_DIR/lib-mise-pins.sh"
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/lib-t3-service.sh"
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/lib-package-selection.sh"
 
 if [[ ! -f "$PACKAGES_FILE" ]]; then
     log_warning "packages.yaml not found"
@@ -293,18 +295,20 @@ sync_brew() {
         done <<< "$taps"
     fi
 
-    local installed_formulae installed_casks
+    local installed_formulae installed_casks formulae dev_formulae=""
     installed_formulae=$(brew list --formulae 2>/dev/null || true)
     installed_casks=$(brew list --cask 2>/dev/null || true)
+    formulae=$(get_platform_pkgs || true)
 
     # Casks are macOS-only — `brew install --cask` errors on Linux.
-    brew_install_pkgs "Formulae" "$(get_platform_pkgs)" "$installed_formulae"
+    brew_install_pkgs "Formulae" "$formulae" "$installed_formulae"
     if [[ "$PLATFORM" == "Darwin" ]]; then
         brew_install_pkgs "Casks" "$(get_source_pkgs "cask")" "$installed_casks" --cask
     fi
 
     if [[ "${DOTFILES_DEV:-false}" == "true" ]]; then
-        brew_install_pkgs "Dev formulae" "$(get_platform_pkgs "--dev")" "$installed_formulae"
+        dev_formulae=$(get_platform_pkgs "--dev" || true)
+        brew_install_pkgs "Dev formulae" "$dev_formulae" "$installed_formulae"
         if [[ "$PLATFORM" == "Darwin" ]]; then
             brew_install_pkgs "Dev casks" "$(get_source_pkgs "cask" "--dev")" "$installed_casks" --cask
         fi
@@ -325,22 +329,11 @@ sync_brew() {
         local outdated_formulae formula
         if ! outdated_formulae=$(brew outdated --formula --quiet 2>/dev/null); then
             log_warning "brew outdated --formula failed; skipping formula upgrade"
-        else
+        elif [[ -n "$outdated_formulae" ]]; then
             local -a upgrade_formulae=()
             while IFS= read -r formula; do
-                [[ -z "$formula" ]] && continue
-                if grep -qxF -- "${formula##*/}" <<< "$outdated_formulae" || grep -qxF -- "$formula" <<< "$outdated_formulae"; then
-                    upgrade_formulae+=( "$formula" )
-                fi
-            done < <(get_platform_pkgs)
-            if [[ "${DOTFILES_DEV:-false}" == "true" ]]; then
-                while IFS= read -r formula; do
-                    [[ -z "$formula" ]] && continue
-                    if grep -qxF -- "${formula##*/}" <<< "$outdated_formulae" || grep -qxF -- "$formula" <<< "$outdated_formulae"; then
-                        upgrade_formulae+=( "$formula" )
-                    fi
-                done < <(get_platform_pkgs "--dev")
-            fi
+                upgrade_formulae+=( "$formula" )
+            done < <(select_outdated_brew_formulae "$outdated_formulae" "$formulae" "$dev_formulae")
             if ((${#upgrade_formulae[@]})); then
                 brew upgrade --formula "${upgrade_formulae[@]}" </dev/null || log_warning "brew upgrade failed"
             fi
@@ -1011,7 +1004,7 @@ retire_harnesses() {
     fi
 
     # OpenCode v2 installs from npm:@opencode/cli, so the old aqua backend is retired too.
-    local package installed entry listed present
+    local package installed
     if command -v mise &>/dev/null; then
         for package in aqua:charmbracelet/crush aqua:anomalyco/opencode; do
             if ! installed=$(MISE_GLOBAL_CONFIG_FILE="$MISE_BOOTSTRAP_CONFIG_FILE" mise ls --installed "$package"); then
@@ -1019,15 +1012,7 @@ retire_harnesses() {
                 FAILED+=("retired-harnesses")
                 continue
             fi
-            present=false
-            while IFS= read -r entry; do
-                read -r listed _ <<< "$entry"
-                if [[ "$listed" == "$package" ]]; then
-                    present=true
-                    break
-                fi
-            done <<< "$installed"
-            [[ "$present" == "true" ]] || continue
+            mise_has_installed_backend "$package" "$installed" || continue
             if ! MISE_GLOBAL_CONFIG_FILE="$MISE_BOOTSTRAP_CONFIG_FILE" mise uninstall --yes --all "$package" </dev/null; then
                 log_error "failed to uninstall the retired mise package $package"
                 FAILED+=("retired-harnesses")

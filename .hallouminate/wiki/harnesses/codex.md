@@ -9,15 +9,18 @@ The repo seeds/writes `~/.codex/config.toml` through chezmoi/prompt installers; 
 | Capability | Official doc | This repo |
 |---|---|---|
 | Hooks | <https://developers.openai.com/codex/hooks> | `agents/hooks/registry.yaml` → `~/.codex/hooks.json`. `matcher` (e.g. `startup\|resume\|clear`) is codex-only for SessionStart. `timeout` in seconds. Codex 0.148.0+ runs `async: true` command hooks in the background (up to 8 concurrent per session) — no longer ignores the field; see the `async` field note in the registry for what this repo currently wires. |
-| Sub-agents | <https://developers.openai.com/codex/subagents> | The registry supplies each agent’s instructions. A read-only agent gets an explicit no-edit instruction. The parent sandbox sets the actual limits. |
+| Sub-agents | <https://developers.openai.com/codex/subagents> | The registry supplies each agent’s instructions. A read-only agent gets an explicit no-edit instruction.[^codex-read-only-render] The parent sandbox sets the actual limits. |
 | MCP | <https://developers.openai.com/codex/mcp> | Isolated `ap launch codex <profile>` writes generated `[mcp_servers]` tables under redirected `CODEX_HOME`; non-isolated global installs leave live `~/.codex/config.toml` to chezmoi/user ownership. Env keys present in `.env` are scrubbed from isolated rendered tables (see env-scrub below). |
 | System prompt | [AGENTS.md cascade](https://developers.openai.com/codex/guides/agents-md) · [`model_instructions_file` key](https://developers.openai.com/codex/config-reference) | The tilth preamble followed by `agents/preamble.md` (`tilth preamble --append`) wired as `model_instructions_file` in `config.toml` (`install-prompts`). `agents/AGENTS.md` → `~/.codex/AGENTS.md` (the instruction chain: `~/.codex/AGENTS.md` → repo root → cwd, concatenated root-down). The `model_instructions_file` key ("replacement for built-in instructions instead of AGENTS.md") is documented in the config reference, the cascade order in the AGENTS.md guide. |
 | Settings / config | <https://developers.openai.com/codex/config-reference> | Chezmoi merges the registry into `~/.codex/config.toml` on each apply and preserves runtime state. See [[../architecture/chezmoi-authoritative-codex]]. |
 | Skills | <https://developers.openai.com/codex/skills> | `skills/` → shared `.agents/skills/<n>/`. Codex **does** support `SKILL.md` skills (progressive disclosure). |
 
+[^codex-read-only-render]: Isolated render: `agent-profile/agent_profile/renderers/codex.py:154-161` and `agent-profile/tests/test_renderer_agents.py:257-265,287-297`.
+    Global render: `.sync-lib.sh:835-843` and `tests/sync-codex-sources.bats:362-373`.
+
 ### Sub-agent routing and permissions
 
-- **Agent files:** The global and isolated renderers include `sandbox_mode = "read-only"` as a compatibility hint where the registry excludes all write tools. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) inherit the parent sandbox. Use a restricted parent when the review must not write. A prompt alone cannot enforce that boundary.
+- **Agent files:** The global and isolated renderers include `sandbox_mode = "read-only"` as a compatibility hint where the registry excludes all write tools.[^codex-read-only-render] [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) inherit the parent sandbox. Use a restricted parent when the review must not write. A prompt alone cannot enforce that boundary.
 - **Thread limit:** `chezmoi/.chezmoidata/codex.yaml` sets `agents.max_concurrent_threads_per_session = 32` and `max_depth = 1`. The merge removes the old `max_threads` alias. Codex 0.177.3 accepts either spelling but rejects both together. The [config reference](https://learn.chatgpt.com/docs/config-file/config-reference) calls the automatic approval reviewer `auto_review`.
 - **AGENTS.md is the routing-policy carrier**: Codex discovers it global →
   project with closer files overriding, so a stricter scoper/review policy can

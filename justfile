@@ -18,7 +18,7 @@ lint-shell:
     jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
     check() { xargs -P "$jobs" -n 1 shellcheck -x "$@"; }
     { find bin -type f; echo .sync; } | check -e SC1091 & bin=$!
-    printf '%s\n' agents/mcp/sync.sh agents/hooks/sync.sh agents/hooks/lib.sh claude/plugins/sync.sh \
+    printf '%s\n' agents/mcp/sync.sh claude/plugins/sync.sh \
         claude/lib/sync-common.sh agents/lib/cheese-flair.sh chezmoi/lib/agy-plugin-reconcile.sh \
         chezmoi/lib/claude-mcp-reconcile.sh chezmoi/lib/claude-plugin-reconcile.sh \
         chezmoi/lib/install-agents-doc.sh chezmoi/lib/install-shared-assets.sh \

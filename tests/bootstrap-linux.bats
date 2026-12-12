@@ -36,7 +36,7 @@ packages:
   - markdownlint-cli2: { source: npm }
   - ralphify: { source: uv }
   - gh-stack: { source: gh-extension, pkg: github/gh-stack }
-  - pyenv: { dev: true }
+  - dev-tool: { dev: true }
 YAML
 }
 
@@ -62,7 +62,7 @@ YAML
     assert_output_not_contains "markdownlint-cli2" # npm
     assert_output_not_contains "ralphify"         # uv
     assert_output_not_contains "gh-stack"         # gh-extension
-    assert_output_not_contains "pyenv"            # dev-gated
+    assert_output_not_contains "dev-tool"         # dev-gated
 }
 
 @test "get_bootstrap_taps returns only tap sources" {
@@ -242,11 +242,15 @@ chmod +x "\$GOBIN/yq"
 exit 0
 EOF
     chmod +x "$MOCK_BIN/go"
+    mkdir -p "$HOME/.local/bin"
+    printf '%s\n' old-yq > "$HOME/.local/bin/yq"
     PATH="$MOCK_BIN:$PATH" run bootstrap_yq_linux
     assert_success
     run cat "$TEST_HOME/go-argv.log"
     assert_output_contains "GOBIN=$HOME/.local/bin/.yq-stage."
-    [[ -x "$HOME/.local/bin/yq" ]]
+    [[ -f "$HOME/.local/bin/yq" && -x "$HOME/.local/bin/yq" ]]
+    [[ "$(<"$HOME/.local/bin/yq")" == $'#!/bin/bash\nexit 0' ]]
+    assert_yq_stage_clean
     assert_output_contains "install github.com/mikefarah/yq/v4@$(yq_pinned_version)"
     assert_output_not_contains "@latest"
 }
@@ -257,15 +261,16 @@ EOF
     [[ "$output" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 }
 
-@test "main handles accepted, missing, wrong-vendor, and failed yq bootstrap" {
-    local tools="$TEST_HOME/yq-tools" tool state
-    mkdir -p "$tools"
-    for tool in dirname grep mkdir chmod mv cp rm mktemp sha256sum shasum; do
+setup_yq_bootstrap() {
+    local tool tool_path
+    YQ_TOOLS="$TEST_HOME/yq-tools"
+    mkdir -p "$YQ_TOOLS"
+    for tool in dirname grep mkdir chmod mv perl cp rm mktemp sha256sum shasum; do
         tool_path="$(command -v "$tool" 2>/dev/null || true)"
-        [[ -z "$tool_path" ]] || ln -s "$tool_path" "$tools/$tool"
+        [[ -z "$tool_path" ]] || ln -s "$tool_path" "$YQ_TOOLS/$tool"
     done
-    printf '#!/bin/bash\necho x86_64\n' > "$tools/uname"
-    chmod +x "$tools/uname"
+    printf '#!/bin/bash\necho x86_64\n' > "$YQ_TOOLS/uname"
+    chmod +x "$YQ_TOOLS/uname"
     cat > "$TEST_HOME/downloaded-yq" <<'EOF'
 #!/bin/bash
 printf '%s\n' 'yq (https://github.com/mikefarah/yq/) version downloaded'
@@ -313,7 +318,19 @@ EOF
         return 1
     }
 
-    for state in accepted missing wrong-vendor failed tampered; do
+    export YQ_GO_LOG="$TEST_HOME/go-argv.log"
+    cat > "$MOCK_BIN/go" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >> "$YQ_GO_LOG"
+cp "$HOME/downloaded-yq" "$GOBIN/yq"
+EOF
+    chmod +x "$MOCK_BIN/go"
+}
+
+@test "main handles accepted, missing, wrong-vendor, and failed yq bootstrap" {
+    setup_yq_bootstrap
+    local state
+    for state in accepted missing wrong-vendor replace tampered failed; do
         rm -f "$MOCK_BIN/yq" "$HOME/.local/bin/yq" "$TEST_HOME/yq-download.log" "$YQ_CHMOD_LOG" "$YQ_HASH_LOG"
         export YQ_DOWNLOAD_FAIL=false YQ_HASH_TAMPER=false
         case "$state" in
@@ -322,7 +339,11 @@ EOF
                 printf '#!/bin/bash\nprintf "yq 3.2.3\\n"\n' > "$MOCK_BIN/yq"
                 chmod +x "$MOCK_BIN/yq"
                 ;;
-            failed) export YQ_DOWNLOAD_FAIL=true ;;
+            replace) printf '%s\n' old-yq > "$HOME/.local/bin/yq" ;;
+            failed)
+                export YQ_DOWNLOAD_FAIL=true
+                rm "$MOCK_BIN/go"
+                ;;
             tampered)
                 export YQ_HASH_TAMPER=true
                 printf '#!/bin/bash\necho old-yq\n' > "$HOME/.local/bin/yq"
@@ -330,7 +351,7 @@ EOF
                 ;;
         esac
 
-        PATH="$MOCK_BIN:$tools" run main
+        PATH="$MOCK_BIN:$YQ_TOOLS" run main
         assert_failure
         assert_output_not_contains "command not found"
         if [[ "$state" == failed || "$state" == tampered ]]; then
@@ -343,14 +364,70 @@ EOF
                 [[ "$("$HOME/.local/bin/yq")" == old-yq ]]
                 [[ -s "$YQ_HASH_LOG" ]]
                 [[ ! -s "$YQ_CHMOD_LOG" ]]
+                [[ ! -e "$YQ_GO_LOG" ]]
             fi
         else
             assert_output_contains "gate-ready: yq (https://github.com/mikefarah/yq/) version downloaded"
+            if [[ "$state" != accepted ]]; then
+                [[ -f "$HOME/.local/bin/yq" && -x "$HOME/.local/bin/yq" ]]
+            fi
         fi
+        assert_yq_stage_clean
         if [[ "$state" == accepted ]]; then
             [[ ! -e "$TEST_HOME/yq-download.log" ]]
         else
             [[ "$(<"$TEST_HOME/yq-download.log")" == "-fsSL https://github.com/mikefarah/yq/releases/download/$(yq_pinned_version)/yq_linux_amd64 -o $HOME/.local/bin/.yq-stage."*"/yq" ]]
         fi
     done
+}
+
+assert_yq_stage_clean() {
+    local staged=("$HOME/.local/bin"/.yq-stage.*)
+    [[ "${staged[0]}" == "$HOME/.local/bin/.yq-stage.*" && ! -e "${staged[0]}" ]]
+}
+
+assert_yq_directory_rejected() {
+    setup_yq_bootstrap
+    export YQ_DOWNLOAD_FAIL="$1"
+    local dest="$HOME/.local/bin/yq" directory="$HOME/.local/bin/yq"
+    if [[ "$2" == link ]]; then
+        directory="$TEST_HOME/yq-target"
+    fi
+    mkdir -p "$HOME/.local/bin" "$directory"
+    if [[ "$2" == link ]]; then
+        ln -s "$directory" "$dest"
+    fi
+    printf '%s\n' 'leave this file alone' > "$directory/yq"
+
+    PATH="$MOCK_BIN:$YQ_TOOLS" run main
+    assert_failure
+    [[ "$(<"$directory/yq")" == 'leave this file alone' ]]
+    [[ -d "$dest" ]]
+    if [[ "$2" == link ]]; then
+        [[ -L "$dest" && "$(readlink "$dest")" == "$directory" ]]
+    fi
+    assert_output_contains "Refusing to replace yq directory destination"
+    if [[ "$YQ_DOWNLOAD_FAIL" == true ]]; then
+        [[ "$(<"$YQ_GO_LOG")" == "install github.com/mikefarah/yq/v4@$(yq_pinned_version)" ]]
+    else
+        [[ -s "$YQ_HASH_LOG" && ! -e "$YQ_GO_LOG" ]]
+    fi
+    assert_output_not_contains "gate-ready:"
+    assert_yq_stage_clean
+}
+
+@test "main rejects a yq directory after a verified download" {
+    assert_yq_directory_rejected false directory
+}
+
+@test "main rejects a yq directory link after a verified download" {
+    assert_yq_directory_rejected false link
+}
+
+@test "main rejects a yq directory after a Go build" {
+    assert_yq_directory_rejected true directory
+}
+
+@test "main rejects a yq directory link after a Go build" {
+    assert_yq_directory_rejected true link
 }

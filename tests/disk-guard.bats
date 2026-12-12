@@ -41,10 +41,12 @@ setup() {
     stub bin-doctor 'echo "bin-doctor $*" >> "$CALLS"'
     stub wt-sweep 'echo "wt-sweep $*" >> "$CALLS"'
     stub df 'printf "Filesystem 1K-blocks Used Available Use%% Mounted on\n/dev/x 100 %s 10 %s%% /home\n" "${FAKE_USE:-10}" "${FAKE_USE:-10}"'
+    BG_PID=
     make_repo
 }
 
 teardown() {
+    [[ -z "${BG_PID:-}" ]] || kill "$BG_PID" 2>/dev/null || true
     local pid
     if [[ -f "$STATE/daemon.pid" ]]; then
         pid="$(<"$STATE/daemon.pid")"
@@ -209,6 +211,68 @@ make_repo() {
     [ -f "$WT/.nx/workspace-data/blob" ]
 }
 
+@test "run skips process probes for worktrees without .nx" {
+    mv "$WT/.nx" "$T/cache-fixture"
+    export DISK_GUARD_PROC="$T/missing-proc"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [[ "$output" != *'the process probe failed'* ]]
+}
+
+@test "macOS run keeps a live cache when lsof omits a whole PID or reports a Data alias" {
+    [[ "$OSTYPE" == darwin* ]] || skip "requires macOS"
+    unset DISK_GUARD_PROC
+    mkdir "$WT-sibling"
+    export PROCESS_INVENTORY="$T/ps" LSOF_ROWS="$T/lsof" LSOF_DONE="$T/lsof-done" LATE_TEST_PID=
+    stub ps 'cat "$PROCESS_INVENTORY" || exit
+printf "%s\n" "$$"
+if [[ -n "$LATE_TEST_PID" && -f "$LSOF_DONE" ]]; then printf "%s\n" "$LATE_TEST_PID"; fi'
+    stub lsof 'cat "$LSOF_ROWS" || exit
+if [[ -n "$LATE_TEST_PID" ]]; then : > "$LSOF_DONE"; fi'
+    (cd "$WT/src" && touch "$T/child-ready" && exec sleep 300) >/dev/null 2>&1 3>&- &
+    BG_PID=$!
+    local attempt
+    for ((attempt = 0; attempt < 50; attempt++)); do
+        [[ -f "$T/child-ready" ]] && break
+        sleep 0.1
+    done
+    [ -f "$T/child-ready" ]
+    kill -0 "$BG_PID"
+    printf '%s\n' "$$" "$BG_PID" > "$PROCESS_INVENTORY"
+    printf 'p%s\nfcwd\nn%s\n' "$$" "$WT-sibling" > "$LSOF_ROWS"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+    [[ "$output" == *'the process probe failed'* ]]
+
+    printf '%s\n' "$$" > "$PROCESS_INVENTORY"
+    LATE_TEST_PID="$BG_PID"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+    [ -f "$WT/.nx/workspace-data/blob" ]
+    [[ "$output" == *'the process probe failed'* ]]
+    LATE_TEST_PID=
+    printf '%s\n' "$$" "$BG_PID" > "$PROCESS_INVENTORY"
+
+    local alias="/System/Volumes/Data$T/WT1/src"
+    [[ "$alias" -ef "$WT/src" ]] || alias="/System/Volumes/Data$WT/src"
+    [[ "$alias" -ef "$WT/src" ]]
+    printf 'p%s\nfcwd\nn%s\n' "$BG_PID" "$alias" >> "$LSOF_ROWS"
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ -f "$WT/.nx/cache/blob" ]
+
+    kill "$BG_PID"
+    wait "$BG_PID" || true
+    BG_PID=
+    printf '%s\n' "$$" > "$PROCESS_INVENTORY"
+    # lsof still reports the exited process. The live sibling is not inside WT.
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ ! -e "$WT/.nx/cache" ]
+}
+
 @test "run shares a nonblocking prune lock and removes after release" {
     mkdir -p "$STATE"
     exec 7>"$STATE/prune.lock"
@@ -263,6 +327,22 @@ make_repo() {
         [ "$status" -eq 0 ]
         [ -f "$WT/.nx/cache/blob" ]
     done
+}
+
+@test "macOS mount check keeps a nested mount with a Data-volume and case alias" {
+    [[ "$OSTYPE" == darwin* ]] || skip "requires macOS"
+    local helper
+    helper="$(dirname "$DISK_GUARD")/../scripts/disk-guard-prune.py"
+    run python3 "$helper" --check-subtree "$WT"
+    [ "$status" -eq 0 ]
+    printf '1 0 0:1 / / rw - tmpfs tmpfs rw\n2 1 0:2 / %s rw - tmpfs tmpfs rw\n' \
+        "/System/Volumes/Data$T/WT1/.nx/cache/nested" > "$DISK_GUARD_MOUNTINFO"
+    run python3 "$helper" --check-subtree "$WT"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"mount in worktree"* ]]
+    run "$DISK_GUARD" run
+    [ "$status" -eq 0 ]
+    [ "$(<"$WT/.nx/cache/blob")" = data ]
 }
 
 @test "run keeps a mounted cache through the real strict sweep" {

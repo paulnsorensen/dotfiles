@@ -85,16 +85,7 @@ autoload -U edit-command-line
 zle -N edit-command-line
 bindkey -M vicmd v edit-command-line
 
-# init pyenv if it exists
-if command -v pyenv 1>/dev/null 2>&1; then
-  eval "$(pyenv init -)"
-  # Re-prepend dotfiles/bin so dotfiles scripts stay ahead of pyenv shims
-  export PATH="$DOTFILES_DIR/bin:$PATH"
-fi
-
-# init mise if it exists — re-prepend its shims dir ahead of pyenv/native
-# copies so a mise-managed tool (e.g. claude, codex) resolves before any
-# stale native/brew install still on PATH from before migration.
+# Activate mise ahead of stale native or Homebrew installs.
 if command -v mise 1>/dev/null 2>&1; then
   # gh stores its token in the macOS keychain.
   # ~/.config/gh/hosts.yml therefore lacks `oauth_token`.

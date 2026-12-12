@@ -90,11 +90,13 @@ gone. `tests/packages.bats` checks that each reader returns its installer pin an
 
 Download OMP into a private, unique staging directory under `~/.local/bin`. Check the asset against the SHA-256 pin in `packages/lib-pinned-assets.sh` **before** `chmod`, ad-hoc signing on Darwin, the `--version` probe and the final rename. Signing must precede the probe on Darwin. A failed check leaves the installed binary intact.
 
-When a pin changes, verify the publisher’s release digests and update the six OMP assets or the two Linux yq assets in the same change. Do not fetch checksums at install time. The Linux yq bootstrap can fall back to a pinned Go install on download failure, not on a checksum mismatch.
+Update the OMP and Linux yq pins manually. Renovate skips both because a version-only update cannot pass the digest check.[^manual-digest-pins] Verify the publisher's SHA-256 digests. Update `OMP_PIN` in `packages/sync.sh` with all six OMP digests, or update `aqua:mikefarah/yq` in `chezmoi/dot_config/mise/config.toml` with both Linux yq digests. Change the version and matching entries in `packages/lib-pinned-assets.sh` in the same change. Do not fetch checksums at install time. The Linux yq bootstrap can fall back to a pinned Go install on download failure, not on a checksum mismatch.
+
+[^manual-digest-pins]: `renovate.json5:104-108`; `tests/mise-config.bats:90-95`; `packages/lib-pinned-assets.sh:3-14`.
 
 ## Update vectors (2026-09-28)
 
-`dots sync` runs in upgrade mode by default (`parse_sync_args` in `.sync-lib.sh`). `dots update` and `dots up` add a Git pull in front of the same sync. Renovate moves every pin; the pull delivers it. The table names each channel, whether one sync moves it, and the mechanism.
+`dots sync` runs in upgrade mode by default (`parse_sync_args` in `.sync-lib.sh`). `dots update` and `dots up` add a Git pull in front of the same sync. Renovate updates eligible pins; Git delivers both automatic and manual pin changes. The table names each channel, whether one sync moves it, and the mechanism.
 
 | Channel | Moves on `dots sync` | Mechanism |
 |---|---|---|
