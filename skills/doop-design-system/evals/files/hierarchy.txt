@@ -1,0 +1,9 @@
+Doop · Central station departures · 09:00
+The board uses compact rows. Each row opens the full timetable.
+Service  Destination  Stops at Delta?  Scheduled  Expected  Platform (planned → current)
+H10      Haven        no               09:05      09:05     2 → 2
+H11      Haven        yes              09:08      09:18     4 → 7
+H12      Haven        yes              09:12      09:12     6 → 6
+H13      Haven        yes              09:20      09:20     5 → 8
+The current mobile design leads each row with the operator logo and the final destination.
+The station uses service IDs, not destinations, in staff announcements.

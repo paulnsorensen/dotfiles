@@ -1,0 +1,7 @@
+Doop · Print desk
+Jobs load when the desk opens. A successful response includes the total job count and the jobs matching the current filters.
+A service failure returns neither. Staff can change filters or submit a file.
+The submission form holds a file, paper size and quantity. An unsupported size rejects the request before a job exists.
+A valid submission may take several seconds. The service assigns a request ID before sending.
+If the connection drops after sending, a job may already exist. Status lookup by request ID returns pending, accepted with a job number, or rejected.
+Sending the same file again creates a separate job. The form can retain inputs until the user leaves.

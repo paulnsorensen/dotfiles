@@ -153,3 +153,7 @@
 2026-12-11 · 61a0ba8d7b08e03d · merged · operations/dev-environment.md · Record why older Git needs one repository-scope retry in a linked worktree.
 
 2026-12-11 · 21686b2766b15380 · merged · architecture/chezmoi-authoritative-codex.md · Record the supported Codex Vim setting and the strict startup failure with the old key.
+
+2026-12-12 · cbfc17030cc74d61 · merged · architecture/agents-dir.md · Keep Doop design tasks with shared evidence in one evaluation family to avoid reusing the same fixture across splits.
+
+2026-12-12 · dca8b8daf3e78b40 · merged · harnesses/cursor.md · Archived the four cheese-grok skills and four commands from PR #1813. Recorded how hard they pressed for evidence and human authorship, what Reader mode denied, and how to recover the originals at 1346d858.

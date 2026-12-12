@@ -87,8 +87,8 @@ def test_steel_refcount_survival(env, capsys, stub_renderers, golden):
     make_basic(env.profiles, "alpha", agent="shared", body="alpha shared agent\n")
     make_basic(env.profiles, "beta", agent="shared", body="beta shared agent\n")
 
-    run(["install", "alpha", "--harness", "cursor", "--target", str(env.target)])
-    run(["install", "beta", "--harness", "cursor", "--target", str(env.target)])
+    run(["install", "alpha", "--harness", "claude", "--target", str(env.target)])
+    run(["install", "beta", "--harness", "claude", "--target", str(env.target)])
     capsys.readouterr()
 
     shared = env.target / ".claude/agents/shared.md"
@@ -97,13 +97,13 @@ def test_steel_refcount_survival(env, capsys, stub_renderers, golden):
     assert "beta shared agent" in shared.read_text()
 
     # Uninstall alpha — beta still claims the shared file, so it stays.
-    run(["uninstall", "alpha", "--harness", "cursor", "--target", str(env.target)])
+    run(["uninstall", "alpha", "--harness", "claude", "--target", str(env.target)])
     out = capsys.readouterr().out
     assert "↳ keeping .claude/agents/shared.md (claimed by another profile)" in out
     assert shared.is_file()
 
     # Uninstall beta — last claimant gone, file removed.
-    run(["uninstall", "beta", "--harness", "cursor", "--target", str(env.target)])
+    run(["uninstall", "beta", "--harness", "claude", "--target", str(env.target)])
     assert not shared.exists()
 
 
@@ -204,7 +204,7 @@ def test_selective_reinstall_keeps_other_harness_files(env, capsys, stub_rendere
         "name: multi\n"
         "agents:\n  - name: a\n    body_path: agents/a.md\n"
         "mcps:\n  - name: omni\n    command: /bin/true\n"
-        "    harnesses: [claude, codex, cursor, copilot]\n",
+        "    harnesses: [claude, codex, copilot]\n",
         {"agents/a.md": "body\n"},
     )
     run(["install", "multi", "--target", str(env.target)])
@@ -218,7 +218,7 @@ def test_selective_reinstall_keeps_other_harness_files(env, capsys, stub_rendere
 
 
 def test_uninstall_harness_subset_still_runs_all_cleaners(env, capsys, stub_renderers):
-    # MCP scoped to Cursor -> its merged file is written. Uninstall with
+    # MCP scoped to Copilot -> its merged file is written. Uninstall with
     # --harness claude must still run every cleaner.
     write_profile(
         env.profiles,
@@ -226,19 +226,19 @@ def test_uninstall_harness_subset_still_runs_all_cleaners(env, capsys, stub_rend
         "name: multi\n"
         "agents:\n  - name: a\n    body_path: agents/a.md\n"
         "mcps:\n  - name: omni\n    command: /bin/true\n"
-        "    harnesses: [claude, codex, cursor, copilot]\n",
+        "    harnesses: [claude, codex, copilot]\n",
         {"agents/a.md": "body\n"},
     )
     run(["install", "multi", "--target", str(env.target)])
     capsys.readouterr()
-    cursor_merged = env.target / "cursor.json"
-    assert cursor_merged.is_file()
-    assert "omni" in json.loads(cursor_merged.read_text())["mcpServers"]
+    copilot_merged = env.target / "copilot.json"
+    assert copilot_merged.is_file()
+    assert "omni" in json.loads(copilot_merged.read_text())["mcpServers"]
 
     run(["uninstall", "multi", "--harness", "claude", "--target", str(env.target)])
     capsys.readouterr()
-    # Cursor cleanup evicts omni; the stub removes the now-empty file.
-    assert not cursor_merged.exists()
+    # Copilot cleanup evicts omni; the stub removes the now-empty file.
+    assert not copilot_merged.exists()
 
 
 def test_unknown_harness_rejected_before_any_render(env, capsys, stub_renderers):
@@ -246,6 +246,12 @@ def test_unknown_harness_rejected_before_any_render(env, capsys, stub_renderers)
     assert run(["install", "foo", "--harness", "claude,bogus,codex", "--target", str(env.target)]) == 1
     assert "unknown harness" in capsys.readouterr().err
     assert not (env.target / ".claude/agents/reviewer.md").exists()
+
+def test_removed_cursor_harness_is_unknown(env, capsys, stub_renderers):
+    make_basic(env.profiles, "foo")
+    assert run(["install", "foo", "--harness", "cursor", "--target", str(env.target)]) == 1
+    assert "unknown harness 'cursor'" in capsys.readouterr().err
+
 
 
 def test_install_fails_loud_when_renderer_unregistered(env, capsys, stub_renderers):

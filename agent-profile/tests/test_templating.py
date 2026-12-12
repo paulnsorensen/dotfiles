@@ -3,8 +3,8 @@
 The retired ``agents/mcp/sync.sh`` ran the registry through
 ``chezmoi execute-template`` once per harness with HARNESS=<name>.
 ``ap`` is now the single deploy path, so the same render lives in
-``agent_profile.templating`` and is called from the two MCP filter
-functions (``mcps_for`` and cursor's ``_cursor_mcps``).
+``agent_profile.templating`` and is called from the MCP filter
+function (``mcps_for``).
 
 Tests assert the rendered output per harness, idempotence for values
 without ``{{``, and the graceful fall-back when chezmoi is missing.
@@ -69,7 +69,7 @@ def test_needs_render_false_for_non_strings():
 @needs_chezmoi
 def test_render_value_resolves_bare_harness_var():
     assert templating.render_value("{{ $h }}", "codex") == "codex"
-    assert templating.render_value("{{ $h }}", "cursor") == "cursor"
+    assert templating.render_value("{{ $h }}", "copilot") == "copilot"
 
 
 @needs_chezmoi
@@ -77,7 +77,6 @@ def test_render_value_resolves_per_harness_branch():
     tmpl = '{{ if eq $h "claude" }}claude-code{{ else }}{{ $h }}{{ end }}'
     assert templating.render_value(tmpl, "claude") == "claude-code"
     assert templating.render_value(tmpl, "codex") == "codex"
-    assert templating.render_value(tmpl, "cursor") == "cursor"
     assert templating.render_value(tmpl, "copilot") == "copilot"
 
 
@@ -102,7 +101,7 @@ def test_render_value_returns_original_when_chezmoi_missing(capsys):
 def test_render_value_warns_once_per_process(capsys):
     with patch.object(templating.shutil, "which", return_value=None):
         templating.render_value("{{ $h }}", "codex")
-        templating.render_value("{{ $h }}", "cursor")
+        templating.render_value("{{ $h }}", "copilot")
     err = capsys.readouterr().err
     # Exactly one warning line, no matter how many fall-backs.
     assert err.count("chezmoi not on PATH") == 1

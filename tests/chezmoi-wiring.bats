@@ -99,7 +99,7 @@ make_isolated_chezmoi_source() {
     local sibling
     # bin/ carries lib/npm-nightly.sh, which the two nightly run_after
     # installers source through $SOURCE_DIR/..
-    for sibling in agent-profile agents bin claude cursor; do
+    for sibling in agent-profile agents bin claude; do
         ln -s "$REAL_DOTFILES_DIR/$sibling" "$root/$sibling"
     done
     ln -s "$REAL_DOTFILES_DIR/.sync-lib.sh" "$root/.sync-lib.sh"

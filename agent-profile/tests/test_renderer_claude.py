@@ -479,7 +479,7 @@ def test_mcptest_shared_agent_carries_claude_model(rendered_mcptest):
     # The user-scoped shared file is the one Claude actually resolves — it
     # wins over the plugin-scoped copy (priority 4 > 5), so it MUST carry the
     # Claude model (plus color, effort, and skills). A neutral shared file would
-    # silently drop the pinned model; Cursor uses its own override path.
+    # silently drop the pinned model.
     assert "model: opus" in on_disk
 
 

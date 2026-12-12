@@ -92,9 +92,6 @@ print_cheatsheet() {
     row "plugin-sync"         "sync claude marketplace plugins"
     row "plugin-refresh"      "rebuild plugin cache"
     row "cf-refresh"          "refresh cheese-flow@local"
-    row "cursor-plugin-edit"  "edit cursor/plugins/local"
-    row "cursor-plugin-sync"  "deploy cursor plugins (chezmoi)"
-    row "cursor-plugin-ls"    "list deployed cursor plugins"
 
     hdr "Deploy / Config"
     row "ds"                  "dots sync (deploy dotfiles)"

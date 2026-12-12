@@ -20,6 +20,16 @@ run_markdownlint() {
     )
 }
 
+@test "sandbox: a test home belongs to this Bats run only" {
+    # The sweep tests override TMPDIR. Check the real suite directory here.
+    load test_helper
+    [[ "$TMPDIR" == "$BATS_SUITE_TMPDIR" ]]
+    setup_test_env
+    [[ "$TEST_HOME" == "$BATS_RUN_TMPDIR/"* ]]
+    [[ -d "$DOTFILES_STATE_DIR" ]]
+    teardown_test_env
+}
+
 @test "just check uses read-only lint and test legs" {
     run just --justfile "$DOTFILES_DIR/justfile" --dry-run check
     [[ "$status" -eq 0 ]]

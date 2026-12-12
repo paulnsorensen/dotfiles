@@ -7,7 +7,7 @@ self-heal (legacy hooks + dropped MCPs).
 
 ## Current state: global settings disconnected
 
-Non-isolated `ap install global` no longer read-modify-writes harness-global settings. Claude, Codex, Cursor, and Copilot live files are chezmoi- or user-owned; `ap` owns generated artifacts and isolated-profile settings only.
+Non-isolated `ap install global` no longer read-modify-writes harness-global settings. Claude, Codex, and Copilot live files are chezmoi- or user-owned; `ap` owns generated artifacts and isolated-profile settings only.
 
 Historical drift still matters because older apply-state and older live files may contain entries that `ap` used to merge. `ap apply-compiled` now preserves those disconnected legacy paths if a prior state file still lists them, so migration removes ownership without deleting a live user settings file (`agent-profile/agent_profile/merged_settings_preservation.py:31-42`, `agent-profile/agent_profile/apply_compiled.py:151-171`).
 
@@ -439,7 +439,7 @@ that lists ungated `source: cargo` packages is the tell.
 `brew list --cask` still lists it, so `dots sync` skips it as installed and no
 upgrade path ever repairs it. First hit 2026-07-29: `/Applications/Cursor.app`
 missing (Caskroom copy still present, `cursor` binary link never created), so
-`ap launch cursor` failed with `cannot exec 'cursor'`.
+`ap launch cursor` failed with `cannot exec 'cursor'`. (Cursor removed 2026-12-11; the pattern still applies to any managed cask.)
 
 **Why it happens**: brew's install state lives in the Caskroom, not the
 artifact locations. Deleting the app (Trash, or an in-app self-update gone
@@ -457,7 +457,9 @@ masks the drift. Covered in `tests/packages.bats` (heal tests).
 
 **Detection**: `brew list --cask` name present + `[[ ! -e /Applications/<App> ]]`.
 
-## Known drift pattern: registry MCP drops stranded in Cursor
+## Known drift pattern: registry MCP drops stranded in Cursor (retired)
+
+Cursor removed 2026-12-11. The repo no longer manages `~/.cursor/mcp.json`. This section is history.
 
 **Symptom:** an MCP removed from `agents/mcp/registry.yaml` can remain in
 `~/.cursor/mcp.json` after its executable disappears.

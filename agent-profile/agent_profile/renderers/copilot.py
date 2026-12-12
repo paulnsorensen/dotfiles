@@ -1,6 +1,6 @@
 """copilot.py — render an agent profile into Copilot CLI's project layout.
 
-Unlike Codex and Cursor, Copilot reads from its own paths under ``.github/``
+Unlike Codex, Copilot reads from its own paths under ``.github/``
 and ``.copilot/`` rather than the shared ``.claude/agents/`` or
 ``.agents/skills/`` trees. This renderer copies the skill tree directly into
 ``.github/skills/<n>/`` and emits an ``.agent.md`` file under

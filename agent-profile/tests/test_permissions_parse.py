@@ -99,8 +99,6 @@ def test_native_mcp_server_plugins_maps_only_native_harness():
     assert native_mcp_server_plugins(_HALLOUM_NATIVE, "codex") == {"hallouminate": "hallouminate"}
     # copilot_native is False here → no rewrite map for copilot.
     assert native_mcp_server_plugins(_HALLOUM_NATIVE, "copilot") == {}
-    # cursor never carries a *_native flag → empty.
-    assert native_mcp_server_plugins(_HALLOUM_NATIVE, "cursor") == {}
 
 
 def test_rewrite_native_mcp_rule_namespaces_native_server():

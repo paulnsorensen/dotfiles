@@ -37,7 +37,7 @@ def _yaml(name: str, mcp_names: list[str]) -> str:
             f"  - name: {n}",
             "    command: /bin/true",
             "    args: [--flag]",
-            "    harnesses: [codex, cursor, copilot]",
+            "    harnesses: [codex, copilot]",
         ]
     return "\n".join(lines) + "\n"
 
@@ -58,15 +58,11 @@ def test_nonisolated_install_leaves_live_mcp_configs_unmanaged(
     cfg = t / ".codex" / "config.toml"
     cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text('[mcp_servers.user-srv]\ncommand = "/usr/bin/env"\n')
-    cur = t / ".cursor" / "mcp.json"
-    cur.parent.mkdir(parents=True, exist_ok=True)
-    cur.write_text(json.dumps({"mcpServers": {"user-srv": {"command": "/usr/bin/env"}}}) + "\n")
     cop = t / ".copilot" / "mcp-config.json"
     cop.parent.mkdir(parents=True, exist_ok=True)
     cop.write_text(json.dumps({"mcpServers": {"user-srv": {"command": "/usr/bin/env"}}}) + "\n")
     expected = {
         cfg: cfg.read_text(),
-        cur: cur.read_text(),
         cop: cop.read_text(),
     }
 
@@ -90,7 +86,6 @@ def test_fresh_install_prunes_nothing(env, capsys, prod_renderers):
     t = env.target
     for merged in (
         ".codex/config.toml",
-        ".cursor/mcp.json",
         ".copilot/mcp-config.json",
     ):
         assert not (t / merged).exists(), f"{merged} should stay unmanaged"
@@ -264,7 +259,6 @@ def test_nonisolated_scoped_mcp_changes_leave_live_configs_unmanaged(
     assert _install(env, "p") == 0
     capsys.readouterr()
     t = env.target
-    assert not (t / ".cursor/mcp.json").exists()
     assert not (t / ".copilot/mcp-config.json").exists()
 
     write_profile(
@@ -272,13 +266,12 @@ def test_nonisolated_scoped_mcp_changes_leave_live_configs_unmanaged(
         "p",
         _yaml_scoped(
             "p",
-            {"srv1": ["codex", "cursor", "copilot"], "srv2": []},
+            {"srv1": ["codex", "copilot"], "srv2": []},
         ),
     )
     assert _install(env, "p") == 0
     capsys.readouterr()
 
-    assert not (t / ".cursor/mcp.json").exists()
     assert not (t / ".copilot/mcp-config.json").exists()
 
 

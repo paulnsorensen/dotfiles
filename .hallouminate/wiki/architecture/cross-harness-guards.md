@@ -8,13 +8,12 @@ Blocks destructive git ops that silently discard uncommitted work — `git check
 
 The classifier (`agents/lib/git-guard.js`, exporting `shouldBlock(command, cwd)` + `denyReason`) handles `sudo`/`env` prefixes, `-C` / `-c` global options, `--` pathspec separation, and `&&` / `||` / `;` / `|` / newline command segmentation. It is **fail-open everywhere**: a missing lib, absent `node`, malformed input, or a non-repo `cwd` always allows. The operator can opt out with `CLAUDE_GIT_GUARD=0`. Agents need explicit user approval before changing this control.
 
-One classifier, four harness adapters:
+One classifier, three harness adapters:
 
 | Harness | Mechanism | File(s) | Deny signal |
 |---|---|---|---|
 | Claude | `PreToolUse` (`Bash`) | `agents/hooks/git-guard.sh` + `agents/lib/git-guard.js`, registered in `agents/hooks/registry.yaml` | `hookSpecificOutput.permissionDecision: "deny"` |
 | Codex | `PreToolUse` (`Bash`) | same registry entry and script | identical deny schema |
-| Cursor | `beforeShellExecution` | `cursor/plugins/local/cheese-grok/hooks/git-guard.sh` + `hooks.json` | exit 2 |
 | Copilot CLI | `preToolUse` (`bash\|shell`) | `chezmoi/private_dot_copilot/hooks/executable_git-guard.sh` + `git-guard.json.tmpl` | `{permissionDecision:"deny",…}` on stdout, exit 0 |
 
 The non-Claude adapters resolve the shared classifier through `$DOTFILES_DIR`.
@@ -119,7 +118,7 @@ The earlier design rewrote shell searches to the `tilth` CLI, because a static d
 
 Claude also lists `Glob` and `Grep` in `permissions.deny`. A bare tool name removes the tool from Claude's context, so the model cannot retry it; a fresh `claude -p` session confirmed this on 2026-10-02. `Write` and `Edit` are not listed. Plan mode writes its plan file with `Write`, and it refuses MCP writers such as `tilth_write`. A live plan-mode run with `Write` denied could not write its plan file. A deny rule cannot exempt a path, so the hook gates `Write` and `Edit` instead. `MultiEdit` is not listed: current Claude builds do not ship it, and a deny rule for it logs a "matches no known tool" warning. `Read` is not denied there, because a permission rule cannot exempt images. The hook is the only gate for `Read`, `Write`, and `Edit`, and the second layer for `ap` launches that do not carry the Claude deny list.[^reroute-claude]
 
-The `ap` permissions profile carries no file-tool deny, because it also lowers onto Cursor and Copilot. Those harnesses keep their native file tools.
+The `ap` permissions profile carries no file-tool deny, because it also lowers onto Copilot. Copilot keeps its native file tools.
 
 ### Codex specifics
 

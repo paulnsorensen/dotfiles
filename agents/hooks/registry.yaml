@@ -75,9 +75,8 @@ hooks:
   # Both harnesses share the identical PreToolUse deny schema
   # (hookSpecificOutput.permissionDecision: "deny") and route shell through
   # `tool_input.command` — one script serves both (verified against
-  # developers.openai.com/codex/hooks). Cursor and Copilot use native hook
-  # integrations in cursor/plugins/local/cheese-grok and
-  # chezmoi/private_dot_copilot/hooks.
+  # developers.openai.com/codex/hooks). Copilot uses a native hook
+  # integration in chezmoi/private_dot_copilot/hooks.
   git-guard:
     event: PreToolUse
     script: agents/hooks/git-guard.sh
@@ -96,7 +95,7 @@ hooks:
   #   codex  — Bash / apply_patch (file edits) / tilth MCP
   # Both harnesses share the identical PreToolUse deny schema
   # (hookSpecificOutput.permissionDecision: "deny"), so one script serves
-  # both. Cursor uses its native integration in cursor/plugins/local/cheese-grok.
+  # both.
   sensitive-file-guard:
     event: PreToolUse
     script: agents/hooks/sensitive-file-guard.sh

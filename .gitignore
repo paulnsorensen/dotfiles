@@ -71,15 +71,8 @@ claude/reference/cheese-flair.md
 !.hallouminate/config.toml
 !.hallouminate/wiki/
 
-# Cursor IDE runtime / install-cursor-plugin output that lands here because
-# ~/.cursor is symlinked to cursor/ in this repo. The only intentional tree
-# under cursor/ is plugins/ (the source for cheese-grok et al) plus
-# cursor/.gitignore (dotfiles-managed to prevent Cursor's git-sync block
-# from un-ignoring runtime dirs).
-/cursor/*
-!/cursor/.gitignore
-!/cursor/plugins/
-!/cursor/plugins/**
+# Leftover Cursor runtime state from before Cursor support was removed.
+/cursor/
 
 # Claude test sandbox (temporary test files from /test-sandbox skill)
 .claude/testing/

@@ -1306,17 +1306,17 @@ MOCKRUSTUP
 @test "UPGRADE_MODE excludes greedy:false casks (docker-desktop) from greedy upgrade" {
     [[ "$(uname)" == "Darwin" ]] || skip "macOS only (sync_brew not invoked on Linux)"
 
-    # Both docker-desktop (greedy:false) and cursor (greedy default) report as
-    # greedy-outdated. cursor must be upgraded; docker-desktop must not.
-    write_mock_brew "" "docker-desktop" "" $'docker-desktop\ncursor'
+    # Both docker-desktop (greedy:false) and rectangle (greedy default) report as
+    # greedy-outdated. rectangle must be upgraded; docker-desktop must not.
+    write_mock_brew "" "docker-desktop" "" $'docker-desktop\nrectangle'
     write_test_yaml
     UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
     assert_success
 
     # No blanket greedy upgrade — the exclusion path enumerates instead.
     ! grep -q "brew upgrade --cask --greedy-auto-updates" "$BREW_LOG"
-    # cursor gets upgraded explicitly; docker-desktop is never passed to upgrade.
-    grep -q "brew upgrade --cask cursor" "$BREW_LOG"
+    # rectangle gets upgraded explicitly; docker-desktop is never passed to upgrade.
+    grep -q "brew upgrade --cask rectangle" "$BREW_LOG"
     ! grep -qE "brew upgrade --cask .*docker-desktop" "$BREW_LOG"
 }
 
@@ -2552,10 +2552,10 @@ MOCKMISE
     grep -q 'aqua:example/tool' "$MISE_CONFIG_FILE"
 }
 
-@test "manifest uses the Grok Build cask and keeps Cursor CLI separate" {
+@test "manifest uses Grok Build without either Cursor cask" {
     grep -q 'grok-build-app: { source: cask, platform: mac, greedy: false }' "$REAL_DOTFILES_DIR/packages/packages.yaml"
-    ! grep -q '  - cursor: { source: cask' "$REAL_DOTFILES_DIR/packages/packages.yaml"
-    grep -q 'cursor-cli: { source: cask, platform: mac }' "$REAL_DOTFILES_DIR/packages/packages.yaml"
+    run grep -E '^[[:space:]]*-[[:space:]]+cursor(-cli)?:' "$REAL_DOTFILES_DIR/packages/packages.yaml"
+    [[ $status -eq 1 ]]
 }
 
 @test "retired harness cleanup reports mise inspection failures" {

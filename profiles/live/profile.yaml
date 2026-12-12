@@ -9,7 +9,7 @@ include: [base, _permissions]
 compile_targets:
   home:
     target_root: $HOME
-    harnesses: [claude, codex, cursor, copilot]
+    harnesses: [claude, codex, copilot]
 
 # Claude plugin wiring mirrors the former global live overlay. The compiled
 # apply path writes the plugin tree under ~/.claude/plugins/local/live and

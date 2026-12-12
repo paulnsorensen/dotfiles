@@ -13,7 +13,6 @@ from agent_profile.renderers.base import Renderer
 from agent_profile.renderers.claude import ClaudeRenderer
 from agent_profile.renderers.codex import CodexRenderer
 from agent_profile.renderers.copilot import CopilotRenderer
-from agent_profile.renderers.cursor import CursorRenderer
 
 
 def build_registry() -> dict[str, Renderer]:
@@ -21,7 +20,6 @@ def build_registry() -> dict[str, Renderer]:
     renderers: list[Renderer] = [
         ClaudeRenderer(),
         CodexRenderer(),
-        CursorRenderer(),
         CopilotRenderer(),
     ]
     return {renderer.name: renderer for renderer in renderers}
