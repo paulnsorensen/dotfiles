@@ -88,6 +88,11 @@ claude:
           - type: command
             command: '"$HOME/.claude/hooks/turn-budget-guard.sh"'
             timeout: 5
+      - matcher: "Bash"
+        hooks:
+          - type: command
+            command: '"$HOME/.claude/hooks/heavy-run.sh"'
+            timeout: 5
     Notification:
       - matcher: "permission_prompt"
         hooks:

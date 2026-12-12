@@ -2,6 +2,14 @@
 
 Safety hooks that block dangerous tool calls. The design principle is **one classifier, many harness adapters** — the detection logic is written once and each harness wires a thin adapter that calls it, so behavior is identical everywhere and there's no duplicated logic to drift.
 
+## How Claude and Codex enforce build admission on crabbot
+
+Claude and Codex enforce build admission on crabbot with a Bash hook. It requires `heavy-run --` before each recognized build or test command. Use `heavy-run -- eatmydata just check` for a gate or `heavy-run -- uv sync --frozen` for a dependency sync. A sync can compile native wheels without calling Cargo. The Bash hooks deny the raw command, not the rest of the session. A wrapped command gets no permission override. Append new Codex hooks so the existing approval positions do not move.[^admission-hooks]
+
+A PreToolUse hook exits before the work starts, so it cannot own the slot. The launcher holds one Linux file lock per user across checkouts in the same `/tmp`. An independent job waits. A nested launcher checks whether the kernel reports an ancestor as the lock owner. It reuses that slot even after `env -i`, without trusting a copied environment flag. The supervisor forwards cancellation and waits for the foreground command. A compiler cache cannot inherit the lock.[^admission-lock]
+
+This is not a host policy. The hooks do not inspect arbitrary scripts, cap worker counts, or cover other users, private temporary filesystems or detached work. For a compound command, wrap each build separately: `heavy-run -- cargo build && heavy-run -- cargo test`.[^admission-tests]
+
 ## git-guard
 
 Blocks destructive git ops that silently discard uncommitted work — `git checkout -- <path>` / `git checkout .` / `git checkout -f`, `git restore <path>`, `git reset --hard`, `git clean -f` — but **only when the targeted paths actually have uncommitted changes**. A clean tree has nothing to lose, so the op is allowed and the guard never nags. This dirty-check is the whole reason a static command-pattern deny won't do: it would nag on a clean tree.
@@ -187,4 +195,8 @@ Status: merged and deployed on `main`. Keep parser fixtures aligned with the act
 [^tilth-correction]: `agents/lib/sensitive-file-guard.js` (`editTargets`, `resolveTilthReadPath`); `claude/hooks/worktree-guard.js` (`editTargets`, `resolveEditPath`).
 [^tilth-fixture]: `tests/sensitive-file-guard.bats`; `tests/hooks-blockers.bats`.
 
-_Source: harness audit + PR #891 + worktree-git passthrough (session analytics 2026-09-09/10) · Updated: 2026-09-10 · Supersedes: unresolved-gap-only description._
+[^admission-hooks]: `agents/hooks/registry.yaml:144-155`; `chezmoi/.chezmoidata/claude.yaml:91-95`; `agents/hooks/heavy-run.sh:4-5`; `agents/lib/heavy-run.js:16-79`; `tests/sync-codex-sources.bats:279-284`.
+[^admission-lock]: `bin/heavy-run:4-6`; `scripts/heavy-run.py:15-74`; `tests/heavy-run.bats:25-71`.
+[^admission-tests]: `tests/heavy-run.bats:91-163`; `agents/lib/heavy-run.js:56-79`.
+
+_Source: heavy-run launcher and hook tests + harness audit + PR #891 + worktree-git passthrough (session analytics 2026-09-09/10) · Updated: 2026-12-12 · Supersedes: unresolved-gap-only description._

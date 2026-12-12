@@ -142,6 +142,19 @@ hooks:
     timeout: 5
     description: Route file reads, writes, and searches to tilth; rewrite cd+git to wt-git
 
+  # Append new PreToolUse hooks. Codex keys existing approvals by position.
+  heavy-run:
+    event: PreToolUse
+    script: agents/hooks/heavy-run.sh
+    shared_assets:
+      - agents/lib/heavy-run.js
+      - agents/lib/tool-reroute/shell.js
+      - agents/lib/tool-reroute/exempt.js
+    harnesses: [claude, codex]
+    matcher: "Bash"
+    timeout: 5
+    description: Require serialized builds and tests on crabbot
+
   # ─── Sub-agent context budget ───────────────────────────────────────
   # Enforces a per-sub-agent context-token ceiling. The guard sets no turn
   # limit. An agent whose definition sets `autoCompactWindow` compacts its

@@ -149,3 +149,5 @@
 2026-12-12 · d9b4dac5dc41ecb7 · merged · architecture/agents-dir.md · Retired the second MCP installer. Keep the profile registry and shared plugin helpers. Updated the shell library and credential handling examples.
 
 2026-12-12 · 6781fa3bc3e2fb5c · merged · operations/sync-and-chezmoi.md · Explained why dots sync must recognize help after other options before passing arguments to .sync.
+
+2026-12-12 · b0ddd583e0bb67cc · merged · architecture/cross-harness-guards.md · Document why the heavy-run launcher owns the crabbot build slot and how nested commands reuse it without a second lock.

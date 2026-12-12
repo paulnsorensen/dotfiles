@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Both harnesses must use the same inode, independent of checkout, HOME and TMPDIR.
+exec /usr/bin/python3 -I "$(dirname "${BASH_SOURCE[0]}")/../scripts/heavy-run.py" \
+    "/tmp/dotfiles-heavy-run-$UID.lock" "$@"

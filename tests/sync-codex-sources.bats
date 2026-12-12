@@ -281,7 +281,7 @@ EOF
     # That order keeps their hooks.state trust hashes stable.
     local hooks_json="$output"
     run jq -r '[.hooks.PreToolUse[].hooks[0].command | split("/") | last] | join(",")' <<<"$hooks_json"
-    [ "$output" = "git-guard.sh,sensitive-file-guard.sh,tool-reroute.sh" ]
+    [ "$output" = "git-guard.sh,sensitive-file-guard.sh,tool-reroute.sh,heavy-run.sh" ]
     # The rendered matcher covers Codex apply_patch and the tilth_write guard.
     local matcher
     matcher=$(jq -r '.hooks.PreToolUse[] | select(.hooks[0].command | endswith("tool-reroute.sh")) | .matcher' <<<"$hooks_json")
