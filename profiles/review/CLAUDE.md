@@ -34,12 +34,12 @@ For web research during a review, use the `/gh` or `/briesearch` skills (forked)
 | Dead code / AI slop sweep | `/ghostbuster`, `/de-slop` |
 | Route Copilot fixes back to PR | `/copilot-review` |
 | GitHub operations | `/gh` (forked — doesn't pollute main context) |
-| Bundle PR context | `gh-pr-review <PR#>` (bash helper) |
+| PR context | `gh pr view <PR#>`, `gh pr diff <PR#>`, `gh pr checks <PR#>` |
 
 ## Defaults
 
 - Score findings 0-100 confidence. Only report findings >= 50; when < 50, ask.
-- Bundle diff/metadata via `gh-pr-review` or `/gh` — don't read raw PR JSON into main context.
+- Request only the metadata fields you need with `gh pr view --json`. Read the diff separately.
 - When a finding overlaps a skill (weak assertions or AI slop → `/de-slop`), route to the skill rather than hand-rolling the critique.
 - Pushback on bad reviewer suggestions is welcome — don't accept changes just to resolve the thread. `/respond`'s confidence scoring handles this.
 
