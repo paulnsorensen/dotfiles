@@ -406,14 +406,6 @@ JSONL
     assert_output_contains "No accessible sessions from any harness"
 }
 
-@test "ingest: copilot is a documented no-log skip and never appears as a harness" {
-    write_claude_fixture
-    run "${PACKAGE_CLI[@]}" ingest --force
-    assert_success
-    run q "SELECT count(*) AS n FROM tool_uses WHERE harness='copilot';"
-    assert_output_contains '"n":0'
-}
-
 # --- #704 ingest-gap hardening --------------------------------------------
 
 @test "ingest: codex exec_command populates bash_cmd from cmd" {

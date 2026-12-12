@@ -99,7 +99,6 @@ migrate_legacy_symlink() {
 migrate_legacy_chezmoi_symlinks() {
     local dotfiles_root="$1"
     migrate_legacy_symlink "$HOME/.gitconfig" "$dotfiles_root"
-    migrate_legacy_symlink "$HOME/.copilot/mcp-config.json" "$dotfiles_root"
 }
 
 prepare_chezmoi_wiring() {
@@ -216,6 +215,7 @@ apply_chezmoi_source() {
 # Documented in the wiki (operations/sync-and-chezmoi.md) — keep in sync.
 # `cursor` stays skipped: the ignored cursor/ dir holds leftover Cursor runtime
 # state from before removal. A whole-dir symlink would leak it back into the repo.
+# Old checkouts can retain an ignored agent-profile/.venv. Never link it over ~/.agent-profile.
 SYNC_SKIP_LIST=(".git" ".local" ".worktrees" "reference" "packages" "brew" "apt" "agents" "agent-profile" "codex" "cursor")
 
 # Failure ledger — every .sync script that exits non-zero appends its name
@@ -317,7 +317,7 @@ sync_entry() {
     ln -s "$dir/$file" ~/."$file"
 }
 
-# Dispatch hidden directories that own a .sync script (e.g. .copilot/).
+# Dispatch hidden directories that own a .sync script.
 # Globbing skips hidden dirs by default, so we iterate them explicitly.
 sync_hidden_dirs() {
     local entry name
@@ -450,8 +450,7 @@ _cz_copy_encoded() {
 }
 
 # Render one claude sub-agent file: YAML frontmatter from agents/registry.yaml
-# metadata + the instruction body from body_path. Mirrors ap's claude renderer
-# output shape (verified by diff against a live render).
+# metadata + the instruction body from body_path.
 #   _cz_render_claude_agent <registry_yaml> <name> <dotfiles_root> <out_file>
 _cz_render_claude_agent() {
     local registry="$1" name="$2" root="$3" out="$4"
@@ -783,18 +782,12 @@ sync_claude_chezmoi_sources() {
 # The assembled trees are DERIVED state (gitignored); the repo dirs stay the
 # single source of truth. Runs inside `dots sync` before `chezmoi apply`.
 
-# Render one codex sub-agent file as TOML. Field mapping mirrors ap's codex
-# renderer (agent-profile/agent_profile/renderers/codex.py:129-162): name,
-# description, optional model (models.codex), optional model_reasoning_effort
-# (effort), sandbox_mode="read-only" for read-only agents, then developer_instructions.
-#
-# The read-only predicate replicates agent_profile.shared.agent_is_read_only:
-# read-only when NO write tool remains reachable — every write tool is either
+# Render a Codex agent as TOML. Set sandbox_mode to read-only only when
+# no write tool remains reachable: every write tool is either
 # banned by disallowedTools or excluded by a tools whitelist. Banning `Write`
 # alone must NOT imply read-only, or agents that write through
 # mcp__tilth__tilth_write (coder, researcher, reviewer, explorer's overflow
 # artifact) would be sandboxed out of their own job.
-# tests/sync-codex-sources.bats asserts parity so the two copies cannot drift.
 #   _cz_render_codex_agent <registry_yaml> <name> <dotfiles_root> <out_file>
 _cz_render_codex_agent() {
     local registry="$1" name="$2" root="$3" out="$4"

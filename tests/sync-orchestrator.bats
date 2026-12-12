@@ -1150,25 +1150,25 @@ SCRIPT
     [[ "$apply_line" -lt "$sync_line" ]]
 }
 
-@test "hidden .copilot .sync runs after visible sync scripts" {
+@test "sync runs hidden directory scripts after visible ones" {
     cd "$FAKE_DOTFILES"
-    mkdir -p "$FAKE_DOTFILES/mysubdir" "$FAKE_DOTFILES/.copilot"
+    mkdir -p "$FAKE_DOTFILES/mysubdir" "$FAKE_DOTFILES/.hidden"
     cat > "$FAKE_DOTFILES/mysubdir/.sync" << 'SCRIPT'
 #!/bin/bash
 printf 'VISIBLE_SYNC_RAN\n'
 SCRIPT
     chmod +x "$FAKE_DOTFILES/mysubdir/.sync"
-    cat > "$FAKE_DOTFILES/.copilot/.sync" << 'SCRIPT'
+    cat > "$FAKE_DOTFILES/.hidden/.sync" << 'SCRIPT'
 #!/bin/bash
-printf 'COPILOT_SYNC_RAN\n'
+printf 'HIDDEN_SYNC_RAN\n'
 SCRIPT
-    chmod +x "$FAKE_DOTFILES/.copilot/.sync"
+    chmod +x "$FAKE_DOTFILES/.hidden/.sync"
     printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
 
     run bash "$SYNC_SCRIPT"
     assert_success
     assert_output_contains "Running .sync for mysubdir"
-    assert_output_contains "Running .sync for .copilot"
+    assert_output_contains "Running .sync for .hidden"
 
     local clean_output
     clean_output=$(strip_colors "$output")
@@ -1176,12 +1176,12 @@ SCRIPT
     local visible_line
     visible_line=$(printf '%s\n' "$clean_output" | awk '/VISIBLE_SYNC_RAN/{print NR; exit}')
 
-    local copilot_line
-    copilot_line=$(printf '%s\n' "$clean_output" | awk '/COPILOT_SYNC_RAN/{print NR; exit}')
+    local hidden_line
+    hidden_line=$(printf '%s\n' "$clean_output" | awk '/HIDDEN_SYNC_RAN/{print NR; exit}')
 
     [[ -n "$visible_line" ]]
-    [[ -n "$copilot_line" ]]
-    [[ "$visible_line" -lt "$copilot_line" ]]
+    [[ -n "$hidden_line" ]]
+    [[ "$visible_line" -lt "$hidden_line" ]]
 }
 
 @test "package upgrade and ordinary config run between chezmoi phases" {

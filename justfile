@@ -69,13 +69,6 @@ lint-markdown-fix:
 test *ARGS:
     ./tests/run-tests.sh {{ARGS}}
 
-# pytest on agent-profile, fanned across all cores via pytest-xdist. Kept out of
-# pyproject addopts so a bare `pytest -k foo --pdb` stays serial and debuggable.
-# Plain `uv run` (not --no-sync) so a cold or stale env self-heals rather than
-# failing the gate.
-test-python *ARGS:
-    cd agent-profile && uv run pytest -n auto {{ARGS}}
-
 # smoke tests — execute workflow definitions offline (all, or the given files)
 [positional-arguments]
 smoke *FILES:

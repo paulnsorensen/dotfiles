@@ -26,17 +26,11 @@ setup() {
     export MOCK_BIN="$TEST_HOME/bin"
     export NPX_LOG="$TEST_HOME/npx.log"
 
-    mkdir -p "$MOCK_SKILLS_DIR" "$MOCK_REGISTRY_DIR" "$MOCK_LIB_DIR" "$MOCK_BIN" \
-             "$MOCK_DOTFILES/agent-profile/agent_profile"
+    mkdir -p "$MOCK_SKILLS_DIR" "$MOCK_REGISTRY_DIR" "$MOCK_LIB_DIR" "$MOCK_BIN"
 
     cp "$REAL_DOTFILES_DIR/chezmoi/lib/install-external.sh" "$MOCK_SKILLS_DIR/install-external.sh"
     cp "$REAL_DOTFILES_DIR/claude/lib/sync-common.sh" "$MOCK_LIB_DIR/sync-common.sh"
-    # Canonical agent-IDs file — shared source of truth between fetch.py and
-    # install-external.sh. The shell installer reads $DOTFILES_DIR/agent-profile/
-    # agent_profile/skill_agents.txt and aborts loud if it's missing, so the
-    # mock tree needs it too.
-    cp "$REAL_DOTFILES_DIR/agent-profile/agent_profile/skill_agents.txt" \
-       "$MOCK_DOTFILES/agent-profile/agent_profile/skill_agents.txt"
+    cp "$REAL_DOTFILES_DIR/chezmoi/lib/skill_agents.txt" "$MOCK_SKILLS_DIR/"
     chmod +x "$MOCK_SKILLS_DIR/install-external.sh"
 
     # Mocked `npx` — every invocation is logged. Default: succeed.
@@ -189,13 +183,13 @@ run_sync() {
     # regressed, upgrade would silently reintroduce the live-install path.
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code github-copilot"
+    write_env "claude-code codex"
 
     SKILL_EXCLUDE_AGENTS="claude-code" run_sync
     assert_success
     assert_output_contains "Excluding harness: claude-code"
-    # github-copilot still installs; claude-code never reaches npx.
-    run grep -c -- '--agent github-copilot' "$NPX_LOG"
+    # codex still installs; claude-code never reaches npx.
+    run grep -c -- '--agent codex' "$NPX_LOG"
     [[ "$output" != "0" ]]
     run grep -c -- '--agent claude-code' "$NPX_LOG"
     [[ "$output" == "0" ]]
@@ -213,21 +207,19 @@ run_sync() {
 
 # ─── local skills tree leg ─────────────────────────────────────────────
 # skills/<name>/SKILL.md in this repo is chezmoi-authoritative for Claude
-# only; every other CLI harness (codex, github-copilot) has no other
-# path to those 28 local skills, so install-external.sh installs the local
-# tree itself via `npx skills add <dotfiles>/skills`.
+# only; install the local tree into the other selected harnesses.
 
 @test "skill sync: local skills tree installs into every non-excluded harness" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code codex github-copilot"
+    write_env "claude-code codex"
 
     SKILL_EXCLUDE_AGENTS="claude-code" run_sync
     assert_success
 
     run grep -F "skills add $MOCK_DOTFILES/skills" "$NPX_LOG"
     assert_success
-    [[ "$output" == "npx --yes skills add $MOCK_DOTFILES/skills --skill * --agent codex --agent github-copilot -g --copy -y" ]]
+    [[ "$output" == "npx --yes skills add $MOCK_DOTFILES/skills --skill * --agent codex -g --copy -y" ]]
 
     # claude-code never reaches the local-tree npx invocation.
     run grep -F "skills add $MOCK_DOTFILES/skills --skill * --agent claude-code" "$NPX_LOG"
@@ -236,11 +228,11 @@ run_sync() {
 
 @test "skill sync: --dry-run prints the local-tree command and makes no npx add call" {
     write_registry
-    write_env "github-copilot"
+    write_env "codex"
 
     run_sync --dry-run
     assert_success
-    assert_output_contains "[dry-run] npx --yes skills add $MOCK_DOTFILES/skills --skill * --agent github-copilot -g --copy -y"
+    assert_output_contains "[dry-run] npx --yes skills add $MOCK_DOTFILES/skills --skill * --agent codex -g --copy -y"
 
     run grep -c -- "skills add $MOCK_DOTFILES/skills" "$NPX_LOG"
     [[ "$output" == "0" ]]
@@ -248,14 +240,14 @@ run_sync() {
 
 @test "skill sync: a failed local-tree npx add propagates exit 1 (PR #196 invariant)" {
     write_registry
-    write_env "github-copilot"
+    write_env "codex"
     export NPX_BEHAVIOR="fail-add"
 
     run_sync
     assert_failure
     local stripped
     stripped=$(strip_colors "$output")
-    [[ "$stripped" == *"✗ local skills → github-copilot"* ]]
+    [[ "$stripped" == *"✗ local skills → codex"* ]]
 }
 
 # ─── registry parsing ──────────────────────────────────────────────────
@@ -286,7 +278,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "github-copilot"
+    write_env "codex"
     export NPX_BEHAVIOR="fail-local"
 
     run_sync
@@ -324,7 +316,7 @@ EOF
 
 @test "skill sync: wildcard source removes source-owned skills absent from vendor cache" {
     write_registry "acme/widgets"
-    write_env "codex github-copilot"
+    write_env "codex claude-code"
 
     local repo_cache="$HOME/.cache/dotfiles/claude-skill-sources/acme__widgets"
     mkdir -p "$repo_cache/skills/current" "$repo_cache/.agents/skills/alternate"
@@ -422,7 +414,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "github-copilot"
+    write_env "codex"
 
     mkdir -p "$HOME/.codex/skills/age"
     printf '# stale age\n' > "$HOME/.codex/skills/age/SKILL.md"
@@ -437,7 +429,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "github-copilot"
+    write_env "codex"
 
     run_sync
     assert_success
@@ -448,7 +440,7 @@ EOF
 
 @test "skill sync: --dry-run reports but keeps the legacy Codex mirror" {
     write_registry
-    write_env "github-copilot"
+    write_env "codex"
 
     mkdir -p "$HOME/.codex/skills/age"
     printf '# stale age\n' > "$HOME/.codex/skills/age/SKILL.md"
@@ -467,7 +459,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "github-copilot"
+    write_env "codex"
 
     mkdir -p "$HOME/.agents/skills/cook" "$HOME/.pi/agent/skills/cook"
     printf '# fresh\n' > "$HOME/.agents/skills/cook/SKILL.md"
@@ -483,7 +475,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "github-copilot"
+    write_env "codex"
 
     mkdir -p "$HOME/.agents/skills/xray" "$HOME/.pi/agent/skills/xray" "$HOME/.pi/agent/skills/only-here"
     printf '# shared\n' > "$HOME/.agents/skills/xray/SKILL.md"
@@ -501,7 +493,7 @@ EOF
 
 @test "skill sync: --dry-run reports but keeps superseded native copies" {
     write_registry
-    write_env "github-copilot"
+    write_env "codex"
 
     mkdir -p "$HOME/.agents/skills/cook" "$HOME/.pi/agent/skills/cook"
     printf '# fresh\n' > "$HOME/.agents/skills/cook/SKILL.md"
@@ -518,7 +510,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "github-copilot"
+    write_env "codex"
 
     mkdir -p "$HOME/.agents/skills/cook" "$HOME/.pi/agent/skills/cook"
     printf '# fresh\n' > "$HOME/.agents/skills/cook/SKILL.md"
@@ -542,7 +534,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "github-copilot"
+    write_env "codex"
 
     # Source now ships only `keep`.
     mkdir -p "$MOCK_DOTFILES/skills/keep"
@@ -567,7 +559,7 @@ EOF
 
 @test "skill sync: keeps a retired local skill that an external source now provides" {
     write_registry "acme/widgets"
-    write_env "github-copilot"
+    write_env "codex"
 
     # The external source now ships `moved`; the local tree ships only `keep`.
     local repo_cache="$HOME/.cache/dotfiles/claude-skill-sources/acme__widgets"
@@ -591,7 +583,7 @@ EOF
 
 @test "skill sync: unresolvable source skips retired local cleanup and keeps the manifest" {
     write_registry "acme/widgets"
-    write_env "github-copilot"
+    write_env "codex"
 
     mkdir -p "$MOCK_DOTFILES/skills/keep"
     printf '# keep\n' > "$MOCK_DOTFILES/skills/keep/SKILL.md"
@@ -612,7 +604,7 @@ keep" ]]
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "github-copilot"
+    write_env "codex"
 
     mkdir -p "$MOCK_DOTFILES/skills/alpha" "$MOCK_DOTFILES/skills/beta"
     printf '# a\n' > "$MOCK_DOTFILES/skills/alpha/SKILL.md"
@@ -635,7 +627,7 @@ beta" ]]
 
 @test "skill sync: wildcard source without vendor cache fails without caching partial convergence" {
     write_registry "acme/widgets"
-    write_env "github-copilot"
+    write_env "codex"
 
     run_sync
     assert_failure
@@ -649,13 +641,13 @@ beta" ]]
 @test "skill sync: dry-run prints the planned npx command without invoking npx skills add" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code github-copilot"
+    write_env "claude-code codex"
 
     run_sync --dry-run
     assert_success
     assert_output_contains "[dry-run]"
     # One call covers both harnesses via repeated --agent.
-    assert_output_contains "npx --yes skills add acme/widgets --skill alpha --agent claude-code --agent github-copilot -g --copy -y"
+    assert_output_contains "npx --yes skills add acme/widgets --skill alpha --agent claude-code --agent codex -g --copy -y"
 
     # No real add calls.
     run grep -c 'skills add' "$NPX_LOG"
@@ -666,7 +658,8 @@ beta" ]]
     write_registry "acme/widgets" "    skills:
       - alpha
       - bravo"
-    write_env "claude-code github-copilot codex"
+    printf '%s\n' 'example=example-cli' >> "$MOCK_SKILLS_DIR/skill_agents.txt"
+    write_env "claude-code example-cli codex"
 
     run_sync
     assert_success
@@ -676,7 +669,7 @@ beta" ]]
     [[ "$output" == "1" ]]
 
     # That one call carries both explicit skills and all three agents.
-    run grep -F 'skills add acme/widgets --skill alpha --skill bravo --agent claude-code --agent github-copilot --agent codex -g --copy -y' "$NPX_LOG"
+    run grep -F 'skills add acme/widgets --skill alpha --skill bravo --agent claude-code --agent example-cli --agent codex -g --copy -y' "$NPX_LOG"
     assert_success
 }
 
@@ -710,7 +703,7 @@ beta" ]]
 @test "skill sync: local install follows external install" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "github-copilot"
+    write_env "codex"
 
     run_sync
     assert_success
@@ -759,14 +752,14 @@ EOF
     write_registry "acme/widgets" "    skills:
       - alpha"
     cat > "$MOCK_DOTFILES/.env" <<'EOF'
-export SKILL_HARNESSES="claude-code github-copilot"
+export SKILL_HARNESSES="claude-code codex"
 EOF
     unset SKILL_HARNESSES
 
     run_sync --dry-run
     assert_success
-    assert_output_contains "Harnesses: claude-code github-copilot"
-    assert_output_contains "skills add acme/widgets --skill alpha --agent claude-code --agent github-copilot"
+    assert_output_contains "Harnesses: claude-code codex"
+    assert_output_contains "skills add acme/widgets --skill alpha --agent claude-code --agent codex"
 }
 
 @test "skill sync: .env loader accepts unquoted value" {
@@ -836,7 +829,8 @@ EOF
 @test "skill sync: local skill changes on cache hit run only local install with filtered harnesses" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code github-copilot codex"
+    printf '%s\n' 'example=example-cli' >> "$MOCK_SKILLS_DIR/skill_agents.txt"
+    write_env "claude-code example-cli codex"
     SKILL_EXCLUDE_AGENTS="claude-code" run_sync
     assert_success
 
@@ -854,14 +848,14 @@ EOF
     [[ "$output" == "0" ]]
     run grep -c 'skills remove' "$NPX_LOG"
     [[ "$output" == "0" ]]
-    run grep -F "skills add $MOCK_DOTFILES/skills --skill * --agent github-copilot --agent codex -g --copy -y" "$NPX_LOG"
+    run grep -F "skills add $MOCK_DOTFILES/skills --skill * --agent example-cli --agent codex -g --copy -y" "$NPX_LOG"
     assert_success
 }
 
 @test "skill sync: local failure on cache hit exits 1 and retries without external work" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "github-copilot"
+    write_env "codex"
     run_sync
     assert_success
     local cache_file="$HOME/.local/state/dotfiles/skill-external-hash"
@@ -935,7 +929,7 @@ EOF
     assert_success
 
     # Same registry, different harness set
-    write_env "claude-code github-copilot"
+    write_env "claude-code codex"
 
     : > "$NPX_LOG"
     run_sync
@@ -983,7 +977,7 @@ EOF
     # cache invalidation across machines.
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code github-copilot"
+    write_env "claude-code codex"
 
     run_sync
     assert_success
@@ -993,7 +987,7 @@ EOF
 
     local registry_digest combined_digest actual
     registry_digest=$(shasum -a 256 "$MOCK_REGISTRY_FILE" | awk '{print $1}')
-    combined_digest=$(printf '%s\n%s\n' "$registry_digest" "claude-code github-copilot" \
+    combined_digest=$(printf '%s\n%s\n' "$registry_digest" "claude-code codex" \
         | shasum -a 256 | awk '{print $1}')
     actual=$(cat "$cache_file")
 
@@ -1029,26 +1023,25 @@ EOF
 # ─── per-repo harnesses: filtering ────────────────────────────────────
 
 @test "skill sync: per-repo harnesses: restricts install to that subset" {
-    # Source declares harnesses: [claude] (ap name) → only claude-code gets
-    # the --agent flag, even though SKILL_HARNESSES includes github-copilot too.
+    # Only claude-code gets the --agent flag for a Claude-only source.
     write_registry "acme/widgets" "    harnesses:
       - claude"
-    write_env "claude-code github-copilot"
+    write_env "claude-code codex"
 
     run_sync --dry-run
     assert_success
     assert_output_contains "--agent claude-code"
     # Scope to the acme/widgets line: the local-skills-tree leg (a separate,
-    # unrestricted call) legitimately targets github-copilot too.
+    # unrestricted call) legitimately targets codex too.
     run grep -F 'skills add acme/widgets' <<< "$output"
     assert_success
-    [[ "$output" != *"--agent github-copilot"* ]]
+    [[ "$output" != *"--agent codex"* ]]
 }
 
 @test "skill sync: per-repo harnesses honor SKILL_EXCLUDE_AGENTS" {
     write_registry "acme/widgets" "    harnesses:
       - claude"
-    write_env "claude-code github-copilot"
+    write_env "claude-code codex"
 
     SKILL_EXCLUDE_AGENTS="claude-code" run_sync --dry-run
     assert_success
@@ -1062,23 +1055,23 @@ EOF
 
 @test "skill sync: source without harnesses: still installs into all SKILL_HARNESSES" {
     write_registry "acme/widgets"
-    write_env "claude-code github-copilot"
+    write_env "claude-code codex"
 
     run_sync --dry-run
     assert_success
     assert_output_contains "--agent claude-code"
-    assert_output_contains "--agent github-copilot"
+    assert_output_contains "--agent codex"
 }
 
-@test "skill sync: unknown ap harness name in harnesses: warns and skips that harness" {
+@test "skill sync: unknown registry harness name in harnesses: warns and skips that harness" {
     write_registry "acme/widgets" "    harnesses:
       - claude
-      - bogus-ap-name"
+      - bogus-harness"
     write_env "claude-code"
 
     run_sync --dry-run
     assert_success
-    assert_output_contains "Skipping unknown harness 'bogus-ap-name'"
+    assert_output_contains "Skipping unknown harness 'bogus-harness'"
     assert_output_contains "--agent claude-code"
 }
 
@@ -1095,23 +1088,24 @@ EOF
     [[ "$output" == "0" ]]
 }
 
-@test "skill sync: harnesses: uses ap name → cli-id mapping (claude → claude-code)" {
+@test "skill sync: harnesses: uses registry name → cli-id mapping (claude → claude-code)" {
     write_registry "acme/widgets" "    harnesses:
       - claude
     skills:
       - alpha"
-    write_env "claude-code codex github-copilot"
+    printf '%s\n' 'example=example-cli' >> "$MOCK_SKILLS_DIR/skill_agents.txt"
+    write_env "claude-code codex example-cli"
 
     run_sync
     assert_success
-    # npx was called with claude-code, not the raw ap name 'claude'.
+    # npx was called with claude-code, not the raw registry name 'claude'.
     # Scope to the acme/widgets line: the local-skills-tree leg (a separate,
-    # unrestricted call) legitimately targets codex and github-copilot too.
+    # unrestricted call) legitimately targets codex and example-cli too.
     run grep -F 'skills add acme/widgets' "$NPX_LOG"
     assert_success
     [[ "$output" == *'--agent claude-code'* ]]
     [[ "$output" != *'--agent codex'* ]]
-    [[ "$output" != *'--agent github-copilot'* ]]
+    [[ "$output" != *'--agent example-cli'* ]]
 }
 
 # ─── per-source hosts: filter ──────────────────────────────────────────
@@ -1121,7 +1115,7 @@ EOF
 @test "skill sync: hosts: without this host skips the source entirely" {
     write_registry "acme/widgets" "    hosts: [otherhost]
     skills: [alpha]"
-    write_env "codex github-copilot"
+    write_env "codex claude-code"
 
     DOTFILES_HOSTNAME=thishost run_sync
     assert_success
@@ -1147,7 +1141,7 @@ sources:
     skills: [alpha]
 EOF
     rm -rf "$MOCK_REGISTRY_DIR"
-    write_env "codex github-copilot"
+    write_env "codex claude-code"
     export NPX_BEHAVIOR="fail-add"
     export NPX_LIST_JSON='[
       {"name":"alpha","source":"acme/widgets"},
@@ -1165,7 +1159,7 @@ EOF
 @test "skill sync: hosts: listing this host installs the source" {
     write_registry "acme/widgets" "    hosts: [otherhost, thishost]
     skills: [alpha]"
-    write_env "codex github-copilot"
+    write_env "codex claude-code"
 
     DOTFILES_HOSTNAME=thishost run_sync
     assert_success
@@ -1175,7 +1169,7 @@ EOF
 
 @test "skill sync: source without hosts: installs on any host" {
     write_registry "acme/widgets" "    skills: [alpha]"
-    write_env "codex github-copilot"
+    write_env "codex claude-code"
 
     DOTFILES_HOSTNAME=thishost run_sync
     assert_success
@@ -1187,7 +1181,7 @@ EOF
     # No vendor cache exists for a host-skipped wildcard source, because the
     # chezmoi leg never clones it. Local cleanup must not try to resolve it.
     write_registry "acme/widgets" "    hosts: [otherhost]"
-    write_env "github-copilot"
+    write_env "codex"
 
     mkdir -p "$MOCK_DOTFILES/skills/keep"
     printf '# keep\n' > "$MOCK_DOTFILES/skills/keep/SKILL.md"

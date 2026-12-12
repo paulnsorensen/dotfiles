@@ -15,7 +15,7 @@ The worktree skills and shell commands share the `wt` prefix. The operator chose
 | zsh | `wt-clean`, `wt-ls` | `ccw-clean`, `ccw-ls` |
 | Env | `WT_SWEEP_*` | `CCW_SWEEP_*` |
 
-`ccw` keeps its name. It is a Claude launcher in the `cc` family (`cc`, `ccc`, `ccr`, `ccp`), not a worktree tool.
+`ccw` keeps its name. It is a Claude launcher in the `cc` family (`cc`, `ccc`, `ccr`), not a worktree tool.
 
 ## Why not `/thread`
 

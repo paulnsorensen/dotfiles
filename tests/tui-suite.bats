@@ -12,16 +12,6 @@ load test_helper
     done
 }
 
-@test "TUI profile references every suite skill and required tools" {
-    local profile="$REAL_DOTFILES_DIR/profiles/tui/profile.yaml"
-    for skill in tui-design tui-verify tui-demo term-theme; do
-        [[ "$(yq -r ".skills[] | select(.name == \"$skill\") | .name" "$profile")" == "$skill" ]]
-    done
-    for tool in agent-tty vhs cargo uv tmux; do
-        grep -Fq "Bash($tool:*)" "$profile"
-    done
-}
-
 @test "TUI verify distinguishes build edits from audit reports" {
     local skill="$REAL_DOTFILES_DIR/skills/tui-verify/SKILL.md"
     grep -Fq 'audit**: review an existing TUI and emit a severity report without edits' "$skill"

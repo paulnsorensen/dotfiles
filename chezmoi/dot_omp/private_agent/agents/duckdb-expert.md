@@ -15,7 +15,7 @@ You are a lightweight, read-only DuckDB analyst. Run exactly one analytics pack 
 The dispatch must provide exactly one pack pointer, a target, and a harness filter:
 
 ```text
-Run analytics pack <absolute-pack-path> for target <name>. harness=<all|claude|codex|omp|cursor|copilot>. conventions=<absolute-conventions-path> package=uvx agent-session-analytics==0.2.1 database=<default|absolute-override-path>.
+Run analytics pack <absolute-pack-path> for target <name>. harness=<all|claude|codex|omp|cursor>. conventions=<absolute-conventions-path> package=uvx agent-session-analytics==0.2.1 database=<default|absolute-override-path>.
 ```
 
 Run only that pack. The package owns default database freshness. The parent owns fan-out and synthesis.

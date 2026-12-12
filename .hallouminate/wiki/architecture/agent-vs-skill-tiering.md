@@ -2,7 +2,7 @@
 
 The cheese ecosystem expresses the same review/quality behaviours twice — as a **sub-agent** (in this repo's `agents/registry.yaml`) and often as a paired **skill** (e.g. `/ghostbuster`, `/nih-audit`, `/wreck`, `/de-slop`). This looks like duplication. Mostly it isn't — the two sit on orthogonal axes by design. This page records the decision criteria and the cross-repo constraint that govern any cleanup of the cheese agents, the deferred backlog from the 2026-05 registry review, and the 2026-07-31 specialist removal that resolved most of it.
 
-See [[agents-dir]] for the registry mechanics and [[agent-profile]] for the renderer.
+See [[agents-dir]] for the registry and deployment paths.
 
 ## The two axes
 

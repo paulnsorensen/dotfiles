@@ -469,19 +469,6 @@ no_permission_decision() { jq -e '.hookSpecificOutput | has("permissionDecision"
         == "$(yq -r '.hooks.tool-reroute.matcher' "$reg")" ]]
 }
 
-@test "tool-reroute: permissions profile leaves file tools to the hook" {
-    local prof="$REAL_DOTFILES_DIR/profiles/_permissions/profile.yaml"
-    run yq -e '.settings.permissions_allow[] | select(. == "Bash(tilth:*)")' "$prof"
-    [ "$status" -ne 0 ]
-    # The profile also lowers onto Copilot, which keeps native file
-    # tools, so it carries no static deny for it.
-    run yq -e '.settings.permissions_deny[] | select(. == "Grep" or . == "Glob" or . == "Bash(grep:*)")' "$prof"
-    [ "$status" -ne 0 ]
-    # the rg allow stays removed (a stray rg prompts rather than running unfiltered)
-    run yq -e '.settings.permissions_allow[] | select(. == "Bash(rg:*)")' "$prof"
-    [ "$status" -ne 0 ]
-}
-
 # ── press hardening: the passthrough contract ─────────────────────────────
 # A deny is correct only when the call reads, searches, or writes a file that
 # tilth can serve. A command that filters a stream, reads a kernel interface,

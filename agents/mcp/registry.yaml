@@ -4,7 +4,7 @@
 # branch per-harness without restating the env lookup.)
 # {{ $h := env "HARNESS" }}
 #
-# Run `mcp-sync` (or `dots sync`) to apply this to every installed harness.
+# The standalone sync.sh reads this file. Edit the native Claude and Codex MCPs in chezmoi/.chezmoidata/.
 #
 # Per-entry fields:
 #   command      — stdio launcher (required)
@@ -15,7 +15,7 @@
 #                  mcp_build_env_flags) are untouched by the templating pass.
 #   env          — env vars; values can reference shell vars via "${VAR}"
 #   scope        — claude-only: user | project | local (default user)
-#   harnesses    — list of harness names; default: [claude, codex, copilot]
+#   harnesses    — list of harness names; default: [claude, codex]
 #   gate_unless  — claude-only: skip install when env var == "true" (defer to a plugin's bundled MCP)
 #   optional     — when true, skip this MCP non-fatally if any ${VAR} it
 #                  references is unset (instead of failing the sync). Use for
@@ -27,11 +27,6 @@
 #                  tool list instead of behind tool_search
 
 mcps:
-  #
-  # shadcn lives in the FE profile only — see profiles/fe/profile.yaml.
-  # Installing user-scope loads its tool schemas in every session even though
-  # shadcn is only useful for FE work.
-
   tilth:
     command: tilth
     args: ["--mcp", "--edit"]
@@ -40,11 +35,6 @@ mcps:
     gate_unless: CHEESE_FLOW
     alwaysLoad: true
     omit_tools_from: ["deferred"]
-
-  # hallouminate (per-repo markdown wiki) migrated to agents/plugins/registry.yaml
-  # as a cross-harness plugin — it bundles the MCP + 6 wiki skills. The plugin
-  # decomposition now provides the `hallouminate` MCP; keeping a duplicate here
-  # would trip the plugin-MCP-name collision guard in _expand_plugins.
 
   context7:
     command: agent-secret-proxy
@@ -63,10 +53,7 @@ mcps:
     args: ["--socket", "/var/run/dotfiles-agent-secrets/todoist.sock"]
     scope: user
     # Scoped out of every harness: todoist's ~45 tools ≈ 38k tokens are
-    # eager-loaded into every request by Codex and Copilot. Claude
-    # alone defers via ToolSearch. It is irrelevant to coding; the `todo`
-    # profile defines todoist inline, so productivity sessions still get it.
-    # Empty list (not absent) renders into nothing — base.py:item_harnesses only
-    # falls back to the default set when `harnesses` is missing.
+    # eager-loaded into every request by Codex. Claude defers via ToolSearch.
+    # Keep it out of default coding sessions.
     harnesses: []
     description: Official Todoist MCP (Doist-maintained) — invoke only when explicitly requested

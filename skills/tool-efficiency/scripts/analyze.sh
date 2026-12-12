@@ -4,7 +4,7 @@
 #          mcp-health token-economics grounding
 # Target: a tool name (Bash, Read), a Bash command prefix, an MCP server name
 #         for mcp-health, or '%' to scan everything.
-# Harness: all (default) | claude | codex | omp | cursor | copilot
+# Harness: all (default) | claude | codex | omp | cursor
 # SESSIONS_DB selects an existing package-compatible database without refresh.
 set -euo pipefail
 

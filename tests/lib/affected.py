@@ -46,7 +46,6 @@ from pathlib import Path
 # Legs in launch order: the slowest leg starts first.
 LEGS = (
     "test",
-    "test-python",
     "lint-shell",
     "lint-markdown",
     "smoke",
@@ -62,17 +61,6 @@ BATS_ALL = frozenset(
 )
 # Shared smoke infrastructure that every workflow test imports.
 SMOKE_ALL = frozenset({"tests/workflows/harness.mjs", "tests/workflows-test.sh"})
-# Repository inputs that the agent-profile pytest suite reads through
-# `Path` joins. Those joins carry no path tokens to extract.
-PYTEST_PREFIXES = (
-    "agent-profile/",
-    "profiles/",
-    "agents/",
-    "chezmoi/.chezmoidata/",
-    "chezmoi/lib/agent-profile-sync.sh",
-    "skills/_registry.yaml",
-    "claude/plugins/registry.yaml",
-)
 # Pinned Node linter versions (markdownlint-cli2, eslint).
 LINT_DEPS_PREFIX = ".github/lint-deps/"
 MARKDOWNLINT_CONFIG = ".markdownlint-cli2.yaml"
@@ -385,7 +373,7 @@ def _is_shell(root: Path, path: str) -> bool:
 
 
 def lint_legs(root: Path, path: str) -> dict[str, bool]:
-    """Leg -> whole-leg flag for the lint and pytest legs that `path` needs.
+    """Leg -> whole-leg flag for the lint legs that `path` needs.
 
     A False flag means: run the leg on this file only.
     """
@@ -400,8 +388,6 @@ def lint_legs(root: Path, path: str) -> dict[str, bool]:
         legs["lint-markdown"] = True
     elif path.endswith(".md") and (root / path).is_file():
         legs["lint-markdown"] = False
-    if path.startswith(PYTEST_PREFIXES):
-        legs["test-python"] = True
     if path in MISE_CONFIGS:
         legs.update({leg: True for leg in LINT_LEGS})
     return legs

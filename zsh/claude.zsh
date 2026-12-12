@@ -7,8 +7,7 @@
 export ENABLE_TOOL_SEARCH=true
 
 # Default off: claude.ai connectors (Figma, Gmail, n8n, Drive, etc.) inject
-# multi-paragraph instruction blocks into every session. Profiles that need
-# specific connectors re-enable this via env_vars=(...) in their launch.zsh.
+# multi-paragraph instruction blocks into every session.
 export ENABLE_CLAUDEAI_MCP_SERVERS=false
 
 # ═══════════════════════════════════════════════════════════════════
@@ -111,97 +110,12 @@ ccs() {
     fi
 }
 
-# ccp <name> — launch a scoped Claude profile (profiles/<name>/profile.yaml).
-#   ccp research            → dots profile launch claude research
-#   ccp list                → dots profile list
-ccp() {
-    if [[ -z "$1" ]]; then
-        echo "Usage: ccp <profile> [-- claude args...]" >&2
-        echo "  ccp list   list available profiles" >&2
-        return 1
-    fi
-    if [[ "$1" == "list" || "$1" == "ls" ]]; then
-        dots profile list
-        return
-    fi
-    dots profile launch claude "$@"
-}
-
-# cdp <name> — launch a scoped Codex profile (profiles/<name>/profile.yaml).
-#   cdp oss-docs            → dots profile launch codex oss-docs
-#   cdp list                → dots profile list
-cdp() {
-    if [[ -z "$1" ]]; then
-        echo "Usage: cdp <profile> [-- codex args...]" >&2
-        echo "  cdp list   list available profiles" >&2
-        return 1
-    fi
-    if [[ "$1" == "list" || "$1" == "ls" ]]; then
-        dots profile list
-        return
-    fi
-    dots profile launch codex "$@"
-}
-
-# Tight Codex profile shortcuts.
-cxp() { dots profile launch codex codex-plan "$@"; }
-cxc() { dots profile launch codex codex-code "$@"; }
-
-# Copilot CLI launch wrapper — injects the canonical allow/deny lists as
-# --allow-tool / --deny-tool flags (lever 1). Copilot has no config-file
-# surface for per-command rules, so the rules only apply when Copilot is
-# launched through this wrapper; a bare `copilot` run gets nothing. MCP-tool
-# scoping (lever 3) lands in ~/.copilot/mcp-config.json at install time and
-# applies regardless of launch path.
-copilot() {
-    # Fail-closed: this wrapper's entire job is lowering the canonical
-    # allow/deny security floor. If `ap` is missing or errors (e.g. a profile
-    # that won't parse), launching Copilot unrestricted would silently drop
-    # that floor — so capture the flags and exit status separately, and on any
-    # failure (including a mid-stream crash after partial output) abort loudly
-    # rather than launch with a missing or truncated deny set.
-    local out status
-    out="$(ap copilot-flags global)"
-    status=$?
-    if (( status != 0 )); then
-        echo "copilot: permission flags unavailable (ap exited $status) — refusing to launch unrestricted." >&2
-        echo "copilot: fix \`ap copilot-flags global\`, or run \`command copilot\` to bypass the floor deliberately." >&2
-        return "$status"
-    fi
-    local -a flags=()
-    local line
-    while IFS= read -r line; do
-        [[ -n "$line" ]] && flags+=("$line")
-    done <<< "$out"
-    command copilot "${flags[@]}" "$@"
-}
-
-# ═══════════════════════════════════════════════════════════════════
-# Scoped profiles — `dots profile launch <harness> <name>`
-# ═══════════════════════════════════════════════════════════════════
-# The retired `ccp` launcher is superseded by the harness-agnostic `ap`
-# tool: profiles live at profiles/<name>/profile.yaml and launch via
-#   dots profile launch claude <name> [-- claude args...]
-# Isolated profiles (isolated: true) reproduce the old ccp closed-world
-# semantics (strict MCP scope, --setting-sources "", --tools whitelist,
-# --append-system-prompt-file, permissions deny, env, extra_args).
-#   dots profile list            → list available profiles
-#   dots profile describe <name> → show the resolved manifest
-# For default Claude Code (no profile), use `cc`.
-
 # ═══════════════════════════════════════════════════════════════════
 # MCP Management (thin wrappers around native commands)
 # ═══════════════════════════════════════════════════════════════════
 CLAUDE_DOTFILES="$DOTFILES_DIR/claude"
 AGENTS_DOTFILES="$DOTFILES_DIR/agents"
 
-# base-sync is RETIRED (spec: chezmoi-authoritative-claude, decision E1/A2).
-# Global claude config now deploys via chezmoi from
-# chezmoi/.chezmoidata/claude.yaml on `dots sync` (additions AND removals).
-# Codex followed (spec: chezmoi-authoritative-codex): chezmoi/.chezmoidata/
-# codex.yaml + private_dot_codex/ deploy ~/.codex the same way. Copilot
-# remains frozen pending its own migration spec. `ap` remains only
-# for scoped/ephemeral profiles (`ccp <name>`).
 alias mcp='claude mcp'
 alias mcp-ls='claude mcp list'
 # Claude's MCP edit surface is the claude registry; `dots sync` reconciles
@@ -209,13 +123,13 @@ alias mcp-ls='claude mcp list'
 alias mcp-edit='${EDITOR:-vim} $DOTFILES_DIR/chezmoi/.chezmoidata/claude.yaml'
 
 # ═══════════════════════════════════════════════════════════════════
-# Hook Management (harness-agnostic — edit surface; deploy via `ap`)
+# Hook Management
 # ═══════════════════════════════════════════════════════════════════
 alias hook-edit='${EDITOR:-vim} $AGENTS_DOTFILES/hooks/registry.yaml'
 alias hook-ls='yq -r ".hooks | keys | .[]" $AGENTS_DOTFILES/hooks/registry.yaml'
 
 # ═══════════════════════════════════════════════════════════════════
-# Agent Management (harness-agnostic — edit surface; deploy via `ap`)
+# Agent Management
 # ═══════════════════════════════════════════════════════════════════
 alias agent-edit='${EDITOR:-vim} $AGENTS_DOTFILES/registry.yaml'
 alias agent-ls='yq -r ".agents | keys | .[]" $AGENTS_DOTFILES/registry.yaml'
@@ -348,11 +262,10 @@ alias claude-settings='${EDITOR:-vim} ~/.claude/settings.json'
 # Plugin Management
 # plugins: agents/plugins/registry.yaml (cross-harness; edit -> dots sync)
 # claude-only plugins: claude/plugins/registry.yaml (edit -> dots sync)
-# claude/plugins/sync.sh is retired; ap now handles marketplace registration.
+# Chezmoi registers the Claude marketplaces during dots sync.
 # ═══════════════════════════════════════════════════════════════════
 alias plugin='claude plugin'
 alias plugin-ls='claude plugin list'
-# plugin-sync: sync claude-native marketplace plugins (claude/plugins/sync.sh)
 alias plugin-sync='bash $DOTFILES_DIR/claude/.sync'
 # plugin-edit: the cross-harness plugin registry (SSOT for all harnesses)
 alias plugin-edit='${EDITOR:-vim} $DOTFILES_DIR/agents/plugins/registry.yaml'

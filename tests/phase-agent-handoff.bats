@@ -347,9 +347,7 @@ block_sha() {
 # The descriptions promise read-only phase agents that cannot recurse, and a
 # coder that edits only through tilth. Lock those tool-surface contracts in the
 # registry so they cannot silently drift. Claude and Codex consume the model
-# metadata. The Copilot renderer honors `models.copilot` as a pinned `model:`
-# (CLI >= 1.0.83), but the phase agents deliberately leave it unset so Copilot
-# keeps its own default model.
+# metadata.
 @test "phase agents declare model intent for model-aware harnesses" {
     local registry="$AGENTS_DIR/registry.yaml"
     for agent in explorer researcher reviewer coder; do
@@ -358,9 +356,6 @@ block_sha() {
             assert_success
             [[ "$output" != "null" ]] || { echo "$agent missing $harness model" >&2; return 1; }
         done
-        run yq ".agents.${agent}.models.copilot" "$registry"
-        assert_success
-        [[ "$output" == "null" ]] || { echo "$agent must not pin a Copilot model (phase agents use Copilot's default)" >&2; return 1; }
     done
 }
 
@@ -548,19 +543,6 @@ block_sha() {
     assert_success
     run grep -Fqi 'does not mutate through Bash' "$omp_explorer"
     assert_success
-}
-
-@test "explorer artifact capability remains writable for the shared sandbox predicate" {
-    command -v python3 >/dev/null 2>&1 || skip "python3 not installed"
-    local result
-    result=$(cd "$REAL_DOTFILES_DIR/agent-profile" && python3 -c '
-import yaml
-from agent_profile.shared import agent_is_read_only
-with open("../agents/registry.yaml") as handle:
-    explorer = yaml.safe_load(handle)["agents"]["explorer"]
-print(str(agent_is_read_only(explorer)).lower())
-') || skip "Python ground truth unavailable"
-    [[ "$result" == false ]]
 }
 
 @test "completion maps the requested outcome beyond green tests" {

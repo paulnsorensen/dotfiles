@@ -1,6 +1,6 @@
 # TUI design suite
 
-Four skills and one profile cover terminal-UI work end to end: design, build, capture, and verify.
+Four skills cover terminal-UI work end to end: design, build, capture, and verify.
 
 ## Composition and routing
 
@@ -8,8 +8,6 @@ Four skills and one profile cover terminal-UI work end to end: design, build, ca
 - `/tui-verify` runs the capture-and-inspect loop with agent-tty. Build mode fixes what it finds; audit mode reports findings without editing.
 - `/tui-demo` produces VHS tapes for demos, regression frames, and palette-true evidence.
 - `/term-theme` covers zsh prompt, tmux, base24 scheme, and contrast work.
-
-The `tui` profile (`profiles/tui/profile.yaml`) is the isolated closed world that carries these four skills plus `de-slop` and `version-doctor`. It exists because none of the four skills needs the full default MCP surface, and an isolated profile keeps the terminal-focused loop free of unrelated tool noise.
 
 ## Decision: agent-tty for adaptive capture, VHS for scripted evidence
 
@@ -61,7 +59,7 @@ Future checks must observe a shell marker after exit instead of equating a stabl
 [^cleanup]: `agent-tty skills get dogfood-tui`, evidence checklist and alt-screen taxonomy; recovery runtime trial on 2026-09-06.
 [^teardown]: Issue #1101. On 2026-09-28, 12 `agent-tty _host` processes ran 18 to 21 hours after their agents and kept TUI fixtures and headless Chromium alive. Every `_host` daemonizes to ppid 1, so find orphans by `etime`, not ppid.
 
-See also: [[agent-profile]], [[agents-dir]].
+See also: [[agents-dir]].
 
 ## Publication recovery
 

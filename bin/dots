@@ -76,7 +76,6 @@ ${BLUE}Commands:${NC}
   ${GREEN}status${NC}          Show git status of dotfiles
   ${GREEN}rollback${NC}        Show how to undo a sync (git revert + dots sync)
   ${GREEN}doctor${NC}          Run health checks and profile shell
-  ${GREEN}profile${NC}         Manage harness-agnostic agent profiles (run 'dots profile help')
   ${GREEN}bootstrap${NC}       One-shot Linux provision (brew + pinned manifests)
   ${GREEN}claude diff${NC}     Preview what a sync would change under ~/.claude
                   (settings.json + exact_ trees; NOT ~/.claude.json MCP drift,
@@ -163,34 +162,15 @@ do_sync() {
     echo -e "${BLUE}🔄 Syncing dotfiles...${NC}"
     cd_dotfiles
 
-    # --accept-agent-drift retired with the ap live-install path (spec:
-    # chezmoi-authoritative-claude) — accepted silently for muscle-memory
-    # compatibility, it no longer does anything.
-    local sync_args=()
-    while (($#)); do
-        case "$1" in
-            --accept-agent-drift)
-                echo -e "${YELLOW}⚠️  --accept-agent-drift is retired (ap live installs removed); ignoring.${NC}" >&2
-                shift
-                ;;
-            *)
-                sync_args+=("$1")
-                shift
-                ;;
-        esac
-    done
-
     local informational=false
-    if ((${#sync_args[@]})); then
-        case " ${sync_args[*]} " in
-            *" --help "*|*" -h "*|*" --dry-run "*) informational=true ;;
-        esac
-    fi
+    case " $* " in
+        *" --help "*|*" -h "*|*" --dry-run "*) informational=true ;;
+    esac
 
     # Settle before .sync starts, so the fast-forward never rewrites a running script.
     [[ "$informational" == true ]] || settle_pin_bump
 
-    "$DOTFILES_DIR/.sync" "${sync_args[@]+"${sync_args[@]}"}"
+    "$DOTFILES_DIR/.sync" "$@"
 
     [[ "$informational" == true ]] && return 0
 
@@ -545,15 +525,6 @@ case "${1:-status}" in
         ;;
     doctor|d)
         do_doctor
-        ;;
-    profile|p)
-        shift
-        if [[ "${1:-}" == "install" && "${2:-}" == "global" ]]; then
-            echo -e "${YELLOW}⚠️  profile '$2' is a migration stub; running dots sync instead.${NC}" >&2
-            do_sync
-            exit $?
-        fi
-        "$DOTFILES_DIR/agent-profile/ap" "$@"
         ;;
     bootstrap|b)
         echo -e "${BLUE}🧰 Bootstrapping this Linux box (brew + pinned manifests)...${NC}"

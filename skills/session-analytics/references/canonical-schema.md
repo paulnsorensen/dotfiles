@@ -9,7 +9,7 @@ If that file does not exist and the legacy `${XDG_CACHE_HOME:-$HOME/.cache}/dotf
 **Pack authors: write SQL against these tables; never reach into native log formats.**
 
 Every session-scoped table carries a `harness` column
-(`claude`/`codex`/`omp`/`pi`/`cursor`/`copilot`). Filter or group by it to
+(`claude`/`codex`/`omp`/`pi`/`cursor`). Filter or group by it to
 compare sources; omit it to aggregate across all reachable harnesses.
 
 ## `tool_uses`

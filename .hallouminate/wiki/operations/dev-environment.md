@@ -35,7 +35,7 @@ The original failing host process is not captured.
 
 ## Claude marketplace plugins
 
-Distinct from the `agents/` registry system (see [[../architecture/agents-dir]]) and from the `global@local` plugin that `ap` wires (see [[../architecture/agent-profile]]): these are third-party plugins from external marketplaces, managed declaratively via `claude/plugins/registry.yaml`.
+Third-party plugins are managed declaratively via `claude/plugins/registry.yaml`. See [[architecture/agents-dir]] for shared content.
 
 - Marketplaces must be added first: `claude plugin marketplace add <owner/repo>`.
 - Workflow: `plugin-edit` → `plugin-sync` (apply) → restart Claude Code.
@@ -60,9 +60,8 @@ The skill keeps audit mode read-only and confirms defaults in current product do
 The same sync refreshes the Skills CLI copy under `~/.agents/skills` for the other harnesses; chezmoi intentionally excludes that cache.[^coderabbit-deploy]
 No manual `npx skills add` step is necessary.
 
-Retiring Copilot review does not establish that its instruction files are inactive.
-CodeRabbit detects `.github/instructions/*.instructions.md` and `AGENTS.md`; actual application also depends on guideline scope and mappings.[^coderabbit-guidelines]
-Verify effective scope before removing or duplicating those instructions.
+CodeRabbit uses the review rules in `.coderabbit.yaml` and the repository guidance in `AGENTS.md`.[^coderabbit-guidelines]
+The repository no longer ships separate GitHub coding-agent instructions.
 
 A successful CodeRabbit status does not alone prove that a review completes.
 PR 967 has a successful status while its bot comment reports a review-capacity limit.[^coderabbit-limit]
@@ -70,6 +69,6 @@ Check completed-review evidence for the exact commit before relying on a replace
 
 [^coderabbit-skills]: <https://github.com/coderabbitai/skills/tree/main/skills>
 [^coderabbit-gouda]: `skills/_registry.yaml`, `paulnsorensen/git-gouda` source; the `config-review-bot` skill definition in that repository.
-[^coderabbit-guidelines]: <https://docs.coderabbit.ai/knowledge-base/code-guidelines>
+[^coderabbit-guidelines]: `.coderabbit.yaml:33-75`; `tests/config-validation.bats` checks the shell and repeated-defect guidance.
 [^coderabbit-limit]: <https://github.com/paulnsorensen/dotfiles/pull/967#issuecomment-5644530712>
 [^coderabbit-deploy]: `skills/_registry.yaml:1-5`; `.sync-lib.sh`, `_cz_vendor_external_skills`; `chezmoi/lib/install-external.sh`; `chezmoi/.chezmoiignore:19-24`.

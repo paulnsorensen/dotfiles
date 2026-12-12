@@ -33,9 +33,8 @@ EOF
 @test "agent instructions stay within both tokenizer budgets" {
     run_budget_check "$CONFIG"
     assert_success
-    assert_output_contains "source agent-profile/AGENTS.md:"
+    assert_output_contains "source AGENTS.md:"
     assert_output_contains "stack global_claude:"
-    assert_output_contains "stack copilot_coding_max:"
     # The xray override is live: without it the family cap fails this run.
     assert_output_contains "family skills/*/SKILL.md skills/xray/SKILL.md:"
     assert_output_contains "o200k_base="

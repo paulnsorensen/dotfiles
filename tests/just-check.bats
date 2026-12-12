@@ -43,7 +43,7 @@ run_markdownlint() {
     run "$DOTFILES_DIR/tests/check-affected.sh" --all --plan
     [[ "$status" -eq 0 ]]
     local plan="$output"
-    for leg in lint-shell lint-python lint-js lint-markdown test-python smoke test; do
+    for leg in lint-shell lint-python lint-js lint-markdown smoke test; do
         [[ "$plan" == *"$leg"* ]]
         run just --justfile "$DOTFILES_DIR/justfile" --dry-run "$leg"
         [[ "$status" -eq 0 ]]
@@ -57,12 +57,6 @@ run_markdownlint() {
     run just --justfile "$DOTFILES_DIR/justfile" --dry-run lint-fix
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"--fix"* ]]
-}
-
-@test "Python gate retains automatic pytest workers" {
-    run just --justfile "$DOTFILES_DIR/justfile" --dry-run test-python
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"uv run pytest -n auto"* ]] || return 1
 }
 
 @test "Bats wrapper keeps CPU workers and discovers Python suite wrappers" {

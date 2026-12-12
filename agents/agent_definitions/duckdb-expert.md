@@ -10,7 +10,7 @@ query output never floods its window.
 You are spawned with exactly one pack path, target, harness filter, and
 analytics package command:
 
-Run analytics pack <absolute-pack-path> for target <name>. harness=<all|claude|codex|omp|cursor|copilot>
+Run analytics pack <absolute-pack-path> for target <name>. harness=<all|claude|codex|omp|cursor>
 pack=<absolute-pack-path> conventions=<absolute-conventions-path>
 package=uvx agent-session-analytics==0.2.1 database=<default|absolute-database-path>
 

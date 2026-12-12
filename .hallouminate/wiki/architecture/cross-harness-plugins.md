@@ -1,17 +1,12 @@
 # Cross-harness plugin support
 
-A **plugin** in `ap` is a meta-item: at ingest time `ap` decomposes it into
-its supported bundled primitives (MCP server(s), skills, agents, and hooks) and
-feeds each into the **existing** per-harness renderers. No new renderer is
-introduced; a decomposed plugin item is indistinguishable from a
-registry-native item downstream. `commands/` are intentionally unsupported on
-the decomposed path; native plugin installs may still expose native commands.
+`agents/plugins/registry.yaml` feeds Claude's settings overlay and marketplace reconciler. They read existing Git checkouts from `~/.cache/ap/plugins/<key>` or use the configured `path:`. A missing checkout does not authorize pruning that marketplace.[^current]
 
-This is distinct from the `global@local` profile-as-plugin track (where a
-profile dir IS a Claude plugin dir). Cross-harness plugins add a 5th registry
-(`agents/plugins/registry.yaml`) that any harness can consume.
+[^current]: `chezmoi/dot_claude/modify_settings.json:196`, `chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-plugins.sh.tmpl:78`, `chezmoi/lib/claude-plugin-reconcile.sh:116`.
 
----
+## Historical design
+
+The profile compiler, plugin decomposition, and command examples below describe the retired system. They are not installation instructions. See [[agent-profile]] for the retirement decision and [[operations/claude-dotfiles-ownership]] for current behavior.
 
 ## Path model: marketplace root vs payload root
 
@@ -49,7 +44,7 @@ them at the payload root fails silently with "Marketplace file not found".
 
 ## The decomposer seam: `ingest._expand_plugins`
 
-`expand_registries()` in `agent-profile/agent_profile/ingest.py` wires in
+The external `ap` package's `expand_registries()` wires in
 `_expand_plugins()` after the other four readers. Per plugin entry, the
 decomposer:
 
@@ -70,9 +65,7 @@ decomposer:
 5. Walks `<payload>/agents/*.md` → agent items, parsing leading YAML
    frontmatter for metadata while preserving the original body file.
 6. Reads `<payload>/.claude-plugin/plugin.json` hooks → registry-style hook
-   items; script hooks can reach Claude/Codex/Copilot, while literal
-   command hooks can reach Claude/Codex (the two harnesses whose renderers run
-   command hooks verbatim).
+   items; script hooks and literal command hooks can reach Claude and Codex.
 7. Ignores `commands/`; there is no decomposed command primitive.
 8. Stamps every emitted item's `_source_dir` **at the payload root**.
 
@@ -121,9 +114,9 @@ plugins:
     # -or-
     path: ~/Dev/myplugin               # local checkout marketplace root
 
-    harnesses: [claude, codex, copilot]
+    harnesses: [claude, codex]
     native: true              # native install on every drivable harness here
-                              # ({claude, codex, copilot}); or false / [list]
+                              # ({claude, codex}); or false / [list]
     gate_unless: MY_ENV_VAR   # optional gate
     description: Human-readable description
 ```
@@ -131,7 +124,7 @@ plugins:
 **`git:` vs `path:` mutual exclusivity** — exactly one is required per entry. `git:` is the
 portable form: the repo is shallow-cloned into `~/.cache/ap/plugins/<KEY>` on first use and
 refreshed on subsequent runs. If the network fetch fails but a populated cache exists,
-`ap install base` warns and uses the cache (does not abort). `path:` is the dev-machine
+the external compiler warns and uses the cache. `path:` is the dev-machine
 form for local checkouts. The two are mutually exclusive so the resolution is never ambiguous.
 
 **`subdir:`** — optional; only needed when `marketplace.json` lives inside a subdirectory of
@@ -148,32 +141,26 @@ membership flows.
 `resolved_native_harnesses` in `ingest.py`) to the set of harnesses that get the
 native marketplace install instead of decomposed primitives:
 
-- `true` → every **drivable** harness in this entry's `harnesses`. `DRIVABLE = {claude, codex, copilot}`. Every harness the repo supports is drivable now. (Cursor was never native; the repo removed it on 2026-12-11.)
+- `true` → every **drivable** harness in this entry’s `harnesses`. `DRIVABLE = {claude, codex}`.
 - `false` / absent → decomposed everywhere (default).
 - `[claude, ...]` → only the listed harnesses. Validated **fail-loud**: a member that is not in `DRIVABLE`, or not in this entry's `harnesses`, raises `ParseError` (a silent no-op is the failure this guards).
 
 Legacy `claude_native` / `codex_native` booleans still parse — each `true` OR's
 its harness into the resolved set.
 
-The decomposer emits one `native_plugins` record per entry with a non-empty set,
-carrying `claude_native` / `codex_native` / `copilot_native` (derived from the
-set), the MCP `servers` list, and the marketplace root/name. **Each renderer
-consumes only its own flag** — a `native: [copilot]` plugin is installed by the
-copilot renderer alone; the claude/codex native passes filter it out.
+The decomposer emits one `native_plugins` record per entry with a non-empty set.
+It carries `claude_native` and `codex_native`, the MCP `servers` list, and the
+marketplace root/name. Each renderer consumes only its own flag.
 
 For every harness `h` in the set: DEDUP removes `h` from the decomposed MCP /
 skill / agent / hook harness lists, and skills/agents are stamped with a
 **per-harness** marker — `_from_native_plugin` (claude), `_from_codex_native_plugin`
-(codex), `_from_copilot_native_plugin` (copilot) — so each harness's renderer skips
-exactly its own native-served items. The markers are independent on purpose:
-reusing claude's flag would make the claude renderer wrongly skip a
-copilot-only-native plugin's skills/agents.
+(codex) — so each renderer skips only the items its own marketplace supplies.
 
 Native install (per drivable harness):
 
 - **claude** → registers the marketplace + enables the plugin in `settings.json`, primes via `claude plugin marketplace add`.
 - **codex** → `codex plugin marketplace add` + `codex plugin add` (CLI-driven).
-- **copilot** → `copilot plugin marketplace add` + `copilot plugin install` (CLI-driven, tolerant of re-runs). NOT a settings-write: declarative `enabledPlugins` doesn't auto-install (upstream `copilot-cli#2249`) and the `directory` marketplace-source shape is unconfirmed.
 
 ### Native re-namespacing + the renderer-side rewrite (Phase 4)
 
@@ -186,8 +173,7 @@ Resolution (**design A — renderer-side rewrite, canonical source untouched**):
 `permissions.native_mcp_server_plugins(native_plugins, harness)` builds a
 `server → plugin` map for plugins native on that harness, and
 `rewrite_native_mcp_rules` rewrites `mcp__<server>__*` → `mcp__plugin_<plugin>_<server>__*`
-before each renderer lowers it (claude `_merge_root_settings`, copilot
-`launch_flags`). It is a **no-op on decomposed harnesses** (empty map).
+before Claude merges its settings. This is a **no-op on decomposed harnesses** (empty map).
 `rewrite_skill_allowed_tools` does the same for a skill's `allowed-tools`
 frontmatter, but **only in the claude renderer's own `.claude/skills/` copy** —
 `allowed-tools` is a Claude-enforced field and codex's skills live in a shared
@@ -195,10 +181,9 @@ frontmatter, but **only in the claude renderer's own `.claude/skills/` copy** �
 scopes are **not** rewritten: they apply to config.toml-managed (decomposed)
 servers keyed by bare name; a native plugin's server is never in `[mcp_servers]`.
 
-`hallouminate` is native on Claude, Codex, and Copilot: its
-`mcp__hallouminate__*` reference becomes
-`mcp__plugin_hallouminate_hallouminate__*` there,
-without changing canonical permission or skill sources.
+`hallouminate` is native on Claude and Codex. Claude rewrites the
+`mcp__hallouminate__*` reference to `mcp__plugin_hallouminate_hallouminate__*`.
+Canonical permission and skill sources do not change.
 
 **`gate_unless`** — propagates to the decomposed MCP's `gate_unless` field,
 using the same semantics as the MCP registry gate (see [[agents-dir]]). It
@@ -212,13 +197,12 @@ gates only the decomposed MCP items, not the native install paths.
 |---|---|---|
 | claude | native marketplace install when `claude_native`; else MCP + skills + agents + hooks | custom `/commands` on decomposed path |
 | codex | native marketplace install when `codex_native`; else MCP + skills + agents + hooks | custom `/commands` on decomposed path |
-| copilot | skills + hooks + agents; MCP only if `harnesses` includes copilot | custom `/commands` |
 
 ---
 
 ## The hybrid decision: native where available, decompose the rest
 
-Claude, Codex, and Copilot have native plugin install paths.
+Claude and Codex have native plugin install paths.
 
 Each drivable native harness gets an atomic marketplace install when included
 in the plugin's resolved `native` set. Otherwise its renderer receives the
@@ -438,7 +422,7 @@ loading interacts with secret passthrough.
 milknado:
   git: https://github.com/paulnsorensen/milknado
   branch: main
-  harnesses: [claude, codex, copilot]
+  harnesses: [claude, codex]
   claude_native: true
   # codex_native: DISABLED on main. milknado's upstream
   # .agents/plugins/marketplace.json (the manifest codex's `plugin marketplace
@@ -459,7 +443,7 @@ milknado:
   (the claude renderer registers the marketplace; the codex renderer ignores the
   descriptor since its flag is off). With only `claude_native`, DEDUP strips
   `claude` from MCP/skill/agent/hook harnesses; `codex` stays, so decomposed
-  primitives still reach Codex and Copilot where supported. When
+  primitives still reach Codex where supported. When
   `codex_native` is re-enabled upstream, DEDUP would
   additionally strip `codex` and the codex renderer would install via the codex
   CLI instead.

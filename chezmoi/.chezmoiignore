@@ -1,6 +1,6 @@
 # chezmoi reads this directory as its source dir. Managed entries include
-# `private_dot_gitconfig.tmpl`, `private_dot_copilot/mcp-config.json.tmpl`,
-# and the run_onchange installers under .chezmoiscripts/. Stray scratch
+# `private_dot_gitconfig.tmpl` and the run_onchange installers under
+# .chezmoiscripts/. Stray scratch
 # files commonly dropped into a working dir (docs, notes, editor state) are
 # explicitly ignored so they cannot become managed by accident.
 #

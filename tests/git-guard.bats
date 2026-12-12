@@ -2,7 +2,6 @@
 # Tests for the git-guard PreToolUse hook (harness-agnostic).
 #   agents/hooks/git-guard.sh   — bash bridge (self-locating, Claude/Codex)
 #   agents/lib/git-guard.js     — classifier + dirty-tree gate + deny decision
-#   chezmoi/.../hooks/executable_git-guard.sh — Copilot preToolUse adapter
 #
 # WHY each branch is tested: `git checkout -- file` (and friends) reset the
 # WHOLE working-tree file to HEAD with no recovery. The guard's entire value
@@ -16,7 +15,6 @@ load test_helper
 
 HOOK_SH="$REAL_DOTFILES_DIR/agents/hooks/git-guard.sh"
 HOOK_JS="$REAL_DOTFILES_DIR/agents/lib/git-guard.js"
-COPILOT_HOOK="$REAL_DOTFILES_DIR/chezmoi/private_dot_copilot/hooks/executable_git-guard.sh"
 
 setup_file() {
     export GUARD_MASTER="$BATS_FILE_TMPDIR/guard-mocks"
@@ -298,54 +296,6 @@ guard() {
     [[ -z "$output" ]]
 }
 
-# ── Copilot adapter (preToolUse, JSON-string toolArgs, deny via stdout) ─
-# Copilot's toolArgs is a JSON *string* the hook must double-parse; deny is a
-# {permissionDecision:"deny",...} object on stdout + exit 0.
-
-# Echo deny|allow from the Copilot adapter's stdout.
-copilot_guard() {
-    local tool="$1" cmd="$2"
-    local toolargs json
-    toolargs=$(jq -nc --arg c "$cmd" '{command:$c}')      # the inner object
-    json=$(jq -nc --arg t "$tool" --arg a "$toolargs" --arg w "$REPO" \
-        '{toolName:$t, toolArgs:$a, cwd:$w}')             # toolArgs is a STRING
-    DOTFILES_DIR="$REAL_DOTFILES_DIR" run bash -c "printf '%s' '$json' | '$COPILOT_HOOK'"
-    [ "$status" -eq 0 ]
-    if [[ -z "$output" ]]; then echo "allow"; else
-        jq -r '.permissionDecision' <<<"$output"
-    fi
-}
-
-@test "copilot bash reset --hard on a dirty tree is denied" {
-    dirty_tracked
-    [[ "$(copilot_guard bash 'git reset --hard')" == "deny" ]]
-}
-
-@test "copilot shell (SDK tool name) reset --hard on a dirty tree is denied" {
-    dirty_tracked
-    [[ "$(copilot_guard shell 'git reset --hard')" == "deny" ]]
-}
-
-@test "copilot reset --hard on a CLEAN tree is allowed (empty stdout)" {
-    [[ "$(copilot_guard bash 'git reset --hard')" == "allow" ]]
-}
-
-@test "copilot deny payload carries a permissionDecisionReason" {
-    dirty_tracked
-    local toolargs json
-    toolargs=$(jq -nc '{command:"git reset --hard"}')
-    json=$(jq -nc --arg a "$toolargs" --arg w "$REPO" '{toolName:"bash", toolArgs:$a, cwd:$w}')
-    DOTFILES_DIR="$REAL_DOTFILES_DIR" run bash -c "printf '%s' '$json' | '$COPILOT_HOOK'"
-    [ "$status" -eq 0 ]
-    [[ "$(jq -r '.permissionDecision' <<<"$output")" == "deny" ]]
-    [[ -n "$(jq -r '.permissionDecisionReason' <<<"$output")" ]]
-}
-
-@test "copilot non-shell tool is allowed (empty stdout)" {
-    dirty_tracked
-    [[ "$(copilot_guard write 'git reset --hard')" == "allow" ]]
-}
-
 
 # ── deploy wiring ──────────────────────────────────────────────────────
 
@@ -356,16 +306,6 @@ copilot_guard() {
     [[ "$(yq -r '.hooks.git-guard.matcher' "$reg")" == "Bash" ]]
     [[ "$(yq -r '.hooks.git-guard.shared_assets[0]' "$reg")" == "agents/lib/git-guard.js" ]]
     [[ "$(yq -r '.hooks.git-guard.harnesses | join(",")' "$reg")" == "claude,codex" ]]
-}
-
-@test "copilot config registers a preToolUse command hook with a shell matcher" {
-    local tmpl="$REAL_DOTFILES_DIR/chezmoi/private_dot_copilot/hooks/git-guard.json.tmpl"
-    # The template references {{ .chezmoi.homeDir }}; render it and assert shape.
-    local rendered
-    rendered=$(chezmoi --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$tmpl")
-    [[ "$(jq -r '.hooks.preToolUse[0].type' <<<"$rendered")" == "command" ]]
-    [[ "$(jq -r '.hooks.preToolUse[0].matcher' <<<"$rendered")" == "bash|shell" ]]
-    [[ "$(jq -r '.hooks.preToolUse[0].bash' <<<"$rendered")" == */.copilot/hooks/git-guard.sh ]]
 }
 
 # ── wt-git and cd-chains are seen through ─────────────────────────────

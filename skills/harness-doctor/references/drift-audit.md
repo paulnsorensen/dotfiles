@@ -22,7 +22,6 @@ retired file-reader names. Never print live values or raw file differences.
 |---|---|---|
 | Claude | chezmoi/dot_claude/modify_settings.json, chezmoi/.chezmoidata/claude.yaml, plugin overlays, and chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-mcps.sh.tmpl | ~/.claude/settings.json and ~/.claude.json |
 | Codex | chezmoi/private_dot_codex/modify_private_config.toml from chezmoi/.chezmoidata/codex.yaml; sync_codex_chezmoi_sources assembles shared hooks | ~/.codex/config.toml, ~/.codex/hooks.json |
-| Copilot | Chezmoi templates and declared profile projections | ~/.copilot/mcp-config.json, ~/.copilot/hooks/ |
 | OMP | chezmoi/.chezmoidata/omp.yaml and dot_omp/private_agent/modify_config.yml | ~/.omp/agent/config.yml, when OMP is in scope |
 | Pi | chezmoi/.chezmoidata/pi.yaml and dot_pi/private_agent/modify_settings.json | ~/.pi/agent/settings.json |
 | OpenCode | chezmoi/.chezmoidata/opencode.yaml and dot_config/opencode/modify_opencode.json | ~/.config/opencode/opencode.json |
@@ -30,7 +29,7 @@ retired file-reader names. Never print live values or raw file differences.
 
 Claude settings ownership includes static settings, Claude registry keys, and
 gate-filtered native plugin overlays. Codex overlays declared keys and MCP servers
-while preserving CLI runtime tables. Copilot live files remain user-owned.
+while preserving CLI runtime tables.
 
 ## Grounding and provenance
 
@@ -42,7 +41,7 @@ Read the wiki before repository inspection:
 
 Use repository history only to prove migration provenance:
 
-    git -C "$DOTFILES_DIR" log --oneline -20 -- agents/ chezmoi/ profiles/
+    git -C "$DOTFILES_DIR" log --oneline -20 -- agents/ chezmoi/
     git -C "$DOTFILES_DIR" log --oneline --grep='migration\|settings\|hook' -20
 
 Define the repository before any optional issue check:
@@ -57,7 +56,6 @@ Report key paths, entry names, and counts only. Never print setting values.
     jq -r '.mcpServers // {} | keys[]' "$HOME/.claude.json"
     yq -p=toml -o=json '.' "$HOME/.codex/config.toml" | jq -r '[paths(scalars) | map(select(type == "string")) | join(".")] | sort[]'
     jq -r '[paths(scalars) | map(select(type == "string")) | join(".")] | sort[]' "$HOME/.codex/hooks.json"
-    jq -r '.mcpServers // {} | keys[]' "$HOME/.copilot/mcp-config.json"
     yq -p=yaml -o=json '.' "$HOME/.omp/agent/config.yml" | jq -r '[paths(scalars) | map(select(type == "string")) | join(".")] | sort[]'
 
 Skip a missing optional file. Record only the path and parser error.
@@ -171,17 +169,7 @@ only. Do not print its command, arguments, or environment.
 
 ## Intended projections
 
-Do not run agent-profile deployment or compilation for this audit. Those operations
-can install plugins and do not model global settings ownership.
-
-Copilot's chezmoi template can render into TMP without applying it:
-
-    chezmoi --source "$DOTFILES_DIR/chezmoi" execute-template < "$DOTFILES_DIR/chezmoi/private_dot_copilot/mcp-config.json.tmpl" > "$TMP/copilot-owner.json"
-    jq -r '.mcpServers // {} | keys[]' "$TMP/copilot-owner.json" | sort > "$TMP/copilot-owner-mcps"
-    jq -r '.mcpServers // {} | keys[]' "$HOME/.copilot/mcp-config.json" | sort > "$TMP/copilot-live-mcps"
-    comm -3 "$TMP/copilot-owner-mcps" "$TMP/copilot-live-mcps"
-
-Copilot extras remain user-owned. Compare only declared plugin names,
+Undeclared extras remain user-owned. Compare only declared plugin names,
 MCP names, hook names, and counts. Do not classify every live-only entry as stale.
 
 Pi and OpenCode follow the same modify-script comparison pattern. For OpenCode, use `.opencode.config`, `opencode.yaml`, `dot_config/opencode/modify_opencode.json`, and `~/.config/opencode/opencode.json` in place of the Pi paths. Compare only the settings paths that the registry manages:

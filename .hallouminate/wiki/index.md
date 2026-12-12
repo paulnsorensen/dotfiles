@@ -7,7 +7,7 @@ corpus.
 
 `AGENTS.md` is a **lean router**: repo overview, a topic map into this wiki, the
 command cheat-sheet, and the always-in-context conventions. The detailed
-reference — how the agent-config system, harnesses, MCPs, hooks, profiles, sync,
+reference — how the agent-config system, harnesses, MCPs, hooks, sync,
 chezmoi, and the local environment actually work — lives **here**. Ground in the
 relevant page rather than loading the whole reference into every session.
 
@@ -26,10 +26,10 @@ relevant page rather than loading the whole reference into every session.
 ## Sections
 
 - [[architecture/index]] — how the repo configures AI agents through shared
-  registries, the three-target `ap` compiler, and chezmoi-managed native
+  registries and chezmoi-managed native
   harnesses, including secret handling, config drift, and cross-harness guards.
 - [[harnesses/index]] — the supported agent harnesses (Claude Code, Codex,
-  Copilot, OMP, Pi, OpenCode): official docs and repo wiring per
+  OMP, Pi, OpenCode, Antigravity): official docs and repo wiring per
   capability.
 - [[operations/index]] — the operational plumbing: the sync + chezmoi deploy
   system, the opt-in local-LLM stack, and the local dev environment (git

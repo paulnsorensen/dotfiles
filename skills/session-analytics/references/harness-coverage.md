@@ -6,7 +6,7 @@ This page records signal limits for local reports, not an independent adapter co
 The package skips harnesses with no accessible logs without failing the other harnesses.
 
 Every canonical table carries a `harness` column (`claude` / `codex` / `omp` /
-`pi` / `cursor` / `copilot`) so one query can compare sources. See
+`pi` / `cursor`) so one query can compare sources. See
 `canonical-schema.md` for the table shapes.
 
 ## Coverage status
@@ -18,7 +18,6 @@ Every canonical table carries a `harness` column (`claude` / `codex` / `omp` /
 | omp | `~/.omp/agent/sessions/<flattened-project-dir>/*.jsonl` | JSONL; `session` header + `message` entries with `toolCall` / `toolResult` | `omp_normalize` | parsed |
 | pi | `~/.pi/agent/sessions/<flattened-project-dir>/*.jsonl` | Pi-family JSONL | `pi_normalize` | parsed |
 | cursor | `~/.cursor/projects/<project-slug>/agent-transcripts/<uuid>/<uuid>.jsonl` (+ `subagents/*.jsonl`) | JSONL, one message per line; `role`/`message.content[]` blocks, plus `turn_ended` status lines | `cursor_normalize` | parsed |
-| copilot | `~/.copilot/` | holds `skills/` + `mcp-config.json` only; no local transcript found | none | **no accessible logs** |
 
 ## Per-harness format notes
 
@@ -168,12 +167,6 @@ with `stop_reason` set to the status string. User-abort errors
 `error` with model failures. The flattening SQL's stop_reason filter lists
 claude's `end_turn`/`stop_sequence`/`max_tokens` and cursor's
 `success`/`error`/`aborted`.
-
-### copilot — no accessible logs
-
-The GitHub Copilot CLI keeps no local session transcript we can locate
-(`~/.copilot` holds only `skills/` and `mcp-config.json`). Discover returns `[]`.
-Re-evaluate if a transcript store appears.
 
 ## Signal-quality caveats
 

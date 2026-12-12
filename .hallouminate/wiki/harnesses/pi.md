@@ -1,6 +1,6 @@
 # Pi coding agent
 
-Upstream Pi is a first-class global harness sibling. It is not an `ap` render target or an OMP alias. Chezmoi owns its native configuration, while Pi owns authentication and runtime state.
+Upstream Pi is a first-class global harness sibling. Chezmoi owns its native configuration, while Pi owns authentication and runtime state.
 
 ## Ownership
 

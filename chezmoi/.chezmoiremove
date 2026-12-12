@@ -25,10 +25,8 @@ local-llm/configs/lean.json
 
 # Retired native harnesses. Remove their configuration and runtime state;
 # package binaries are removed by packages/sync.sh. OpenCode returned as a
-# native chezmoi harness (dot_config/opencode/); only the old `ap` profile
-# tree and the curl-installer directory stay retired.
+# native chezmoi harness. Only its curl-installer directory stays retired.
 .opencode
-.config/opencode-profiles
 .config/crush
 .local/share/crush
 .local/state/crush

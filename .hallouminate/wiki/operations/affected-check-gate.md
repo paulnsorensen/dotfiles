@@ -22,7 +22,6 @@ Lint legs use path rules:
 | `*.sh`, `*.bash`, `.sync`, `bin/**`, sh/bash shebang | `lint-shell` in full |
 | `*.py`, `pyproject.toml`, `ruff.toml` | `lint-python` in full |
 | `claude/hooks/**`, `.github/lint-deps/**` | `lint-js` in full |
-| `agent-profile/`, `profiles/`, `agents/`, `chezmoi/.chezmoidata/`, some registries | `test-python` in full |
 | `justfile`, `tests/check-affected.sh`, `tests/lib/affected.py` | every leg in full |
 
 Bats and workflow smoke tests are selected per file. The map lives in the test files, so there is no separate registry to maintain.
@@ -52,7 +51,7 @@ Over the last 10 non-merge commits before this change, the selector chose a medi
 
 ## Known gaps
 
-- Data files read through paths that a script builds at run time (for example Python `Path` joins) are not tokens. The `test-python` prefix list covers the agent-profile suite by hand.
+- Data files read through paths that a script builds at run time (for example Python `Path` joins) are not tokens.
 - A mise config change runs every lint leg, because the pins that the legs use live there.
 - CI runs every leg, so a gap costs one CI round trip, not a missed regression.
 

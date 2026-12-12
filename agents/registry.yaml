@@ -1,13 +1,10 @@
 # agents/registry.yaml — the cheese sub-agent definitions.
 #
-# Single source of truth for the cheese sub-agents. Edited via
-# `agent-edit`; expanded into the `base` profile (and any profile that
-# declares `registries: { agents: agents/registry.yaml }`) by ap's ingest
-# layer, then rendered into every harness by the five renderers.
+# Edit the definitions with `agent-edit`. The harness registries under
+# chezmoi/.chezmoidata/ select which agents to deploy with `dots sync`.
 #
 # Bodies are instruction-only Markdown at body_path (frontmatter stripped);
-# all metadata lives here. tools/disallowedTools are LISTS; renderers join them
-# for Claude and derive Codex sandbox policy.
+# all metadata lives here. tools/disallowedTools are lists.
 # models is per-harness; color/autoCompactWindow/skills are Claude fields; effort is shared by Claude and Codex.
 #
 # autoCompactWindow is the token count at which Claude Code compacts the
@@ -166,7 +163,6 @@ agents:
   # state when to use each agent, under an easy-cheese skill or any
   # user-installed skill. They route file
   # I/O through the tilth MCP tools, not host tools.
-  # Copilot CLI renders these agents too, but ignores per-agent model overrides.
   explorer:
     description: >-
       Source-read-only codebase investigator. Answers "where / how / what" questions by searching and reading, then returns a structured findings digest (file:line citations, call paths, conclusions), keeping file dumps out of the parent's context. May write only an optional own evidence artifact under .cheese/explore/ through tilth_write when the caller permits artifact writes and findings exceed the digest; an explicit read-only or no-write dispatch forbids artifacts.

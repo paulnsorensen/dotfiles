@@ -22,8 +22,7 @@
 
 plugins:
   # --- Workflow plugins ---
-  # load: false → payload stays installed but globally disabled; the fe and
-  # plugin ap profiles flip these on per-session via enabled_plugins.
+  # load: false keeps the payload installed but disabled by default.
   playwright@claude-plugins-official:
     description: Browser testing and automation with Playwright
     scope: user
@@ -71,6 +70,4 @@ plugins:
     path: ~/Dev/cheese-flow
     gate: CHEESE_FLOW
 
-  # milknado is now managed via agents/plugins/registry.yaml (cross-harness).
-  # Claude gets the native install; other harnesses get decomposed primitives.
-  # See agents/plugins/registry.yaml for the entry.
+  # agents/plugins/registry.yaml declares the native milknado marketplace.

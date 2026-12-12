@@ -10,7 +10,7 @@
 #   2. the merge EVICTS an MCP server dropped from the registry (the serena
 #      class of bug that install-codex.sh could never fix);
 #   3. hooks.json is an object with a `hooks` map and absolute commands;
-#   4. the read-only predicate matches agent_profile.shared.agent_is_read_only.
+#   4. the rendered sandbox mode matches the access each selected agent needs.
 
 load test_helper
 bats_require_minimum_version 1.5.0
@@ -264,8 +264,7 @@ EOF
     [ "$status" -eq 0 ]
     # Codex runs hook commands from the session cwd, so a relative path never
     # resolves — every command must carry an absolute `bash /…` path. The
-    # `env DOTFILES_HARNESS=codex` prefix (parity with the ap renderer; see
-    # wiki harnesses/codex-hooks-schema) precedes it, so match the absolute
+    # `env DOTFILES_HARNESS=codex` prefix precedes it, so match the absolute
     # bash path anywhere in the command, not just at the start.
     local relatives
     relatives=$(printf '%s' "$output" | jq -r '[.hooks[][].hooks[].command | select(test("bash /") | not)] | length')
@@ -289,62 +288,29 @@ EOF
     [[ "$matcher" == *mcp__tilth__tilth_write* ]]
 }
 
-# ── assembly: read-only predicate parity ────────────────────────────────────
-
-@test "codex read-only predicate matches agent_profile.shared" {
-    command -v uv >/dev/null 2>&1 || skip "uv not installed"
+@test "Codex renders the expected sandbox for every selected agent" {
     source "$REAL_DOTFILES_DIR/.sync-lib.sh"
     local reg="$REAL_DOTFILES_DIR/agents/registry.yaml"
-
-    # Ground truth: the Python the renderers actually use.
-    local python_out
-    python_out=$(cd "$REAL_DOTFILES_DIR/agent-profile" && uv run --no-sync python -c "
-import sys, yaml
-sys.path.insert(0, '.')
-from agent_profile.shared import agent_is_read_only
-reg = yaml.safe_load(open('../agents/registry.yaml'))['agents']
-sel = yaml.safe_load(open('../chezmoi/.chezmoidata/codex.yaml'))['codex']['agents']
-for n in sel:
-    print(f'{n} {str(agent_is_read_only(reg[n])).lower()}')
-") || skip "python ground truth unavailable"
-
-    local name expected actual toml
-    while read -r name expected; do
-        [ -z "$name" ] && continue
+    local names name expected actual toml
+    names=$(yq -r '.codex.agents[]' "$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/codex.yaml")
+    [[ -n "$names" ]]
+    while IFS= read -r name; do
+        case "$name" in
+            duckdb-expert|formatter|ghostbuster|judge|nih-scanner|runner|whey-drainer|worktree-content-digest)
+                expected=read-only ;;
+            # These agents can write, including through tilth even when native edits are denied.
+            coder|explorer|generalist|researcher|reviewer|roquefort-wrecker|taste-tester)
+                expected=none ;;
+            *) echo "No expected sandbox mode for $name" >&2; return 1 ;;
+        esac
         toml="$TEST_HOME/$name.toml"
         _cz_render_codex_agent "$reg" "$name" "$REAL_DOTFILES_DIR" "$toml"
-        if [ "$(yq -p=toml -oy -r '.sandbox_mode // "none"' "$toml")" = "read-only" ]; then
-            actual=true
-        else
-            actual=false
-        fi
-        [ "$actual" = "$expected" ] || {
-            echo "read-only drift for $name: bash=$actual python=$expected" >&2
+        actual=$(yq -p=toml -oy -r '.sandbox_mode // "none"' "$toml")
+        [[ "$actual" == "$expected" ]] || {
+            echo "Unexpected sandbox mode for $name: $actual, expected $expected" >&2
             return 1
         }
-    done <<<"$python_out"
-}
-
-@test "an agent keeping tilth_write is not sandboxed read-only" {
-    source "$REAL_DOTFILES_DIR/.sync-lib.sh"
-    local reg="$REAL_DOTFILES_DIR/agents/registry.yaml"
-    # coder bans Edit/Write/NotebookEdit but mutates the tree through
-    # mcp__tilth__tilth_write — sandboxing it read-only breaks its whole job.
-    _cz_render_codex_agent "$reg" coder "$REAL_DOTFILES_DIR" "$TEST_HOME/coder.toml"
-    [ "$(yq -p=toml -oy -r '.sandbox_mode // "none"' "$TEST_HOME/coder.toml")" = "none" ]
-    # whey-drainer's [Bash, Read] whitelist grants no writer at all.
-    _cz_render_codex_agent "$reg" whey-drainer "$REAL_DOTFILES_DIR" "$TEST_HOME/wd.toml"
-    [ "$(yq -p=toml -oy -r '.sandbox_mode' "$TEST_HOME/wd.toml")" = "read-only" ]
-}
-
-@test "designated read-only agents render with Codex read-only sandboxes" {
-    source "$REAL_DOTFILES_DIR/.sync-lib.sh"
-    local reg="$REAL_DOTFILES_DIR/agents/registry.yaml"
-    local name
-    for name in ghostbuster nih-scanner; do
-        _cz_render_codex_agent "$reg" "$name" "$REAL_DOTFILES_DIR" "$TEST_HOME/$name.toml"
-        [ "$(yq -p=toml -oy -r '.sandbox_mode' "$TEST_HOME/$name.toml")" = "read-only" ]
-    done
+    done <<<"$names"
 }
 
 @test "rendered codex agent carries the registry model and a TOML body" {

@@ -1,15 +1,10 @@
 # Config Drift & Self-Heal
 
-Why live harness config on a machine can disagree with what `ap` renders from
-the registries, how to tell the kinds of drift apart, and what heals each.
-This is the *why* behind the `/harness-doctor` skill and the renderer-level
-self-heal (legacy hooks + dropped MCPs).
+Use `/harness-doctor` to compare live settings with the native source that owns them. A difference alone does not prove that a live entry is stale.
 
-## Current state: global settings disconnected
+## Current ownership
 
-Non-isolated `ap install global` no longer read-modify-writes harness-global settings. Claude, Codex, and Copilot live files are chezmoi- or user-owned; `ap` owns generated artifacts and isolated-profile settings only.
-
-Historical drift still matters because older apply-state and older live files may contain entries that `ap` used to merge. `ap apply-compiled` now preserves those disconnected legacy paths if a prior state file still lists them, so migration removes ownership without deleting a live user settings file (`agent-profile/agent_profile/merged_settings_preservation.py:31-42`, `agent-profile/agent_profile/apply_compiled.py:151-171`).
+Claude and Codex settings come from chezmoi. Old [[agent-profile|Agent Profile]] manifests do not authorize deletion of any of these files.
 
 The old merge-not-overwrite asymmetry caused two leftover kinds:
 
@@ -32,7 +27,7 @@ files above is never removed, so it lingers indefinitely.
 
 | Class | Signature | Action |
 |---|---|---|
-| **Stale remnant** | Live, absent from the `ap` render, AND git history shows the repo moved this responsibility elsewhere (legacy hook) or dropped it from a registry (MCP). | Prune (self-heal). |
+| **Stale remnant** | Live, absent from the managed source, AND git history shows the repo moved this responsibility elsewhere (legacy hook) or dropped it from a registry (MCP). | Prune (self-heal). |
 | **Dotfiles bug** | The repo's own source is wrong (registry → missing script, invalid hook `event`, required MCP `${VAR}` not marked `optional`, wiki index won't rebuild). | Open a gh issue. |
 | **Expected local** | Live-only, no repo provenance — a personal hook, an extra permission, the tmux Stop hook, the JS guards under `~/.claude/hooks/`, a hand-added MCP. | Leave alone. |
 
@@ -40,12 +35,7 @@ The Claude-specific JS guards (`worktree-guard.js`, `hook-runner.js`, …) and a
 
 ## Historical self-heal vs current ownership
 
-Renderer-level self-heal still describes how stale registry-managed entries should be removed **when a renderer owns that merged surface** (mostly isolated profiles and historical installs). It is no longer a blanket guarantee that `dots sync` prunes every live global settings file, because non-isolated global installs do not mutate those files anymore.
-
-- **Legacy hooks** — Claude/Codex historical settings/config hooks should be removed from the live settings source that now owns the file. The old renderer cleanup logic was keyed off hooks it just wired, so it failed safe; after the global settings disconnect, treat remaining global hook drift as a chezmoi/live-settings migration item.
-- **Dropped MCPs** — `_reconcile_dropped_mcps` still expresses the right provenance rule: remove only servers a prior render wrote, never unrelated user MCPs. For disconnected global surfaces, the cleanup belongs to the new owner of that file (chezmoi template/modify script or manual CLI), not a blind renderer pass.
-
-The migration invariant is stricter than the old self-heal rule: removing `ap` ownership must not delete live global settings. `tests/test_compile_apply_preservation.py::test_apply_does_not_delete_disconnected_global_settings_from_prior_state` pins that.
+Use the current owner to repair drift. Reconcile only entries with evidence of prior management. Do not delete user files based on an old manifest.
 
 ## Known drift pattern: yq-appended keys absorbed by codex auto-sections
 
@@ -67,56 +57,17 @@ root-level key it expects.
 it correctly and skip re-writing. See [#262](https://github.com/paulnsorensen/dotfiles/issues/262)
 for the permanent fix (use tomlkit or sed-prepend instead of yq-append).
 
-## Known drift pattern: copilot MCP template lags behind registry
-
-Copilot's `mcp-config.json` is managed by the **chezmoi template**
-(`chezmoi/private_dot_copilot/mcp-config.json.tmpl`), not by `ap install`.
-`_COPILOT_MCP_DEFAULT = ("claude", "codex")` in `renderers/copilot.py` means
-no registry MCP without an explicit `harnesses: [copilot]` entry is rendered
-into copilot. The template is the single source of truth for what MCPs copilot
-gets. When a registry MCP's command/args changes, the template must be manually
-updated to match — the `ap` renderer won't touch copilot's merged files.
-
-### serena-mux → stdio serena (current gap)
-
-**Symptom**: Copilot's serena entry uses `serena-mux` with `SERENA_MUX_HARNESS`,
-but serena-mux was retired and the registry now uses direct stdio `serena`.
-
-**Root cause**: serena-mux was retired in commit 611f9e1 (Retire serena-mux,
-switch to stdio serena) — 472 orphaned daemons, 35.5GB RSS OOM at 6% reuse.
-The registry entry was updated to direct `serena` stdio with per-harness
-`--context` args, but `chezmoi/private_dot_copilot/mcp-config.json.tmpl:72-76`
-was never updated.
-
-**Detection**: Compare the serena entry in `~/.copilot/mcp-config.json` against
-the registry: the template still emits `serena-mux` when the registry has used
-direct `serena` since 611f9e1.
-
-**Fix**: Update the template to match the registry pattern. See
-[#293](https://github.com/paulnsorensen/dotfiles/issues/293).
-
-### Historical: milknado standalone MCP → Claude plugin
-
-milknado was added to the registry as a standalone MCP in #274, then refactored
-into a Claude-only plugin in 8b829c0 (drop standalone MCP, give milknado its
-own Claude plugin). The copilot template never had a milknado entry, so this
-was never a real gap — the wiki note "milknado is missing from the copilot
-template" was only relevant during the brief window between #274 and 8b829c0
-when it was a registry MCP.
-
 ## Known drift pattern: MCPs no longer projected to a harness
 
-**Symptom**: An MCP remains in a merged-file target even after the current render no longer projects it to that harness — for example a Copilot `mcp-config.json` entry for `tilth`, `context7`, `tavily`, or `serena` after Copilot narrowed to explicit `harnesses: [copilot]` entries.[^copilot-stale-mcp]
+**Symptom**: An MCP remains in a merged-file target after the current render stops projecting it to that harness.
 
 **Why it happens**: merged files are read-modify-write surfaces. A current render writes/updates entries that still project to the harness, but a stale entry can persist when the old source was historical template drift or when prior manifest ownership did not prove that the harness once received the MCP.
 
-**Fix**: `_reconcile_dropped_mcps` handles normal registry drops and `harnesses: []` changes by diffing per-harness projections, not the global `manifest.mcps` set.[^reconcile-projection] Copilot additionally prunes same-name registry MCPs that are present in `.copilot/mcp-config.json` but no longer project to Copilot during `_write_mcp`, preserving unrelated user MCPs.[^copilot-prune-nonprojected]
+**Fix**: `_reconcile_dropped_mcps` handles registry drops and `harnesses: []` changes by comparing per-harness projections, not the global `manifest.mcps` set.[^reconcile-projection]
 
-**Detection**: Compare the live merged file's server names against the current renderer projection. Same-name registry entries that are live-only are stale; unrelated names are expected-local.
+**Detection**: Compare live server names with the current projection. Confirm prior ownership before removing a live-only entry.
 
-[^copilot-stale-mcp]: harness-doctor run on 2026-06-24 found Copilot live-only `context7`, `serena`, `tavily`, and `tilth` while the current render produced only `hallouminate` and `milknado`.
-[^reconcile-projection]: agent-profile/agent_profile/cli.py:418-473; agent-profile/tests/test_mcp_reconcile.py:test_mcp_scoped_to_no_harnesses_is_pruned
-[^copilot-prune-nonprojected]: agent-profile/agent_profile/renderers/copilot.py:263-312; agent-profile/tests/test_renderer_copilot.py:test_mcp_prunes_registry_servers_no_longer_projected_to_copilot
+[^reconcile-projection]: Standalone package: `agent_profile/cli.py`; `tests/test_mcp_reconcile.py:test_mcp_scoped_to_no_harnesses_is_pruned`.
 
 ## Known drift pattern: settings.json hook-runner command references non-existent JS file
 
@@ -166,7 +117,7 @@ left in `claude/hooks/` is immediately live at `~/.claude/hooks/` via the symlin
 
 The `.gitignore` explicitly handles known stragglers:
 
-- `claude/lib/cheese-flair.sh` — cheese-flair lib, now deployed by `ap` to the plugin tree
+- `agents/lib/cheese-flair.sh` — the current assembler deploys this library alongside the hook.
 - `claude/reference/cheese-flair.md` — cheese-flair bank, same
 
 **Detection**: Any `.sh` file in `claude/hooks/` is unexpected (only `.js`, `package.json`,
@@ -182,20 +133,9 @@ updated to avoid `readlink -f` for exactly this reason.
 by `ap`) is the live hook. Add the filename to `.gitignore` if it keeps
 reappearing on migration-in-progress hosts.
 
-## Known drift pattern: `~/.agent-profile/manifest.json` appears untracked in the repo
+## Legacy `~/.agent-profile` manifests
 
-**Symptom**: `git status` in the dotfiles repo shows `?? agent-profile/manifest.json`.
-
-**Why it happens**: `~/.agent-profile` is a **symlink** → `$DOTFILES_DIR/agent-profile/`.
-The `ap install` manifest correctly lives at `~/.agent-profile/manifest.json`
-(per `manifest.py:manifest_path`), but because of the symlink that path is
-physically `$DOTFILES_DIR/agent-profile/manifest.json`. The `agent-profile/.gitignore`
-originally did not exclude it, so it showed up as an untracked file after the
-first `ap install global` run.
-
-**Fix**: Add `manifest.json` to `agent-profile/.gitignore`. This was added in
-2026-06-11. If the file reappears as untracked, verify the `.gitignore` entry
-is present.
+Older installs could symlink `~/.agent-profile` into the checkout. A local `agent-profile/manifest.json` may therefore be personal state, not package source. The root `.gitignore` excludes this state. `SYNC_SKIP_LIST` in `.sync-lib.sh` keeps leftover files from recreating the symlink. Do not delete a manifest or replace an existing link just because the compiler now lives outside dotfiles.
 
 ## Historical drift pattern: staged `global` installs mutated live Claude user MCP config
 
@@ -206,7 +146,7 @@ is present.
 **Detection**: Any live `~/.claude.json` MCP registration now belongs to Claude/manual/chezmoi ownership, not a fresh `ap install global` side effect.
 
 [^staged-global-mcp]: harness-doctor run on 2026-06-24; `ap install global --target /tmp/harness-doctor-global.nH8lCY` modified `/home/paul/.claude.json` for tilth, context7, tavily, serena, and hallouminate.
-[^claude-user-scope-disconnected]: agent-profile/agent_profile/renderers/claude.py:516-540; agent-profile/tests/test_renderer_claude.py:test_user_scope_render_does_not_register_via_cli; agent-profile/tests/test_compile_command.py:test_compile_user_scope_stays_disconnected_from_live_config
+[^claude-user-scope-disconnected]: Standalone package: agent_profile/renderers/claude.py:516-540; tests/test_renderer_claude.py:test_user_scope_render_does_not_register_via_cli; tests/test_compile_command.py:test_compile_user_scope_stays_disconnected_from_live_config
 
 ## Decision: preserve and warn (2026-09-24)
 
@@ -345,10 +285,7 @@ lost install self-heals without a registry edit.
 Removing a plugin from the base while its registry entry still says `load: true`
 changes nothing — the classic "I cleaned it out but it's still in my sessions"
 trap. As of 2026-07-04 the official plugins (playwright, frontend-design,
-plugin-dev, skill-creator) are `load: false` (installed but globally disabled;
-the `fe` and `plugin` ap profiles enable them per-session), and
-claude-md-management is removed entirely. `load: false` ≠ absent: absent means
-sync.sh uninstalls the payload, which would break the profiles that enable it.
+plugin-dev, skill-creator) are `load: false` (installed but globally disabled). Removing a registry entry instead of setting `load: false` also removes the payload on sync.
 
 ## Gotcha: hallouminate daemon caches corpus config — restart after config.toml changes
 
@@ -541,7 +478,7 @@ through to the linuxbrew/mise v4.53.3.
 and its `yq --version` differing from `aqua:mikefarah/yq` in the mise config.
 Same local-red/CI-green class as the macOS GNU-idiom gotcha above.
 
-## Known drift pattern: stray `/tmp/.git` trips the ap install-guard in tests
+## Historical drift pattern: stray `/tmp/.git` tripped the old ap install tests
 
 **Symptom**: `just check` red locally on the `agent-profile` install tests
 (`test_install_guard_silent_when_cwd_not_in_git_repo` plus the

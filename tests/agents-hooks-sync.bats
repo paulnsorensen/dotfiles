@@ -751,14 +751,6 @@ SH
     grep -qF "new content" "$target"
 }
 
-# The standalone run_onchange_after_install-hooks chezmoi template was
-# retired in curd 7: hook deployment now flows through the base-profile
-# render (ap → claude/codex renderers, which copy the hook script + its
-# shared_assets). The hooks sync.sh lib still backs the `hook-sync` alias
-# and is exercised by the upsert/idempotence tests above; the rendered
-# deploy payload is covered by agent-profile's renderer tests and
-# tests/install-base-profile.bats.
-
 # ── hardening: filter honors per-entry harnesses list ──────────────────
 
 @test "hook_filter_for_harness excludes entries whose harnesses list omits the target" {
@@ -997,27 +989,6 @@ TOML
     changed=$(hook_detect_changes codex)
     [[ "$changed" == "session-start-cheese-flair" ]]
 }
-
-# ── post-migration: SessionStart wiring lives in the plugin tree ───────
-#
-# The committed `claude/settings.json` was retired in favor of the
-# chezmoi-seeded `~/.claude/settings.json` + ap-rendered plugin tree.
-# The SessionStart hook is now declared by the plugin's `plugin.json`
-# (rendered by `ap install global` into
-# `~/.claude/plugins/local/global/.claude-plugin/plugin.json`), not by a
-# hand-written entry in the user settings file.
-#
-# The two old tests here ("carries the SessionStart entry with timeout 5"
-# and "sync against itself is a no-op") locked the OLD behavior against
-# the in-repo `claude/settings.json`. With that file gone, their
-# assertions are replaced by:
-#
-#   - `chezmoi-wiring.bats: claude settings.json: seed has NO legacy SessionStart hook entry`
-#   - `cheese-flair.bats: hook script self-locates lib + bank when ~/.claude/hooks is a directory symlink`
-#   - `cheese-flair.bats: hook script output shape matches across both harnesses`
-#
-# which together prove the new wiring fires correctly and the seed is
-# clean. Keep them mentioned here as breadcrumbs for git-blame archaeology.
 
 # ── hardening: installer argument errors ───────────────────────────────
 

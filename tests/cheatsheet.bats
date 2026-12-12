@@ -58,13 +58,6 @@ documented_tokens() {
     assert_section "MCP / Hooks / Agents"
 }
 
-@test "does not document the retired base-sync entry point" {
-    run cheatsheet
-    local clean
-    clean=$(strip_ansi "$output")
-    [[ "$clean" != *"base-sync"* ]]
-}
-
 @test "points at tmux-cheatsheet for tmux keys" {
     run cheatsheet
     assert_section "tmux-cheatsheet"

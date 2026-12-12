@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["tiktoken==0.14.0"]
+# ///
 """Enforce token ceilings for repo-owned agent instruction sources."""
 
 from __future__ import annotations
@@ -14,15 +18,10 @@ import tiktoken
 DISCOVERY_PATTERNS = (
     "AGENTS.md",
     "CLAUDE.md",
-    "agent-profile/AGENTS.md",
     "agents/AGENTS.md",
     "agents/preamble.md",
-    "profiles/*/AGENTS.md",
-    "profiles/*/CLAUDE.md",
     "chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md",
     "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md",
-    ".github/copilot-instructions.md",
-    ".github/instructions/*.instructions.md",
 )
 
 

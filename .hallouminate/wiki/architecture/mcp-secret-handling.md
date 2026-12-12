@@ -90,11 +90,9 @@ closed.
 
 ## Managed configuration surfaces
 
-The fixed proxy command is canonical in `agents/mcp/registry.yaml` and is
-mirrored by `profiles/*/profile.yaml`,
-`chezmoi/.chezmoidata/claude.yaml`,
-`chezmoi/dot_omp/private_agent/mcp.json`, and
-`chezmoi/private_dot_copilot/mcp-config.json.tmpl`. No managed entry has an
+The managed entries in `agents/mcp/registry.yaml`,
+`chezmoi/.chezmoidata/claude.yaml`, `chezmoi/.chezmoidata/codex.yaml`, and
+`chezmoi/dot_omp/private_agent/mcp.json` use the fixed proxy. No managed entry has an
 `env` or `envFile` credential delivery channel.
 
 See [[agent-secret-isolation-001]], [[agent-secret-isolation-002]], and

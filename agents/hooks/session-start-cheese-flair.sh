@@ -11,7 +11,7 @@
 set -u
 
 # Anchor sibling lookups to the deployed hook location — NOT to the
-# canonical source. `ap` deploys this script alongside `lib/cheese-flair.sh`
+# canonical source. `dots sync` deploys this script alongside `lib/cheese-flair.sh`
 # and `reference/cheese-flair.md` under `~/.<harness>/`, and that is the
 # only layout where all three are guaranteed to coexist. Dotfiles installs
 # that directory-symlink `claude/hooks/` back into the repo would, if we
