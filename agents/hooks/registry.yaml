@@ -3,8 +3,9 @@
 #
 # Per-entry fields:
 #   event          — one of SessionStart, UserPromptSubmit, PreToolUse,
-#                    PostToolUse, Stop, SubagentStop, or PermissionRequest.
-#                    PermissionRequest is claude-only — codex never fires it.
+#                    PostToolUse, Stop, SubagentStop, PermissionRequest, or
+#                    PermissionDenied. PermissionRequest and PermissionDenied
+#                    are Claude-only.
 #   script         — repo-relative path to the hook script (deployed per
 #                    harness into $HOME/.<harness>/hooks/<basename>).
 #                    Mutually exclusive with `command` — set exactly one.

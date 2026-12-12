@@ -21,6 +21,28 @@ teardown() {
     [[ "$names" == *"session-start-cheese-flair"* ]]
 }
 
+@test "registry entries declare supported events and one script or command" {
+    local hooks
+    hooks=$(yq -o=json '.hooks' "$REGISTRY_FILE")
+    jq -e '
+        def nonempty_string: type == "string" and length > 0;
+        def supported_event:
+            IN("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+               "Stop", "SubagentStop", "PermissionRequest", "PermissionDenied");
+
+        all(to_entries[]?;
+            .key as $name | .value
+            | if (.event | supported_event | not) then
+                error($name + ": unsupported event " + (.event | tojson))
+              elif ((.script | nonempty_string) and .command == null)
+                or ((.command | nonempty_string) and .script == null) then
+                true
+              else
+                error($name + ": set exactly one nonempty script or command")
+              end)
+    ' <<<"$hooks" >/dev/null
+}
+
 @test "registry entry declares both harnesses, matcher, timeout, script" {
     local entry
     entry=$(yq -o=json '.hooks."session-start-cheese-flair"' "$REGISTRY_FILE")
@@ -146,8 +168,10 @@ SH
     local rendered
     rendered=$(_cz_codex_hooks_json "$REGISTRY_FILE" "$HOME/.codex/hooks")
     jq -e --arg dir "$HOME/.codex/hooks" '
-        any(.hooks.PreToolUse[].hooks[];
-            .command == ("env DOTFILES_HARNESS=codex bash " + $dir + "/sensitive-file-guard.sh"))
+        any(.hooks.PreToolUse[]?;
+            .matcher == "Read|Edit|Write|MultiEdit|Bash|apply_patch|mcp__tilth__tilth_read|mcp__tilth__tilth_write|mcp__tilth__tilth_search"
+            and any(.hooks[]?;
+                .command == ("env DOTFILES_HARNESS=codex bash " + $dir + "/sensitive-file-guard.sh")))
         and any(.hooks.SessionStart[];
             .matcher == "startup|resume" and any(.hooks[];
                 .timeout == 5 and (.command | endswith("/session-start-cheese-flair.sh"))))

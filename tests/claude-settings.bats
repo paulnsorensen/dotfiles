@@ -58,9 +58,12 @@ STDIN"
     run_modify '{}'
     assert_success
     jq -e '
-        any(.hooks.PreToolUse[].hooks[]; .command == "\"$HOME/.claude/hooks/sensitive-file-guard.sh\"")
-        and any(.hooks.SessionStart[].hooks[];
-            .timeout == 5 and .command == "\"$HOME/.claude/hooks/session-start-cheese-flair.sh\"")
+        any(.hooks.PreToolUse[]?;
+            .matcher == "Read|Edit|Write|MultiEdit|Bash|apply_patch|mcp__tilth__tilth_read|mcp__tilth__tilth_write|mcp__tilth__tilth_search"
+            and any(.hooks[]?; .command == "\"$HOME/.claude/hooks/sensitive-file-guard.sh\""))
+        and any(.hooks.SessionStart[]?;
+            (has("matcher") | not) and any(.hooks[]?;
+                .timeout == 5 and .command == "\"$HOME/.claude/hooks/session-start-cheese-flair.sh\""))
     ' "$OUT" >/dev/null
 }
 
