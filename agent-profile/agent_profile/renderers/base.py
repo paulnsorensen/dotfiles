@@ -118,23 +118,16 @@ def item_harnesses(item: dict[str, Any], default: tuple[str, ...]) -> list[str]:
 def includes_harness(
     item: dict[str, Any], harness: str, default: tuple[str, ...]
 ) -> bool:
-    """True iff ``harness`` is in ``item``'s (defaulted) membership list.
-    Replaces the bash ``(.harnesses // [...]) | index(h) != null``."""
+    """Check membership using the renderer's default when the list is absent."""
     return harness in item_harnesses(item, default)
 
 
 def gate_blocks(item: dict[str, Any], harness: str) -> bool:
     """True iff ``item``'s ``gate_unless`` gate suppresses it for ``harness``.
 
-    Ports the claude-only bash filter::
-
-        map(select((.value.gate_unless // "") as $g | $g == "" or (env[$g] // "false") != "true"))
-
-    The gate is Claude-scoped; other harnesses ignore it because a
-    plugin-provided MCP is a Claude concern. An item is blocked when it
-    carries a ``gate_unless`` var that is exactly ``"true"`` in the process
-    environment (the cheese-flow plugin seeds ``CHEESE_FLOW``), matching the
-    bash ``env[$g]`` read — not the ``.env`` file."""
+    Only Claude defers to plugin-provided servers. Check the process
+    environment, not the profile's ``.env`` mapping. Only the exact string
+    ``"true"`` suppresses a server."""
     if harness != "claude":
         return False
     gate = item.get("gate_unless")
@@ -150,18 +143,8 @@ def mcps_for(
 ) -> list[dict[str, Any]]:
     """Project the manifest's MCPs to those a ``harness`` should receive.
 
-    This is the shared replacement for the per-renderer jq loop::
-
-        [.mcps[] | select((.harnesses // <default>) | index("<h>") != null)]
-
-    The renderer curd passes the ``default`` its bash counterpart used.
-    Claude additionally drops ``gate_unless`` MCPs whose gate var is set
-    (see :func:`gate_blocks`) — parity with ``mcp_filter_for_harness``.
-
-    Returned entries are rendered through :func:`render_mcp_for_harness`
-    so per-harness Go templates (``{{ $h }}``, ``{{ if eq $h "claude" }}``)
-    in ``args``/``env`` resolve to the harness's value — the render the
-    retired ``agents/mcp/sync.sh`` used to do once per harness."""
+    Apply the renderer's default membership and Claude's optional gate
+    before rendering per-harness Go templates in ``args`` and ``env``."""
     return [
         render_mcp_for_harness(mcp, harness)
         for mcp in manifest.mcps

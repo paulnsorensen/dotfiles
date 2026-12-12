@@ -175,31 +175,15 @@ do_sync() {
     echo -e "${BLUE}🔄 Syncing dotfiles...${NC}"
     cd_dotfiles
 
-    # --accept-agent-drift retired with the ap live-install path (spec:
-    # chezmoi-authoritative-claude) — accepted silently for muscle-memory
-    # compatibility, it no longer does anything.
-    local sync_args=()
-    while (($#)); do
-        case "$1" in
-            --accept-agent-drift)
-                echo -e "${YELLOW}⚠️  --accept-agent-drift is retired (ap live installs removed); ignoring.${NC}" >&2
-                shift
-                ;;
-            *)
-                sync_args+=("$1")
-                shift
-                ;;
-        esac
-    done
-
-    preflight_sync_args "${sync_args[@]+"${sync_args[@]}"}" || return $?
+    preflight_sync_args "$@" || return $?
+    if [[ "$SYNC_HELP" == true ]]; then
+        "$DOTFILES_DIR/.sync" --help
+        return
+    fi
 
     # Settle before .sync starts, so the fast-forward never rewrites a running script.
-    [[ "$SYNC_HELP" == true ]] || settle_pin_bump
-
-    "$DOTFILES_DIR/.sync" "${sync_args[@]+"${sync_args[@]}"}"
-
-    [[ "$SYNC_HELP" == true ]] && return 0
+    settle_pin_bump
+    "$DOTFILES_DIR/.sync" "$@"
 
     local skill_exclude_agents="${SKILL_EXCLUDE_AGENTS:+$SKILL_EXCLUDE_AGENTS }claude-code"
     SKILL_EXCLUDE_AGENTS="$skill_exclude_agents" \

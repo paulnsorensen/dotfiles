@@ -237,7 +237,7 @@ validate_sync_args() {
     SYNC_HELP=false
     while (( $# )); do
         case "$1" in
-            dev|q|refresh|r|--no-upgrade|--accept-agent-drift) ;;
+            dev|q|refresh|r|--no-upgrade) ;;
             help|--help|-h) SYNC_HELP=true ;;
             *)
                 printf 'Unsupported sync argument: %s\n' "$1" >&2

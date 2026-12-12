@@ -1,19 +1,14 @@
 """env.py — render-time ``${VAR}`` resolution from a ``.env`` mapping (spec D4).
 
-The registries carry ``${VAR}`` env references on MCP ``env:`` blocks (and,
-potentially, on skill/hook items). The bash sync resolved these at deploy
-time from the process environment seeded by a ``.env`` loader; this module is
-the Python parity:
+Registry items can reference ``${VAR}`` in their ``env`` blocks.
 
-  - :func:`load_dotenv` mirrors ``mcp_load_dotenv`` (skip blanks/comments,
-    strip ``export`` and surrounding quotes, reject illegal identifiers,
-    keep everything after the first ``=`` as the value).
+  - :func:`load_dotenv` parses a file into a mapping.
   - :func:`resolve_env_value` expands every ``${VAR}`` in a string, failing
     loud (:class:`EnvResolutionError`) on the first unset reference — naming
     the missing var so the operator knows which credential to set.
   - :func:`first_unset_var` reports the first unset ``${VAR}`` an item's
     ``env`` block references, or ``None`` when all resolve. ``optional`` items
-    use this to skip non-fatally (parity with ``_mcp_first_unset_env_var``).
+    use this to skip non-fatally.
   - :func:`resolve_item_env` returns an immutable-style copy of an item with
     its ``env`` values fully resolved.
 
@@ -47,7 +42,7 @@ class EnvResolutionError(Exception):
 def load_dotenv(path: Path) -> dict[str, str]:
     """Parse a ``.env`` file into a ``{KEY: value}`` mapping.
 
-    Port of ``mcp_load_dotenv``: skip blank/comment lines, strip a leading
+    Skip blank lines and comments, strip a leading
     ``export`` and surrounding single/double quotes from the value, reject
     keys that are not legal shell identifiers, and keep everything after the
     first ``=`` as the value (so ``TOKEN=a=b`` -> ``a=b``). A missing file
@@ -94,9 +89,8 @@ def first_unset_var(item: dict[str, Any], dotenv: dict[str, str]) -> str | None:
     """Return the first ``${VAR}`` an item's ``env`` block references that is
     unset in ``dotenv``, or ``None`` when every reference resolves.
 
-    Used by ``optional`` items to decide whether to skip non-fatally (parity
-    with the bash ``_mcp_first_unset_env_var``). Iterates ``env`` values in
-    insertion order, then the references within each value left-to-right."""
+    Optional items use this to decide whether to skip. Check values in
+    insertion order and references within each value from left to right."""
     env = item.get("env")
     if not isinstance(env, dict):
         return None

@@ -85,7 +85,6 @@ window-mgmt.bats	1.49
 install-prompts.bats	1.41
 session-analytics-db-path.bats	1.40
 packages-yaml-pins.bats	1.39
-mcp-lib.bats	1.34
 claude-mcp-reconcile.bats	1.28
 install-agents-doc.bats	1.27
 tmux-cheatsheet.bats	1.25

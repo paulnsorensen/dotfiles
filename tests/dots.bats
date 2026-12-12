@@ -163,6 +163,17 @@ STUB
     [[ "$settle_line" -lt "$sync_line" ]]
 }
 
+@test "dots sync puts help first so preceding options cannot trigger a sync" {
+    local stub_dir="$TEST_HOME/stub-dotfiles"
+    stub_upgrade_dotfiles "$stub_dir"
+    stub_pin_settle "$stub_dir"
+    DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" sync --no-upgrade --help
+    assert_success
+    assert_output_contains "stub-dotsync args=--help"
+    assert_output_not_contains "stub-settle"
+    assert_output_not_contains "stub-skill-sync"
+}
+
 @test "dots sync --dry-run fails before settling the mise pin PR" {
     local stub_dir="$TEST_HOME/stub-dotfiles"
     stub_upgrade_dotfiles "$stub_dir"
@@ -250,7 +261,7 @@ stub_bin_doctor() {
     stub_upgrade_dotfiles "$stub_dir"
     stub_pin_settle "$stub_dir"
     for command in sync up update; do
-        for arg in --dry-run unexpected; do
+        for arg in --dry-run --accept-agent-drift unexpected; do
             PATH="$stub_dir/bin:$PATH" DOTFILES_DIR="$stub_dir" run "$stub_dir/bin/dots" "$command" "$arg"
             assert_failure
             assert_output_contains "Unsupported sync argument: $arg"
