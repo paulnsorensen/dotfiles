@@ -226,7 +226,7 @@ Classify a difference only when evidence supports it:
 Check these dotfiles-bug cases:
 
 - A hook script is missing.
-- A hook event is absent from HOOK_EVENTS_VALID.
+- A hook declares an event that its target harness does not support.
 - A Codex hook command uses a relative path from a user-level config.
 - A managed Codex hook basename appears in both hooks.json and legacy TOML hooks.
 - An MCP uses an unset variable without an optional marker.

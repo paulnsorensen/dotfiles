@@ -2,7 +2,7 @@
 name: rennet
 model: sonnet
 effort: medium
-allowed-tools: Task, Skill, Bash(gh:*), Bash(gh-issue-context:*), mcp__hallouminate__*, mcp__tilth__*
+allowed-tools: Task, Skill, Bash(gh:*), mcp__hallouminate__*, mcp__tilth__*
 description: >
   Fan sub-agents over open GitHub issues and triage each into a verdict, grounding
   adversarially against code intelligence, the repo wiki, and external research. Use
@@ -54,7 +54,7 @@ gh issue list --state open \
 Apply `--label` / `--search` filters if given. Unless `--refresh` was passed,
 drop any issue whose labels already include a `triage/*` entry.
 
-For `/rennet <N>`, use `gh issue view <N>` (or `gh-issue-context <N>`), treat the
+For `/rennet <N>`, use `gh issue view <N> --comments`, treat the
 issue as deep mode (`needs_code: true`, `needs_research: true`), and skip to
 step 3 directly.
 
@@ -256,7 +256,7 @@ phase-agents.
 ```bash
 # Select
 gh issue list --state open --json number,title,body,labels,createdAt,updatedAt,comments --limit N
-gh issue view <N>                  # single-issue mode (or gh-issue-context <N>)
+gh issue view <N> --comments       # single-issue mode
 
 # Label
 gh label list --json name

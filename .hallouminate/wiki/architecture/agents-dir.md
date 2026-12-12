@@ -223,7 +223,9 @@ Gotcha: `install-external.sh` installs external sources first, then the local tr
 2. **Render or assemble.** `ap` compiles explicit profiles for Claude, Codex, Cursor, and Copilot. `.sync-lib.sh` assembles the exact Claude, Codex, and OMP payload trees.
 3. **Deploy with `dots sync`.** Chezmoi applies native files, then harness-specific reconcilers converge CLI-managed MCPs and packages. `ap install global` is no longer the machine-convergence path.
 
-The standalone `agents/mcp/sync.sh` and `agents/hooks/sync.sh` remain legacy native-CLI helpers; `dots sync` does not call them.
+The standalone `agents/mcp/sync.sh` remains a legacy helper. The old hook installer was removed because it wrote a second copy of settings that `dots sync` already owns. Keep the hook registry: Codex still renders it, while Claude takes its hook settings from its own registry.[^hook-deploy]
+
+[^hook-deploy]: .sync-lib.sh:910; chezmoi/.chezmoidata/claude.yaml:59.
 
 ## The non-registry files in `agents/`
 

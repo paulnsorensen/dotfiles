@@ -54,7 +54,6 @@ packages:
   # A brew bwrap earlier on PATH fails with "setting up uid map". Use the apt package.
 
   # Dev (DOTFILES_DEV=true)
-  - pyenv: { dev: true }
   - docker-desktop: { source: cask, dev: true, platform: mac, greedy: false } # self-updates in-app
 
   # AI harnesses not owned by mise
@@ -78,8 +77,6 @@ packages:
   - eslint: { source: npm, version: "10.16.0" }
   # renovate: datasource=npm depName=markdownlint-cli2
   - markdownlint-cli2: { source: npm, version: "0.24.2" }
-  # renovate: datasource=npm depName=@withgraphite/graphite-cli
-  - graphite: { source: npm, pkg: "@withgraphite/graphite-cli", platform: linux, version: "1.8.7" } # `gt` — stacked-diff PR workflow
 
   # Zed external-agent adapters (ACP)
   # renovate: datasource=npm depName=@agentclientprotocol/codex-acp

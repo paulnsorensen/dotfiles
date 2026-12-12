@@ -337,8 +337,6 @@ alias ccw-check='wt-check'
 alias ccw-rm='wt-rm'
 alias ccw-find='wt-find'
 
-# GitHub helpers (gh-pr-review, gh-pr-prep, gh-issue-context) live in bin/
-
 # ═══════════════════════════════════════════════════════════════════
 # Config Shortcuts
 # ═══════════════════════════════════════════════════════════════════

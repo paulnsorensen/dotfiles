@@ -8,7 +8,7 @@ Productivity flow and coding flow contaminate each other: a full dev session inv
 
 `mcp-scope.yaml` + `--strict-mcp-config` load Todoist, Context7, and Tavily. The permissions allowlist covers those MCPs plus Gmail (for email-to-task flows).
 
-**Why this profile ships `settings.json` (full override) instead of the `settings-merge.json` overlay every other profile uses:** the strict MCP posture only works as a full replacement — a merge would inherit the user's broad MCP/tool surface and defeat the point. `Bash` is scoped to read-only subcommands so the profile can call `gh` (pr/issue/repo/run **view/list**, `gh api`, `gh search`, plus the dotfiles `gh-pr-*` wrappers), `jq`, `yq`, and `git log/diff/show/status/branch`.
+**Why this profile ships `settings.json` (full override) instead of the `settings-merge.json` overlay every other profile uses:** the strict MCP posture only works as a full replacement — a merge would inherit the user's broad MCP/tool surface and defeat the point. `Bash` is scoped to read-only subcommands so the profile can call `gh` (pr/issue/repo/run **view/list**, `gh api`, and `gh search`), `jq`, `yq`, and `git log/diff/show/status/branch`.
 
 ## Available capabilities
 

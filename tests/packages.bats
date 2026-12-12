@@ -365,11 +365,11 @@ packages:
   - trash: { platform: mac }
   - xclip: { platform: linux }
   - docker-desktop: { source: cask, dev: true, platform: mac, greedy: false }
-  - pyenv: { dev: true }
+  - dev-tool: { dev: true }
   - cargo-audit: { source: cargo }
   - gh-stack: { source: gh-extension, pkg: github/gh-stack }
   - markdownlint-cli2: { source: npm }
-  - graphite: { source: npm, pkg: "@withgraphite/graphite-cli", platform: linux }
+  - linux-tool: { source: npm, pkg: "@test/linux-cli", platform: linux }
 YAML
 }
 
@@ -440,7 +440,7 @@ run_sync() {
     local migrated=(
         jq yq fzf gh shellcheck bats-core ripgrep fd eza bat glow ast-grep
         git-delta git-lfs tmux prek zoxide atuin bottom dust procs yazi
-        difftastic mergiraf lazygit git-town sesh just chezmoi duckdb node bun
+        difftastic mergiraf lazygit sesh just chezmoi duckdb node bun
         sd vhs sccache cargo-nextest protobuf uv rustup
         rust-analyzer cargo-llvm-cov bash-language-server yaml-language-server
         basedpyright gopls oven-sh/bun joshmedeski/sesh
@@ -452,6 +452,15 @@ run_sync() {
             return 1
         fi
     done
+}
+
+@test "default manifests keep gh-stack without Graphite, Git Town or pyenv" {
+    local packages tools
+    packages=$(yq -r '.packages[] | (select(kind == "map") | keys | .[]), select(kind == "scalar")' "$REAL_DOTFILES_DIR/packages/packages.yaml")
+    tools=$(yq -p=toml -oy -r '.tools | keys | .[]' "$REAL_DOTFILES_DIR/chezmoi/dot_config/mise/config.toml")
+    grep -qxF gh-stack <<<"$packages"
+    run grep -E '(^|[:/])(graphite|git-town|pyenv)$' <<<"$packages"$'\n'"$tools"
+    [ "$status" -eq 1 ]
 }
 
 # --- Integration: sync installs the right packages ---
@@ -700,7 +709,7 @@ path_without_buildtools() {
     run_sync
     assert_success
 
-    ! grep -q "brew install pyenv" "$BREW_LOG"
+    ! grep -q "brew install dev-tool" "$BREW_LOG"
     ! grep -q "brew install.*docker" "$BREW_LOG"
 }
 
@@ -709,7 +718,7 @@ path_without_buildtools() {
     DOTFILES_DEV=true run_sync
     assert_success
 
-    grep -q "brew install pyenv" "$BREW_LOG"
+    grep -q "brew install dev-tool" "$BREW_LOG"
 }
 
 @test "sync installs dev casks when DOTFILES_DEV=true" {
@@ -907,7 +916,7 @@ YAML
     # Positive control: the npm path ran and installed a both-platforms package,
     # so the absence below is real exclusion, not an empty npm phase.
     grep -q "npm install -g markdownlint-cli2" "$NPM_LOG"
-    ! grep -q "graphite-cli" "$NPM_LOG"
+    ! grep -q "linux-cli" "$NPM_LOG"
 }
 
 # --- Integration: cache behavior ---
