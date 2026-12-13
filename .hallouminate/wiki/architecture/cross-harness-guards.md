@@ -4,11 +4,11 @@ Safety hooks that block dangerous tool calls. The design principle is **one clas
 
 ## How Claude and Codex enforce build admission on crabbot
 
-Claude and Codex enforce build admission on crabbot with a Bash hook. It requires `heavy-run --` before each recognized build or test command. Use `heavy-run -- eatmydata just check` for a gate or `heavy-run -- uv sync --frozen` for a dependency sync. A sync can compile native wheels without calling Cargo. The Bash hooks deny the raw command, not the rest of the session. A wrapped command gets no permission override. Append new Codex hooks so the existing approval positions do not move.[^admission-hooks]
+Claude and Codex enforce build admission on crabbot with a Bash hook. It requires `heavy-run --` before each recognized build or test command. Use `heavy-run -- eatmydata just check` for a gate or `heavy-run -- uv sync --frozen` for a dependency sync. A sync can compile native wheels without calling Cargo. The Bash hooks deny the raw command, not the rest of the session. A wrapped command gets no permission override. Like the other guards, the hook allows when its logic file or `node` is absent. Append new Codex hooks so the existing approval positions do not move.[^admission-hooks]
 
-A PreToolUse hook exits before the work starts, so it cannot own the slot. The launcher holds one Linux file lock per user across checkouts in the same `/tmp`. An independent job waits. A nested launcher checks whether the kernel reports an ancestor as the lock owner. It reuses that slot even after `env -i`, without trusting a copied environment flag. The supervisor forwards cancellation and waits for the foreground command. A compiler cache cannot inherit the lock.[^admission-lock]
+A PreToolUse hook exits before the work starts, so it cannot own the slot. The launcher holds one Linux file lock per user across checkouts in the same `/tmp`. The lock path uses the user ID from the kernel, because Bash takes `UID` from the environment when it is set there. An independent job waits, and its wait line names the job that holds the slot. A nested launcher checks whether the kernel reports an ancestor as the lock owner. It reuses that slot even after `env -i`, without trusting a copied environment flag. The supervisor forwards cancellation and waits for the foreground command. A killed supervisor forwards nothing, and the kernel releases its lock. For that case, the job asks the kernel for SIGTERM when its supervisor dies. Only the first process of the job gets that signal. A job that does not stop its own children can leave them running. A compiler cache cannot inherit the lock.[^admission-lock]
 
-This is not a host policy. The hooks do not inspect arbitrary scripts, cap worker counts, or cover other users, private temporary filesystems or detached work. For a compound command, wrap each build separately: `heavy-run -- cargo build && heavy-run -- cargo test`.[^admission-tests]
+This is not a host policy. The hooks do not inspect arbitrary scripts, cap worker counts, or cover other users, private temporary filesystems or detached work. A recognized command after a shell keyword such as `do` or `then` needs the launcher too. For a compound command, wrap each build separately: `heavy-run -- cargo build && heavy-run -- cargo test`. The hook does not admit `heavy-run -- bash -c` or `bash -s`, because the other hooks cannot see inline code behind the launcher.[^admission-tests]
 
 ## git-guard
 
@@ -195,8 +195,8 @@ Status: merged and deployed on `main`. Keep parser fixtures aligned with the act
 [^tilth-correction]: `agents/lib/sensitive-file-guard.js` (`editTargets`, `resolveTilthReadPath`); `claude/hooks/worktree-guard.js` (`editTargets`, `resolveEditPath`).
 [^tilth-fixture]: `tests/sensitive-file-guard.bats`; `tests/hooks-blockers.bats`.
 
-[^admission-hooks]: `agents/hooks/registry.yaml:144-155`; `chezmoi/.chezmoidata/claude.yaml:91-95`; `agents/hooks/heavy-run.sh:4-5`; `agents/lib/heavy-run.js:16-79`; `tests/sync-codex-sources.bats:279-284`.
-[^admission-lock]: `bin/heavy-run:4-6`; `scripts/heavy-run.py:15-74`; `tests/heavy-run.bats:25-71`.
-[^admission-tests]: `tests/heavy-run.bats:91-163`; `agents/lib/heavy-run.js:56-79`.
+[^admission-hooks]: `agents/hooks/registry.yaml:145-156`; `chezmoi/.chezmoidata/claude.yaml:91-95`; `agents/hooks/heavy-run.sh:9-19`; `agents/lib/heavy-run.js:8-105`; `tests/sync-codex-sources.bats:291-296`.
+[^admission-lock]: `bin/heavy-run:4-8`; `scripts/heavy-run.py:19-127`; `tests/heavy-run.bats:25-143`.
+[^admission-tests]: `tests/heavy-run.bats:149-248`; `agents/lib/heavy-run.js:8-34,81-105`.
 
 _Source: heavy-run launcher and hook tests + harness audit + PR #891 + worktree-git passthrough (session analytics 2026-09-09/10) · Updated: 2026-12-12 · Supersedes: unresolved-gap-only description._

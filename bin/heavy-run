@@ -2,5 +2,7 @@
 set -euo pipefail
 
 # Both harnesses must use the same inode, independent of checkout, HOME and TMPDIR.
+# Bash takes UID from the environment when it is set there, so ask the kernel.
+uid=$(id -u)
 exec /usr/bin/python3 -I "$(dirname "${BASH_SOURCE[0]}")/../scripts/heavy-run.py" \
-    "/tmp/dotfiles-heavy-run-$UID.lock" "$@"
+    "/tmp/dotfiles-heavy-run-$uid.lock" "$@"

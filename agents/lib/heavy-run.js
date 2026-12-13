@@ -5,12 +5,32 @@
 const fs = require('node:fs');
 const { commands, commandWord } = require('./tool-reroute/shell');
 
+// Shell keywords that precede a command in the same segment.
+const KEYWORDS = ['if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{'];
+
 function unwrap(argv) {
   let command = commandWord(argv);
-  while (['eatmydata', 'rtk', 'sccache'].includes(command.word)) {
+  while ([...KEYWORDS, 'eatmydata', 'rtk', 'sccache'].includes(command.word)) {
     command = commandWord(command.args);
   }
   return command;
+}
+
+// The script that a shell invocation runs, or '' when it runs inline code.
+function shellScript(args) {
+  let k = 0;
+  while (k < args.length && /^[-+]/.test(args[k])) {
+    const option = args[k];
+    k += 1;
+    if (option === '--') break;
+    // -c and -s take commands from a string or stdin. Behind the launcher,
+    // the other hooks cannot see those commands.
+    if (/^-[A-Za-z]*[cs]/.test(option)) return '';
+    // Each o or O in an option cluster takes the next argument as its value.
+    if (/^[-+][A-Za-z]+$/.test(option)) k += (option.match(/[oO]/g) ?? []).length;
+    else if (['--rcfile', '--init-file'].includes(option)) k += 1;
+  }
+  return args[k] ?? '';
 }
 
 function heavy({ word, args }) {
@@ -26,15 +46,20 @@ function heavy({ word, args }) {
       return has('build', 'b', 'check', 'c', 'test', 't', 'nextest', 'clippy', 'bench', 'run', 'r', 'doc', 'install');
     case 'uv':
       // uv run normally syncs the environment, which can compile native wheels.
-      if (args[0] === 'run' && args[1] === '--no-sync') return heavy(unwrap(args.slice(2)));
+      if (args[0] === 'run' && args[1] === '--no-sync') {
+        const inner = args.slice(args[2] === '--' ? 3 : 2);
+        // Another uv option can take a value, so the command word is unknown.
+        return Boolean(inner[0]?.startsWith('-')) || heavy(unwrap(inner));
+      }
       return has('sync', 'run', 'build', 'install');
     case 'pip': case 'pip3':
       return has('install', 'wheel');
     case 'bash': case 'sh': case 'zsh':
-      return args.some(arg => /(?:^|\/)(run-tests|check-affected)\.sh$/.test(arg));
+      return /(?:^|\/)(run-tests|check-affected)\.sh$/.test(shellScript(args));
     case 'cmake':
       return has('--build', '--workflow');
     case 'go':
+      if (args[0] === 'help') return false;
       return has('build', 'test', 'install', 'run', 'vet');
     case 'node':
       return has('--test');
