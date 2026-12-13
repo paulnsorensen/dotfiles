@@ -110,7 +110,7 @@ const GROUND_RESEARCH_SCHEMA = {
 }
 // The Ground explorer rules. Each workflow adds its subject line and its item data.
 const GROUND_RULES = [
-  'Use hallouminate with cwd set to your checkout. Run ground queries for the topics the items share, then read the hits. Cover ADRs and recorded decisions (kind adr), locked contracts and conventions (kind locked), roadmap direction (kind roadmap), gotchas that constrain a fix (kind gotcha), and earlier cheese-board pages under strategy/ (kind strategy).',
+  'Use hallouminate with cwd set to your checkout. Run ground queries for the topics the items share, then read the hits. Cover ADRs and recorded decisions (kind adr), locked contracts and conventions (kind locked), roadmap direction (kind roadmap), gotchas that constrain a fix (kind gotcha), and dated strategy pages under strategy/ (kind strategy).',
   'Return a decision only when a wiki page states it. Cite it as wiki path:line. List the refs of the items it constrains; use an empty list when it is repo-wide. Do not restate an item as a decision.',
   `List prior research: run \`${MOLD} artifact-path research probe\` and list the *.md files in the directory of the returned path, plus any legacy .cheese/research/*.md. Return each document that bears on an item, with its absolute path, its topic, and the item refs.`,
 ].join('\n')
@@ -143,7 +143,7 @@ const brieGround = async (question) => {
   return capped({ found: { question, answer: r.answer, confidence: r.confidence, report_path: typeof r.report_path === 'string' ? r.report_path : '', citations } }, evidence, 5, 'citation row(s)')
 }
 
-// Serializes a value with sorted object keys, so equal values give equal text. A checkpoint question is {id, question, options[], recommended, evidence, initiative?, closed?, kind?}; the next run passes answers back.
+// Serializes a value with sorted object keys, so equal values give equal text. A checkpoint question is {id, question}; the next run passes answers back.
 function stable(value) {
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`
   if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${stable(value[k])}`).join(',')}}`

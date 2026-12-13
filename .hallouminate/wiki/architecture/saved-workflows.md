@@ -8,7 +8,7 @@ Source of truth is `claude/workflows/*.js`. `dots sync` copies the whole dir int
 - No registry listing needed: the whole dir syncs, unlike MCPs/hooks/agents which are selected via `chezmoi/.chezmoidata/claude.yaml`.
 - Gate: `just smoke` runs `tests/workflows-test.sh`, which execs `node --test tests/workflows/*.test.mjs` (skips, not fails, when `node` is off `PATH` outside CI). `tests/workflows/harness.mjs` stubs the runtime globals and drives each saved workflow's `run()` offline; `tests/workflows/all-parse.test.mjs` covers every script in `claude/workflows/`. `just check` fans `smoke` out alongside the other legs via GNU parallel. This replaced the old grep-based `tests/workflows-parse.sh` guard (PR #436, `docs/adr/workflow-test-harness-00{1,2,3}.md`); a regression test in `all-parse.test.mjs` now asserts that script and its justfile reference stay gone, so don't resurrect the name.
 
-**Current inventory:** `move-my-cheese` still uses `age-fanout` and the workflow prelude. Keep those when editing the workflow set.[^live] The headless cleanup retired the Claude workflows `cheese-board`, `cheese-factory`, and `sliced-bread-audit` from default deployment. The board loop depended on the retired board, so it was removed with it. This does not retire OMP's separate extension. The older design and session evidence below describe the versions at `22037740` or earlier.
+**Current inventory:** `move-my-cheese` still uses `age-fanout` and the workflow prelude. Keep those when editing the workflow set.[^live] PR #1830 deleted the Claude workflows `cheese-board`, `cheese-factory`, and `sliced-bread-audit` from `claude/workflows/`. The next `dots sync` removes their copies from `~/.claude/workflows/`, because the chezmoi target is an `exact_` directory. PR #1829 removed the `cheese-board-loop` skill, because that skill ran the retired board. This does not retire OMP's separate extension. The older design and session evidence below describe the versions at `22037740` or earlier.
 
 [^live]: claude/workflow-prelude/sync.mjs:11; claude/workflows/age-fanout.js:4.
 
@@ -41,7 +41,7 @@ Source of truth is `claude/workflows/*.js`. `dots sync` copies the whole dir int
 
 - Workflow agents run under the same PreToolUse hooks as the parent. The tool-reroute hook denies shell `grep`/`cat`/`sed` on a file over 16 KiB, so `grep -Fq` criteria checks never ran and clean curds ended `partial` (PR #1324: checks run marked tests; a guard denial is `unrun`).
 - The plan advisor blocked 8 of 22 cheese-factory runs on its own payload: the single-pass curd sent `brief: null` and `files: []`. Round two also reversed round-one concerns (PR #1322: single-pass brief, round-two resolve-only rule).
-- 7 runs died on argument parsing (PR #1323). The runtime bans `Date`, so cheese-board still needs an explicit stamp.
+- 7 runs died on argument parsing (PR #1323). The runtime bans `Date`, so cheese-board needed an explicit stamp.
 - 19 of 28 move-my-cheese runs were gate hops with no build, because a Workflow cannot pause and the caller round-trips the plan.
 - The auto-mode classifier denies a relaunch of an edited `scriptPath` copy as `[Self-Modification]`. Edit the source, `dots sync`, and relaunch by name.
 
@@ -58,4 +58,4 @@ The design rules live in `skills/claude-workflows/references/environment.md`; th
 
 Related: [[architecture/cheese-board-workflow]], [[architecture/agents-dir]], [[operations/sync-and-chezmoi]], [[adr/cheese-factory-workflow]], [[architecture/move-my-cheese-workflow]].
 
-*Source: main-clone wiki page (untracked) + cheese-factory-workflow implementation session (PR #486) + barrier-age restructure session (2026-07-21) + cheese workflow session-analytics review (2026-10-14) · Updated: 2026-10-14 · Supersedes: untracked main-clone copy of this page*
+*Source: main-clone wiki page (untracked) + cheese-factory-workflow implementation session (PR #486) + barrier-age restructure session (2026-07-21) + cheese workflow session-analytics review (2026-10-14) + retirement of cheese-board, cheese-factory, and sliced-bread-audit (PR #1830) · Updated: 2026-12-13 · Supersedes: untracked main-clone copy of this page*
