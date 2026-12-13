@@ -278,10 +278,13 @@ SH
     touch "$DEV_DIR/projectfile"
 
     # Send a real Tab to the line editor. Print the argument instead of changing directories.
+    # Pre-build the dump with -u: CI runners have group-writable fpath dirs, and
+    # compaudit's interactive prompt would otherwise abort compinit.
     run zsh -df <<'ZSH'
 zmodload zsh/zpty || exit 1
 cd "$HOME" || exit 1
 zpty shell zsh -dfi
+zpty -w shell 'autoload -Uz compinit && compinit -u'
 zpty -w shell 'source "$DOTFILES_DIR/zsh/completion.zsh"; bindkey -e; cdd() { print -r -- "completed:<$1>"; }'
 zpty -w shell $'cdd proj\t'
 zpty -w shell exit
