@@ -282,12 +282,17 @@ function shouldBlock(command, cwd) {
   return null;
 }
 
-// Adapter entry point. Invoke this via
+// Environment-driven entry point. Invoke this via
 //   node -e 'require("…/git-guard.js").cliCheck()'
 // so the block decision and deny-reason text live here once instead of being
-// copied into each adapter's inline `node -e` script. Reads the command + cwd
+// copied into an adapter's inline `node -e` script. Reads the command + cwd
 // from the environment; on a block writes the reason to stdout and exits 7,
 // else exits 0. Any throw → the caller's `2>/dev/null` + rc check fails open.
+//
+// No file in this repository calls it. The Copilot adapter was the caller, and
+// dotfiles no longer ships it. Sync leaves a deployed copy of that adapter in
+// place, and the copy loads this file from the checkout. Keep the export and
+// the exit codes; tests/git-guard.bats holds the contract.
 function cliCheck() {
   const command = process.env.GIT_GUARD_COMMAND;
   const cwd = process.env.GIT_GUARD_CWD;
@@ -324,5 +329,5 @@ function main() {
 
 if (require.main === module) main();
 
-// Exported for unit tests.
+// Exported for unit tests. cliCheck is also an entry point (see above).
 module.exports = { classify, classifyCommand, pathsDirty, shouldBlock, denyReason, isDisabled, cliCheck };

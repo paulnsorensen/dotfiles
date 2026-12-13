@@ -4,6 +4,28 @@
 
 [^current]: `chezmoi/dot_claude/modify_settings.json:196`, `chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-plugins.sh.tmpl:78`, `chezmoi/lib/claude-plugin-reconcile.sh:116`.
 
+## Populate the cache by hand
+
+Nothing in dotfiles clones a `git:` plugin. The retired profile compiler did that. On a new machine, or after a cache loss, clone each `git:` entry before `dots sync`:
+
+```bash
+git clone --branch main https://github.com/paulnsorensen/milknado ~/.cache/ap/plugins/milknado
+```
+
+Use the entry key as the directory name and the `branch` of the entry. While the checkout is absent, the settings overlay writes `enabledPlugins` and `extraKnownMarketplaces` without that plugin, so Claude does not load it. The reconciler warns, keeps the ownership record of the plugin, and defers its prune.[^cache-manual]
+
+A clone that you make after that sync needs one more step. The next `dots sync` restores the settings entries. But the reconcile script runs again only when the registry or the live plugin state changes, and a new checkout changes neither. Prime the plugin by hand with the two commands that the reconciler runs:
+
+```bash
+claude plugin marketplace add ~/.cache/ap/plugins/<key>
+claude plugin install <key>@<marketplace name>
+```
+
+The marketplace name is the `name` field of `.claude-plugin/marketplace.json` in the checkout. To refresh a checkout, run `git -C ~/.cache/ap/plugins/<key> pull`.[^cache-late]
+
+[^cache-manual]: `agents/plugins/registry.yaml:8-10`, `chezmoi/dot_claude/modify_settings.json:206-210,256-257`, `chezmoi/lib/claude-plugin-reconcile.sh:65-70`.
+[^cache-late]: `chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-plugins.sh.tmpl:12-26`, `chezmoi/lib/claude-plugin-reconcile.sh:80,103`.
+
 ## Historical design
 
 The profile compiler, plugin decomposition, and command examples below describe the retired system. They are not installation instructions. See [[agent-profile]] for the retirement decision and [[operations/claude-dotfiles-ownership]] for current behavior.
@@ -44,7 +66,7 @@ them at the payload root fails silently with "Marketplace file not found".
 
 ## The decomposer seam: `ingest._expand_plugins`
 
-The external `ap` package's `expand_registries()` wires in
+The retired `ap` package's `expand_registries()` wired in
 `_expand_plugins()` after the other four readers. Per plugin entry, the
 decomposer:
 
@@ -122,9 +144,9 @@ plugins:
 ```
 
 **`git:` vs `path:` mutual exclusivity** — exactly one is required per entry. `git:` is the
-portable form: the repo is shallow-cloned into `~/.cache/ap/plugins/<KEY>` on first use and
-refreshed on subsequent runs. If the network fetch fails but a populated cache exists,
-the external compiler warns and uses the cache. `path:` is the dev-machine
+portable form. The retired compiler shallow-cloned the repo into `~/.cache/ap/plugins/<KEY>` on
+first use and refreshed it on later runs. Nothing does that now; see
+[Populate the cache by hand](#populate-the-cache-by-hand). `path:` is the dev-machine
 form for local checkouts. The two are mutually exclusive so the resolution is never ambiguous.
 
 **`subdir:`** — optional; only needed when `marketplace.json` lives inside a subdirectory of
@@ -293,13 +315,15 @@ with no cross-harness payload. Do not delete that invocation: nothing else
 registers those marketplaces.
 
 What changed: any plugin that should *also* reach non-Claude harnesses now lives
-in the cross-harness registry (`agents/plugins/registry.yaml`), where `ap` ingest
-registers its marketplace + `enabledPlugins` via the `native_plugins` list
-(`_render_native_plugins`). milknado moved out of `claude/plugins/registry.yaml`
+in the cross-harness registry (`agents/plugins/registry.yaml`). The chezmoi settings
+overlay registers its marketplace + `enabledPlugins`, and the reconciler primes the
+CLI. milknado moved out of `claude/plugins/registry.yaml`
 into the cross-harness registry for exactly this reason. The two registries are
 **disjoint** — no plugin appears in both, so nothing is registered twice. The
-`plugin-sync` alias points to `dots profile install base`; `plugin-edit` points
-to `agents/plugins/registry.yaml`.
+`plugin-sync` alias runs `claude/.sync`; `plugin-edit` opens
+`agents/plugins/registry.yaml`.[^plugin-aliases]
+
+[^plugin-aliases]: `zsh/claude.zsh:248-250`.
 
 ---
 

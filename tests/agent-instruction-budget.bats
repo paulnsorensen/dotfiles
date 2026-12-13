@@ -41,6 +41,17 @@ EOF
     assert_output_contains "cl100k_base="
 }
 
+@test "the helper lock records the tiktoken pin of the inline script metadata" {
+    # bin/agent-instruction-budget runs `uv run --frozen`, which uses the lock
+    # without a freshness check. No update bot covers this pin. A pin bump that
+    # leaves the lock unchanged would run the old version with no error.
+    local helper="$REAL_DOTFILES_DIR/tests/helpers/agent_instruction_budget.py"
+    local pin
+    pin=$(sed -n 's/^# dependencies = \["tiktoken==\([^"]*\)"\]$/\1/p' "$helper")
+    [ -n "$pin" ]
+    grep -Fqx "requirements = [{ name = \"tiktoken\", specifier = \"==$pin\" }]" "$helper.lock"
+}
+
 @test "family budget passes an under-cap skill" {
     mkdir -p "$TEST_HOME/famroot/skills/tiny"
     echo "one short skill body" > "$TEST_HOME/famroot/skills/tiny/SKILL.md"

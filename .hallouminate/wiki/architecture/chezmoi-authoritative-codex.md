@@ -40,10 +40,10 @@ So the merge is **preserve-by-default** — the inverse of
 `dot_claude/modify_settings.json`, which wipes unmanaged keys and halts on unknown
 ones. Clobbering Codex's state would re-prompt every hook approval and forget every
 trusted project. `tui` is deep-merged so `model_availability_nux` survives beside
-the declared `vim_mode_default`. Codex 0.177.3 rejects the old `tui.input_mode` in strict mode. Set `tui.vim_mode_default = true` both here and in isolated `ap` profiles to start the composer in Vim normal mode.[^vim-startup]
+the declared `vim_mode_default`. Codex 0.177.3 rejects the old `tui.input_mode` in strict mode. Set `tui.vim_mode_default = true` here to start the composer in Vim normal mode.[^vim-startup]
 
 [^vim-startup]: [Codex configuration reference](https://developers.openai.com/codex/config-reference), `codex app-server --strict-config --print-startup-config` (verified 2026-12-11).
-    Isolated render: `agent-profile/agent_profile/overlay.py:419` and `agent-profile/tests/test_overlay.py:1116-1120`.
+    Source: `chezmoi/.chezmoidata/codex.yaml:64`.
 
 `mcp_servers` is the single exception: **replaced wholesale**, so deleting a server
 from the registry evicts it from the live file. That is the serena fix.
@@ -108,7 +108,7 @@ covers it. This supersedes the earlier decision to leave it frozen.
 
 `rules/` stays outside this managed tree. Preserve existing user rules.
 
-*Source: Codex 0.177.3, the two Codex renderers and merge tests · Updated: 2026-12-11 · Supersedes: the per-agent sandbox enforcement assumption*
+*Source: Codex 0.177.3, the native Codex renderer and merge tests · Updated: 2026-12-11 · Supersedes: the per-agent sandbox enforcement assumption*
 
 See also [[codex-first-class-review]], [[../harnesses/codex-hooks-schema]],
 [[../operations/sync-and-chezmoi]], [[config-drift]].

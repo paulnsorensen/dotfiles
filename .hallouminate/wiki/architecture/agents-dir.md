@@ -8,7 +8,7 @@ The split that matters: **`agents/` declares shared content; each harness adapte
 
 Harnesses want different native shapes: Claude uses a plugin tree, Codex uses `config.toml` plus agent TOML, and OMP uses a native package tree. One shared declaration with explicit adapters prevents those copies from drifting.
 
-The registries are also the stable **edit surface**. `mcp-edit` opens the global Claude registry, not the profile registry.[^mcp-deploy] You never hand-edit a rendered artifact — you edit a registry and re-run the deploy.
+The registries are also the stable **edit surface**. `mcp-edit` opens the global Claude registry.[^mcp-deploy] You never hand-edit a rendered artifact — you edit a registry and re-run the deploy.
 
 ## The four registries (one per concern)
 
@@ -19,24 +19,20 @@ The registries are also the stable **edit surface**. `mcp-edit` opens the global
 | Sub-agents | `agents/registry.yaml` | `agent-edit` | name-keyed mapping |
 | Skills | `skills/_registry.yaml` (external) + `skills/` tree (local) | `skill-edit` | sources + dir tree |
 
-Each harness selects the sources it uses. The standalone MCP helper reads `agents/mcp/registry.yaml`, not the live Claude or Codex data files.
+Each harness selects the sources it uses. `agents/mcp/registry.yaml` is not one of them: only the worktree permission generator reads it.
 
 ### MCP registry — `agents/mcp/registry.yaml`
 
-A mapping of `name → {command, args, env, scope, harnesses, gate_unless, optional, description}`. The non-obvious fields:
+A mapping of `name → {command, args, scope, harnesses, description}`. `claude/worktree-settings.sh` is the only reader, and it uses two things:
 
-- **`harnesses`** — explicit membership list for the standalone helper.
-- **`gate_unless`** (Claude-only) — skips an MCP when the named environment flag is active, avoiding duplicate plugin-owned and user-scope servers. Non-Claude renderers ignore it.
-- **`optional`** — drops an entry non-fatally when a referenced environment variable is absent.
-- **`scope`** (Claude-only) — `user`, `project`, or `local`.
+- **The entry key** — gives the worktree permission `mcp__<name>__*`.
+- **`harnesses`** — an entry without `claude` gives no permission. The default is `[claude, codex]`.
 
-#### Per-harness `args`/`env` via Go templates
+No installer reads the other fields. They record how the global registries launch each server, and a change there does not change a launched server. Tests keep `tilth.args` and the secret-proxy launchers equal to the global registries.[^mcp-registry-reader]
 
-A handful of MCP values must differ per harness. The registry expresses this with Go-template syntax against `$h` (the active harness), e.g. `'{{ if eq $h "claude" }}claude-code{{ else }}{{ $h }}{{ end }}'`.
+The Go-template pass for per-harness `args` and `env`, the `gate_unless` gate, and the `optional` flag left with the profile compiler. Do not add them to an entry; nothing evaluates them.
 
-The mechanism is live but **currently unexercised** — its only real user was serena's `SERENA_MUX_HARNESS`, and serena is retired ([[serena-retirement]]). Expect to be the first to re-use it, and expect no existing entry to copy from.
-
-Note: the bash-style `${VAR}` env refs (resolved from `$DOTFILES_DIR/.env`) are a *separate* pass from the Go-template pass and are untouched by it.
+[^mcp-registry-reader]: `claude/worktree-settings.sh:31-43`, `tests/worktree-settings.bats`, `tests/config-validation.bats:99-114`, `tests/agent-secret-config.bats:28-32`.
 
 #### Milknado fleet workflow retired (2026-09-29)
 
@@ -217,13 +213,13 @@ Gotcha: `install-external.sh` installs external sources first, then the local tr
 
 ## The edit → render → deploy workflow
 
-1. **Edit the appropriate source.** Use the profile registry for scoped MCP servers and each harness’s `.chezmoidata` registry for global Claude, Codex, or OMP settings.
+1. **Edit the appropriate source.** Use each harness’s `.chezmoidata` registry for Claude, Codex, or OMP settings.
 2. **Assemble.** `.sync-lib.sh` builds the Claude, Codex, and OMP payload trees.
 3. **Deploy with `dots sync`.** Chezmoi applies native files, then harness-specific reconcilers converge CLI-managed MCPs and packages.
 
-The standalone `agents/mcp/sync.sh` installer was retired because it could write a second, conflicting set of global servers. `dots sync` reconciles Claude user servers from `chezmoi/.chezmoidata/claude.yaml` and replaces Codex’s server table from `chezmoi/.chezmoidata/codex.yaml`. Keep `agents/mcp/registry.yaml`: the `ap` base profile reads it, and `wt` uses it to generate worktree permissions. Claude plugin sync also still uses the shared shell helpers.[^mcp-deploy]
+The standalone `agents/mcp/sync.sh` installer was retired because it could write a second, conflicting set of global servers. `dots sync` reconciles Claude user servers from `chezmoi/.chezmoidata/claude.yaml` and replaces Codex’s server table from `chezmoi/.chezmoidata/codex.yaml`. Keep `agents/mcp/registry.yaml`: `wt` uses it to generate worktree permissions. Claude plugin sync also still uses the shared shell helpers.[^mcp-deploy]
 
-[^mcp-deploy]: `.sync:140`, `.sync-lib.sh:1429-1449`, `chezmoi/private_dot_codex/modify_private_config.toml:88-97`, `profiles/base/profile.yaml:12`, `bin/wt:94-98`, `claude/worktree-settings.sh:33-45`, `zsh/claude.zsh:209`, `claude/plugins/sync.sh:160-184`.
+[^mcp-deploy]: `.sync:139`, `.sync-lib.sh:1457-1477`, `chezmoi/private_dot_codex/modify_private_config.toml:88-97`, `bin/wt:94-98`, `claude/worktree-settings.sh:31-43`, `zsh/claude.zsh:122`, `claude/plugins/sync.sh:160-184`.
 
 The old hook installer was removed because it wrote a second copy of settings that `dots sync` already owns. Keep the hook registry: Codex still renders it, while Claude takes its hook settings from its own registry.[^hook-deploy]
 

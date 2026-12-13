@@ -17,7 +17,18 @@ Retired: [[wheypoint-stop-hook]] records the removal of the automatic wheypoint 
 
 The Copilot integration retired as a unit. Removing only the launch wrapper would have left MCP servers, hooks, and skills under separate installers. Dotfiles no longer manages those targets. Sync leaves personal files alone.[^retired]
 
-[^retired]: `zsh/claude.zsh:114`, `chezmoi/lib/skill_agents.txt:1-3`, `agents/plugins/registry.yaml:14-37`.
+[^retired]: `chezmoi/lib/skill_agents.txt:1-3`, `agents/plugins/registry.yaml:14-37`.
+
+Sync does not remove the files that an earlier sync deployed under `~/.copilot/`. On a machine that had Copilot, these files stay:
+
+- `hooks/git-guard.sh` and `hooks/git-guard.json`
+- `hooks/sensitive-file-guard.sh` and `hooks/sensitive-file-guard.json`
+- `hooks/lib/sensitive-file-guard.js`
+- `mcp-config.json`
+
+This is deliberate. A removal entry would take the two guards from a machine that still runs Copilot, and `mcp-config.json` can hold personal servers. The git guard loads `agents/lib/git-guard.js` from the checkout, so it follows the repository. The sensitive-file guard uses its deployed copy, which no longer updates. When Copilot is not in use, delete the files by hand.[^copilot-leftovers]
+
+[^copilot-leftovers]: `chezmoi/.chezmoiremove:35-39`, `agents/lib/git-guard.js:285-295`, `tests/git-guard.bats:364-387`.
 
 ## Capability support matrix
 

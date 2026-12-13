@@ -360,3 +360,28 @@ guard_from_tmp() {
     dirty_tracked
     [[ "$(guard_from_tmp "git -C $REPO reset --hard")" == "deny" ]]
 }
+
+# ── cliCheck: environment-driven entry point ──────────────────────────
+# No file in this repository calls cliCheck. A Copilot adapter that an earlier
+# sync deployed loads git-guard.js from the checkout and calls it. The adapter
+# reads exit 7 as a block and exit 0 as an allow; any other result fails open.
+# A removed export or a changed exit code would turn that guard off silently.
+
+cli_check() {
+    GIT_GUARD_COMMAND="$1" GIT_GUARD_CWD="$REPO" \
+        run node -e 'require(process.argv[1]).cliCheck()' "$HOOK_JS"
+}
+
+@test "cliCheck exits 7 and prints the deny reason on a dirty tree" {
+    dirty_tracked
+    cli_check 'git checkout -- tracked.txt'
+    [ "$status" -eq 7 ]
+    [[ "$output" == "Blocked: destructive git op against a dirty working tree."* ]]
+    [[ "$output" == *"git checkout -- tracked.txt"* ]]
+}
+
+@test "cliCheck exits 0 with no output on a clean tree" {
+    cli_check 'git checkout -- tracked.txt'
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}

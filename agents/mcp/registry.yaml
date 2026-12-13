@@ -1,18 +1,19 @@
-# MCP server registry. `claude/worktree-settings.sh` reads the server names
-# to generate worktree permissions. No installer reads this file.
+# MCP server registry. `claude/worktree-settings.sh` reads this file to
+# generate worktree permissions. No installer reads this file.
 # For global servers, edit chezmoi/.chezmoidata/claude.yaml or codex.yaml
 # and run `dots sync`.
 #
-# Per-entry fields:
-#   command      — stdio launcher (required)
-#   args         — array of arg strings. ap renders Go templates in args and
-#                  env with `chezmoi execute-template`. $h is the active harness.
-#                  A separate pass resolves ${VAR} references in env.
-#   env          — env vars; values can reference shell vars via "${VAR}"
-#   scope        — claude-only: user | project | local (default user)
-#   harnesses    — list of harness names; default: [claude, codex]
-#   gate_unless  — Claude only: omit when the named environment variable is "true"
-#   optional     — skip the server if a referenced ${VAR} is unset.
+# Fields that the reader uses:
+#   <name>       — the entry key. An entry gives the permission `mcp__<name>__*`.
+#   harnesses    — list of harness names; default: [claude, codex]. An entry
+#                  without `claude` gives no worktree permission.
+#
+# No installer reads the other fields. They record how the global registries
+# launch each server. A change here does not change a launched server. Tests
+# keep `tilth.args` and the secret-proxy launchers equal to those registries.
+#   command      — stdio launcher
+#   args         — array of argument strings
+#   scope        — claude-only: user | project | local
 #   description  — human-readable purpose
 #   alwaysLoad   — claude-only: true loads the tool schemas up front instead
 #                  of behind ToolSearch
@@ -25,7 +26,6 @@ mcps:
     args: ["--mcp", "--edit"]
     scope: user
     description: AST-aware code search/read/edit (Tree-sitter); backs cheez-* skills when cheese-flow is unavailable.
-    gate_unless: CHEESE_FLOW
     alwaysLoad: true
     omit_tools_from: ["deferred"]
 
