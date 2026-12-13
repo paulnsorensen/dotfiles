@@ -56,9 +56,15 @@ LEGS = (
 
 # Files that change how the gate selects or runs work: run every leg.
 GATE_FILES = frozenset({"justfile", "tests/check-affected.sh", "tests/lib/affected.py"})
-# Shared Bats infrastructure that every .bats file loads.
+# Shared Bats infrastructure.
 BATS_ALL = frozenset(
-    {"tests/test_helper.bash", "tests/run-tests.sh", "tests/install-bats.sh"}
+    {
+        "tests/test_helper.bash",
+        "tests/run-tests.sh",
+        "tests/install-bats.sh",
+        "tests/setup_suite.bash",
+        "tests/lib/summarize-tap.awk",
+    }
 )
 # Shared smoke infrastructure that every workflow test imports.
 SMOKE_ALL = frozenset({"tests/workflows/harness.mjs", "tests/workflows-test.sh"})

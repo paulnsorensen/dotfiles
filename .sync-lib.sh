@@ -214,9 +214,8 @@ apply_chezmoi_source() {
 
 # Directory names that are never symlinked or dispatched to.
 # Documented in the wiki (operations/sync-and-chezmoi.md) — keep in sync.
-# `cursor` is skipped like `codex`: ~/.cursor is a real dir owned by chezmoi's
-# install-cursor-plugin.sh + the ap cursor renderer, NOT a symlink to this repo
-# (a whole-dir symlink leaked all of Cursor's runtime state back into dotfiles).
+# `cursor` stays skipped: the ignored cursor/ dir holds leftover Cursor runtime
+# state from before removal. A whole-dir symlink would leak it back into the repo.
 SYNC_SKIP_LIST=(".git" ".local" ".worktrees" "reference" "packages" "brew" "apt" "agents" "agent-profile" "codex" "cursor")
 
 # Failure ledger — every .sync script that exits non-zero appends its name
@@ -233,27 +232,46 @@ is_skipped() {
     return 1
 }
 
-# Parse run_sync arguments into exported env vars
+# Validate the shared sync option set before any caller mutates state.
+validate_sync_args() {
+    SYNC_HELP=false
+    while (( $# )); do
+        case "$1" in
+            dev|q|refresh|r|--no-upgrade) ;;
+            help|--help|-h) SYNC_HELP=true ;;
+            *)
+                printf 'Unsupported sync argument: %s\n' "$1" >&2
+                printf '%s\n' "Preview managed files with chezmoi --source \"\$DOTFILES_DIR/chezmoi\" diff; preview cleanup with mise prune --dry-run." >&2
+                return 2
+                ;;
+        esac
+        shift
+    done
+}
+
+# Parse run_sync arguments into exported env vars.
 parse_sync_args() {
+    validate_sync_args "$@" || return $?
+    [[ "$SYNC_HELP" == true ]] && return 0
     export DOTFILES_DEV=false
     export UPGRADE_MODE=true
 
     while (( $# )); do
-      case $1 in
-         dev)
-              echo "Setting dev=true"
-              export DOTFILES_DEV=true
-              ;;
-         refresh|r)
-              echo "Setting force_packages=true"
-              export FORCE_PACKAGES=true
-              ;;
-         --no-upgrade)
-              echo "Setting upgrade=false"
-              export UPGRADE_MODE=false
-              ;;
-      esac
-      shift
+        case "$1" in
+            dev)
+                echo "Setting dev=true"
+                export DOTFILES_DEV=true
+                ;;
+            refresh|r)
+                echo "Setting force_packages=true"
+                export FORCE_PACKAGES=true
+                ;;
+            --no-upgrade)
+                echo "Setting upgrade=false"
+                export UPGRADE_MODE=false
+                ;;
+        esac
+        shift
     done
 }
 
@@ -822,7 +840,7 @@ _cz_render_codex_agent() {
             + (if (.models.codex // "") != "" then { model: .models.codex } else {} end)
             + (if (.effort // "") != "" then { model_reasoning_effort: .effort } else {} end)
             + (if read_only then { sandbox_mode: "read-only" } else {} end)
-            + { developer_instructions: $body }
+            + { developer_instructions: ($body + (if read_only then "\n\nYou are read-only. Do not edit files or cause side effects. When tests require scratch files, use isolated temporary scratch only. Do not change repository files or external state.\n" else "" end)) }
         ' \
         | yq -p=json -o=toml '.' > "$out"; then
         log_error "codex source assembly: rendering agent '$name' failed"
@@ -1397,8 +1415,24 @@ install_prek_hooks() {
       git config --local --unset core.hooksPath
     fi
     log_info "Installing prek pre-commit hooks..."
-    prek install 2>&1 | while read -r line; do
-      log_info "  $line"
+    local output status line scope_diagnostic=false retry_scope=false
+    while true; do
+        if [[ "$retry_scope" == true ]]; then
+            if output=$(prek install --scope repo 2>&1); then status=0; else status=$?; fi
+        else
+            if output=$(prek install 2>&1); then status=0; else status=$?; fi
+        fi
+        if [[ -n "$output" ]]; then
+            while IFS= read -r line; do
+                log_info "  $line"
+                if [[ "$line" == "error: Worktree-scoped hooks require Git 2.54 or later. To install for all worktrees, run \`prek install --scope repo\`." ]]; then
+                    scope_diagnostic=true
+                fi
+            done <<< "$output"
+        fi
+        if (( status == 0 )); then return 0; fi
+        if [[ "$retry_scope" == true || "$scope_diagnostic" == false ]]; then return "$status"; fi
+        retry_scope=true
     done
 }
 

@@ -1,0 +1,7 @@
+Doop, frame E3 Change email
+Field: src/forms/Email.tsx, named export EmailField
+Button: label Save, source unknown
+1280 px light: invalid value and inline error visible, corrected value visible, confirmation visible.
+320 px dark: invalid value visible; error text ends at x=354 inside an overflow-hidden row. No other captures.
+Release target: light and dark at 320 and 1280 px.
+No running product, keyboard log or screen reader results supplied.

@@ -214,7 +214,7 @@ def test_mcp_decomposed_from_plugin(tmp_path):
     market_root, _payload = _make_plugin_with_marketplace(tmp_path, "myplugin")
     _make_plugins_registry(
         tmp_path,
-        {"myplugin": {"path": str(market_root), "harnesses": ["codex", "cursor"]}},
+        {"myplugin": {"path": str(market_root), "harnesses": ["codex", "copilot"]}},
     )
 
     out = expand_registries(
@@ -231,7 +231,7 @@ def test_mcp_harnesses_from_plugin_registry_entry(tmp_path):
     market_root, _payload = _make_plugin_with_marketplace(tmp_path, "myplugin")
     _make_plugins_registry(
         tmp_path,
-        {"myplugin": {"path": str(market_root), "harnesses": ["codex", "cursor", "copilot"]}},
+        {"myplugin": {"path": str(market_root), "harnesses": ["claude", "codex", "copilot"]}},
     )
 
     out = expand_registries(
@@ -240,7 +240,7 @@ def test_mcp_harnesses_from_plugin_registry_entry(tmp_path):
         {},
     )
     mcp = next(m for m in out["mcps"] if m["name"] == "myplugin")
-    assert mcp["harnesses"] == ["codex", "cursor", "copilot"]
+    assert mcp["harnesses"] == ["claude", "codex", "copilot"]
 
 
 def test_mcp_env_var_stays_literal_not_substituted(tmp_path):
@@ -492,7 +492,7 @@ def test_milknado_mcp_portable_uvx(milknado_market, tmp_path):
         {
             "milknado": {
                 "path": str(market_root),
-                "harnesses": ["claude", "codex", "cursor", "copilot"],
+                "harnesses": ["claude", "codex", "copilot"],
                 "claude_native": True,
             }
         },
@@ -516,7 +516,7 @@ def test_milknado_three_skills_discovered(milknado_market, tmp_path):
         {
             "milknado": {
                 "path": str(market_root),
-                "harnesses": ["claude", "codex", "cursor", "copilot"],
+                "harnesses": ["claude", "codex", "copilot"],
             }
         },
     )
@@ -1123,7 +1123,7 @@ def test_codex_native_strips_codex_from_mcp_harnesses(tmp_path):
         tmp_path,
         {"milknado": {
             "path": str(tmp_path / "market" / "milknado"),
-            "harnesses": ["claude", "codex", "cursor"],
+            "harnesses": ["claude", "codex", "copilot"],
             "codex_native": True,
         }},
     )
@@ -1134,7 +1134,7 @@ def test_codex_native_strips_codex_from_mcp_harnesses(tmp_path):
     harnesses = mcps[0].get("harnesses", [])
     assert "codex" not in harnesses, f"codex should be excluded: {harnesses}"
     assert "claude" in harnesses, "claude must remain (claude_native not set)"
-    assert "cursor" in harnesses
+    assert "copilot" in harnesses
 
 
 def test_codex_native_and_claude_native_strip_both(tmp_path):
@@ -1144,7 +1144,7 @@ def test_codex_native_and_claude_native_strip_both(tmp_path):
         tmp_path,
         {"milknado": {
             "path": str(tmp_path / "market" / "milknado"),
-            "harnesses": ["claude", "codex", "cursor"],
+            "harnesses": ["claude", "codex", "copilot"],
             "claude_native": True,
             "codex_native": True,
         }},
@@ -1152,7 +1152,7 @@ def test_codex_native_and_claude_native_strip_both(tmp_path):
 
     out = expand_registries({"plugins": "agents/plugins/registry.yaml"}, tmp_path, {})
     harnesses = out["mcps"][0].get("harnesses", [])
-    assert harnesses == ["cursor"], f"both native harnesses must be stripped: {harnesses}"
+    assert harnesses == ["copilot"], f"both native harnesses must be stripped: {harnesses}"
 
 
 def test_legacy_native_flag_outside_harnesses_fails_loud(tmp_path):
@@ -1165,7 +1165,7 @@ def test_legacy_native_flag_outside_harnesses_fails_loud(tmp_path):
         tmp_path,
         {"milknado": {
             "path": str(tmp_path / "market" / "milknado"),
-            "harnesses": ["cursor"],
+            "harnesses": ["copilot"],
             "claude_native": True,
         }},
     )
@@ -1252,16 +1252,16 @@ def test_native_true_resolves_to_drivable_intersect_harnesses(tmp_path):
         tmp_path,
         {"halloum": {
             "path": str(tmp_path / "market" / "halloum"),
-            "harnesses": ["claude", "codex", "cursor", "copilot"],
+            "harnesses": ["claude", "codex", "copilot"],
             "native": True,
         }},
     )
 
     out = expand_registries({"plugins": "agents/plugins/registry.yaml"}, tmp_path, {})
-    # MCP: the three native-capable harnesses are stripped; Cursor remains.
+    # MCP: every native-capable harness is stripped, so none remain.
     harnesses = out["mcps"][0].get("harnesses", [])
     assert "claude" not in harnesses and "codex" not in harnesses and "copilot" not in harnesses
-    assert harnesses == ["cursor"], harnesses
+    assert harnesses == [], harnesses
     # native descriptor carries all three drivable bools.
     native = out["native_plugins"][0]
     assert native["claude_native"] is True
@@ -1281,7 +1281,7 @@ def test_native_list_selects_only_listed_harnesses(tmp_path):
         tmp_path,
         {"milknado": {
             "path": str(tmp_path / "market" / "milknado"),
-            "harnesses": ["claude", "codex", "cursor", "copilot"],
+            "harnesses": ["claude", "codex", "copilot"],
             "native": ["claude", "copilot"],
         }},
     )
@@ -1301,18 +1301,18 @@ def test_native_list_selects_only_listed_harnesses(tmp_path):
 
 
 def test_native_list_non_drivable_fails_loud(tmp_path):
-    """native: [cursor] is a ParseError — cursor has no drivable native install."""
+    """native: [bogus] is a ParseError — only drivable harnesses may go native."""
     _make_plugin_with_marketplace(tmp_path, "milknado")
     _make_plugins_registry(
         tmp_path,
         {"milknado": {
             "path": str(tmp_path / "market" / "milknado"),
-            "harnesses": ["claude", "cursor"],
-            "native": ["cursor"],
+            "harnesses": ["claude", "bogus"],
+            "native": ["bogus"],
         }},
     )
 
-    with pytest.raises(ParseError, match="cursor"):
+    with pytest.raises(ParseError, match="bogus"):
         expand_registries({"plugins": "agents/plugins/registry.yaml"}, tmp_path, {})
 
 
@@ -1470,7 +1470,7 @@ def test_agents_discovered_from_plugin_payload(tmp_path):
     assert [agent["name"] for agent in out["agents"]] == ["alpha", "b"]
     assert out["agents"][0]["body_path"] == "agents/a.md"
     assert out["agents"][0]["_source_dir"] == str(payload)
-    assert out["agents"][0]["harnesses"] == ["claude", "codex", "cursor", "copilot"]
+    assert out["agents"][0]["harnesses"] == ["claude", "codex", "copilot"]
 
 
 def test_agent_frontmatter_metadata_is_normalized(tmp_path):
@@ -1481,7 +1481,7 @@ def test_agent_frontmatter_metadata_is_normalized(tmp_path):
         "tools": "Read, Grep, Bash",
         "disallowedTools": ["Edit", "Write"],
         "model": "sonnet",
-        "models": {"cursor": "claude-sonnet"},
+        "models": {"copilot": "claude-sonnet"},
         "color": "blue",
         "effort": "high",
         "skills": "scout, gh",
@@ -1493,7 +1493,7 @@ def test_agent_frontmatter_metadata_is_normalized(tmp_path):
     assert agent["tools"] == ["Read", "Grep", "Bash"]
     assert agent["disallowedTools"] == ["Edit", "Write"]
     assert agent["skills"] == ["scout", "gh"]
-    assert agent["models"] == {"claude": "sonnet", "cursor": "claude-sonnet"}
+    assert agent["models"] == {"claude": "sonnet", "copilot": "claude-sonnet"}
     assert agent["color"] == "blue"
     assert agent["effort"] == "high"
 
@@ -1515,14 +1515,14 @@ def test_claude_native_and_codex_native_agents_are_excluded(tmp_path):
     _write_plugin_agent(payload, "worker.md", {"name": "worker"})
     _make_plugins_registry(tmp_path, {"plug": {
         "path": str(tmp_path / "market" / "plug"),
-        "harnesses": ["claude", "codex", "cursor"],
+        "harnesses": ["claude", "codex", "copilot"],
         "claude_native": True,
         "codex_native": True,
     }})
 
     agent = expand_registries({"plugins": "agents/plugins/registry.yaml"}, tmp_path, {})["agents"][0]
 
-    assert agent["harnesses"] == ["cursor"]
+    assert agent["harnesses"] == ["copilot"]
     assert agent["_from_native_plugin"] is True
     assert agent["_from_codex_native_plugin"] is True
 
@@ -1540,7 +1540,7 @@ def test_hook_script_decomposed_from_plugin_manifest(tmp_path):
     assert hook["script"] == "hooks/foo.sh"
     assert hook["timeout"] == 7
     assert hook["async"] is True
-    assert hook["harnesses"] == ["claude", "codex", "cursor", "copilot"]
+    assert hook["harnesses"] == ["claude", "codex", "copilot"]
     assert hook["_source_dir"] == str(payload)
 
 
@@ -1602,7 +1602,7 @@ def test_agent_without_frontmatter_uses_stem_name(tmp_path):
 
     assert agent["name"] == "plain"
     assert agent["body_path"] == "agents/plain.md"
-    assert agent["harnesses"] == ["claude", "codex", "cursor", "copilot"]
+    assert agent["harnesses"] == ["claude", "codex", "copilot"]
     assert "description" not in agent
     assert "models" not in agent
     assert "tools" not in agent

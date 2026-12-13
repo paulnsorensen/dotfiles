@@ -35,9 +35,8 @@ packages:
   - trash: { platform: mac }                  # Move to Trash (safer rm)
   - terminal-notifier: { platform: mac }      # macOS notifications from terminal
   - emdash: { source: cask, platform: mac }   # Desktop UI for running coding agents in parallel
-  - cursor: { source: cask, platform: mac, greedy: false } # Cursor — AI code editor; self-updates in-app
+  - grok-build-app: { source: cask, platform: mac, greedy: false } # Grok Build desktop app; self-updates in-app
   - t3-code: { source: cask, platform: mac, greedy: false } # T3 Code desktop app; self-updates
-  - cursor-cli: { source: cask, platform: mac } # Cursor CLI — command-line agent (cursor-agent)
   - zed: { source: cask, platform: mac }      # Zed — code editor; Codex wired as an ACP agent (chezmoi/dot_config/zed)
   - obsidian: { source: cask, platform: mac } # Obsidian — Markdown knowledge base
   - alt-tab: { source: cask, platform: mac }  # AltTab — window switcher (prefs restored by alttab/.sync)
@@ -54,12 +53,11 @@ packages:
   # A brew bwrap earlier on PATH fails with "setting up uid map". Use the apt package.
 
   # Dev (DOTFILES_DEV=true)
-  - pyenv: { dev: true }
   - docker-desktop: { source: cask, dev: true, platform: mac, greedy: false } # self-updates in-app
 
   # AI harnesses not owned by mise
   # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
-  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.9.1", flags: ["--ignore-scripts"] }
+  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.10.0", flags: ["--ignore-scripts"] }
 
   # LSP servers not owned by mise
   # renovate: datasource=npm depName=@vtsls/language-server
@@ -78,12 +76,10 @@ packages:
   - eslint: { source: npm, version: "10.16.0" }
   # renovate: datasource=npm depName=markdownlint-cli2
   - markdownlint-cli2: { source: npm, version: "0.24.2" }
-  # renovate: datasource=npm depName=@withgraphite/graphite-cli
-  - graphite: { source: npm, pkg: "@withgraphite/graphite-cli", platform: linux, version: "1.8.7" } # `gt` — stacked-diff PR workflow
 
   # Zed external-agent adapters (ACP)
   # renovate: datasource=npm depName=@agentclientprotocol/codex-acp
-  - codex-acp: { source: npm, pkg: "@agentclientprotocol/codex-acp", version: "2.13.0", platform: mac } # runs Codex as a Zed ACP agent
+  - codex-acp: { source: npm, pkg: "@agentclientprotocol/codex-acp", version: "2.14.1", platform: mac } # runs Codex as a Zed ACP agent
 
   # uv tools (Python)
   # renovate: datasource=pypi depName=ralphify

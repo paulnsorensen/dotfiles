@@ -202,12 +202,12 @@ NODE
     [[ $failed -eq 0 ]]
 }
 
-# ── MCP & Plugin sync scripts ────────────────────────────────────────────────
+# ── MCP and plugin registries ───────────────────────────────────────────────
 
-@test "MCP registry is valid YAML" {
+@test "the base profile has a nonempty MCP registry" {
     local registry="$DOTFILES_DIR/agents/mcp/registry.yaml"
-    [[ -f "$registry" ]] || skip "MCP registry not found"
-    run yq '.' "$registry"
+    [[ -s "$registry" ]]
+    run yq -e '.mcps | (tag == "!!map" and length > 0)' "$registry"
     [[ $status -eq 0 ]]
 }
 
@@ -224,7 +224,7 @@ NODE
 
     run yq -r '.plugins.hallouminate.harnesses | sort | join(",")' "$registry"
     [[ $status -eq 0 ]]
-    [[ "$output" == "claude,codex,copilot,cursor" ]]
+    [[ "$output" == "claude,codex,copilot" ]]
     [[ "$(yq -r '.plugins.hallouminate.native' "$registry")" == "true" ]]
 }
 
@@ -256,29 +256,6 @@ NODE
     [[ -f "$DOTFILES_DIR/skills/_registry.yaml" ]]
 }
 
-@test "dots sync ignores the retired --accept-agent-drift flag (compat shim)" {
-    local shim="$BATS_TEST_TMPDIR/dots-home"
-    mkdir -p "$shim/Dev/dotfiles/chezmoi/lib" "$shim/Dev/dotfiles/skills"
-    run env DOTFILES_DIR="$shim/Dev/dotfiles" bash -c '
-        cp "$1/bin/dots" "$DOTFILES_DIR/dots"
-        : > "$DOTFILES_DIR/skills/_registry.yaml"
-        cat > "$DOTFILES_DIR/.sync" <<'"'"'SH'"'"'
-#!/usr/bin/env bash
-printf "DOTS_ACCEPT_AGENT_DRIFT=%s args=%s\n" "${DOTS_ACCEPT_AGENT_DRIFT:-}" "$*"
-SH
-        cat > "$DOTFILES_DIR/chezmoi/lib/install-external.sh" <<'"'"'SH'"'"'
-#!/usr/bin/env bash
-exit 0
-SH
-        chmod +x "$DOTFILES_DIR/.sync" "$DOTFILES_DIR/chezmoi/lib/install-external.sh"
-        "$DOTFILES_DIR/dots" sync --accept-agent-drift refresh
-    ' _ "$DOTFILES_DIR"
-    [[ $status -eq 0 ]]
-    # Flag swallowed with a retirement warning; env var no longer set.
-    [[ "$output" == *"DOTS_ACCEPT_AGENT_DRIFT= args=refresh"* ]]
-    [[ "$output" == *"retired"* ]]
-}
-
 @test "base-sync is retired from zsh/claude.zsh (chezmoi owns claude deploys)" {
     local claude_file="$DOTFILES_DIR/zsh/claude.zsh"
     # No function or alias may resurrect the ap live-install entry point.
@@ -290,8 +267,7 @@ SH
     grep -qF 'chezmoi/.chezmoidata/claude.yaml' "$claude_file"
 }
 
-@test "the redundant *-sync mnemonics are retired (base-sync is the sole entry point)" {
-    # mcp-sync / hook-sync / agent-sync / skill-sync collapsed into base-sync.
+@test "the redundant *-sync mnemonics are retired" {
     # Guard against them silently returning as bare-cwd-install footholds.
     ! grep -qE "^alias (mcp|hook|agent)-sync=" "$DOTFILES_DIR/zsh/claude.zsh"
     ! grep -qE "^alias skill-sync=" "$DOTFILES_DIR/zsh/aliases.zsh"

@@ -18,8 +18,8 @@ both print `source bin/lib/vault.sh && vault_materialize`. A library that sets
 strict mode there means the operator's next failing command or unset variable
 kills their terminal.
 
-Executables set their own strict mode (`.sync`, `agents/mcp/sync.sh`,
-`bin/cc-env-exec`, `bin/vault-provision` all do); libraries must not.
+Executables such as `.sync`, `bin/cc-env-exec`, and `bin/vault-provision`
+set their own strict mode. Libraries must not.
 
 **Corollary that bites:** code written *under* an inherited errexit often
 relies on it silently. When removing `set -e` from a library, audit every
@@ -101,3 +101,5 @@ used `run bash -c …`, resolving `bash` from `PATH` (Homebrew 5.3) and never
 explicitly; the ambient one is the wrong one.
 
 Related: [[cc-launch-env]] (the sibling loader), [[mcp-secret-handling]].
+
+*Source: [[agents-dir]] · Updated: 2026-12-12 · Supersedes: the retired MCP installer as a strict-mode example.*

@@ -14,10 +14,16 @@ CONFIG="$DOTFILES_DIR/chezmoi/dot_config/mise/config.toml"
     [[ $status -eq 0 ]]
 }
 
-@test "mise config pins exactly 52 tools (44 aqua + 2 core-plugin + 6 backend)" {
+@test "mise config pins exactly 50 tools (42 aqua + 2 core-plugin + 6 backend)" {
     run yq -p=toml -o=json '.tools | length' "$CONFIG"
     [[ $status -eq 0 ]]
-    [[ "$output" == "52" ]]
+    [[ "$output" == "50" ]]
+}
+
+@test "mise config does not pin procs" {
+    run yq -p=toml -o=json '.tools | has("aqua:dalance/procs")' "$CONFIG"
+    [[ $status -eq 0 ]]
+    [[ "$output" == "false" ]]
 }
 
 @test "mise config has no rust entry: rustup owns the toolchains" {
@@ -79,6 +85,13 @@ CONFIG="$DOTFILES_DIR/chezmoi/dot_config/mise/config.toml"
         'aqua:google-antigravity/antigravity-cli'; do
         [[ "$rule" == *"\"$tool\""* ]] || { echo "missing from soak rule: $tool" >&2; return 1; }
     done
+}
+
+@test "Renovate leaves exactly the two coordinated digest pins to manual updates" {
+    local rule
+    rule="$(awk '/Coordinated version and digest pins/,/^[[:space:]]*},/' "$DOTFILES_DIR/renovate.json5")"
+    [[ "$rule" == *'"matchDepNames": ["can1357/oh-my-pi", "aqua:mikefarah/yq"]'* ]]
+    [[ "$rule" == *'"enabled": false'* ]]
 }
 
 # Pin values move on every `dots sync` bump (bump_mise_manifest) and every

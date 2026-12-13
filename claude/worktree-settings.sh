@@ -6,7 +6,6 @@
 #   agents/mcp/registry.yaml     → mcp__name__* permissions (user-scope MCPs)
 #   claude/plugins/registry.yaml → mcp__plugin_<plugin>_<server>__* per server
 #                                  declared in each plugin's .mcp.json
-#   claude/settings.json         → mcp__claude_ai_* entries (Claude.ai integrations)
 #
 # Usage: bash claude/worktree-settings.sh [dotfiles-root]
 # Output: JSON to stdout
@@ -17,7 +16,6 @@ DOTFILES="${1:-$(cd "${0%/*}/.." && pwd)}"
 SKILLS_DIR="${DOTFILES}/skills"
 MCP_REGISTRY="${DOTFILES}/agents/mcp/registry.yaml"
 PLUGIN_REGISTRY="${DOTFILES}/claude/plugins/registry.yaml"
-SETTINGS_JSON="${DOTFILES}/claude/settings.json"
 PLUGIN_CACHE="${HOME}/.claude/plugins/cache"
 
 perms=()
@@ -99,11 +97,6 @@ if [[ -f "${PLUGIN_REGISTRY}" ]]; then
     done < <(yq -r '.plugins | keys[]' "${PLUGIN_REGISTRY}")
 fi
 
-if [[ -f "${SETTINGS_JSON}" ]]; then
-    while IFS= read -r entry; do
-        [[ -n "${entry}" ]] && perms+=("${entry}")
-    done < <(jq -r '.permissions.allow[]? | select(startswith("mcp__claude_ai_"))' "${SETTINGS_JSON}")
-fi
 jq -n \
     --argjson sandbox '{"enabled":true,"autoAllowBashIfSandboxed":true}' \
     --args \

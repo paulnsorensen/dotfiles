@@ -37,13 +37,12 @@ def test_skill_agent_maps_copilot_to_github_copilot():
     assert skill_agent_for("copilot") == "github-copilot"
 
 
-def test_skill_agent_passes_through_codex_and_cursor():
+def test_skill_agent_passes_through_codex():
     assert skill_agent_for("codex") == "codex"
-    assert skill_agent_for("cursor") == "cursor"
 
 
 def test_skill_agent_table_covers_supported_harnesses():
-    assert set(SKILL_AGENT) == {"claude", "codex", "cursor", "copilot"}
+    assert set(SKILL_AGENT) == {"claude", "codex", "copilot"}
 
 
 def test_skill_agent_unknown_harness_raises():
@@ -77,7 +76,7 @@ def test_fetch_nameless_source_installs_all_skills():
     # A repo-level source (no explicit names) installs every skill via the
     # CLI's native `--skill '*'` auto-discovery — no GitHub-API listing.
     calls = []
-    fetch_external_source("owner/repo", None, None, ["cursor"], lambda a: calls.append(a) or 0)
+    fetch_external_source("owner/repo", None, None, ["codex"], lambda a: calls.append(a) or 0)
     assert "--skill" in calls[0]
     assert calls[0][calls[0].index("--skill") + 1] == "*"
 
@@ -87,12 +86,12 @@ def test_fetch_repeats_agent_flag_per_harness():
     # comma/space-joined value, silently no-op'ing at exit 0).
     calls = []
     fetch_external_source(
-        "owner/repo", None, None, ["claude", "codex", "cursor"],
+        "owner/repo", None, None, ["claude", "codex", "copilot"],
         lambda a: calls.append(a) or 0,
     )
     argv = calls[0]
     agents = [argv[i + 1] for i, t in enumerate(argv) if t == "--agent"]
-    assert agents == ["claude-code", "codex", "cursor"]
+    assert agents == ["claude-code", "codex", "github-copilot"]
     assert len(calls) == 1  # one clone, not one-per-harness
 
 

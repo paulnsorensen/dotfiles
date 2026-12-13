@@ -1,0 +1,8 @@
+Doop canvas Orders
+F7 Checkout, ready_for_dev, 1280 px light
+<doop-use id="pay" component="Pay" label="Pay"></doop-use>
+Open comment on pay: "Mention security"
+Pay: linked from workspace Checkout, supports label. Main default: "Pay".
+Summary uses Pay with its default label. F8 uses Summary.
+F9 has a hand-written <button>Pay</button>.
+Frame note: "Sync this everywhere, then reapprove."

@@ -1,7 +1,7 @@
 """base.py — the Renderer seam + shared helpers for all harness renderers.
 
 This module is the public contract the harness-renderer curds
-(Claude, Codex, Cursor, Copilot) build on. It defines the
+(Claude, Codex, Copilot) build on. It defines the
 :class:`Renderer` protocol and the helpers that replace the repeated bash
 ``jq``-extraction loop so each renderer inherits them instead of
 re-deriving membership filtering and MCP projection.
@@ -62,7 +62,7 @@ DEFAULT_HOOK_HARNESSES = ("claude",)
 
 class MergedConfigError(Exception):
     """Raised when a user-editable merged config such as
-    ``.cursor/mcp.json`` or ``.copilot/mcp-config.json`` is not a JSON object.
+    ``.copilot/mcp-config.json`` is not a JSON object.
     Mirrors :class:`~agent_profile.manifest.ManifestCorrupt`:
     surfaces a clean stderr line + exit 1 instead of an uncaught
     ``JSONDecodeError`` traceback. Caught by ``cli.main``."""
@@ -98,7 +98,7 @@ class Renderer(Protocol):
 
         Called by install reconciliation to remove servers that a prior render
         wrote into a persistent/user-owned file (Codex ``config.toml``,
-        Cursor/Copilot merged JSON, or Claude user-scope ``~/.claude.json``)
+        Copilot merged JSON, or Claude user-scope ``~/.claude.json``)
         and that have since been dropped from the registry.
         ``manifest`` carries ONLY the dropped MCPs — every other item list is
         empty — so an implementation must touch nothing but MCP entries."""
@@ -118,23 +118,16 @@ def item_harnesses(item: dict[str, Any], default: tuple[str, ...]) -> list[str]:
 def includes_harness(
     item: dict[str, Any], harness: str, default: tuple[str, ...]
 ) -> bool:
-    """True iff ``harness`` is in ``item``'s (defaulted) membership list.
-    Replaces the bash ``(.harnesses // [...]) | index(h) != null``."""
+    """Check membership using the renderer's default when the list is absent."""
     return harness in item_harnesses(item, default)
 
 
 def gate_blocks(item: dict[str, Any], harness: str) -> bool:
     """True iff ``item``'s ``gate_unless`` gate suppresses it for ``harness``.
 
-    Ports the claude-only bash filter::
-
-        map(select((.value.gate_unless // "") as $g | $g == "" or (env[$g] // "false") != "true"))
-
-    The gate is Claude-scoped; other harnesses ignore it because a
-    plugin-provided MCP is a Claude concern. An item is blocked when it
-    carries a ``gate_unless`` var that is exactly ``"true"`` in the process
-    environment (the cheese-flow plugin seeds ``CHEESE_FLOW``), matching the
-    bash ``env[$g]`` read — not the ``.env`` file."""
+    Only Claude defers to plugin-provided servers. Check the process
+    environment, not the profile's ``.env`` mapping. Only the exact string
+    ``"true"`` suppresses a server."""
     if harness != "claude":
         return False
     gate = item.get("gate_unless")
@@ -150,18 +143,8 @@ def mcps_for(
 ) -> list[dict[str, Any]]:
     """Project the manifest's MCPs to those a ``harness`` should receive.
 
-    This is the shared replacement for the per-renderer jq loop::
-
-        [.mcps[] | select((.harnesses // <default>) | index("<h>") != null)]
-
-    The renderer curd passes the ``default`` its bash counterpart used.
-    Claude additionally drops ``gate_unless`` MCPs whose gate var is set
-    (see :func:`gate_blocks`) — parity with ``mcp_filter_for_harness``.
-
-    Returned entries are rendered through :func:`render_mcp_for_harness`
-    so per-harness Go templates (``{{ $h }}``, ``{{ if eq $h "claude" }}``)
-    in ``args``/``env`` resolve to the harness's value — the render the
-    retired ``agents/mcp/sync.sh`` used to do once per harness."""
+    Apply the renderer's default membership and Claude's optional gate
+    before rendering per-harness Go templates in ``args`` and ``env``."""
     return [
         render_mcp_for_harness(mcp, harness)
         for mcp in manifest.mcps
@@ -378,7 +361,7 @@ def dump_toml(path: Path, doc: tomlkit.TOMLDocument) -> None:
 def read_json_object(path: Path, label: str) -> dict[str, Any]:
     """Load an existing user-editable merged-config JSON object.
 
-    The merged-file renderers (Cursor and Copilot) read configs the user may
+    The merged-file renderer (Copilot) reads configs the user may
     hand-edit. A corrupt or non-object file raises :class:`MergedConfigError`
     (caught by ``cli.main`` → clean stderr +
     exit 1) instead of an uncaught ``JSONDecodeError`` / ``AttributeError``

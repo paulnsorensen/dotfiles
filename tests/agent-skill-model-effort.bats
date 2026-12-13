@@ -29,8 +29,8 @@ is_inline_skill() {
 
 expected_agent_codex_model() {
     case "$1" in
-        reviewer|judge) echo gpt-6-astra ;;
-        taste-tester|ghostbuster|researcher|generalist|coder|explorer) echo gpt-6-sol ;;
+        reviewer|judge) echo gpt-6.3-astra ;;
+        taste-tester|ghostbuster|researcher|generalist|coder|explorer) echo gpt-6.2-sol ;;
         roquefort-wrecker|nih-scanner|duckdb-expert|whey-drainer|worktree-content-digest|runner|formatter) echo gpt-6-luna ;;
         *) echo UNMAPPED ;;
     esac

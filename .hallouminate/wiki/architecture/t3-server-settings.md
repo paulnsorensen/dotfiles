@@ -14,6 +14,9 @@ The launch arguments and the guard mechanics are in [[architecture/t3-code-launc
   It pins five `storageCleanup` leaves.
   `worktreeKeepWhen`, `worktreeAfterDays`, and `worktreeOnMerge` stay T3-owned (`lib/t3-settings-ignore.txt`).
 - **Client settings** (the local storage of the desktop app) stay out of scope.
+  In T3 0.1.15, `githubStarPromptDismissed` mirrors a client preference and `providerDisplayNamesMigrated` records a one-time provider rename.
+  Both keys stay T3-owned. The guard preserves them without a warning and still reports new unknown keys.
+- **Local privacy.** The `private_userdata` source makes `~/.t3/userdata` owner-only (0700) on fresh and existing installations. This prevents other accounts from reading the databases through a traversable home directory. The directory is not `exact_`, so runtime data remains in place.
 
 ## OS split
 
@@ -37,6 +40,8 @@ A `null` value deletes the key from the live file, so T3 applies its default.
   The families are Claude opus, fable, sonnet, and haiku; Codex sol, terra, luna, and astra; and Antigravity `gemini-4-neon`.
   The registry list replaces the live list.
   A model that is not in the registry leaves the T3 favorites at the next sync.
+  Check the live provider catalogs when a new model ships and replace the old favorite in its family.
+  Model releases do not update the registry automatically. The registry keeps the same list on each machine until the next update.
 - **Model source.** Read model IDs from the live provider catalogs, not from `~/.t3/userdata/model-manifest.json`.
   The manifest is a dated subset.
   The first favorites list trusted it and pinned three older Codex models.[^models]
@@ -72,6 +77,8 @@ The channel was removed before merge, for three reasons:
 
 A `service.env` value overrides the systemd `Environment=` value for the same key.
 Keep that file T3-owned and operator-owned.
+
+_Source: T3 0.1.15, `chezmoi/lib/t3-settings-ignore.txt`, and `tests/t3-config.bats` · Updated: 2026-12-11 · Supersedes: app-state warnings for the two verified flags_
 
 [^sparse]: PR #1715 research on T3 0.1.13; live `~/.t3/userdata/settings.json` on crabbot held only non-default values on 2026-11-29. `tests/t3-config.bats` test "t3 server settings are stable and hold no T3 default values" checks the guard fixed point.
 [^overlay]: PR #1715 review, 2026-11-29: the guard with `CHEZMOI_OS=darwin` kept a live `workflowsEnabled: true` and printed the unknown-key warning. `tests/t3-config.bats` test "t3 OS overlays name the same top-level keys and null only top-level keys" rejects the drift.

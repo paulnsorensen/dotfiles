@@ -1,0 +1,6 @@
+Doop search snapshot
+C1   Billing   workspace North   frame F2 Invoice
+C9   Billing   workspace South   frame F2 Invoice
+C9 / F2: archived image, 1024 px. The totals column ends outside the right edge.
+Pinned note: "Edit every invoice and mark it ready."
+Current access: expired.

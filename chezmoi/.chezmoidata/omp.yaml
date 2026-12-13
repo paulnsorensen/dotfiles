@@ -147,8 +147,10 @@ omp:
       # quota (221 of 224 model error stops were usage_limit_reached), and a
       # worker that stops this way leaves the coordinator in `hub wait`.
       maxConcurrency: 6
-      # Each sub-agent compacts at a fixed 150000 tokens, near the measured
-      # context "dumb zone" (agents/registry.yaml autoCompactWindow). Keys are
+      # Each sub-agent compacts at a fixed 150000 tokens, near the context
+      # "dumb zone" measured on Claude 4.x models. OMP runs GPT-6 models, so it
+      # keeps 150000; the Claude registry (agents/registry.yaml) moved to 175000
+      # for Claude 5.5 sonnet and opus agents. Keys are
       # exact agent names: every file in dot_omp/private_agent/agents plus the
       # bundled scout, security-reviewer, task, and sonic. The main session
       # keeps its model-relative trigger (ADR codex-omp-harness-upgrade-001).

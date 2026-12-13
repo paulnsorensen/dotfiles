@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
-import tomllib
 from agent_profile import cli, overlay
 from agent_profile import fetch as overlay_fetch
 from agent_profile.discover import find_profile_dir
@@ -165,55 +165,29 @@ def test_isolated_launch_passthrough_appended_last(env, monkeypatch):
 
 
 def test_isolated_launch_unsupported_harness_rejected(env, capsys):
-    """Cursor and Copilot have no runtime-isolation lever; launching an
-    isolated profile against either fails loud."""
+    """Copilot has no runtime-isolation lever; launching an
+    isolated profile against it fails loud."""
     write_isolated_todo(env.profiles)
-    rc = cli.main(["launch", "cursor", "todo", "--target", str(env.target)])
+    rc = cli.main(["launch", "copilot", "todo", "--target", str(env.target)])
     assert rc == 1
     assert "unsupported" in capsys.readouterr().err.lower()
 
 
-def test_isolated_without_system_prompt_omits_flag(env, monkeypatch):
+def test_bare_profile_keeps_isolation_without_optional_flags(env, monkeypatch):
     write_profile(
         env.profiles,
         "bare",
-        "name: bare\nisolated: true\n"
-        "mcps:\n  - name: tilth\n    command: tilth\n",
+        "name: bare\nisolated: true\nmcps:\n  - name: tilth\n    command: tilth\n",
     )
     rec = _capture_exec(monkeypatch)
     with pytest.raises(SystemExit):
         cli.main(["launch", "claude", "bare", "--target", str(env.target)])
-    assert "--append-system-prompt-file" not in rec["args"]
-
-
-def test_isolated_without_tools_omits_flag(env, monkeypatch):
-    write_profile(
-        env.profiles,
-        "bare",
-        "name: bare\nisolated: true\n"
-        "mcps:\n  - name: tilth\n    command: tilth\n",
-    )
-    rec = _capture_exec(monkeypatch)
-    with pytest.raises(SystemExit):
-        cli.main(["launch", "claude", "bare", "--target", str(env.target)])
-    assert "--tools" not in rec["args"]
-
-
-def test_isolated_without_deny_omits_settings(env, monkeypatch):
-    write_profile(
-        env.profiles,
-        "bare",
-        "name: bare\nisolated: true\n"
-        "mcps:\n  - name: tilth\n    command: tilth\n",
-    )
-    rec = _capture_exec(monkeypatch)
-    with pytest.raises(SystemExit):
-        cli.main(["launch", "claude", "bare", "--target", str(env.target)])
-    # no permissions_deny => no generated --settings
-    assert "--settings" not in rec["args"]
-    # but a closed MCP world still applies
-    assert "--strict-mcp-config" in rec["args"]
-    assert "--setting-sources" in rec["args"]
+    args = rec["args"]
+    assert "--append-system-prompt-file" not in args
+    assert "--tools" not in args
+    assert "--settings" not in args
+    assert "--strict-mcp-config" in args
+    assert "--setting-sources" in args
 
 
 def test_isolated_permissions_allow_restored_in_settings(env, monkeypatch):
@@ -783,7 +757,8 @@ def _assert_real_tight_codex_profile(name: str, prompt_phrase: str, monkeypatch,
     _, env = overlay.build_isolated_launch(m, pdir, "codex")
     cfg = tomllib.loads((Path(env["CODEX_HOME"]) / "config.toml").read_text())
     assert cfg["model_instructions_file"] == str(pdir / "AGENTS.md")
-    assert cfg["tui"]["input_mode"] == "vim"
+    assert cfg["tui"]["vim_mode_default"] is True
+    assert "input_mode" not in cfg["tui"]
     assert set(cfg["mcp_servers"]) == {"tilth"}
     assert cfg["mcp_servers"]["tilth"] == {
         "command": "tilth",
@@ -868,7 +843,7 @@ def _claude_manifest(tmp_path, **over):
     return Manifest(**base)
 
 
-@pytest.mark.parametrize("harness", ["cursor", "copilot", "bogus"])
+@pytest.mark.parametrize("harness", ["copilot", "bogus"])
 def test_dispatch_unsupported_harness_raises(tmp_path, harness):
     """Every harness without an isolation builder fails loud on dispatch."""
     m = _claude_manifest(tmp_path)
@@ -1115,7 +1090,8 @@ def test_codex_isolated_config_defaults_to_auto_permissions(tmp_path, monkeypatc
     assert cfg["approval_policy"] == "on-request"
     assert cfg["approvals_reviewer"] == "auto_review"
     assert cfg["sandbox_mode"] == "workspace-write"
-    assert cfg["tui"]["input_mode"] == "vim"
+    assert cfg["tui"]["vim_mode_default"] is True
+    assert "input_mode" not in cfg["tui"]
 
 
 def test_codex_system_prompt_is_model_instructions_file(tmp_path, monkeypatch):

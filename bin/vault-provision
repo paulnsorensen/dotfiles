@@ -130,38 +130,22 @@ write_privileged_value() {
     /bin/chmod 600 "$path"
 }
 
-ensure_bitwarden_value() {
-    local key="$1" project_id token value
-    if value="$(vault_secret_value bitwarden "$key" 2>/dev/null)"; then
-        VAULT_PROVISION_VALUE="$value"
-        return 0
-    fi
-    token="$(_vault_token)" || return 1
-    project_id="$(_vault_project_id)" || return 1
-    printf 'Enter %s (input hidden): ' "$key" >&2
-    IFS= read -r -s value
-    printf '\n' >&2
-    [[ -n "$value" ]] || {
-        echo "vault-provision: refusing an empty value for $key." >&2
-        return 1
-    }
-    # bws output is suppressed; the value is passed only to the provider CLI.
-    BWS_ACCESS_TOKEN="$token" bws secret create "$key" "$value" "$project_id" -o json >/dev/null
-    VAULT_PROVISION_VALUE="$value"
-}
-
 read_provider_value() {
     local key="$1"
     VAULT_PROVISION_VALUE=""
     if [[ "$provider" == bitwarden ]]; then
-        ensure_bitwarden_value "$key"
+        if ! VAULT_PROVISION_VALUE="$(vault_secret_value bitwarden "$key" 2>/dev/null)" \
+            || [[ -z "$VAULT_PROVISION_VALUE" ]]; then
+            echo "vault-provision: cannot read $key; create it in the Bitwarden Secrets Manager web application." >&2
+            return 1
+        fi
     else
         VAULT_PROVISION_VALUE="$(vault_secret_value "$provider" "$key")"
+        [[ -n "$VAULT_PROVISION_VALUE" ]] || {
+            echo "vault-provision: provider returned an empty value for $key." >&2
+            return 1
+        }
     fi
-    [[ -n "$VAULT_PROVISION_VALUE" ]] || {
-        echo "vault-provision: provider returned an empty value for $key." >&2
-        return 1
-    }
 }
 
 install_consumer() {

@@ -479,7 +479,7 @@ def test_mcptest_shared_agent_carries_claude_model(rendered_mcptest):
     # The user-scoped shared file is the one Claude actually resolves — it
     # wins over the plugin-scoped copy (priority 4 > 5), so it MUST carry the
     # Claude model (plus color, effort, and skills). A neutral shared file would
-    # silently drop the pinned model; Cursor uses its own override path.
+    # silently drop the pinned model.
     assert "model: opus" in on_disk
 
 
@@ -598,9 +598,7 @@ hooks:
 def test_hook_matcher_dropped_for_non_matcher_event(env):
     """A SessionStart entry carrying a matcher (the codex-only source regex,
     e.g. cheese-flair's "startup|resume") must render WITHOUT a matcher on the
-    Claude side — Claude only consumes matchers for PreToolUse/PostToolUse.
-    Locks parity with `_hook_event_uses_matcher` in agents/hooks/lib.sh so the
-    live `ap` render path doesn't leak a dead matcher field Claude ignores."""
+    Claude side — Claude only consumes matchers for PreToolUse/PostToolUse."""
     yaml_text = """\
 name: matcherhook
 description: SessionStart hook that carries a (codex-only) matcher

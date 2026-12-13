@@ -2,7 +2,6 @@
 # Tests for the git-guard PreToolUse hook (harness-agnostic).
 #   agents/hooks/git-guard.sh   — bash bridge (self-locating, Claude/Codex)
 #   agents/lib/git-guard.js     — classifier + dirty-tree gate + deny decision
-#   cursor/.../hooks/git-guard.sh        — Cursor beforeShellExecution adapter
 #   chezmoi/.../hooks/executable_git-guard.sh — Copilot preToolUse adapter
 #
 # WHY each branch is tested: `git checkout -- file` (and friends) reset the
@@ -17,7 +16,6 @@ load test_helper
 
 HOOK_SH="$REAL_DOTFILES_DIR/agents/hooks/git-guard.sh"
 HOOK_JS="$REAL_DOTFILES_DIR/agents/lib/git-guard.js"
-CURSOR_HOOK="$REAL_DOTFILES_DIR/cursor/plugins/local/cheese-grok/hooks/git-guard.sh"
 COPILOT_HOOK="$REAL_DOTFILES_DIR/chezmoi/private_dot_copilot/hooks/executable_git-guard.sh"
 
 setup_file() {
@@ -266,6 +264,7 @@ guard() {
         [[ "$reason" == *"Tilth"* ]]
         [[ "$reason" == *"stash"* ]]
         [[ "$reason" == *"ask the user for explicit approval"* ]]
+        [[ "$reason" == *"report the block to the caller"* ]]
         [[ "$reason" != *"CLAUDE_GIT_GUARD=0"* ]]
         [[ "$reason" != *"with Edit"* ]]
     done
@@ -297,41 +296,6 @@ guard() {
     run bash -c "printf '%s' '$json' | '$DEPLOY/hooks/git-guard.sh'"
     [ "$status" -eq 0 ]
     [[ -z "$output" ]]
-}
-
-# ── Cursor adapter (beforeShellExecution, exit 2 = deny) ───────────────
-# Cursor's deploy carries only .sh files and blocks on exit code 2, not the
-# nested JSON. The adapter resolves the shared lib via $DOTFILES_DIR.
-
-# exit 2 = deny, exit 0 = allow.
-cursor_guard() {
-    local cmd="$1"
-    local json
-    json=$(jq -nc --arg c "$cmd" --arg w "$REPO" \
-        '{hook_event_name:"beforeShellExecution", command:$c, cwd:$w}')
-    DOTFILES_DIR="$REAL_DOTFILES_DIR" run bash -c "printf '%s' '$json' | '$CURSOR_HOOK'"
-    echo "$status"
-}
-
-@test "cursor reset --hard on a dirty tree is denied (exit 2)" {
-    dirty_tracked
-    [[ "$(cursor_guard 'git reset --hard')" == "2" ]]
-}
-
-@test "cursor reset --hard on a CLEAN tree is allowed (exit 0)" {
-    [[ "$(cursor_guard 'git reset --hard')" == "0" ]]
-}
-
-@test "cursor non-git command is allowed (exit 0)" {
-    [[ "$(cursor_guard 'ls -la')" == "0" ]]
-}
-
-@test "cursor CLAUDE_GIT_GUARD=0 disables the hook (exit 0)" {
-    dirty_tracked
-    local json
-    json=$(jq -nc --arg w "$REPO" '{hook_event_name:"beforeShellExecution", command:"git reset --hard", cwd:$w}')
-    DOTFILES_DIR="$REAL_DOTFILES_DIR" run bash -c "printf '%s' '$json' | CLAUDE_GIT_GUARD=0 '$CURSOR_HOOK'"
-    [ "$status" -eq 0 ]
 }
 
 # ── Copilot adapter (preToolUse, JSON-string toolArgs, deny via stdout) ─
@@ -392,12 +356,6 @@ copilot_guard() {
     [[ "$(yq -r '.hooks.git-guard.matcher' "$reg")" == "Bash" ]]
     [[ "$(yq -r '.hooks.git-guard.shared_assets[0]' "$reg")" == "agents/lib/git-guard.js" ]]
     [[ "$(yq -r '.hooks.git-guard.harnesses | join(",")' "$reg")" == "claude,codex" ]]
-}
-
-@test "cursor hooks.json wires git-guard on beforeShellExecution" {
-    local hj="$REAL_DOTFILES_DIR/cursor/plugins/local/cheese-grok/hooks.json"
-    run jq -e '.hooks.beforeShellExecution[] | select(.command == "./hooks/git-guard.sh")' "$hj"
-    [ "$status" -eq 0 ]
 }
 
 @test "copilot config registers a preToolUse command hook with a shell matcher" {

@@ -8,7 +8,6 @@ from typing import Any
 SUPPORTED_ITEM_HARNESSES = (
     "claude",
     "codex",
-    "cursor",
     "copilot",
 )
 

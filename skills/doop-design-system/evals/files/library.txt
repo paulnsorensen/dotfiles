@@ -1,0 +1,7 @@
+Doop workspace library Storefront
+Source canvas System owns the local Cart and Price mains.
+Published v4: Cart v2, Price v3.
+System draft: Cart v3 and an unfinished Price v4.
+Consumer Shop links Cart v1 and Price v2. Shop has no local main for either.
+Consumer Kiosk links Cart v1.
+Shop change window: Cart only.

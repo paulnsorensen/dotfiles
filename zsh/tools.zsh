@@ -77,4 +77,6 @@ export VAUDEVILLE_DEBUG="${VAUDEVILLE_DEBUG:-0}"
 # ─── disk-guard (devbox disk watcher) ────────────────────────────────────
 # ensure starts a detached daemon only where no systemd user bus runs the
 # bin-doctor timer; check prints nothing below 85% use of /home.
-if [[ -o interactive ]] && command -v disk-guard >/dev/null 2>&1; then disk-guard ensure; disk-guard check; fi
+# Linux only: on macOS /home is autofs and ensure does nothing, so the two
+# bash startups only added ~170ms to every new shell.
+if [[ -o interactive && $DOTFILES_OS == linux ]] && command -v disk-guard >/dev/null 2>&1; then disk-guard ensure; disk-guard check; fi

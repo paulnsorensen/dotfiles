@@ -26,10 +26,10 @@ relevant page rather than loading the whole reference into every session.
 ## Sections
 
 - [[architecture/index]] — how the repo configures AI agents through shared
-  registries, the four-target `ap` compiler, and chezmoi-managed native
+  registries, the three-target `ap` compiler, and chezmoi-managed native
   harnesses, including secret handling, config drift, and cross-harness guards.
 - [[harnesses/index]] — the supported agent harnesses (Claude Code, Codex,
-  Copilot, Cursor, OMP, Pi, OpenCode): official docs and repo wiring per
+  Copilot, OMP, Pi, OpenCode): official docs and repo wiring per
   capability.
 - [[operations/index]] — the operational plumbing: the sync + chezmoi deploy
   system, the opt-in local-LLM stack, and the local dev environment (git

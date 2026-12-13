@@ -81,6 +81,13 @@ const DECISION_LOG_MAX_BYTES = 5 * 1024 * 1024;
 // reading can trail the model's live context by up to one turn; acceptable
 // for a monotonic ceiling. `fork` differs only by its inherited baseline (see
 // chargedTokens).
+//
+// Provenance: the 150K / 180K values came from MRCR benchmarks and session
+// data on Claude 4.x models (see .hallouminate/wiki/architecture/
+// subagent-turn-budgets.md). Claude Opus 5.5 and Claude Sonnet 5.5 have a
+// 1M window, and 150K is also the API's default compaction trigger, so the
+// soft ceiling stays there until a measurement on those models (the planned
+// 200K soft-cap A/B test) supports a change.
 const CONTEXT_SOFT_TOKENS = 150_000;
 const CONTEXT_HARD_TOKENS = 180_000;
 const BUDGET = { ctxSoft: CONTEXT_SOFT_TOKENS, ctxHard: CONTEXT_HARD_TOKENS };

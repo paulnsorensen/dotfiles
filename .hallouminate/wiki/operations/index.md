@@ -42,7 +42,7 @@ The repo's operational plumbing — the machinery that deploys config and the lo
 - [[rectangle-sync]] — why `rectangle/.sync` needs a hash stamp: it used to hard-restart Rectangle Pro on every `dots sync`, and SIGKILL leaves no crash report, so "the app keeps crashing" had no diagnostic trail.
 - [[macos-modifier-keys]] — Caps Lock → Left Control stays a `hidutil` LaunchAgent because Apple exposes no supported CLI for the native per-keyboard preference; verify via the IORegistry driver state, not `hidutil property --get`, which can read back `(null)` while the mapping is live.
 - [[macos-symbolic-hotkeys]] — never `defaults write ... -dict-add` a nested symbolic-hotkey dict as OpenStep text: leaf values serialize as strings, so `enabled = 0` becomes a non-empty `"0"` that macOS Tahoe treats as enabled. Managed writes go through `macos_write_symbolic_hotkeys`, which types edits with `plutil`.
-- [[theme-contrast-policy]] — every scheme text role must clear WCAG AA (≥4.5:1 on base00/base01, ≥3:1 on base02) verified by relative-luminance math; four surfaces (Cursor, OMP, gitconfig branch colors, the Bats fixture) hand-mirror palette hexes and need updating alongside any scheme change.
+- [[theme-contrast-policy]] — every scheme text role must clear WCAG AA (≥4.5:1 on base00/base01, ≥3:1 on base02) verified by relative-luminance math; four surfaces (OMP, Pi, gitconfig branch colors, the Bats fixture) hand-mirror palette hexes and need updating alongside any scheme change.
 
 ## Measurement and prompting
 

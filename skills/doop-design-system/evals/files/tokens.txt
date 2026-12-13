@@ -1,0 +1,8 @@
+Doop, Project A, canvas Search
+Theme       --text-muted    --border-subtle    --text-danger
+light       #666666         #666666            #b42318
+dark        #cccccc         #444444            #fda29b
+S1: hint text and divider both use #666666. Inline error uses --text-danger.
+Project B, canvas Directory: no tokens or components.
+Pinned desktop reference: charcoal heading, blue links, compact list with hairline dividers.
+Task: find a colleague by name on mobile.

@@ -191,18 +191,15 @@ def _path_owners(file: str) -> list[str]:
     """Port of ``_ap_path_owners``."""
     if file.startswith(".claude/plugins/local/"):
         return ["claude"]
-    # Top-level .claude/agents/<n>.md is shared by Claude and Cursor.
     if file.startswith(".claude/agents/"):
-        return ["claude", "cursor"]
+        return ["claude"]
     if file.startswith(".codex/"):
         return ["codex"]
-    if file.startswith(".cursor/"):
-        return ["cursor"]
     if file.startswith(".github/"):
         return ["copilot"]
-    # .agents/skills/<n>/ is shared by Codex and Cursor.
+    # .agents/skills/<n>/ belongs to Codex.
     if file.startswith(".agents/skills/"):
-        return ["codex", "cursor"]
+        return ["codex"]
     return []
 
 

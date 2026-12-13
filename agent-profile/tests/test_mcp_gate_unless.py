@@ -1,15 +1,7 @@
-"""test_mcp_gate_unless.py — claude-only `gate_unless` MCP suppression parity.
+"""Check Claude's `gate_unless` filter through to the rendered .mcp.json.
 
-The bash `mcp_filter_for_harness` drops a `gate_unless` MCP from the claude
-surface when the named process-env var is exactly `"true"` (the cheese-flow
-plugin sets `CHEESE_FLOW`), and leaves every other harness untouched:
-
-    map(select((.value.gate_unless // "") as $g | $g == "" or (env[$g] // "false") != "true"))
-
-These tests lock that parity onto `gate_blocks` / `mcps_for` (the renderer
-seam every harness shares) and prove the gate reaches the claude `.mcp.json`
-projection end-to-end. Three live registry MCPs (tilth, context7, tavily)
-carry `gate_unless: CHEESE_FLOW`, so the gate is consumed, not dead schema.
+Only the exact process environment value "true" suppresses a server.
+Other harnesses ignore the gate.
 """
 
 from __future__ import annotations
@@ -23,7 +15,7 @@ from agent_profile.renderers.claude import ClaudeRenderer
 
 from .conftest import write_profile
 
-_ALL = ("claude", "codex", "cursor", "copilot")
+_ALL = ("claude", "codex", "copilot")
 
 
 # ─── gate_blocks: claude-only, exact-"true" process-env match ─────────
@@ -54,7 +46,7 @@ def test_gate_is_claude_only(monkeypatch):
     # harness ignores it (a plugin-provided MCP is a claude concern).
     monkeypatch.setenv("CHEESE_FLOW", "true")
     item = {"name": "tilth", "command": "tilth", "gate_unless": "CHEESE_FLOW"}
-    for harness in ("codex", "cursor", "copilot"):
+    for harness in ("codex", "copilot"):
         assert gate_blocks(item, harness) is False
 
 

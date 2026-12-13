@@ -12,6 +12,7 @@ without pulling in a production renderer module.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -117,8 +118,27 @@ SHIPPED_PROFILE_DOTENV = {
 
 
 @pytest.fixture
-def shipped_profile_secrets(monkeypatch):
-    """Give checked-in profiles deterministic non-secret MCP credentials."""
+def stub_codex_cli(monkeypatch, tmp_path_factory):
+    """Put a no-op ``codex`` first on PATH.
+
+    Rendering a profile with native codex plugins runs ``codex plugin ...``.
+    Without a stub, a developer's real codex (for example a mise shim whose
+    trust state lives under the real HOME) leaks into the test.
+    """
+    bin_dir = tmp_path_factory.mktemp("stub-codex-bin")
+    codex = bin_dir / "codex"
+    codex.write_text("#!/bin/sh\nexit 0\n")
+    codex.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    return codex
+
+
+@pytest.fixture
+def shipped_profile_secrets(monkeypatch, stub_codex_cli):
+    """Give checked-in profiles deterministic non-secret MCP credentials.
+
+    Also stubs the codex CLI, because shipped profiles install codex plugins.
+    """
     dotenv = dict(SHIPPED_PROFILE_DOTENV)
     monkeypatch.setattr(parse, "load_layered_env", lambda _repo_root: dict(dotenv))
     monkeypatch.setattr(overlay, "_dotenv", lambda: dict(dotenv))

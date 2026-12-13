@@ -192,15 +192,14 @@ copilot() {
 # ═══════════════════════════════════════════════════════════════════
 # MCP Management (thin wrappers around native commands)
 # ═══════════════════════════════════════════════════════════════════
-CLAUDE_DOTFILES="$DOTFILES_DIR/claude"
 AGENTS_DOTFILES="$DOTFILES_DIR/agents"
 
 # base-sync is RETIRED (spec: chezmoi-authoritative-claude, decision E1/A2).
 # Global claude config now deploys via chezmoi from
 # chezmoi/.chezmoidata/claude.yaml on `dots sync` (additions AND removals).
 # Codex followed (spec: chezmoi-authoritative-codex): chezmoi/.chezmoidata/
-# codex.yaml + private_dot_codex/ deploy ~/.codex the same way. Cursor and
-# Copilot remain frozen pending their own migration specs. `ap` remains only
+# codex.yaml + private_dot_codex/ deploy ~/.codex the same way. Copilot
+# remains frozen pending its own migration spec. `ap` remains only
 # for scoped/ephemeral profiles (`ccp <name>`).
 alias mcp='claude mcp'
 alias mcp-ls='claude mcp list'
@@ -219,19 +218,6 @@ alias hook-ls='yq -r ".hooks | keys | .[]" $AGENTS_DOTFILES/hooks/registry.yaml'
 # ═══════════════════════════════════════════════════════════════════
 alias agent-edit='${EDITOR:-vim} $AGENTS_DOTFILES/registry.yaml'
 alias agent-ls='yq -r ".agents | keys | .[]" $AGENTS_DOTFILES/registry.yaml'
-
-# Add user-scoped MCP (available in all projects)
-mcp-add() {
-    if [[ -z "$1" || -z "$2" ]]; then
-        echo "Usage: mcp-add <name> <command> [args...]"
-        echo "Example: mcp-add my-server npx -y @my/mcp-server"
-        return 1
-    fi
-    local name="$1"
-    shift
-    claude mcp add -s user "$name" -- "$@"
-    echo "Don't forget to add to registry: mcp-edit"
-}
 
 # ═══════════════════════════════════════════════════════════════════
 # Worktree Sessions
@@ -337,13 +323,6 @@ alias ccw-check='wt-check'
 alias ccw-rm='wt-rm'
 alias ccw-find='wt-find'
 
-# GitHub helpers (gh-pr-review, gh-pr-prep, gh-issue-context) live in bin/
-
-# ═══════════════════════════════════════════════════════════════════
-# Config Shortcuts
-# ═══════════════════════════════════════════════════════════════════
-alias claude-settings='${EDITOR:-vim} ~/.claude/settings.json'
-
 # ═══════════════════════════════════════════════════════════════════
 # Plugin Management
 # plugins: agents/plugins/registry.yaml (cross-harness; edit -> dots sync)
@@ -388,18 +367,6 @@ plugin-refresh() {
     echo "Done. Restart Claude Code to apply."
 }
 alias cf-refresh='plugin-refresh cheese-flow local'
-
-# ═══════════════════════════════════════════════════════════════════
-# Cursor plugins (local source-of-truth lives in dotfiles/cursor/)
-# ═══════════════════════════════════════════════════════════════════
-# Cursor reads ~/.cursor/{skills,rules,commands,hooks,modes.json,hooks.json,
-# mcp.json}. The plugin source under cursor/plugins/local/ is deployed there
-# by chezmoi's run_onchange_install-cursor-plugins.sh.tmpl, which dispatches
-# to chezmoi/lib/install-cursor-plugin.sh per plugin folder. MCPs flow via
-# agents/mcp/sync.sh's cursor harness (jq-edits ~/.cursor/mcp.json).
-alias cursor-plugin-edit='${EDITOR:-vim} $DOTFILES_DIR/cursor/plugins/local'
-alias cursor-plugin-sync='chezmoi apply --force --source $DOTFILES_DIR/chezmoi'
-alias cursor-plugin-ls='ls -la ~/.cursor/skills/ ~/.cursor/rules/ ~/.cursor/commands/ ~/.cursor/hooks/ 2>/dev/null'
 
 # ═══════════════════════════════════════════════════════════════════
 # Vaudeville (SLM hook enforcement — Claude Code plugin)

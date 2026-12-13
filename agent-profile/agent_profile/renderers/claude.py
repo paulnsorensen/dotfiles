@@ -15,7 +15,7 @@ Layout (under ``target``)::
 
 Plus the cross-harness shared paths::
 
-    .claude/agents/<name>.md        also read by Cursor
+    .claude/agents/<name>.md
     .claude/skills/<name>/          also read directly by Claude (priority 4)
 
 Agents are written exclusively to the cross-harness shared path
@@ -66,10 +66,8 @@ _MCP_DEFAULT = ("claude", "codex")
 _HOOK_DEFAULT = ("claude",)
 
 # Events for which Claude writes a `matcher` field into the outer hook block
-# (a tool-name regex). Mirrors `_hook_event_uses_matcher` for claude in
-# agents/hooks/lib.sh — keep the two in sync. For any other event (e.g. a
-# SessionStart entry carrying a codex-only source matcher) Claude ignores the
-# matcher, so it is dropped on write rather than emitted as a dead field.
+# (a tool-name regex). Claude ignores matchers on other events, including
+# the Codex source matcher for SessionStart, so omit them on write.
 _CLAUDE_MATCHER_EVENTS = frozenset({"PreToolUse", "PostToolUse"})
 
 # Name of the directory marketplace that backs the rendered plugin tree.
@@ -301,7 +299,7 @@ class ClaudeRenderer:
             body = body_abs(item)
             fm = shared.claude_agent_frontmatter(item)
 
-            # Cross-harness shared write (Claude + Cursor). The shared file
+            # Shared write. The shared file
             # wins precedence (priority 4 > plugin priority 5) and is the
             # single authoritative agent file — no plugin-scoped copy.
             if body is None:

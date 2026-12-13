@@ -8,13 +8,12 @@ Blocks destructive git ops that silently discard uncommitted work — `git check
 
 The classifier (`agents/lib/git-guard.js`, exporting `shouldBlock(command, cwd)` + `denyReason`) handles `sudo`/`env` prefixes, `-C` / `-c` global options, `--` pathspec separation, and `&&` / `||` / `;` / `|` / newline command segmentation. It is **fail-open everywhere**: a missing lib, absent `node`, malformed input, or a non-repo `cwd` always allows. The operator can opt out with `CLAUDE_GIT_GUARD=0`. Agents need explicit user approval before changing this control.
 
-One classifier, four harness adapters:
+One classifier, three harness adapters:
 
 | Harness | Mechanism | File(s) | Deny signal |
 |---|---|---|---|
 | Claude | `PreToolUse` (`Bash`) | `agents/hooks/git-guard.sh` + `agents/lib/git-guard.js`, registered in `agents/hooks/registry.yaml` | `hookSpecificOutput.permissionDecision: "deny"` |
 | Codex | `PreToolUse` (`Bash`) | same registry entry and script | identical deny schema |
-| Cursor | `beforeShellExecution` | `cursor/plugins/local/cheese-grok/hooks/git-guard.sh` + `hooks.json` | exit 2 |
 | Copilot CLI | `preToolUse` (`bash\|shell`) | `chezmoi/private_dot_copilot/hooks/executable_git-guard.sh` + `git-guard.json.tmpl` | `{permissionDecision:"deny",…}` on stdout, exit 0 |
 
 The non-Claude adapters resolve the shared classifier through `$DOTFILES_DIR`.
@@ -107,6 +106,8 @@ Codex transcripts show five immediate override attempts after git or sensitive-f
 
 Feedback therefore keeps safe recovery steps and asks for explicit approval when no compliant route exists. Git feedback preserves work first. Sensitive-file feedback uses templates or operator-run actions that return only non-secret results. This change improves guidance; it does not create a mechanical approval boundary.[^guard-feedback]
 
+No user can answer in a sub-agent or an unattended run, such as `claude -p` or a Workflow agent. Since 2026-12-11, each denial also says: "If no user can answer, as in a sub-agent or an unattended run, report the block to the caller and finish the rest." Without it, an agent in those runs could stop and wait for an approval that cannot come. A harness audit for Claude Opus 5.5 found the gap.[^guard-feedback]
+
 [^guard-feedback]: `agents/lib/git-guard.js` (`denyReason`); `agents/lib/sensitive-file-guard.js` (`denyReason`); `agents/lib/tool-reroute.js` (`denyText`); `agents/lib/tool-reroute/native.js` (`outOfTreeReason`); `agents/lib/tool-reroute/io.js` (`writeReason`).
 [^guard-policy]: `agents/AGENTS.md` (`Scope`).
 [^guard-history]: Native Codex transcripts: `rollout-2026-08-20T18-11-22-01a0205e-da69-76f0-b805-c278bef1af34.jsonl:166-170`; `rollout-2026-07-31T08-21-21-019fb743-7c74-7a93-89ca-216060ec40ae.jsonl:119-123`; `rollout-2026-08-01T07-28-18-019fbc39-4958-70a2-9764-6a6f9f4cedd0.jsonl:104-108`; `rollout-2026-07-26T08-53-38-019f9da1-3fe3-78a0-b3bd-efca459374a0.jsonl:98-106`. Verified 2026-10-05.
@@ -117,7 +118,7 @@ The earlier design rewrote shell searches to the `tilth` CLI, because a static d
 
 Claude also lists `Glob` and `Grep` in `permissions.deny`. A bare tool name removes the tool from Claude's context, so the model cannot retry it; a fresh `claude -p` session confirmed this on 2026-10-02. `Write` and `Edit` are not listed. Plan mode writes its plan file with `Write`, and it refuses MCP writers such as `tilth_write`. A live plan-mode run with `Write` denied could not write its plan file. A deny rule cannot exempt a path, so the hook gates `Write` and `Edit` instead. `MultiEdit` is not listed: current Claude builds do not ship it, and a deny rule for it logs a "matches no known tool" warning. `Read` is not denied there, because a permission rule cannot exempt images. The hook is the only gate for `Read`, `Write`, and `Edit`, and the second layer for `ap` launches that do not carry the Claude deny list.[^reroute-claude]
 
-The `ap` permissions profile carries no file-tool deny, because it also lowers onto Cursor and Copilot. Those harnesses keep their native file tools.
+The `ap` permissions profile carries no file-tool deny, because it also lowers onto Copilot. Copilot keeps its native file tools.
 
 ### Codex specifics
 

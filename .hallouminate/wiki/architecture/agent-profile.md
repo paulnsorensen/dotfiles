@@ -53,7 +53,7 @@ The base/global split exists for one reason: `ap install base` without `--target
 Renders a profile into a target directory and records a manifest for surgical uninstall:
 
 1. Parse the profile → `Manifest`.
-2. Resolve target (precedence below). Refuses to install into a git working tree when no `--target` and no `target_default` are given — otherwise it'd dump `.codex/`, `.cursor/`, `manifest.json` into the repo.
+2. Resolve target (precedence below). Refuses to install into a git working tree when no `--target` and no `target_default` are given — otherwise it'd dump `.codex/`, `.github/`, `manifest.json` into the repo.
 3. `manifest_init(target)`.
 4. For each in-scope harness, call `renderer.render(manifest, target)`, collecting the relative paths written.
 5. Fetch `source:` skills via `npx skills add`.
@@ -63,7 +63,7 @@ Renders a profile into a target directory and records a manifest for surgical un
 
 For a **non-isolated** profile: `install` for the single named harness, then `os.execvp` the bare harness CLI with passthrough args.
 
-For an **isolated** profile (`overlay.py:build_isolated_launch`): build the closed-world `(flags, env)`, inject the profile's `env`, and `execvp <harness>` — no install, no manifest. Isolation is dispatched through `_ISOLATION_BUILDERS` for Claude and Codex; Cursor and Copilot have no runtime-isolation lever, so an isolated launch against them fails loud (`IsolationError` → `CliError`).
+For an **isolated** profile (`overlay.py:build_isolated_launch`): build the closed-world `(flags, env)`, inject the profile's `env`, and `execvp <harness>` — no install, no manifest. Isolation is dispatched through `_ISOLATION_BUILDERS` for Claude and Codex; Copilot has no runtime-isolation lever, so an isolated launch against them fails loud (`IsolationError` → `CliError`).
 
 ### Per-harness closed-world matrix
 
@@ -93,26 +93,25 @@ The Claude and Codex MCP record builders support stdio and HTTP servers.
 
 `explicit --target` > `profile.target_default` (env-expanded) > `Path.cwd()`. `${VAR}`/`$VAR`/`~` in `target_default` expand at use-time against the process env; an unset ref is left literal so the failure surfaces as "path doesn't exist" rather than a `KeyError`.
 
-## The four renderers
+## The three renderers
 
 Each renderer satisfies the `Renderer` protocol in `renderers/base.py`: `render(manifest, target) → list[str]` and `clean(manifest, target) → None`. The base module holds shared MCP, hook, gate, body-path, and hook-asset helpers.
 
-Substrate rule (all four): stdlib `json` for JSON, `tomlkit` for TOML. No `jq`/`yq`.
+Substrate rule (all three): stdlib `json` for JSON, `tomlkit` for TOML. No `jq`/`yq`.
 
 | Renderer | Module | Native output paths (under `target`) | Harness-global settings ownership |
 |---|---|---|---|
 | Claude | `renderers/claude.py` | `.claude/plugins/local/<profile>/` (plugin.json, `skills/`, `commands/`, `hooks/`, `.mcp.json`, profile `settings.json`) + shared `.claude/agents/<n>.md` (agents are shared-only — no plugin-scoped copy) | Non-isolated installs do not mutate root `.claude/settings.json`; isolated renders still merge launch-scoped root settings (`renderers/claude.py:94-114`, `renderers/claude.py:195-204`, `renderers/claude.py:516-540`). |
 | Codex | `renderers/codex.py` | `.codex/agents/<n>.toml`, `.codex/hooks.json`, shared `.agents/skills/<n>/` | Non-isolated installs do not write `.codex/config.toml`; isolated renders still write MCP/tool-scope config (`renderers/codex.py:90-113`). |
-| Cursor | `renderers/cursor.py` | `.cursor/commands/`, `.cursor/hooks.json`, `.cursor/agents/<n>.md` | Non-isolated installs do not write `.cursor/mcp.json`; isolated renders/cleans MCP entries (`renderers/cursor.py:78-93`). |
 | Copilot | `renderers/copilot.py` | `.github/agents/<n>.agent.md`, `.github/skills/<n>/`, `.github/hooks/<n>.json` | Non-isolated installs do not write `.copilot/mcp-config.json`; isolated renders MCP config only (`renderers/copilot.py:162-172`). |
 
 ### Why Claude's frontmatter is "full" on the shared file
 
-The claude renderer writes each agent **once**, to the user-scoped shared file (`.claude/agents/<n>.md`, also read by Cursor). Claude resolves it at priority 4, so it must carry full metadata (`model`/`color`/`effort`/`skills`), not a neutral subset (`shared.claude_agent_frontmatter`). It does **not** also write a plugin-scoped copy (`.claude/plugins/local/<profile>/agents/<n>.md`, priority 5): that copy was pure redundancy — the user-scoped file already wins precedence — and surfaced every agent twice in Claude's roster as a duplicate `global:<agent>` (plugin-namespaced) entry, so the plugin-scoped agent write was dropped. The plugin tree still carries skills/commands/hooks/`.mcp.json` (only an empty `agents/` dir is left by the render mkdir loop, harmless). Consequence: a body-less agent now emits no Claude file at all (the shared writer is body-guarded); every real registry agent declares a `body_path`, so none are lost.
+The claude renderer writes each agent **once**, to the user-scoped shared file (`.claude/agents/<n>.md`). Claude resolves it at priority 4, so it must carry full metadata (`model`/`color`/`effort`/`skills`), not a neutral subset (`shared.claude_agent_frontmatter`). It does **not** also write a plugin-scoped copy (`.claude/plugins/local/<profile>/agents/<n>.md`, priority 5): that copy was pure redundancy — the user-scoped file already wins precedence — and surfaced every agent twice in Claude's roster as a duplicate `global:<agent>` (plugin-namespaced) entry, so the plugin-scoped agent write was dropped. The plugin tree still carries skills/commands/hooks/`.mcp.json` (only an empty `agents/` dir is left by the render mkdir loop, harmless). Consequence: a body-less agent now emits no Claude file at all (the shared writer is body-guarded); every real registry agent declares a `body_path`, so none are lost.
 
 ### Global settings disconnect + merged-file discipline
 
-Non-isolated installs no longer read-modify-write harness-global settings files. The disconnected live paths are `.claude/settings.json`, `.codex/config.toml`, `.cursor/mcp.json`, and `.copilot/mcp-config.json`; `MERGED_SETTINGS_BY_HARNESS` stays empty so compiled manifests record no user-owned merged config paths.
+Non-isolated installs no longer read-modify-write harness-global settings files. The disconnected live paths are `.claude/settings.json`, `.codex/config.toml`, and `.copilot/mcp-config.json`; `MERGED_SETTINGS_BY_HARNESS` stays empty so compiled manifests record no user-owned merged config paths.
 
 Isolated profiles still use renderer-level merges for their target roots because the profile is explicitly asking for a closed/temporary config world. Those merged files stay out of the install manifest and are surgically un-merged in `clean` (own-your-keys, `pop`/`del`), unlinked only when reduced to empty / a bare schema stub. A corrupt merged file raises `MergedConfigError` → clean stderr + exit 1, not a traceback.
 
@@ -135,7 +134,7 @@ Three names must agree (`claude.py:_LOCAL_MARKETPLACE`): the marketplace key (`l
 **`ap` no longer drives live machine convergence** (see [[adr-chezmoi-authoritative-claude]]). The former onchange path that ran `ap install global` was deleted; `dots sync` now converges native live surfaces through chezmoi and harness-specific reconcilers.
 
 - Claude settings, payloads, and MCPs converge from `claude.yaml`, `dot_claude/`, and the manifest-tracked CLI reconcile.
-- Codex config and payloads converge from `codex.yaml` and `private_dot_codex/`; Cursor and Copilot use their dedicated chezmoi/plugin installers.
+- Codex config and payloads converge from `codex.yaml` and `private_dot_codex/`; Copilot uses its dedicated chezmoi/plugin installer. (Cursor removed 2026-12-11.)
 - OMP is outside `ap`; its native registry and source tree are assembled directly before chezmoi applies.
 - Manual `ap install` remains useful for explicit targets and generated artifacts. `ccp <name>` / `dots profile launch` still own Claude and Codex isolated launches; `ap copilot-flags` supports the Copilot wrapper.
 

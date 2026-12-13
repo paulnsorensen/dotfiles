@@ -70,7 +70,7 @@ decomposer:
 5. Walks `<payload>/agents/*.md` → agent items, parsing leading YAML
    frontmatter for metadata while preserving the original body file.
 6. Reads `<payload>/.claude-plugin/plugin.json` hooks → registry-style hook
-   items; script hooks can reach Claude/Codex/Cursor/Copilot, while literal
+   items; script hooks can reach Claude/Codex/Copilot, while literal
    command hooks can reach Claude/Codex (the two harnesses whose renderers run
    command hooks verbatim).
 7. Ignores `commands/`; there is no decomposed command primitive.
@@ -121,7 +121,7 @@ plugins:
     # -or-
     path: ~/Dev/myplugin               # local checkout marketplace root
 
-    harnesses: [claude, codex, cursor, copilot]
+    harnesses: [claude, codex, copilot]
     native: true              # native install on every drivable harness here
                               # ({claude, codex, copilot}); or false / [list]
     gate_unless: MY_ENV_VAR   # optional gate
@@ -148,7 +148,7 @@ membership flows.
 `resolved_native_harnesses` in `ingest.py`) to the set of harnesses that get the
 native marketplace install instead of decomposed primitives:
 
-- `true` → every **drivable** harness in this entry's `harnesses`. `DRIVABLE = {claude, codex, copilot}`; Cursor is never native because this repo has no CLI-drivable marketplace install for it.
+- `true` → every **drivable** harness in this entry's `harnesses`. `DRIVABLE = {claude, codex, copilot}`. Every harness the repo supports is drivable now. (Cursor was never native; the repo removed it on 2026-12-11.)
 - `false` / absent → decomposed everywhere (default).
 - `[claude, ...]` → only the listed harnesses. Validated **fail-loud**: a member that is not in `DRIVABLE`, or not in this entry's `harnesses`, raises `ParseError` (a silent no-op is the failure this guards).
 
@@ -179,7 +179,7 @@ Native install (per drivable harness):
 
 A native install re-namespaces plugin MCP tools to
 `mcp__plugin_<plugin>_<server>__*` on that harness. Decomposed targets keep
-their native bare-server naming (for example Cursor's `mcp__<server>__*`), so
+their native bare-server naming (for example `mcp__<server>__*`), so
 canonical permission references cannot assume the plugin namespace.
 
 Resolution (**design A — renderer-side rewrite, canonical source untouched**):
@@ -197,7 +197,7 @@ servers keyed by bare name; a native plugin's server is never in `[mcp_servers]`
 
 `hallouminate` is native on Claude, Codex, and Copilot: its
 `mcp__hallouminate__*` reference becomes
-`mcp__plugin_hallouminate_hallouminate__*` there and stays bare on Cursor,
+`mcp__plugin_hallouminate_hallouminate__*` there,
 without changing canonical permission or skill sources.
 
 **`gate_unless`** — propagates to the decomposed MCP's `gate_unless` field,
@@ -212,20 +212,17 @@ gates only the decomposed MCP items, not the native install paths.
 |---|---|---|
 | claude | native marketplace install when `claude_native`; else MCP + skills + agents + hooks | custom `/commands` on decomposed path |
 | codex | native marketplace install when `codex_native`; else MCP + skills + agents + hooks | custom `/commands` on decomposed path |
-| cursor | MCP + skills + agents + hooks | custom `/commands` on decomposed path |
 | copilot | skills + hooks + agents; MCP only if `harnesses` includes copilot | custom `/commands` |
 
 ---
 
 ## The hybrid decision: native where available, decompose the rest
 
-Claude, Codex, and Copilot have native plugin install paths; Cursor receives
-decomposed MCP, skill, agent, and hook primitives.
+Claude, Codex, and Copilot have native plugin install paths.
 
 Each drivable native harness gets an atomic marketplace install when included
 in the plugin's resolved `native` set. Otherwise its renderer receives the
-decomposed primitives. The three native decisions are independent, and Cursor
-always decomposes.
+decomposed primitives. The three native decisions are independent.
 
 ---
 
@@ -382,7 +379,7 @@ loading interacts with secret passthrough.
   Native installs may expose commands inside Claude/Codex, but the decomposed
   path emits no command items and there is no commands registry.
 - **`clean`/uninstall ref-counting** — decomposed items land in shared/merged
-  files (for example `.cursor/mcp.json`) and shared skill trees. `clean()`
+  files (for example `.copilot/mcp-config.json`) and shared skill trees. `clean()`
   must attribute items to the plugin so uninstalling one plugin doesn't strip
   another's contributions. The renderers handle this via their existing
   surgical-removal logic.
@@ -441,7 +438,7 @@ loading interacts with secret passthrough.
 milknado:
   git: https://github.com/paulnsorensen/milknado
   branch: main
-  harnesses: [claude, codex, cursor, copilot]
+  harnesses: [claude, codex, copilot]
   claude_native: true
   # codex_native: DISABLED on main. milknado's upstream
   # .agents/plugins/marketplace.json (the manifest codex's `plugin marketplace
@@ -462,7 +459,7 @@ milknado:
   (the claude renderer registers the marketplace; the codex renderer ignores the
   descriptor since its flag is off). With only `claude_native`, DEDUP strips
   `claude` from MCP/skill/agent/hook harnesses; `codex` stays, so decomposed
-  primitives still reach Codex, Cursor, and Copilot where supported. When
+  primitives still reach Codex and Copilot where supported. When
   `codex_native` is re-enabled upstream, DEDUP would
   additionally strip `codex` and the codex renderer would install via the codex
   CLI instead.

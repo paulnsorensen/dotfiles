@@ -1,20 +1,20 @@
 # Harness Permission Models & How `ap` Maps Onto Them
 
-The four `ap` harnesses — Claude Code, Cursor, Codex, and Copilot — each have a different permission/tool-access model: different surfaces, vocabularies, and precedence. Permission control splits into three orthogonal levers:
+The three `ap` harnesses — Claude Code, Codex, and Copilot — each have a different permission/tool-access model: different surfaces, vocabularies, and precedence. Permission control splits into three orthogonal levers:
 
 1. **Per-command / per-tool rules** — "allow `git status`, deny `rm`, allow this one MCP tool." Fine-grained allow/deny lists keyed on a command or tool name. This is what people usually mean by "the allowlist."
 2. **Posture / mode** — the coarse stance: read-only vs. write, sandbox confinement, how aggressively the agent pauses to ask.
 3. **MCP-tool scoping** — which tools a given MCP server even *exposes* to the model, upstream of any allow/deny rule.
 
-`ap` declares permissions once and lowers them per harness. The mapping is lossy and uneven: no single lever reaches all four targets with full vocabulary, and some native surfaces remain intentionally outside renderer ownership.
+`ap` declares permissions once and lowers them per harness. The mapping is lossy and uneven: no single lever reaches all three targets with full vocabulary, and some native surfaces remain intentionally outside renderer ownership.
 
 For renderer mechanics see [[agent-profile]]; for each harness's wider config surface see [[../harnesses/index]].
 
 ## TL;DR
 
 - **`ap` ships no default permissions.** No hardcoded default set anywhere in the package (verified: zero `DEFAULT_ALLOW`/`DEFAULT_DENY` constants). Permissions are *purely profile-declared*; if a `profile.yaml` declares nothing, nothing is written and the harness falls back to the user's own live config. `ap` only layers additively. The one exception is an **isolated** Claude launch, which cuts inheritance (`--setting-sources ""`) so its surface is exactly its declared `tools` + deny.
-- **Three levers, not one.** Per-command rules reach Claude and Cursor CLI through config and Codex through its `.rules` DSL; Copilot exposes runtime flags only. Posture reaches all four through different surfaces. MCP-tool scoping is statically expressible in all four, but no single channel carries the full vocabulary.
-- **Where `ap` is lossy today:** Codex per-command rules, MCP scoping, and isolated-launch posture are implemented. Cursor CLI rendering, Codex profile-driven posture, and Copilot MCP exposure remain gaps.
+- **Three levers, not one.** Per-command rules reach Claude through config and Codex through its `.rules` DSL; Copilot exposes runtime flags only. Posture reaches all three through different surfaces. MCP-tool scoping is statically expressible in all three, but no single channel carries the full vocabulary.
+- **Where `ap` is lossy today:** Codex per-command rules, MCP scoping, and isolated-launch posture are implemented. Codex profile-driven posture, and Copilot MCP exposure remain gaps.
 
 ## How `ap` declares permissions
 
@@ -42,16 +42,6 @@ The only harness with a first-class deny path in config.
 - **Rule syntax:** `Bash(cmd:*)` (`:*` = trailing wildcard; space before `*` enforces a word boundary; compound commands split on `&&`/`||`/`;`/`|`/newline, matched per-subcommand; wrappers like `timeout`/`nice`/`xargs` stripped first). Bare `Bash` (≡ `Bash(*)`) removes the tool from context; scoped `Bash(rm *)` leaves it visible but blocks matches. Path tools anchor: `//abs`, `~/home`, `/project-root`, `./cwd`; `*` = one dir depth, `**` = recursive. Also `WebFetch(domain:example.com)`, `Agent(Explore)`.
 - **Docs:** [settings](https://code.claude.com/docs/en/settings) · [permissions](https://code.claude.com/docs/en/permissions) · [cli-reference](https://docs.anthropic.com/en/docs/claude-code/cli-reference)
 
-### Cursor CLI — declarative tokens, deny-wins `<certain>`
-
-The IDE is UI-only (Run Mode + command/MCP allowlist live in Settings → Agents → Run Mode + Protection; no config file, denylist UI removed post-0.47). But the `cursor-agent` **CLI** is fully declarative — this corrects the long-standing "Cursor permissions are UI-only" assumption, which is only half true.
-
-- **Files:** global `~/.cursor/cli-config.json` holds *all* settings (`version`, `editor.vimMode`, `permissions.allow` string[], `permissions.deny` string[]); project `<project>/.cursor/cli.json` holds **only** `permissions` and **takes precedence over global** for that key.
-- **Token grammar (5 types):** `Shell(base)` matches the first command token — `Shell(curl:)` (colon) = curl with *any* args; `Shell(git)` allows **all** git subcommands (no subcommand-level filtering). `Read(glob)` / `Write(glob)` glob a path (relative = workspace-scoped, absolute = anywhere; in `-p`/`--print` headless mode `Write` also needs `--force`). `WebFetch(domain)` — `*.example.com` / `example.com` / `*`. `Mcp(server:tool)` — `Mcp(datadog:)` = all tools of a server, `Mcp(:search)` = any server's `search`, `Mcp(:)` = all MCP tools.
-- **Precedence: deny wins** over allow (not first-match).
-- **Headless flags:** `-p`/`--print`, `--force`/`-f` (allow all unless denied — deny list still enforced), `--approve-mcps`. **No `--allow`/`--deny` runtime flags** — permissions are config-file only.
-- **Docs:** [cli permissions](https://cursor.com/docs/cli/reference/permissions) · [cli configuration](https://cursor.com/docs/cli/reference/configuration) · [terminal/run-mode](https://cursor.com/docs/agent/tools/terminal) · [mcp](https://cursor.com/docs/mcp)
-
 ### Codex — **no per-command rule-list in config** `<certain>`
 
 The key surprise: there is **no `allowed_commands` / `trusted_commands` / `permissions.allow` array** in `config.toml` (verified three ways — `codex-config-reference.md:49`, the exec-policy page, and agent-approvals-security). Per-command allow/deny lives in a *separate* file with a DSL: the **execpolicy `.rules`** at `~/.codex/rules/default.rules` (Starlark-like `prefix_rule()` / `exact_rule()` with `decision = allow | prompt | forbidden`). The TUI "always allow" writes here automatically; `--ignore-rules` skips it for a run. **Update (#264 / #272):** this DSL file is no longer TUI-only — `ap` now *writes* Codex `.rules` (the user-level floor to `~/.codex/rules/` via #264's `_write_rules`, and the per-repo overlay to `<repo>/.codex/rules/ap-canonical.rules` via #272), so `ap` **can** lower per-command rules onto Codex through the execpolicy file — just not through `config.toml`. The earlier "`ap` cannot lower a per-command rule onto Codex" framing held only before #264. (Codex *does* expose the other two levers — see below.) See [Project-scoped permission overlay](#project-scoped-permission-overlay-ap-perms).
@@ -60,7 +50,7 @@ The key surprise: there is **no `allowed_commands` / `trusted_commands` / `permi
 
 Per-tool allow/deny is runtime `--allow-tool` / `--deny-tool`; deny wins over allow. `ap copilot-flags` lowers the nested permission channel for the Copilot wrapper, but there is no persistent Copilot config surface for these rules.
 
-**Lever-1 reach:** Claude receives settings rules; Codex receives its `.rules` DSL; Copilot receives wrapper flags. Cursor CLI supports declarative tokens natively, but the current renderer warns and drops this channel.
+**Lever-1 reach:** Claude receives settings rules; Codex receives its `.rules` DSL; Copilot receives wrapper flags.
 
 ---
 
@@ -70,24 +60,22 @@ The coarse stance: read-only vs. write, sandbox confinement, gate aggressiveness
 
 - **Claude** `<certain>` — `defaultMode` / `--permission-mode`: `default`, `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions`. `--setting-sources ""` (or `settingSources: []`) disables the three filesystem sources (managed policy still loads). `permissions.additionalDirectories` grants file access only; `--add-dir` also loads skills/plugins.
 - **Codex** `<certain>` — two static `config.toml` keys: `sandbox_mode` (`read-only` | `workspace-write` | `danger-full-access` — what the process *can* do) and `approval_policy` (`untrusted` | `on-request` | `never`; `on-failure` deprecated — when Codex *pauses to ask*), including the granular form `approval_policy = { granular = { sandbox_approval, rules, mcp_elicitations, request_permissions, skill_approval } }` (`codex-config-reference.md:10-29`). An isolated read-only profile maps directly to `sandbox_mode = read-only` + `approval_policy = untrusted`. CLI: `--sandbox`, `--ask-for-approval`/`-a`, `--dangerously-bypass-approvals-and-sandbox`/`--yolo`.
-- **Cursor** `<certain>` — Run Mode (IDE UI) plus a **separate** `sandbox.json` (`~/.cursor/sandbox.json` or `<workspace>/.cursor/sandbox.json`): `type`, `additionalReadwritePaths`, `additionalReadonlyPaths`, `disableTmpWrite`, `networkPolicy.default: allow|deny`. Not part of `cli-config.json`; `.cursor/` is always sandbox-protected. ([sandbox.json](https://cursor.com/docs/reference/sandbox))
 - **Copilot** `<certain>` — `--allow-all-tools` (env `COPILOT_ALLOW_ALL`), `--allow-all`/`--yolo`; `~/.copilot/config.json` `trustedFolders` (path trust, not tool perms); a `preToolUse` hook can return `permissionDecision: allow|deny`.
 - **Docs:** Codex [config-reference](https://developers.openai.com/codex/config-reference) · [exec-policy](https://developers.openai.com/codex/exec-policy) · [cli/reference](https://developers.openai.com/codex/cli/reference)
 
-**Lever-2 reach:** Codex (richest static surface), Claude (`defaultMode`/`--permission-mode`), Cursor (Run Mode + `sandbox.json`), and Copilot (flags + `trustedFolders`).
+**Lever-2 reach:** Codex (richest static surface), Claude (`defaultMode`/`--permission-mode`), and Copilot (flags + `trustedFolders`).
 
 ---
 
 ## Lever 3 — MCP-tool scoping
 
-Which tools a server exposes to the model — upstream of allow/deny. This is the only lever statically expressible in all four `ap` harnesses, so it is the natural backbone of a cross-harness model.
+Which tools a server exposes to the model — upstream of allow/deny. This is the only lever statically expressible in all three `ap` harnesses, so it is the natural backbone of a cross-harness model.
 
 - **Claude** `<certain>` — `mcp__server__tool` / `mcp__server__*` rules in the same `permissions.allow`/`deny` surface as Lever 1.
-- **Cursor** `<certain>` — `Mcp(server:tool)` tokens in `permissions.allow`/`deny` (`Mcp(datadog:)`, `Mcp(:search)`, `Mcp(:)`).
 - **Codex** `<certain>` — `[mcp_servers.<name>]` → `enabled_tools` (allowlist) / `disabled_tools` (denylist), plus `tools.<tool>.approval_mode` (`auto`|`prompt`|`approve`) and `default_tools_approval_mode` (`config-reference`).
 - **Copilot** `<certain>` — per-MCP-server `tools` field in `~/.copilot/mcp-config.json` controls exposure (`["*"]` = all; a named list restricts) (`copilot-cli-permissions-raw.md:57-72`). Plus `~/.copilot/settings.json` `disabledMcpServers`/`enabledMcpServers`.
 
-**Lever-3 reach:** all four natively. `ap` currently renders it for Claude through permission rules and for Codex through `enabled_tools` / `disabled_tools`; Cursor and Copilot remain renderer gaps.
+**Lever-3 reach:** all three natively. `ap` currently renders it for Claude through permission rules and for Codex through `enabled_tools` / `disabled_tools`; Copilot remains a renderer gap.
 
 ---
 
@@ -99,14 +87,13 @@ Native capability (above) is not the same as what `ap` lowers. Current render st
 |---|:---:|:---:|:---:|---|
 | **Claude** (install) | ✅ allow only † | ✗ | via Lever 1 | `.claude/plugins/local/<profile>/settings.json` |
 | **Claude** (isolated) | ✅ allow **+** deny | ✅ `--setting-sources ""` + `--tools` | via Lever 1 | ephemeral `settings.json` |
-| **Cursor** | ✗ warned + dropped | ✗ | ✗ | — |
 | **Codex** | ✅ via `.rules` DSL (#264/#272) | launch: Auto pinned (#324) ◊ | ✅ `enabled_tools`/`disabled_tools` (#272) | `.codex/rules/ap-canonical.rules` + `config.toml` |
 | **Copilot** | ✗ (flags-only) | ✗ | ✗ not rendered | — |
 
 † Claude install writes plugin-scoped `permissions.allow` if non-empty (`claude.py:472-484`); the live root `settings.json` merge never touches permissions. Deny is written only on the isolated launch path (`overlay.py`).
 ◊ The isolated **launch** overlay (`overlay.py:_write_codex_config`, #324) pins Codex's Auto perms — `approval_policy = "on-request"`, `approvals_reviewer = "auto_review"`, `sandbox_mode = "workspace-write"`; regression `test_overlay.py:test_codex_isolated_config_defaults_to_auto_permissions`. This is *launch* posture only; the install/perms render still emits no `sandbox_mode`/`approval_policy`. Codex Lever 1 (`.rules`) and Lever 3 (`enabled_tools`/`disabled_tools`) render via `render()` and `render_project_permissions` (`codex.py:97-98,600-612`, #264/#272); see [Project-scoped permission overlay](#project-scoped-permission-overlay-ap-perms).
 
-Net: a profile's per-command rules reach Claude and Codex; Cursor currently warns and drops them, and Copilot is flags-only. Posture is rendered for isolated Claude and Codex launches. MCP scoping is rendered for Claude and Codex. Remaining gaps are Cursor CLI, profile-driven Codex posture, and Copilot.
+Net: a profile's per-command rules reach Claude and Codex, and Copilot is flags-only. Posture is rendered for isolated Claude and Codex launches. MCP scoping is rendered for Claude and Codex. Remaining gaps are profile-driven Codex posture, and Copilot.
 
 ## Project-scoped permission overlay (`ap perms`)
 
@@ -148,15 +135,14 @@ The committed surface (fragment + rendered `settings.json` + `.codex/`) carries 
 
 ## Planned fixes & remaining gaps
 
-1. **Cursor warn-and-drop → CLI render.** The renderer assumes UI-only — true for the *IDE*, but `cursor-agent` consumes declarative `permissions.allow`/`deny` from `~/.cursor/cli-config.json`. Spec: **`.cheese/specs/ap-cursor-cli-permissions.md`** — adds `_write_cli_config`, translates Claude rules → Cursor tokens (`Bash(cmd:*)`→`Shell(cmd:)`, `Edit`→`Write`, `mcp__s__t`→`Mcp(s:t)`). Harmless if only the IDE is used (the file is read solely by the CLI). Unblocked by #259's parse channel; not yet cooked.
-2. **Claude `settings.permissions_deny` not consumed.** The install renderer writes allow rules only; isolated launch writes deny rules.
-3. **Codex profile-driven posture renderer.** Isolated launch pins one posture, but does not lower a profile-declared posture or the granular approval form.
-4. **MCP-scoping renderer for Copilot.** Its `mcp-config.json` supports static tool restriction, but `ap` does not emit it.
+1. **Claude `settings.permissions_deny` not consumed.** The install renderer writes allow rules only; isolated launch writes deny rules.
+2. **Codex profile-driven posture renderer.** Isolated launch pins one posture, but does not lower a profile-declared posture or the granular approval form.
+3. **MCP-scoping renderer for Copilot.** Its `mcp-config.json` supports static tool restriction, but `ap` does not emit it.
 
-The through-line: **no single channel reaches all four harnesses with full vocabulary.** Declare intent once, then lower it per lever: per-command rules to Claude/Codex/Cursor CLI, posture to all four native surfaces, and MCP scoping to all four server schemas.
+The through-line: **no single channel reaches all three harnesses with full vocabulary.** Declare intent once, then lower it per lever: per-command rules to Claude/Codex, posture to all three native surfaces, and MCP scoping to all three server schemas. (Cursor removed 2026-12-11; its notes are in Git history.)
 
 ## Provenance
 
-Native-model facts extracted via `/briesearch` (2026-06-02) from each vendor's official docs (URLs cited inline); the deep Cursor CLI grammar in `.cheese/research/harness-perms/cursor-cli-permissions.md`, other raw bodies under `.cheese/research/harness-perms/raw/`. `ap` mapping + the render specs grounded by reading `agent_profile/renderers/*.py` + `overlay.py` + `parse.py` (file:line in the specs). Codex correction (`478705f`, this PR) replaced the false "Codex has no static config permission surface" framing with the per-lever split above.
+Native-model facts extracted via `/briesearch` (2026-06-02) from each vendor's official docs (URLs cited inline); raw bodies under `.cheese/research/harness-perms/raw/`. `ap` mapping + the render specs grounded by reading `agent_profile/renderers/*.py` + `overlay.py` + `parse.py` (file:line in the specs). Codex correction (`478705f`, this PR) replaced the false "Codex has no static config permission surface" framing with the per-lever split above.
 
-See also [[agent-profile]] · [[config-drift]] · [[../harnesses/claude]] · [[../harnesses/cursor]]
+See also [[agent-profile]] · [[config-drift]] · [[../harnesses/claude]]

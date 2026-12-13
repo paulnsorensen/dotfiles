@@ -103,8 +103,20 @@ EOF
 )"
 }
 
+# Validate before pull or settle. The direct .sync entrypoint uses the same validator.
+preflight_sync_args() {
+    # shellcheck source=.sync-lib.sh
+    source "$DOTFILES_DIR/.sync-lib.sh"
+    validate_sync_args "$@"
+}
+
 # Update dotfiles
 do_update() {
+    preflight_sync_args "$@" || return $?
+    if [[ "$SYNC_HELP" == true ]]; then
+        "$DOTFILES_DIR/.sync" --help
+        return
+    fi
     echo -e "${BLUE}📦 Updating dotfiles...${NC}"
     cd_dotfiles
 
@@ -134,7 +146,7 @@ do_update() {
         echo -e "${GREEN}✅ Updated successfully!${NC}"
         echo
         echo -e "${BLUE}Running sync...${NC}"
-        "$DOTFILES_DIR/.sync"
+        "$DOTFILES_DIR/.sync" "$@"
     else
         echo -e "${YELLOW}⚠️  Local changes detected${NC}" >&2
         echo "Please commit or stash your changes first" >&2
@@ -163,36 +175,15 @@ do_sync() {
     echo -e "${BLUE}🔄 Syncing dotfiles...${NC}"
     cd_dotfiles
 
-    # --accept-agent-drift retired with the ap live-install path (spec:
-    # chezmoi-authoritative-claude) — accepted silently for muscle-memory
-    # compatibility, it no longer does anything.
-    local sync_args=()
-    while (($#)); do
-        case "$1" in
-            --accept-agent-drift)
-                echo -e "${YELLOW}⚠️  --accept-agent-drift is retired (ap live installs removed); ignoring.${NC}" >&2
-                shift
-                ;;
-            *)
-                sync_args+=("$1")
-                shift
-                ;;
-        esac
-    done
-
-    local informational=false
-    if ((${#sync_args[@]})); then
-        case " ${sync_args[*]} " in
-            *" --help "*|*" -h "*|*" --dry-run "*) informational=true ;;
-        esac
+    preflight_sync_args "$@" || return $?
+    if [[ "$SYNC_HELP" == true ]]; then
+        "$DOTFILES_DIR/.sync" --help
+        return
     fi
 
     # Settle before .sync starts, so the fast-forward never rewrites a running script.
-    [[ "$informational" == true ]] || settle_pin_bump
-
-    "$DOTFILES_DIR/.sync" "${sync_args[@]+"${sync_args[@]}"}"
-
-    [[ "$informational" == true ]] && return 0
+    settle_pin_bump
+    "$DOTFILES_DIR/.sync" "$@"
 
     local skill_exclude_agents="${SKILL_EXCLUDE_AGENTS:+$SKILL_EXCLUDE_AGENTS }claude-code"
     SKILL_EXCLUDE_AGENTS="$skill_exclude_agents" \
@@ -497,7 +488,8 @@ do_claude_diff() {
 # Main command handler
 case "${1:-status}" in
     update|u)
-        do_update
+        shift
+        do_update "$@"
         ;;
     sync|s)
         shift
@@ -523,14 +515,17 @@ case "${1:-status}" in
         resume_main "$@"
         ;;
     upgrade|up)
+        shift
+        preflight_sync_args "$@"
+        if [[ "$SYNC_HELP" == true ]]; then
+            "$DOTFILES_DIR/.sync" --help
+            exit $?
+        fi
         echo -e "${BLUE}⬆️  Updating dotfiles, then upgrading unpinned channels...${NC}"
         cd_dotfiles
         git pull --rebase --autostash
-        # UPGRADE_MODE bypasses the package cache, but pinned installers still
-        # converge to their recorded versions. `do_sync` also refreshes
-        # unpinned external skills for non-Claude harnesses.
-        shift
-        UPGRADE_MODE=true do_sync "$@"
+        # The sync parser enables upgrades by default and honors --no-upgrade.
+        do_sync "$@"
         ;;
     status|st)
         do_status
