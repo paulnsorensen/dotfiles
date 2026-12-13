@@ -39,7 +39,7 @@ const resolveAssigned = require('./assignments');
 //     literalDollar: boolean,   // a `$` here is text, not an expansion: it is
 //                               //   single-quoted or escaped, or a quote or an
 //                               //   escape splits it from its name
-//     group: boolean,           // grouping, backticks, or live arithmetic touched it
+//     group: boolean,           // grouping, backticks, live arithmetic, or a `$'…'` string touched it
 //     heredoc?: true }          // parsed from a here-doc body sent to an interpreter
 //
 // Quote removal drops the facts behind `assigns`, `literalDollar`, and `group`
@@ -47,6 +47,8 @@ const resolveAssigned = require('./assignments');
 
 const NAME_CHAR = /[A-Za-z0-9_]/;
 const NAME_ONLY = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// A `$'…'` body of whitespace escapes and punctuation cannot spell a name.
+const SAFE_ANSI_C = /^(?:\\[nrt\\]|[^A-Za-z0-9_\\])*$/;
 
 function parse(command) {
   const segments = [];
@@ -91,7 +93,7 @@ function parse(command) {
       else if (expectTarget === 'in') inputTargets.push(cur);
       else if (expectTarget) {
         inputTargets.push(cur);
-        heredocs.push({ delim: cur, stripTabs: expectTarget === 'heredoc-', segIdx: segments.length });
+        heredocs.push({ delim: cur, stripTabs: expectTarget === 'heredoc-', segIdx: segments.length, quoted: tokQuoted });
       } else {
         argv.push(cur);
         if (tokAssign) assigns += 1;
@@ -141,7 +143,7 @@ function parse(command) {
         } else if (command.startsWith('$$', i)) { // the PID consumes both dollars
           put('$', true); put('$', true); i += 2;
         } else {
-          if (command.startsWith('$((', i) || command.startsWith('$[', i)) group = true;
+          if (['$((', '$[', '${('].some((open) => command.startsWith(open, i))) group = true;
           put(command[i], true); i += 1;
         }
       }
@@ -198,6 +200,13 @@ function parse(command) {
       expectTarget = op === '<<' ? 'heredoc' : op === '<<-' ? 'heredoc-' : 'in';
       continue;
     }
+    if (c === '$') {
+      const next = command[i + 1];
+      if (next === '$') { put('$', true); put('$', true); hasTok = true; i += 2; continue; } // the PID consumes both dollars
+      // `$[…]` is arithmetic. `$"…"` and `$'…'` build a string that the lexer does not decode.
+      const decoded = next === '"' || (next === "'" && !SAFE_ANSI_C.test(command.slice(i + 2).split("'", 1)[0]));
+      if (next === '[' || decoded) group = true;
+    }
     if (c === '=' && !tokEq) { // the first unquoted `=`: `NAME=value` is an assignment word
       tokEq = true;
       tokAssign = hasTok && !tokQuoted && NAME_ONLY.test(cur);
@@ -215,9 +224,10 @@ const INTERPRETERS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
 // line equal to its delimiter (leading tabs stripped for `<<-`); an unclosed
 // body consumes the rest of the command. A body fed to an interpreter is
 // parsed and its segments are appended to `segments`; any other body is
-// dropped. Returns the index after the bodies.
+// dropped. The shell expands a body whose delimiter is unquoted, so a `$` or a
+// backtick there marks the owner as `group`. Returns the index after the bodies.
 function readHeredocs(command, i, heredocs, segments) {
-  for (const { delim, stripTabs, segIdx } of heredocs) {
+  for (const { delim, stripTabs, segIdx, quoted } of heredocs) {
     const body = [];
     while (i < command.length) {
       let j = command.indexOf('\n', i);
@@ -228,6 +238,7 @@ function readHeredocs(command, i, heredocs, segments) {
       body.push(line);
     }
     const owner = segments[segIdx];
+    if (owner && !quoted && /[$`]/.test(body.join('\n'))) owner.group = true;
     if (owner && INTERPRETERS.has(commandWord(owner.argv).word)) {
       const inner = parse(body.join('\n'));
       if (inner.length) inner[0].sep = ';';

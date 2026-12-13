@@ -88,12 +88,20 @@ The step resolves `$NAME` and `${NAME}` only when every rule below holds. When a
 
 - The assignment is its own command segment with no redirect. The operator before it is none or `;`. The operator after it is `;` or `&&`.
 - The `NAME=` part is unquoted. The value is one literal absolute path of plain path characters, with no expansion, blank, quote, glob, or `..` component.
-- The name appears nowhere else in the command as a word. A second assignment, `read NAME`, `export NAME`, `unset NAME`, and `${NAME%/}` each stop resolution of that name.
+- The name appears nowhere else in the command as a word or as the tail of an option word. A second assignment, `read NAME`, `export NAME`, `unset NAME`, `wait -pNAME`, and `${NAME%/}` each stop resolution of that name.
 - Shell-owned names never resolve. Examples are `PWD`, `UID`, `RANDOM`, `REPLY`, and the `BASH*` and `ZSH*` families. The shell can reject the assignment or return another value.
 - No variable resolves when the command holds a function definition, a compound command, an unquoted parenthesis, a backtick, `eval`, `source`, `.`, or the word `IFS`.
+- No variable resolves when the command holds arithmetic, a `$"…"` string, or a `$'…'` string that can spell a name. Arithmetic can assign any name, and the string can spell that name where the word count cannot see it. The arithmetic forms are `$[…]`, a test with `-eq` or another number operator, a test with `-v`, a subscript, a substring offset such as `${NAME:1}`, a numeric declaration (`-i`, `-E`, `-F`, `integer`, `float`), and a `let` that reads a name. A here-doc body with an unquoted delimiter and a `$` or a backtick also stops resolution, because the shell expands that body.
 - Only later segments get the value. A segment that holds a literal `$` gets none. A `$` is literal when it is single-quoted, escaped, or split from its name by a quote.
 - `$NAME` resolves at the end of a word or before `/`, `.`, or `-`. Other suffixes stay as written, because zsh reads `$NAME:h` and `$NAME[1]` as operations on the value.
 - Segments derived from `bash -c`, `find -exec`, or a here-doc body get no resolution step of their own.
+
+These rules are a list of the constructs that can change a variable, so the list can be incomplete.
+A probe on 2026-12-13 found commands that still resolve after the shell changes the variable.
+Each one reads the variable name from a file and gives it to a construct outside the list.
+Examples are `compgen -V $Q` in bash, `print -v $Q` and `shift Q` in zsh, and `[ $T ]` after word splitting.
+A fail-closed rule would resolve only when every other command in the line is known to write no shell variable.
+That rule changes which commands pass, so it needs a new replay before adoption.[^reroute-same-command-vars]
 
 A small input file does not make its reader harmless.
 Inline `sed` and `awk` programs must match known read-only forms before the small-file exemption applies.
@@ -109,7 +117,7 @@ On Codex, ask before adding an allowed root to `DOTFILES_WRITE_GUARD_ALLOW`.[^re
 [^reroute-exemptions]: `agents/lib/tool-reroute/exempt.js` (`isScratchPath`, `allSmallFiles`); `agents/hooks/registry.yaml` (`tool-reroute.shared_assets`); `tests/tool-reroute-native.bats`.
 [^reroute-path-context]: `agents/lib/tool-reroute/shell.js` (`parse`, `commandsWithCwd`); `agents/lib/tool-reroute/io.js` (`suggestPath`); `tests/tool-reroute.bats`.
 [^reroute-script-effects]: `agents/lib/tool-reroute/io.js` (`readerScripts`, `scriptUnsafe`); `tests/tool-reroute.bats` (script writes and read-only controls).
-[^reroute-same-command-vars]: `agents/lib/tool-reroute/shell.js` (`parse`, `detectResolved`); `agents/lib/tool-reroute/assignments.js` (`resolveAssigned`); `tests/tool-reroute.bats` (the `tool-reroute/resolve:` tests). Added 2026-12-09 after a replay of 9,970 recorded commands showed no allow-to-deny change.
+[^reroute-same-command-vars]: `agents/lib/tool-reroute/shell.js` (`parse`, `detectResolved`); `agents/lib/tool-reroute/assignments.js` (`resolveAssigned`); `tests/tool-reroute-resolve.bats`. Added 2026-12-09 after a replay of 9,970 recorded commands showed no allow-to-deny change. The arithmetic, `$'…'`, and option-tail rules were added 2026-12-13 after review of PR #1782; the replay was not run again for them.
 
 _Source: PR #1190 review and approved guard fixes · Updated: 2026-10-06 · Supersedes: blanket scratch denial and event-cwd-only exemption checks._
 
