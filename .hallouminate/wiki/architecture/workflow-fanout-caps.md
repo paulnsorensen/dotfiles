@@ -15,7 +15,7 @@ A deep sub-question can extract 12 sources × 4 claims, so 46 agents was a norma
 
 - An `agent()` call with no `model` and no model-pinned `agentType` uses the parent model. Set `model` on each fan-out worker.
 - Cap each fan-out whose item count comes from agent output. Use a `slice`, a `LIMITS` value, or a check that blocks the run.
-- Remove repeats before the fan-out, not after it. A repeat shares the verdict of the first copy only when the verifier read the same thing: brie-ground keys on claim and citation, sliced-bread-audit on fingerprint and claim.
+- Remove repeats before the fan-out, not after it. A repeat shares the verdict of the first copy only when the verifier read the same thing: brie-ground keys on claim and citation.
 - Keep a child workflow's worst case under the budget its callers reserve. brie-ground's worst case is 35 agents, and `BRIE_GROUND_MAX_AGENTS = 35` reserves exactly that; a prelude test computes the worst case from the brie-ground caps and pins the reservation to it.
 - Log the number of items that the cap drops. Report capped items as unverified, not as checked.
 - Batch items into one agent when each item needs only a short check. Each agent start costs its startup context, so one agent per item multiplies that cost.
@@ -23,6 +23,7 @@ A deep sub-question can extract 12 sources × 4 claims, so 46 agents was a norma
 ## Current caps (2026-10-16)
 
 A row marked with an open PR describes the code on that PR branch. A stacked PR is pending its base PR.
+PR #1830 retired sliced-bread-audit and cheese-factory, so the table has no row for them.
 
 | Workflow | Fan-out | Cap | Model |
 |---|---|---|---|
@@ -35,13 +36,10 @@ A row marked with an open PR describes the code on that PR branch. A stacked PR 
 | triage-sweep | verify | one agent per batch of 4 closing items | explorer |
 | triage-sweep | map | one agent per lens; 60 open items per lens | explorer |
 | triage-sweep | route | single call | opus; `explorer` type, `formatter` in PR #1359 |
-| sliced-bread-audit | slice evaluators | 20 slices; the rest become failures | opus |
-| sliced-bread-audit | refuters | 12 per run, one per fingerprint and claim | opus |
 | age-fanout | dimension reviewers | 12 distinct dimensions, else blocked | opus |
 | age-fanout (PR #1357) | assignment reviewers | 5 `age-route` assignments; the rest are logged and returned | opus |
 | hill-climb-threads | adopt, climb, verify, publish | 8 threads × 12 rounds | sonnet |
 | move-my-cheese | criterion judges | 24 criteria per plan, else rejected; one judge runs a batch of checks | sonnet |
-| cheese-factory | criterion judges | 24 criteria (`LIMITS.maxCriteria`); one judge per criterion, run serially | judge, sonnet |
 
 ### brie-ground (PR #1340, merged)
 
@@ -85,7 +83,6 @@ Until the PR merges, main starts one reviewer per dimension, up to 12.
 
 PR #1358 (open) lets `judge` verify mode take a list of checks and return one verdict per check id.
 move-my-cheese already runs one judge per batch of checks.
-cheese-factory still starts one judge per criterion. Its change has no PR yet.
 
 ## Tests
 
