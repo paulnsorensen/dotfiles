@@ -114,7 +114,8 @@ class CriticCase(RepoCase):
     def test_tag_path_classes_cover_the_five_components(self) -> None:
         cases = {
             "AGENTS.md": "global-doc",
-            "profiles/fe/CLAUDE.md": "global-doc",
+            "CLAUDE.md": "global-doc",
+            "agents/AGENTS.md": "global-doc",
             "agents/preamble.md": "preamble",
             "agents/registry.yaml": "agent-def",
             "agents/agent_definitions/coder.md": "agent-def",

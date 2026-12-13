@@ -33,13 +33,23 @@ EOF
 @test "agent instructions stay within both tokenizer budgets" {
     run_budget_check "$CONFIG"
     assert_success
-    assert_output_contains "source agent-profile/AGENTS.md:"
+    assert_output_contains "source AGENTS.md:"
     assert_output_contains "stack global_claude:"
-    assert_output_contains "stack copilot_coding_max:"
     # The xray override is live: without it the family cap fails this run.
     assert_output_contains "family skills/*/SKILL.md skills/xray/SKILL.md:"
     assert_output_contains "o200k_base="
     assert_output_contains "cl100k_base="
+}
+
+@test "the helper lock records the tiktoken pin of the inline script metadata" {
+    # bin/agent-instruction-budget runs `uv run --frozen`, which uses the lock
+    # without a freshness check. No update bot covers this pin. A pin bump that
+    # leaves the lock unchanged would run the old version with no error.
+    local helper="$REAL_DOTFILES_DIR/tests/helpers/agent_instruction_budget.py"
+    local pin
+    pin=$(sed -n 's/^# dependencies = \["tiktoken==\([^"]*\)"\]$/\1/p' "$helper")
+    [ -n "$pin" ]
+    grep -Fqx "requirements = [{ name = \"tiktoken\", specifier = \"==$pin\" }]" "$helper.lock"
 }
 
 @test "family budget passes an under-cap skill" {

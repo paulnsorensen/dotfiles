@@ -53,6 +53,6 @@ See [[agents-dir]] and [[subagent-routing-policy]] for dispatch rules.
 
 [^1]: `agents/registry.yaml`; `tests/agent-skill-model-effort.bats`
 [^2]: `tests/omp-agents.bats`; `chezmoi/dot_omp/private_agent/agents/cheese-reviewer.md`
-[^3]: `.sync-lib.sh:_cz_render_codex_agent`; `agent-profile/agent_profile/renderers/codex.py:CodexRenderer._write_agents`; `agent-profile/tests/test_renderer_agents.py`; `tests/sync-codex-sources.bats`
+[^3]: `.sync-lib.sh:_cz_render_codex_agent`; `tests/sync-codex-sources.bats`.
 [^4]: `chezmoi/.chezmoidata/omp.yaml`; `chezmoi/private_dot_omp-tight/agent/config.yml`; `tests/omp-config.bats`
 [^5]: `codex debug models` on codex-cli 0.177.3 (run 2026-12-12) lists `gpt-6.3-astra` ("Our most capable and intuitive model"), `gpt-6.2-sol` ("Fast, go-to model for coding and everyday work"), and `gpt-6-luna` as the only Luna; it marks `gpt-6-sol` as "Legacy". The 0.177.3 release notes make GPT-6.3 Astra the bundled default (openai/codex#67276); OpenAI announced it on 2026-12-11 at <https://openai.com/index/introducing-gpt-6-3-astra>.

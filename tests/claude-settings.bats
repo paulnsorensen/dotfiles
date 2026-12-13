@@ -84,7 +84,7 @@ STDIN"
     [ "$(jq -r '.effortLevel' "$OUT")" = "$(jq -r '.effortLevel' "$AUTH")" ]
 }
 
-@test "modify_settings: formerly-ap keys are registry-authored — live drift is WIPED" {
+@test "modify_settings: registry permissions, plugins and marketplaces replace live drift" {
     # Session-granted permissions, in-app plugin enables, and stray
     # marketplaces are discarded on apply unless promoted to the registry
     # (H1). The gate does NOT halt on them (dynamic-key subtrees + array
@@ -232,8 +232,7 @@ STDIN"
     done
 }
 
-@test "modify_settings: empty value on a KNOWN/ap key does not falsely halt" {
-    # ap may legitimately write an empty permissions.allow; must not trip the gate.
+@test "modify_settings: an empty permissions.allow list does not halt the merge" {
     run_modify '{"permissions":{"allow":[]}}'
     [ "$status" -eq 0 ]
 }
@@ -554,8 +553,8 @@ run_native() {
     native: true
   beta:
     git: https://example.com/beta
-    harnesses: [claude, copilot]
-    native: [copilot]
+    harnesses: [claude, codex]
+    native: [codex]
   delta:
     git: https://example.com/delta
     harnesses: [codex]
@@ -566,7 +565,7 @@ run_native() {
     [ "$(jq -r '.enabledPlugins["alpha@alpha"]' "$OUT")" = "true" ]
     # deprecated claude_native: true → claude OR'd in → overlaid.
     [ "$(jq -r '.enabledPlugins["delta@delta"]' "$OUT")" = "true" ]
-    # native: [copilot] (claude absent) → NOT overlaid, on either key.
+    # native: [codex] (claude absent) → NOT overlaid, on either key.
     run jq -e '.enabledPlugins["beta@beta"]' "$OUT"
     [ "$status" -ne 0 ]
     run jq -e '.extraKnownMarketplaces["beta"]' "$OUT"

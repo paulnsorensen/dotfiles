@@ -8,7 +8,7 @@ masking a formatting drift the author never saw or approved.
 
 **Fix (PR #885, commit `4ca3b2d`).** `check` no longer depends on `lint-fix`.
 It fans out only read-only legs through GNU parallel: `lint-shell lint-python
-lint-js lint-markdown test-python smoke test`. `lint-python` gained `ruff
+lint-js lint-markdown smoke test`. `lint-python` gained `ruff
 format --check` so format drift still fails the gate — it just never
 auto-fixes. Formatting is now an explicit, separate step: run `just lint-fix`
 yourself when a file needs reformatting. `just check` can still create test

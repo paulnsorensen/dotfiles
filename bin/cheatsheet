@@ -52,10 +52,6 @@ print_cheatsheet() {
     row "ccc [args]"          "cc --continue"
     row "ccr [args]"          "cc --resume"
     row "ccs"                 "fzf-jump to a running claude session"
-    row "ccp <name>"          "launch a scoped profile (ccp list)"
-    row "cdp <name>"          "launch a scoped Codex profile (cdp list)"
-    row "cxp [args]"          "codex tight planning profile"
-    row "cxc [args]"          "codex tight coding profile"
 
     hdr "Worktrees"
     row "ccw"                 "fzf-pick an existing worktree to resume"
@@ -130,7 +126,6 @@ print_cheatsheet() {
     row "cnf"                 "nextest --failure-output immediate"
 
     hdr "AI agents"
-    row "copilot"             "GitHub Copilot (allow/deny floor)"
     row "omp [args]"          "Oh My Pi + managed prompt addendum"
     row "ompt"                "Oh My Pi tight profile"
     row "vdv"                 "vaudeville (SLM enforcement)"

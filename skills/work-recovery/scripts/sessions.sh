@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sessions.sh [project] [harness] — recent-session shape, for picking a
 # recovery target. project is a cwd substring ('%' / omitted = all).
-# Harness: all (default) | claude | codex | omp | cursor | copilot
+# Harness: all (default) | claude | codex | omp | cursor
 # SESSIONS_DB selects an existing package-compatible database without refresh.
 set -euo pipefail
 

@@ -12,7 +12,6 @@ DOTFILES_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)"
 
     shell_path=$(yq -r '.reviews.path_instructions[] | select(.path | test("bin/\\*\\*|\\.sync")) | .path' "$config" | head -1)
     [[ "$shell_path" == "{**/*.{sh,bash,zsh},bin/**,.sync,**/.sync}" ]]
-    [[ "$(yq -r '.reviews.path_filters[]' "$config" | grep -Fxc '!agent-profile/tests/fixtures/golden/**')" == "0" ]]
     [[ "$(yq -r '.reviews.auto_review | has("base_branches")' "$config")" == "false" ]]
 
     instructions=$(yq -r '.reviews.path_instructions[] | select(.path == "{**/*.{sh,bash,zsh},bin/**,.sync,**/.sync}") | .instructions' "$config")
@@ -30,7 +29,7 @@ DOTFILES_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)"
 const [pattern, modulePath] = process.argv.slice(2);
 const minimatch = require(modulePath);
 const matches = ["bin/dots", ".sync", "chezmoi/.sync", "macos/.sync", "zsh/claude.zsh"];
-const misses = ["README.md", "agent-profile/README.txt"];
+const misses = ["README.md", "agents/agent_definitions/coder.md"];
 for (const path of matches) {
     if (!minimatch(path, pattern)) {
         console.error(`Expected minimatch to include ${path}`);
@@ -47,16 +46,11 @@ NODE
     [[ $status -eq 0 ]]
 }
 
-@test "CodeRabbit and Copilot guidance report repeated defects" {
+@test "CodeRabbit guidance reports repeated defects" {
     local config="$DOTFILES_DIR/.coderabbit.yaml"
-    local copilot="$DOTFILES_DIR/.github/instructions/code-review.instructions.md"
-    local file
-
-    for file in "$config" "$copilot"; do
-        grep -qF "Do not report harmless style differences" "$file"
-        grep -qF "Continue to report correctness, security, and reliability issues" "$file"
-        ! grep -qF "Do not flag a pattern that is used consistently" "$file"
-    done
+    grep -qF "Do not report harmless style differences" "$config"
+    grep -qF "Continue to report correctness, security, and reliability issues" "$config"
+    ! grep -qF "Do not flag a pattern that is used consistently" "$config"
 }
 
 # ── Milknado ─────────────────────────────────────────────────────────────────
@@ -104,7 +98,7 @@ NODE
 
 @test "managed tilth MCPs use the canonical search surface in edit mode" {
     local expected='["--mcp","--edit"]'
-    local entry path query actual rendered profile
+    local entry path query actual rendered
 
     for entry in \
         "$DOTFILES_DIR/chezmoi/.chezmoidata/claude.yaml:.claude.mcps.tilth.args" \
@@ -119,15 +113,6 @@ NODE
         }
     done
 
-
-    path="$DOTFILES_DIR/chezmoi/private_dot_copilot/mcp-config.json.tmpl"
-    rendered=$(chezmoi execute-template < "$path")
-    actual=$(jq -c '.mcpServers.tilth.args' <<< "$rendered")
-    [[ "$actual" == "$expected" ]] || {
-        echo "$path: expected $expected, got $actual" >&2
-        return 1
-    }
-
     path="$DOTFILES_DIR/chezmoi/dot_config/zed/settings.json.tmpl"
     rendered=$(chezmoi execute-template < "$path")
     actual=$(sed '/^[[:space:]]*\/\//d' <<< "$rendered" | jq -c '.context_servers.tilth.args')
@@ -135,14 +120,6 @@ NODE
         echo "$path: expected $expected, got $actual" >&2
         return 1
     }
-
-    for profile in "$DOTFILES_DIR"/profiles/{codex-code,codex-plan,fe,oss-docs,plugin,review,skills-doctor,spec,tui}/profile.yaml; do
-        actual=$(yq -I=0 -o=json '.mcps[] | select(.name == "tilth") | .args' "$profile")
-        [[ "$actual" == "$expected" ]] || {
-            echo "$profile: expected $expected, got $actual" >&2
-            return 1
-        }
-    done
 }
 
 @test "codex registry declares no env block (secrets stay out of config.toml)" {
@@ -224,7 +201,7 @@ NODE
 
     run yq -r '.plugins.hallouminate.harnesses | sort | join(",")' "$registry"
     [[ $status -eq 0 ]]
-    [[ "$output" == "claude,codex,copilot" ]]
+    [[ "$output" == "claude,codex" ]]
     [[ "$(yq -r '.plugins.hallouminate.native' "$registry")" == "true" ]]
 }
 
@@ -239,36 +216,19 @@ NODE
     [[ -z "$bad" ]]
 }
 
-# ── skill-* aliases (unified live deploy) ────────────────────────────────────
-# The registry stays the EDIT surface (skill-edit); deploy is unified through
-# `dots sync` (chezmoi-authoritative source assembly). The redundant
-# per-registry *-sync mnemonics — and later base-sync itself — were retired.
-# Locking the bodies guards a silent de-sync where a rename would only surface
-# at every dev's runtime.
+# Deploy registry changes through `dots sync`.
 
 @test "skill-edit opens the external skills registry (the edit surface)" {
     local aliases_file="$DOTFILES_DIR/zsh/aliases.zsh"
     grep -qE "^alias skill-edit='\\\$\\{EDITOR:-vim\\} \\\$DOTFILES_DIR/skills/_registry\\.yaml'" "$aliases_file"
-}
-
-@test "skill-* alias targets resolve to real artifacts (ap shim + registry)" {
-    [[ -x "$DOTFILES_DIR/agent-profile/ap" ]]
     [[ -f "$DOTFILES_DIR/skills/_registry.yaml" ]]
 }
 
-@test "base-sync is retired from zsh/claude.zsh (chezmoi owns claude deploys)" {
-    local claude_file="$DOTFILES_DIR/zsh/claude.zsh"
-    # No function or alias may resurrect the ap live-install entry point.
-    if grep -qE '^base-sync\(\)|alias base-sync=' "$claude_file"; then
-        echo "base-sync still defined in zsh/claude.zsh" >&2
-        return 1
-    fi
-    # mcp-edit now points at the claude registry.
-    grep -qF 'chezmoi/.chezmoidata/claude.yaml' "$claude_file"
+@test "mcp-edit opens the Claude registry" {
+    grep -Fxq "alias mcp-edit='\${EDITOR:-vim} \$DOTFILES_DIR/chezmoi/.chezmoidata/claude.yaml'" "$DOTFILES_DIR/zsh/claude.zsh"
 }
 
-@test "the redundant *-sync mnemonics are retired" {
-    # Guard against them silently returning as bare-cwd-install footholds.
+@test "registry aliases leave deployment to dots sync" {
     ! grep -qE "^alias (mcp|hook|agent)-sync=" "$DOTFILES_DIR/zsh/claude.zsh"
     ! grep -qE "^alias skill-sync=" "$DOTFILES_DIR/zsh/aliases.zsh"
 }

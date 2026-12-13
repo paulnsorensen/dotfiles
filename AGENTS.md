@@ -8,7 +8,7 @@ Write mostly in Simplified Technical English (ASD-STE100): short sentences, one 
 
 ## Ground first
 
-This is a router, not the full reference. Before changing agent config, harness wiring, `ap`, registries, chezmoi, sync, or local-LLM plumbing, query `repo:dotfiles:wiki` with `ground`, `read_markdown`, or `list_tree`.
+This is a router, not the full reference. Before changing agent config, harness wiring, registries, chezmoi, sync, or local-LLM plumbing, query `repo:dotfiles:wiki` with `ground`, `read_markdown`, or `list_tree`.
 
 When work establishes a durable decision or gotcha, record its *why* with `add_markdown`; direct wiki edits require `hallouminate index`.
 
@@ -18,7 +18,6 @@ When work establishes a durable decision or gotcha, record its *why* with `add_m
 |---|---|
 | Registries, MCPs, hooks, agents, skills, system prompt | [[architecture/agents-dir]] |
 | Plugins across harnesses | [[architecture/cross-harness-plugins]] |
-| `ap` profiles, renderers, install/launch | [[architecture/agent-profile]] |
 | MCP credential isolation | [[architecture/agent-secret-isolation-001]] |
 | Config drift and settings repair | [[architecture/config-drift]] |
 | Codex-authoritative chezmoi regime | [[architecture/chezmoi-authoritative-codex]] |
@@ -30,7 +29,7 @@ When work establishes a durable decision or gotcha, record its *why* with `add_m
 | T3 Code launch args, permission mode, connectors | [[architecture/t3-code-launch]] |
 | T3 server settings, favorites, memory protection | [[architecture/t3-server-settings]] |
 
-**Layout:** `bin/` (live CLI), `agents/` (registries and definitions), `agent-profile/` (`ap`), `profiles/`, harness directories, `skills/`, `harness-climb/` (frozen gate files), `.agents/skills/` (repo-local skills), `chezmoi/`, `packages/`, `zsh/`, `tests/`, and `.hallouminate/wiki/`.
+**Layout:** `bin/` (live CLI), `agents/` (registries and definitions), harness directories, `skills/`, `harness-climb/` (frozen gate files), `.agents/skills/` (repo-local skills), `chezmoi/`, `packages/`, `zsh/`, `tests/`, and `.hallouminate/wiki/`.
 
 ## Source of truth
 
@@ -46,7 +45,7 @@ Never edit a rendered target. Edit the source, then deploy.
 | Claude-native plugin | `claude/plugins/registry.yaml` | `dots sync` |
 | Codex MCP, config scalar, or agent selection | `chezmoi/.chezmoidata/codex.yaml` | `dots sync` |
 | T3 Code Claude launch args or T3-only Claude settings | `chezmoi/.chezmoidata/t3.yaml` / `chezmoi/dot_t3/private_userdata/claude-settings.json` | `dots sync`, then restart T3 |
-| Package / profile / OMP, Pi, OpenCode, or Agy config | `packages/packages.yaml` / `profiles/<name>/profile.yaml` / `chezmoi/.chezmoidata/{omp,pi,opencode,agy}.yaml` | relevant `dots` command |
+| Package / OMP, Pi, OpenCode, or Agy config | `packages/packages.yaml` / `chezmoi/.chezmoidata/{omp,pi,opencode,agy}.yaml` | relevant `dots` command |
 | Secret (API key, token) | the vault — never `.env`. Key names: `secrets/secrets.env.tmpl` | run `bin/vault-provision` as the operator |
 | Repo-local skill (this repo only) | `.agents/skills/<name>/` + `.claude/skills/<name>` symlink | none — reads directly, no `dots sync` |
 
@@ -69,9 +68,9 @@ Keep each managed T3 Code favorite on the latest available model in its family. 
 
 ## Commands
 
-`dots sync`, `dots test`, `dots doctor`, `dots claude diff`, `dots profile list|describe|launch`
+`dots sync`, `dots test`, `dots doctor`, `dots claude diff`
 
-`mcp-edit`, `hook-edit`, `agent-edit`, `skill-edit`, `plugin-edit`; `cc`, `ccc`, `ccr`, `ccp <name>`; `ccw`; `wt`, `wt-git`, `wt-find`, `wt-sweep`, `wt-rm`, `wt-check` (former `ccw-*` names still work).
+`mcp-edit`, `hook-edit`, `agent-edit`, `skill-edit`, `plugin-edit`; `cc`, `ccc`, `ccr`; `ccw`; `wt`, `wt-git`, `wt-find`, `wt-sweep`, `wt-rm`, `wt-check` (former `ccw-*` names still work).
 
 ## Repo-specific gotchas
 

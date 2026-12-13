@@ -261,7 +261,7 @@ The allocation is for the effective stack, not individual files. Splitting prose
 
 The complete research report is retained in the durable cheese corpus.[^10]
 
-[^1]: `agents/instruction-budgets.toml:1-176`, `tests/helpers/agent_instruction_budget.py:14-125`, `tests/agent-instruction-budget.bats:14-38`, `agent-profile/pyproject.toml:18-22`
+[^1]: `agents/instruction-budgets.toml`, `bin/agent-instruction-budget`, `tests/helpers/agent_instruction_budget.py` and its `.lock`, `tests/agent-instruction-budget.bats`.
 [^4]: Anthropic, “How Claude remembers your project.” <https://code.claude.com/docs/en/memory> (fetched 2026-07-28).
 [^5]: OpenAI, “Custom instructions with AGENTS.md.” <https://learn.chatgpt.com/docs/agent-configuration/agents-md> (fetched 2026-07-28).
 [^6]: OpenAI Codex source: `codex-rs/core/src/agents_md.rs` and `codex-rs/config/src/config_toml.rs`, <https://github.com/openai/codex> (fetched 2026-07-28).

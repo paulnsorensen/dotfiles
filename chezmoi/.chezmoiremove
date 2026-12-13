@@ -25,14 +25,18 @@ local-llm/configs/lean.json
 
 # Retired native harnesses. Remove their configuration and runtime state;
 # package binaries are removed by packages/sync.sh. OpenCode returned as a
-# native chezmoi harness (dot_config/opencode/); only the old `ap` profile
-# tree and the curl-installer directory stay retired.
+# native chezmoi harness. Only its curl-installer directory stays retired.
 .opencode
-.config/opencode-profiles
 .config/crush
 .local/share/crush
 .local/state/crush
 .cache/crush
+
+# Copilot is retired, but its deployed targets are not listed here on purpose.
+# ~/.copilot/hooks/ holds the git and sensitive-file guards, and a listing would
+# remove them from a machine that still runs Copilot. ~/.copilot/mcp-config.json
+# can hold personal servers. Remove these targets by hand; the wiki page
+# harnesses/index names each one.
 
 # Retired 2026-09-29: the milknado-fleet workflow and its worker MCP file. The
 # ~/.claude/workflows copies leave through exact_workflows; this target does not.

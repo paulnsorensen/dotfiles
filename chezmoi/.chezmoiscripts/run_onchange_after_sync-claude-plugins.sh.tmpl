@@ -55,7 +55,7 @@ repo_root=$(cd "$SOURCE_DIR/.." && pwd)
 desired_json=$(
     yq -o=json '.plugins' "$REG_FILE" \
         | jq -r '
-            ["claude","codex","copilot"] as $drivable
+            ["claude","codex"] as $drivable
             | to_entries[] | .key as $key | .value as $v
             | ( if ($v.native == true)
                     then (($v.harnesses // []) - (($v.harnesses // []) - $drivable))

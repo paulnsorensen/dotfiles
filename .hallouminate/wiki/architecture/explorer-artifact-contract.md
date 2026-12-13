@@ -25,7 +25,7 @@ The rejected alternative removes every write tool from Explorer.
 The user accepts optional evidence artifacts, so explicit caller constraints preserve more useful behavior.
 Do not report cross-repository alignment as complete before the resolver change lands.
 
-[^1]: Dotfiles `agent-profile/agent_profile/shared.py:57-108` and `agent-profile/agent_profile/renderers/codex.py:140-152`.
+[^1]: `.sync-lib.sh:_cz_render_codex_agent`; `tests/sync-codex-sources.bats`.
 [^2]: Easy-cheese `skills/cheese/references/agent-resolution.md:11-20,61`; read-only callers include `skills/mold/references/context-budget.md:7` and `skills/culture/SKILL.md:30`.
 
 [^3]: <https://github.com/paulnsorensen/easy-cheese/pull/627>; publication commit `e2310a7a2444fa7ad23c55badedbfbdd8ad06049`.

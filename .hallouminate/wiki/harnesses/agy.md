@@ -1,7 +1,6 @@
 # Antigravity CLI (`agy`)
 
 Antigravity CLI (`agy`) is a native chezmoi harness sibling, like Pi and OpenCode.
-It is not an `ap` render target.
 Chezmoi owns its global settings, MCP config, shared-skill discovery, and global instructions.
 `agy` owns authentication, conversations, brain artifacts, caches, and runtime UI keys.
 

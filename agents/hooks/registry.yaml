@@ -62,8 +62,7 @@ hooks:
   # Both harnesses share the identical PreToolUse deny schema
   # (hookSpecificOutput.permissionDecision: "deny") and route shell through
   # `tool_input.command` — one script serves both (verified against
-  # developers.openai.com/codex/hooks). Copilot uses a native hook
-  # integration in chezmoi/private_dot_copilot/hooks.
+  # developers.openai.com/codex/hooks).
   git-guard:
     event: PreToolUse
     script: agents/hooks/git-guard.sh

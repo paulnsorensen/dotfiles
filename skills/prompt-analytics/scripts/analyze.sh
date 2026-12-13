@@ -3,7 +3,7 @@
 # Domains: prompt-analysis routing-accuracy knowledge-gaps
 # Target: prompt-analysis / knowledge-gaps take a keyword ('%' = everything);
 #         routing-accuracy takes a skill name (e.g. cheese).
-# Harness: all (default) | claude | codex | omp | cursor | copilot
+# Harness: all (default) | claude | codex | omp | cursor
 # SESSIONS_DB selects an existing package-compatible database without refresh.
 set -euo pipefail
 

@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
 # PermissionRequest / PermissionDenied hook: append the event to
 # events.jsonl for observability. The logic lives in the sibling Node module
-# (lib/permission-log.js); this bridge exists so the entry deploys as a `.sh`
-# that runs correctly whether invoked directly via shebang (the `ap`
-# plugin-tree path) or as `bash <path>` (the legacy sync path) — a `.js`
-# script entry would break under the latter.
-#
-# Self-locating (same rationale as tool-reroute.sh): anchor to the deployed
-# path so the same file works under ~/.claude's plugin tree.
+# (lib/permission-log.js). Resolve it relative to the deployed script so
+# both direct invocation and `bash <path>` find the same module.
 #
 # Fail-open: a missing logic file or absent node must never block a
 # permission decision — the hook only observes, it must not become a
@@ -16,7 +11,7 @@
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HARNESS_ROOT="$(dirname "$SCRIPT_DIR")"  # ~/.claude/plugins/local/<p>
+HARNESS_ROOT="$(dirname "$SCRIPT_DIR")"
 LOGIC="$HARNESS_ROOT/lib/permission-log.js"
 
 [[ -f "$LOGIC" ]] || exit 0

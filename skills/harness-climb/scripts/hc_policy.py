@@ -16,8 +16,7 @@ import hc_rust
 _CLASSES: dict[str, tuple[re.Pattern[str], ...]] = {
     "global-doc": (
         re.compile(r"^(AGENTS|CLAUDE)\.md$"),
-        re.compile(r"^(agents|agent-profile)/AGENTS\.md$"),
-        re.compile(r"^profiles/[^/]+/(AGENTS|CLAUDE)\.md$"),
+        re.compile(r"^agents/AGENTS\.md$"),
     ),
     "preamble": (re.compile(r"^agents/preamble\.md$"),),
     "agent-def": (

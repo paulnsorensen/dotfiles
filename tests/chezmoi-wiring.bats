@@ -2,7 +2,7 @@
 # Tests for chezmoi/.sync — first-time wiring, idempotence, the
 # run_onchange installer script that copies dotfiles-owned skills into
 # ~/.claude/skills via chezmoi/lib/install-local.sh, and the templated
-# dotfiles (gitconfig, copilot/mcp-config.json, .chezmoi.toml.tmpl prompts).
+# dotfiles (gitconfig, .chezmoi.toml.tmpl prompts).
 
 load test_helper
 
@@ -13,16 +13,8 @@ setup() {
     export SYNC_LIB="$REAL_DOTFILES_DIR/.sync-lib.sh"
     # shellcheck source=../.sync-lib.sh
     source "$SYNC_LIB"
-    # The ap live-install path (install-base-profile) and the claude asset
-    # installer were retired (spec: chezmoi-authoritative-claude): ~/.claude
-    # deploys via dot_claude/exact_* + modify_settings.json, and user-scope
-    # MCPs reconcile via this run_onchange template.
+    # User-scope MCPs reconcile through this template.
     export MCP_TMPL="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-mcps.sh.tmpl"
-    # make_isolated_chezmoi_source symlinks the real agent-profile into the
-    # sandbox, and uv does not resolve that symlink. Without this pin, the
-    # install-agent-profile run_onchange script creates the real checkout's
-    # agent-profile/.venv with entry points that name the sandbox.
-    export UV_PROJECT_ENVIRONMENT="$TEST_HOME/agent-profile-venv"
 }
 
 teardown() { teardown_test_env; }
@@ -85,7 +77,7 @@ make_isolated_chezmoi_source() {
     local sibling
     # bin/ carries lib/npm-nightly.sh, which the two nightly run_after
     # installers source through $SOURCE_DIR/..
-    for sibling in agent-profile agents bin claude; do
+    for sibling in agents bin claude; do
         ln -s "$REAL_DOTFILES_DIR/$sibling" "$root/$sibling"
     done
     ln -s "$REAL_DOTFILES_DIR/.sync-lib.sh" "$root/.sync-lib.sh"
@@ -243,15 +235,6 @@ EOF
     assert_success
     [[ -L "$HOME/.gitconfig" ]]
     [[ "$(readlink "$HOME/.gitconfig")" == "$outside_target" ]]
-}
-
-@test "chezmoi preflight migrates ~/.copilot/mcp-config.json legacy symlink too" {
-    mkdir -p "$HOME/.copilot"
-    ln -s "$REAL_DOTFILES_DIR/nonexistent-mcp.json" "$HOME/.copilot/mcp-config.json"
-
-    run migrate_legacy_chezmoi_symlinks "$REAL_DOTFILES_DIR"
-    assert_success
-    [[ ! -e "$HOME/.copilot/mcp-config.json" ]]
 }
 
 # ── claude source assembly (pre-apply) ────────────────────────────────
@@ -693,21 +676,6 @@ YAML
     assert_file_exists "$REAL_DOTFILES_DIR/chezmoi/.chezmoiroot"
 }
 
-@test "retired ap-era installers are gone from the source tree" {
-    local stale
-    for stale in \
-        "chezmoi/.chezmoiscripts/run_onchange_after_install-base-profile.sh.tmpl" \
-        "chezmoi/.chezmoiscripts/run_onchange_after_install-claude-assets.sh.tmpl" \
-        "chezmoi/lib/install-base-profile.sh" \
-        "chezmoi/lib/install-claude-assets.sh" \
-        "chezmoi/lib/agent-profile-sync.sh"; do
-        if [[ -e "$REAL_DOTFILES_DIR/$stale" ]]; then
-            echo "retired file still present: $stale" >&2
-            return 1
-        fi
-    done
-}
-
 @test "claude registry exists and carries every managed section" {
     local reg="$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/claude.yaml"
     assert_file_exists "$reg"
@@ -917,13 +885,7 @@ sources:
       - fake-skill
 YAML
 
-    # Force a non-empty harness list so the script doesn't early-exit at the
-    # SKILL_HARNESSES-empty branch. Use a valid agent ID so the allowlist
-    # guard (mirrors agent_profile/fetch.py's SKILL_AGENT) passes — the test
-    # is asserting *npx failure propagation*, not allowlist behavior. On dev
-    # machines the real .env's SKILL_HARNESSES overrides this; harmless,
-    # since every fake-npx invocation fails regardless of which IDs are in
-    # the loop.
+    # Choose a supported agent ID to exercise npx failure propagation.
     export SKILL_HARNESSES="claude-code"
 
     run "$REAL_DOTFILES_DIR/chezmoi/lib/install-external.sh" "$registry"
@@ -938,7 +900,6 @@ YAML
 @test "chezmoi source dir contains the expected templates" {
     assert_file_exists "$REAL_DOTFILES_DIR/chezmoi/.chezmoi.toml.tmpl"
     assert_file_exists "$REAL_DOTFILES_DIR/chezmoi/private_dot_gitconfig.tmpl"
-    assert_file_exists "$REAL_DOTFILES_DIR/chezmoi/private_dot_copilot/mcp-config.json.tmpl"
     assert_file_exists "$REAL_DOTFILES_DIR/chezmoi/.gitattributes"
     assert_file_exists "$REAL_DOTFILES_DIR/chezmoi/dot_zprofile"
 }
@@ -1010,71 +971,6 @@ YAML
     done
 }
 
-@test "copilot template emits fixed secret proxies with no retired credentials" {
-    local tmpl="$REAL_DOTFILES_DIR/chezmoi/private_dot_copilot/mcp-config.json.tmpl"
-    local rendered
-    rendered="$(CONTEXT7_API_KEY=ctx7-real-secret TAVILY_API_KEY=tav-real-secret \
-        TODOIST_API_KEY=todo-real-secret SERPER_API_KEY=serper-real-secret \
-        GH_TOKEN=gh-real-secret GITHUB_PERSONAL_ACCESS_TOKEN=pat-real-secret \
-        GITHUB_APP_PRIVATE_KEY=github-app-real-secret \
-        chezmoi --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$tmpl")"
-    jq -e . <<<"$rendered" >/dev/null
-    for consumer in context7 tavily; do
-        jq -e ".mcpServers.$consumer.command == \"/usr/local/libexec/dotfiles/agent-secret-proxy\"" <<<"$rendered"
-        jq -e ".mcpServers.$consumer.args == [\"--socket\", \"/var/run/dotfiles-agent-secrets/$consumer.sock\"]" <<<"$rendered"
-        jq -e "(.mcpServers.$consumer | has(\"env\") | not)" <<<"$rendered"
-        jq -e "(.mcpServers.$consumer | has(\"envFile\") | not)" <<<"$rendered"
-    done
-    local retired
-    for retired in \
-        CONTEXT7_API_KEY TAVILY_API_KEY TODOIST_API_KEY GITHUB_APP_PRIVATE_KEY \
-        SERPER_API_KEY GH_TOKEN GITHUB_PERSONAL_ACCESS_TOKEN; do
-        if grep -qF "$retired" <<<"$rendered"; then
-            echo "retired secret name remains in Copilot config: $retired" >&2
-            return 1
-        fi
-    done
-    local value
-    for value in \
-        ctx7-real-secret tav-real-secret todo-real-secret github-app-real-secret \
-        serper-real-secret gh-real-secret pat-real-secret; do
-        if grep -qF "$value" <<<"$rendered"; then
-            echo "secret value leaked into Copilot config: $value" >&2
-            return 1
-        fi
-    done
-}
-
-
-
-@test "copilot sensitive-file-guard source files exist" {
-    assert_file_exists "$REAL_DOTFILES_DIR/chezmoi/private_dot_copilot/hooks/executable_sensitive-file-guard.sh"
-    assert_file_exists "$REAL_DOTFILES_DIR/chezmoi/private_dot_copilot/hooks/sensitive-file-guard.json.tmpl"
-    assert_file_exists "$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts/run_onchange_after_install-copilot-guard.sh.tmpl"
-}
-
-@test "copilot hook config renders a preToolUse matcher and the deployed adapter path" {
-    local tmpl="$REAL_DOTFILES_DIR/chezmoi/private_dot_copilot/hooks/sensitive-file-guard.json.tmpl"
-    local rendered
-    rendered="$(chezmoi --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$tmpl")"
-    # Valid JSON with the documented shape.
-    jq -e '.version == 1 and (.hooks.preToolUse | length) == 1' <<<"$rendered"
-    # Matcher covers Copilot's shell + file tools (anchored regex on toolName).
-    [[ "$(jq -r '.hooks.preToolUse[0].matcher' <<<"$rendered")" == "bash|powershell|view|edit|create" ]]
-    # bash key points at the deployed adapter under ~/.copilot/hooks/.
-    [[ "$(jq -r '.hooks.preToolUse[0].bash' <<<"$rendered")" == */.copilot/hooks/sensitive-file-guard.sh ]]
-}
-
-@test "copilot guard installer copies the single-sourced shared logic" {
-    local tmpl="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts/run_onchange_after_install-copilot-guard.sh.tmpl"
-    local rendered
-    rendered="$(chezmoi --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$tmpl")"
-    # Reuses the shared detection module, not a duplicate.
-    grep -q 'agents/lib/sensitive-file-guard.js' <<<"$rendered"
-    grep -q '.copilot/hooks/lib/sensitive-file-guard.js' <<<"$rendered"
-    grep -q 'install-shared-assets.sh' <<<"$rendered"
-}
-
 @test ".gitattributes pins LF line endings inside chezmoi source" {
     grep -qE '\* +text +eol=lf' "$REAL_DOTFILES_DIR/chezmoi/.gitattributes"
 }
@@ -1083,9 +979,8 @@ YAML
     grep -qE '^\.gitattributes$' "$REAL_DOTFILES_DIR/chezmoi/.chezmoiignore"
 }
 
-@test "old repo-root gitconfig and .copilot/ source files are gone" {
+@test "old repo-root gitconfig is gone" {
     [[ ! -e "$REAL_DOTFILES_DIR/gitconfig" ]]
-    [[ ! -e "$REAL_DOTFILES_DIR/.copilot" ]]
 }
 
 # ── chezmoi/.sync first-run logic ──────────────────────────────────────
@@ -1418,9 +1313,7 @@ EOF
     chmod +x "$npm_bin/npm"
     PATH="$npm_bin:$PATH"
 
-    # The Copilot template is proxy-backed and needs no credential environment.
-    # Bootstrap the chezmoi data needed by the other templates before .sync.
-    # The generated MCP config remains valid with all retired credentials unset.
+    # Bootstrap the chezmoi data needed by the templates before .sync.
 
     mkdir -p "$HOME/.config/chezmoi"
     cat > "$HOME/.config/chezmoi/chezmoi.toml" <<TOML
@@ -1439,20 +1332,6 @@ TOML
 
     run chezmoi apply --force
     assert_success
-
-    # The install-agent-profile run_onchange script reaches agent-profile
-    # through the sandbox symlink. Its uv environment must stay in the sandbox.
-    # An environment in the real checkout names the sandbox in its entry
-    # points, and those entry points dangle after teardown.
-    if command -v uv >/dev/null 2>&1; then
-        local real_venv="$REAL_DOTFILES_DIR/agent-profile/.venv" leaked=""
-        if [[ -d "$real_venv" ]]; then
-            leaked=$(grep -rIlF -- "$TEST_HOME/" "$real_venv" || true)
-        fi
-        [[ -z "$leaked" ]] \
-            || { printf 'sandboxed apply wrote into the real checkout:\n%s\n' "$leaked" >&2; return 1; }
-        assert_file_exists "$UV_PROJECT_ENVIRONMENT/pyvenv.cfg"
-    fi
 
     # The single production assembly populated every exact_ category before
     # apply, including vendored skills and rendered/attributed files.
@@ -1499,61 +1378,7 @@ TOML
         echo "employer hostname/address rendered into .gitconfig" >&2
         return 1
     fi
-
-    # Fixed proxy arguments are the only secret-bearing MCP configuration.
-    assert_file_exists "$HOME/.copilot/mcp-config.json"
-    for consumer in context7 tavily; do
-        jq -e ".mcpServers.$consumer.command == \"/usr/local/libexec/dotfiles/agent-secret-proxy\"" \
-            "$HOME/.copilot/mcp-config.json"
-        jq -e ".mcpServers.$consumer.args == [\"--socket\", \"/var/run/dotfiles-agent-secrets/$consumer.sock\"]" \
-            "$HOME/.copilot/mcp-config.json"
-        jq -e "(.mcpServers.$consumer | has(\"env\") | not)" \
-            "$HOME/.copilot/mcp-config.json"
-        jq -e "(.mcpServers.$consumer | has(\"envFile\") | not)" \
-            "$HOME/.copilot/mcp-config.json"
-    done
-    local retired
-    for retired in \
-        CONTEXT7_API_KEY TAVILY_API_KEY TODOIST_API_KEY GITHUB_APP_PRIVATE_KEY \
-        SERPER_API_KEY GH_TOKEN GITHUB_PERSONAL_ACCESS_TOKEN; do
-        if grep -qF "$retired" "$HOME/.copilot/mcp-config.json"; then
-            echo "retired secret name remains in rendered Copilot config: $retired" >&2
-            return 1
-        fi
-    done
 }
-
-@test "copilot template emits fixed proxies with all retired credentials unset" {
-    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
-
-    # Render in isolation: proxy-backed servers do not depend on any secret
-    # environment at apply time.
-    local tmpl="$REAL_DOTFILES_DIR/chezmoi/private_dot_copilot/mcp-config.json.tmpl"
-    local rendered
-    rendered="$(env -u CONTEXT7_API_KEY -u TAVILY_API_KEY \
-        -u TODOIST_API_KEY -u GITHUB_APP_PRIVATE_KEY -u SERPER_API_KEY \
-        -u GH_TOKEN -u GITHUB_PERSONAL_ACCESS_TOKEN \
-        chezmoi --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$tmpl")"
-    jq -e . <<<"$rendered" >/dev/null
-    for consumer in context7 tavily; do
-        jq -e ".mcpServers.$consumer.command == \"/usr/local/libexec/dotfiles/agent-secret-proxy\"" <<<"$rendered"
-        jq -e ".mcpServers.$consumer.args == [\"--socket\", \"/var/run/dotfiles-agent-secrets/$consumer.sock\"]" <<<"$rendered"
-        jq -e "(.mcpServers.$consumer | has(\"env\") | not)" <<<"$rendered"
-        jq -e "(.mcpServers.$consumer | has(\"envFile\") | not)" <<<"$rendered"
-    done
-    local retired
-    for retired in \
-        CONTEXT7_API_KEY TAVILY_API_KEY TODOIST_API_KEY GITHUB_APP_PRIVATE_KEY \
-        SERPER_API_KEY GH_TOKEN GITHUB_PERSONAL_ACCESS_TOKEN; do
-        if grep -qF "$retired" <<<"$rendered"; then
-            echo "retired secret name remains in Copilot template output: $retired" >&2
-            return 1
-        fi
-    done
-    [[ "$(jq -r '.mcpServers | length' <<<"$rendered")" -ge 4 ]]
-}
-
-
 
 # ── claude settings.json repo-authoritative via modify_ ────────────────────
 
@@ -1594,7 +1419,7 @@ TOML
     [[ -z "$has_session" ]]
 }
 
-@test "claude settings.json: authoritative source does NOT pre-bake ap-managed marketplace/plugin" {
+@test "claude settings.json: the seed omits registry-managed marketplaces and plugins" {
     # `local` marketplace + plugin enablement are owned by the claude registry
     # (claude.yaml enabledPlugins / extraKnownMarketplaces), rendered into the
     # live file by modify_settings.json. Pre-baking them in the seed would

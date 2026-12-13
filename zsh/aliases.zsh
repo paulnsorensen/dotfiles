@@ -71,7 +71,7 @@ alias c="code -r ."
 # Shell reload
 alias zrl="source ~/.zshrc"
 
-# Deploy dotfiles (symlinks, packages, chezmoi, base-profile render)
+# Deploy dotfiles (symlinks, packages, chezmoi)
 alias ds='dots sync'
 
 # Tmux reload

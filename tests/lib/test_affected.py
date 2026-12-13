@@ -238,7 +238,6 @@ class BuildPlanTest(FixtureRepo):
     def test_same_directory_source_selects_tests_of_the_sourcing_file(self) -> None:
         plan = self.plan("agents/hooks/lib.sh")
         self.assertEqual(plan["test"], {"tests/hooks.bats"})
-        self.assertIsNone(plan["test-python"])
         self.assertNotIn("test", self.plan("agents/other/lib.sh"))
 
     def test_python_import_selects_tests_of_the_importing_module(self) -> None:

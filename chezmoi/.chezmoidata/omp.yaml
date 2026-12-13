@@ -23,7 +23,7 @@
 # settings. Native OMP plugin discovery stays enabled; plugin-owned MCPs
 # therefore must NOT also be listed in dot_omp/private_agent/mcp.json, or OMP
 # exposes both `server` and `plugin:server` namespaces. `github` here is the
-# GitHub/Copilot discovery source; it is separate from the OMP `github.enabled`
+# GitHub discovery source; it is separate from the OMP `github.enabled`
 # integration flag below.
 #
 # Gotcha — array settings REPLACE, they don't merge across omp config layers.

@@ -1,5 +1,7 @@
 # Codex first-class review
 
+This review predates [[agent-profile|profile retirement]]. Its isolated launch and manifest findings are historical.
+
 Codex first-class work now has fixes for user-level hook command resolution, Codex hook-health diagnostics in `harness-doctor`, isolated Codex profile projection, and stale MCP tool-scope cleanup. The remaining known gap is live `PreToolUse` matcher-name verification before changing `agents/hooks/registry.yaml`.[^1]
 
 ## Findings and fixes

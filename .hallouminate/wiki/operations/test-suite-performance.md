@@ -43,7 +43,7 @@ Refresh the weights from all four JUnit artifacts of the same CI run. Run 489383
 
 ## CI gate coverage
 
-GitHub CI's `test` job is a 4-way shard matrix running `just test --shard N/4` (Bats); `just test-python` (agent-profile pytest) and `just smoke` (Node workflow tests) run in a separate `test-extras` job. The workflow-smoke test asserts those exact recipes so deleting one fails before merge.[^10] See "CI wait: sharding and the prek setup defect" below for the measurements behind that layout.
+GitHub CI runs Bats in a four-way `test-shard` matrix with `just test --shard N/4`. The `test-extras` job runs `just smoke` (Node workflow tests). The `test` job collects the results.[^10] See “CI wait: sharding and the prek setup defect” below for the measurements behind that layout.
 
 ## Implemented results (2026-07-25)
 
@@ -93,7 +93,7 @@ Caveat: the test host had severe ambient syspolicyd noise (~128,600 log lines in
 
 The July 2026 gate included `lint-fix`; that mutating layout is historical, not the current verification command.[^13]
 `just check` now selects affected read-only legs and dispatches them concurrently through GNU parallel.
-`just check --all` runs all seven legs; `lint-fix` remains an explicit, separate command.[^gate-20261013]
+`just check --all` runs all six legs; `lint-fix` remains an explicit, separate command.[^gate-20261013]
 `just lint` also runs its four independent read-only dependencies concurrently through `[parallel]`.
 This removes serial lint execution in CI without adding jobs or changing test-worker defaults.[^lint-20261013]
 
@@ -142,33 +142,11 @@ Look for other single tests that wrap a whole suite before you tune `--jobs`. `c
 
 [^16]: Local benchmark, 2026-10-21, macOS 15-core host: `./tests/run-tests.sh --timings DIR` JUnit report; `bats --jobs 15 --timing tests/harness-climb.bats`; interleaved `nice -n 10 just check-all` on revisions fc03b007 and fd2ebdcb.
 
-## Symlinked `agent-profile` and the uv environment (2026-11-29)
+## Historical uv environment leak (2026-11-29)
 
-`make_isolated_chezmoi_source` symlinks the real `agent-profile` directory into the sandbox of the chezmoi end-to-end test.
-The `install-agent-profile` run_onchange script then runs `uv sync --project` through that symlink.
-uv does not resolve the symlink.
-It created `.venv` in the real checkout, and the entry points and `direct_url.json` named the sandbox path.
-Teardown deleted the sandbox, so `just test-python` failed afterwards.
-The `pytest` entry point named a missing interpreter (exit 127), or a different `pytest` ran without the project dependencies (`ModuleNotFoundError: No module named 'tomlkit'`).
-The defect needed an absent or out-of-date real `.venv`, because `uv sync` changes nothing in a current environment.
-A fresh worktree always meets that condition.[^uv-env-20261129]
+The old chezmoi end-to-end test linked the bundled compiler into its sandbox. A cold `uv sync` wrote entry points into the real checkout that named the temporary sandbox. Removing the sandbox then broke the next pytest run. The compiler, its pytest suite, and the environment warm-up no longer run in dotfiles. Instruction-budget checks now use a separately locked script. Keep sandbox-specific environment paths out of any shared checkout.[^uv-env-20261129]
 
-**Fix.** `setup()` in `tests/chezmoi-wiring.bats` exports `UV_PROJECT_ENVIRONMENT="$TEST_HOME/agent-profile-venv"`.
-An absolute value puts the project environment outside the project directory.
-The end-to-end test asserts that the sandbox environment exists and that no file in the real `.venv` names the sandbox.
-
-**Accepted cost.** The end-to-end test now runs a cold `uv sync` on each run: about 7 seconds on a 24-core Linux host.
-`HOME` is the sandbox, so the uv cache is empty and uv builds `pyyaml` and `regex` from source.
-Before the fix, a current real `.venv` made that step a no-op.
-The reason matches the `git-hooks.bats` `PREK_HOME` decision: a reused ambient environment makes the test depend on machine state.
-
-Rules:
-
-- Do not move the pin into `setup_test_env`. `agent-instruction-budget.bats` and `sync-codex-sources.bats` run `uv run` against the real project environment.
-- Do not assert that the real `.venv` stays absent. Those files create it at the real path in parallel jobs. Assert on the sandbox path.
-- To repair a damaged environment, delete `agent-profile/.venv`. The next `uv run` creates it again.
-
-[^uv-env-20261129]: tests/chezmoi-wiring.bats, `setup()` and the `chezmoi apply deploys the assembled ~/.claude payload` test; chezmoi/.chezmoiscripts/run_onchange_after_install-agent-profile.sh.tmpl:13-25. Local probe, 2026-11-29, uv 0.13.10.
+[^uv-env-20261129]: Local probe, 2026-11-29, uv 0.13.10; `tests/chezmoi-wiring.bats`, `bin/agent-instruction-budget`, `tests/helpers/agent_instruction_budget.py.lock`.
 
 ## Benchmarking protocol
 
@@ -192,7 +170,7 @@ Use at least three warm runs and report the median. Bats supports `-T/--timing`;
 The refreshed shard table uses Ubuntu run 38008877100 and covers the 112 Bats files in the pre-merge checkout.
 It includes `hill-climb.bats` and the Python unittest wrappers present at revision `0cf54ea1`.[^weights-20261013]
 The shard table changes assignment, not coverage. New main-branch files use the median fallback.
-Retain the CPU-count Bats default and pytest `-n auto`; this change does not establish benefits from more workers.[^gate-20261013]
+Retain the CPU-count Bats default; this change does not establish benefits from more workers.[^gate-20261013]
 
 A failed baseline cannot establish a speed gain, even when the repaired gate passes.
 Historical CI runs include a soak check absent from the original baseline checkout.

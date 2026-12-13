@@ -1,6 +1,6 @@
 # OpenCode
 
-OpenCode (`anomalyco/opencode`, docs at [opencode.ai/docs](https://opencode.ai/docs/)) is a native chezmoi harness, like Pi. It is not an `ap` render target. Chezmoi owns its global configuration; OpenCode owns authentication and runtime state. The pinned release is OpenCode v2.
+OpenCode (`anomalyco/opencode`, docs at [opencode.ai/docs](https://opencode.ai/docs/)) is a native chezmoi harness, like Pi. Chezmoi owns its global configuration; OpenCode owns authentication and runtime state. The pinned release is OpenCode v2.
 
 ## History
 
@@ -97,7 +97,7 @@ Verified on 2026-10-18 with `/api/config` and two live `opencode run --standalon
 
 OpenCode uses the existing shared role bodies from `agents/registry.yaml`.[^shared-agents]
 
-**Why native composition:** `ap` does not accept OpenCode harness membership. Per-harness model metadata does not change other renderers.[^shared-agents]
+**Why native composition:** Per-harness model metadata stays local to OpenCode.[^shared-agents]
 
 The root and six Sol specialists use `gpt-6.1-sol`. Narrow roles retain Luna. Review, judgment, and advice retain Astra.[^native-agents]
 
@@ -125,7 +125,7 @@ The `wheypoint-idle.js` plugin is gone since PR #1267. `.chezmoiremove` deletes 
 ## Gaps
 
 - v2 has no `doom_loop` guard. The v1 prompt for repeated identical tool calls is gone, and `build`, `plan`, `general`, and `explore` set no `steps`, so v2 does not bound their turns.[^doom-loop] The operator chose to keep this unbounded.
-- Claude Pro/Max subscriptions do not work in third-party harnesses. Use ChatGPT, Copilot, API keys, or OpenCode Zen.
+- Claude Pro/Max subscriptions do not work in third-party harnesses. Use ChatGPT, API keys, or OpenCode Zen.
 - Live inference requires operator authentication. Sync never reads or copies authentication.
 
 [^doom-loop]: OpenCode v2.0.26, services/www/src/docs/content/permissions.mdx:136; packages/core/src/session/runner/llm.ts:223

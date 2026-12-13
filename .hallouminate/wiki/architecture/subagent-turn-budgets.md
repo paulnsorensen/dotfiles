@@ -70,9 +70,7 @@ harness. The historical data below explains the old caps.
   `~/.local/share/cheese/briesearch/research/context-dumb-zone-compact-window/context-dumb-zone-compact-window.md`
   records the long-context benchmarks behind the 120K choice.
 
-See [[agents-dir]] for the registry mechanics, [[agent-profile]] for the renderer
-that emits the field, and [[agent-vs-skill-tiering]] for why each agent earns its
-own context window in the first place.
+See [[agents-dir]] for the registry and [[agent-vs-skill-tiering]] for why each agent gets its own context window.
 
 ## How the data was measured
 
@@ -133,9 +131,7 @@ dumb zone. Quality-at-large-context is the orchestrator's problem (taste-test ga
 ## Shipped caps (PR #344) and the gap to the data
 
 `coder: 100`; all 14 other rendered agents: `50`. Claude honors the `maxTurns`
-frontmatter emitted by `claude_agent_frontmatter()`; Cursor (removed 2026-12-11) read the shared
-file but ignored that field, while Codex and Copilot render their own agent
-frontmatter.
+frontmatter emitted by `claude_agent_frontmatter()`. Codex renders its own agent files.
 
 These are a deliberate **flat, conservative tightening**, not the raw p95s — for
 several agents the cap sits *below* the measured p95 (e.g. `coder` p95 183 vs cap

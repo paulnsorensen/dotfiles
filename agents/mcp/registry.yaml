@@ -1,18 +1,19 @@
-# MCP servers for the ap base profile (profiles/base/profile.yaml).
+# MCP server registry. `claude/worktree-settings.sh` reads this file to
+# generate worktree permissions. No installer reads this file.
 # For global servers, edit chezmoi/.chezmoidata/claude.yaml or codex.yaml
-# and run `dots sync`. Those registries are independent of this profile.
+# and run `dots sync`.
 #
-# Per-entry fields:
-#   command      — stdio launcher (required)
-#   args         — array of arg strings. ap renders Go templates in args and
-#                  env with `chezmoi execute-template`. $h is the active harness.
-#                  A separate pass resolves ${VAR} references in env.
-#   env          — env vars; values can reference shell vars via "${VAR}"
-#   scope        — claude-only: user | project | local (default user)
-#   harnesses    — list of harness names; default: [claude, codex, copilot]
-#   gate_unless  — Claude only: omit when the named environment variable is "true"
-#   optional     — skip the server if a referenced ${VAR} is unset instead
-#                  of failing the profile render.
+# Fields that the reader uses:
+#   <name>       — the entry key. An entry gives the permission `mcp__<name>__*`.
+#   harnesses    — list of harness names; default: [claude, codex]. An entry
+#                  without `claude` gives no worktree permission.
+#
+# No installer reads the other fields. They record how the global registries
+# launch each server. A change here does not change a launched server. Tests
+# keep `tilth.args` and the secret-proxy launchers equal to those registries.
+#   command      — stdio launcher
+#   args         — array of argument strings
+#   scope        — claude-only: user | project | local
 #   description  — human-readable purpose
 #   alwaysLoad   — claude-only: true loads the tool schemas up front instead
 #                  of behind ToolSearch
@@ -20,24 +21,13 @@
 #                  tool list instead of behind tool_search
 
 mcps:
-  #
-  # shadcn lives in the FE profile only — see profiles/fe/profile.yaml.
-  # Installing user-scope loads its tool schemas in every session even though
-  # shadcn is only useful for FE work.
-
   tilth:
     command: tilth
     args: ["--mcp", "--edit"]
     scope: user
     description: AST-aware code search/read/edit (Tree-sitter); backs cheez-* skills when cheese-flow is unavailable.
-    gate_unless: CHEESE_FLOW
     alwaysLoad: true
     omit_tools_from: ["deferred"]
-
-  # hallouminate (per-repo markdown wiki) migrated to agents/plugins/registry.yaml
-  # as a cross-harness plugin — it bundles the MCP + 6 wiki skills. The plugin
-  # decomposition now provides the `hallouminate` MCP; keeping a duplicate here
-  # would trip the plugin-MCP-name collision guard in _expand_plugins.
 
   context7:
     command: agent-secret-proxy
@@ -56,10 +46,7 @@ mcps:
     args: ["--socket", "/var/run/dotfiles-agent-secrets/todoist.sock"]
     scope: user
     # Scoped out of every harness: todoist's ~45 tools ≈ 38k tokens are
-    # eager-loaded into every request by Codex and Copilot. Claude
-    # alone defers via ToolSearch. It is irrelevant to coding; the `todo`
-    # profile defines todoist inline, so productivity sessions still get it.
-    # Empty list (not absent) renders into nothing — base.py:item_harnesses only
-    # falls back to the default set when `harnesses` is missing.
+    # eager-loaded into every request by Codex. Claude defers via ToolSearch.
+    # Keep it out of default coding sessions.
     harnesses: []
     description: Official Todoist MCP (Doist-maintained) — invoke only when explicitly requested

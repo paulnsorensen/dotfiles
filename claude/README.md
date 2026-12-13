@@ -12,17 +12,17 @@ dots sync
 
 Nothing here is symlinked into `~/.claude/` anymore — a directory symlink let Claude's runtime writes leak back into the repo. Deployment now:
 
-- `commands/`, `hooks/`, `reference/`, `workflows/` → **one-way copies** via `chezmoi/lib/install-claude-assets.sh` (manifest-tracked; edits need a `dots sync` to go live).
-- `agents/`, MCP servers, `skills/` → rendered/copied from the repo-root `agents/` registries by the `ap` tool + chezmoi (shared with Codex et al.).
+- `commands/`, `hooks/`, `reference/`, `workflows/`, `agents/`, and `skills/` → assembled by `dots sync` and copied by chezmoi.
+- User-scope MCP servers → reconciled from `chezmoi/.chezmoidata/claude.yaml` by the Claude CLI.
 - `claude/agents/` → Claude-only shadows of the built-in `Explore`, `Plan`, and `general-purpose` agents. A user agent with a built-in's name overrides the built-in, so these files give the built-ins the registry's `autoCompactWindow`. `dots sync` copies them next to the rendered registry agents and fails if a name collides.
-- `settings.json` → seeded once by chezmoi, then jq-merged by `ap install global`.
+- `settings.json` → managed by `chezmoi/dot_claude/modify_settings.json`.
 
 ## Directory Structure
 
 ```
 claude/
 ├── agents/           # Shadows of built-in agents (Explore, Plan, general-purpose)
-├── commands/         # Slash commands (/scaffold, /setup-perms, etc.)
+├── commands/         # Slash commands
 ├── hooks/            # Pre-tool enforcement hooks + lifecycle hooks
 ├── lib/              # Shared sync helpers (sync-common.sh)
 ├── plugins/          # Plugin registry and sync script
@@ -35,7 +35,7 @@ claude/
 └── README.md         # This file
 ```
 
-> The shared global agent instructions live at `agents/AGENTS.md` (repo root) and are copied to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` by chezmoi.
+> The shared agent instructions live at `agents/AGENTS.md`. Chezmoi copies them to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`.
 
 ---
 
@@ -56,7 +56,6 @@ Retired commands superseded by the easy-cheese kit live in `archive/`
 
 | Command | Description |
 |---------|-------------|
-| `/setup-perms` | Scaffold `.claude/settings.local.json` with project permissions |
 | `/briesearch` | Multi-source research: library docs, codebase analysis, prior art (cheese-flow plugin) |
 
 ---
@@ -65,7 +64,7 @@ Retired commands superseded by the easy-cheese kit live in `archive/`
 
 Specialized agents invoked via Task tool with `subagent_type`. Defined in the
 repo-root `agents/registry.yaml` (metadata) with bodies under
-`agents/agent_definitions/`, rendered into every harness by `ap`.
+`agents/agent_definitions/`. `dots sync` renders the agents selected for Claude.
 
 ### Review & Test Agents
 
@@ -155,7 +154,7 @@ For Claude user scope, run `mcp-edit` to edit `chezmoi/.chezmoidata/claude.yaml`
 
 For Codex, edit `chezmoi/.chezmoidata/codex.yaml`. On `dots sync`, chezmoi replaces the `mcp_servers` table in `~/.codex/config.toml`.
 
-Scoped profiles can declare their own servers. The `ap` base profile reads `agents/mcp/registry.yaml`. Editing that file does not change either global configuration.
+Editing `agents/mcp/registry.yaml` does not change either global configuration.
 
 ---
 

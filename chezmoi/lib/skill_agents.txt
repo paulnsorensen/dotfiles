@@ -1,0 +1,3 @@
+# Registry harness name = skills CLI --agent ID.
+claude=claude-code
+codex=codex

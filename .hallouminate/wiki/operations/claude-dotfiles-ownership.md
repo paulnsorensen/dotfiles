@@ -10,8 +10,8 @@ Claude Code's official settings scopes are user (`~/.claude/settings.json`), pro
 
 ## This repo's ownership split
 
-- **Repo-owned sources**: `chezmoi/lib/claude-settings-authoritative.json`, `chezmoi/dot_claude/modify_settings.json`, `claude/{commands,hooks,reference,workflows}`, agent/skill/MCP registries, profile YAML, and plugin payloads.
-- **Rendered/copied targets**: `~/.claude/{commands,hooks,reference,workflows}` are one-way copied; `agents/`, MCP servers, and skills are rendered through `ap`; the live `~/.claude/settings.json` is produced by chezmoi's `modify_settings.json`. The profile-aware renderer merge (`_merge_root_settings`) runs only for an isolated `ap launch`, not on the live `dots sync` path.
+- **Repo-owned sources**: `chezmoi/lib/claude-settings-authoritative.json`, `chezmoi/dot_claude/modify_settings.json`, `claude/{commands,hooks,reference,workflows}`, agent/skill/MCP registries, and plugin payloads.
+- **Rendered/copied targets**: the native assembler stages Claude agents and other files for chezmoi. `modify_settings.json` writes `~/.claude/settings.json`.
 - **Live/runtime state**: `~/.claude.json`, `~/.claude/projects/*/memory`, `~/.claude/settings.local.json`, repo-local `.claude/`, sessions, worktrees, plugin cache/data, marketplace cache, approvals/trust state, OAuth/session state, and app-created sticky state.
 
 `claude/README.md:13-17` records why this matters: the repo stopped symlinking into `~/.claude/` because Claude runtime writes leaked back into the checkout. `.gitignore:49-50` ignores repo-local `.claude/` for the same reason.
@@ -21,7 +21,7 @@ Claude Code's official settings scopes are user (`~/.claude/settings.json`), pro
 `chezmoi/dot_claude/modify_settings.json` owns the live settings boundary:
 
 - Repo-owned keys (`model`, `effortLevel`, `env`, hooks, sandbox, theme, `editorMode`, `permissions.defaultMode`, spinner verbs, etc.) are overwritten from `chezmoi/lib/claude-settings-authoritative.json` on each apply (`chezmoi/dot_claude/modify_settings.json:7-11`).
-- Registry-authored keys (`permissions.allow`, `permissions.deny`, `permissions.ask`, `permissions.additionalDirectories`, `enabledPlugins`, `extraKnownMarketplaces`) are composed wholesale from source, NOT preserved from the live file: `chezmoi/.chezmoidata/claude.yaml` base + `claude/plugins/registry.yaml` (gate-filtered overlay) + `agents/plugins/registry.yaml` (native-claude overlay — `native: ∋ claude` entries, keyed by each marketplace.json `.name`). Live drift in the `enabledPlugins` / `extraKnownMarketplaces` subtrees is wiped on apply, not halted on. `modify_settings.json` is the single writer; `ap` no longer renders these globally (its `_render_native_plugins` returns early unless the profile is `isolated`, `agent-profile/agent_profile/renderers/claude.py`). The CLI-side marketplace index + `installed_plugins.json` are primed/pruned by `chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-plugins.sh.tmpl` + `chezmoi/lib/claude-plugin-reconcile.sh` (manifest-owned prune only).
+- Registry-authored keys (`permissions.allow`, `permissions.deny`, `permissions.ask`, `permissions.additionalDirectories`, `enabledPlugins`, `extraKnownMarketplaces`) are composed wholesale from source, NOT preserved from the live file: `chezmoi/.chezmoidata/claude.yaml` base + `claude/plugins/registry.yaml` (gate-filtered overlay) + `agents/plugins/registry.yaml` (native-claude overlay — `native: ∋ claude` entries, keyed by each marketplace.json `.name`). Live drift in the `enabledPlugins` / `extraKnownMarketplaces` subtrees is wiped on apply, not halted on. `modify_settings.json` is the single writer. The CLI-side marketplace index + `installed_plugins.json` are primed/pruned by `chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-plugins.sh.tmpl` + `chezmoi/lib/claude-plugin-reconcile.sh` (manifest-owned prune only).
 - Unknown live key paths fail the apply instead of being silently clobbered, forcing a classification decision when Claude Code introduces a sticky setting (`chezmoi/dot_claude/modify_settings.json:18-22`, `chezmoi/dot_claude/modify_settings.json:91-100`).
 
 This is intentionally stricter than `create_` seed-once behavior: new settings either become repo-owned, become renderer-owned, or are explicitly left live-only.
@@ -31,7 +31,7 @@ This is intentionally stricter than `create_` seed-once behavior: new settings e
 Destructive changes must be provenance-aware, not wholesale deletes:
 
 1. **Repo-owned key removed from source** → `modify_settings.json` removes it from live settings on the next chezmoi apply.
-2. **Renderer-owned plugin/MCP removed from registries** → `ap` cleanup should remove only entries the prior manifest proves it owned; user-authored siblings survive. See [[../architecture/config-drift]] for dropped-MCP and legacy-hook reconciliation.
+2. **Managed plugin or MCP removed from registries** → the relevant reconciler should remove only entries its prior manifest proves it owned. User-authored siblings survive. See [[architecture/config-drift]] for dropped-MCP and legacy-hook reconciliation.
 3. **App-introduced or user-authored key** → preserve unless a current source proves it is a stale repo remnant.
 4. **Unknown sticky key** → fail, classify, then update source/merge policy; do not silently average repo intent and app drift.
 
@@ -52,7 +52,7 @@ Destructive changes must be provenance-aware, not wholesale deletes:
 - Run `chezmoi --source $DOTFILES/chezmoi diff` before applying template changes.
 - Run `chezmoi apply --dry-run --verbose` before destructive changes.
 - Run `chezmoi unmanaged` before deciding whether a live file is stale, expected-local, or a repo bug.[^chezmoi-unmanaged]
-- Run `dots sync` to apply chezmoi plus `ap` render/merge.
+- Run `dots sync` to apply chezmoi sources and reconcile CLI-managed entries.
 - If `dots sync` stops on an unknown Claude settings key, classify that path before retrying.
 - Use `claude /status` or `claude doctor` to inspect active setting sources and validation errors.[^claude-settings]
 - Use `/hooks`, `/mcp`, and `/plugin list` / plugin UI after destructive changes to confirm runtime state, because deleting declarative settings alone is not documented as equivalent to uninstalling plugins or removing manual MCPs.[^claude-plugins][^claude-mcp]

@@ -36,7 +36,7 @@ teardown() {
 @test "check --all --plan lists every leg as a whole-leg run" {
     run "$REPO_ROOT/tests/check-affected.sh" --all --plan
     [ "$status" -eq 0 ]
-    [ "$output" = "$(printf '%s\n' test test-python lint-shell lint-markdown smoke lint-js lint-python)" ]
+    [ "$output" = "$(printf '%s\n' test lint-shell lint-markdown smoke lint-js lint-python)" ]
 }
 
 @test "check rejects an unknown option with usage" {
@@ -76,7 +76,7 @@ teardown() {
     git -C "$FIXTURE" branch -m trunk
     run "$FIXTURE/tests/check-affected.sh"
     [ "$status" -eq 0 ]
-    [ "$(sort "$STUB_LOG")" = "$(printf '%s\n' lint-js lint-markdown lint-python lint-shell smoke test test-python)" ]
+    [ "$(sort "$STUB_LOG")" = "$(printf '%s\n' lint-js lint-markdown lint-python lint-shell smoke test)" ]
     [[ "$output" == *"no origin/main or main"* ]]
 }
 
@@ -100,5 +100,5 @@ teardown() {
     printf '\n' >> "$FIXTURE/tests/check-affected.sh"
     run "$FIXTURE/tests/check-affected.sh" --base HEAD
     [ "$status" -eq 0 ]
-    [ "$(sort "$STUB_LOG")" = "$(printf '%s\n' lint-js lint-markdown lint-python lint-shell smoke test test-python)" ]
+    [ "$(sort "$STUB_LOG")" = "$(printf '%s\n' lint-js lint-markdown lint-python lint-shell smoke test)" ]
 }

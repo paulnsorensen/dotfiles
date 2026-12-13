@@ -3,9 +3,9 @@
 # install-external.sh — Install agent skills via `npx skills add` per source repo
 #
 # Reads SKILL_HARNESSES from .env (space-separated `skills`-CLI agent IDs, e.g.
-# "claude-code github-copilot codex") and installs the skills from each
+# "claude-code codex") and installs the skills from each
 # source repo in the given registry into every harness at user (global) scope.
-# A per-source `harnesses:` list (ap harness names, e.g. [claude]) restricts
+# A per-source `harnesses:` list (registry harness names, e.g. [claude]) restricts
 # installation to only those harnesses, overriding SKILL_HARNESSES for that entry.
 #
 # Why `npx skills` (the Vercel `skills` CLI) over `gh skill install`: gh fetched
@@ -154,14 +154,10 @@ trap 'rm -f "$FAIL_COUNTER"' EXIT
 # installed nothing, and the cache below would then be written as if the run
 # worked — silently masking the misconfiguration until --force.
 #
-# The canonical set lives in agent-profile/agent_profile/skill_agents.txt,
-# which fetch.py loads as SKILL_AGENT (keys) -> agent ID (values). Extracting
-# the values here means the ap path and this legacy path share one source of
-# truth — adding a harness in that file makes it valid in both, by design.
-SKILL_AGENTS_FILE="$DOTFILES_DIR/agent-profile/agent_profile/skill_agents.txt"
+# Map registry names to the agent IDs accepted by the skills CLI.
+SKILL_AGENTS_FILE="$DOTFILES_DIR/chezmoi/lib/skill_agents.txt"
 if [[ ! -f "$SKILL_AGENTS_FILE" ]]; then
     echo -e "${RED}Error: canonical skill-agents map not found at $SKILL_AGENTS_FILE${NC}" >&2
-    echo "  Expected the shared truth-source (fetch.py reads the same file)." >&2
     exit 1
 fi
 KNOWN_AGENTS=$(awk -F= '/^[[:space:]]*#/ {next} NF==2 {gsub(/[[:space:]]/, "", $2); print $2}' "$SKILL_AGENTS_FILE" | tr '\n' ' ')
@@ -288,7 +284,7 @@ remove_stale_source_skills() {
 
 # Install every skill from one source repo into all harnesses in a single
 # `npx skills add` (one shallow clone, repeated --agent for the harnesses).
-# If the registry entry has a `harnesses:` list (ap harness names, e.g. [claude]),
+# If the registry entry has a `harnesses:` list (registry harness names, e.g. [claude]),
 # only those harnesses are targeted; otherwise falls back to all SKILL_HARNESSES.
 install_source() {
     local repo="$1" pin="$2"
@@ -302,7 +298,7 @@ install_source() {
     done < <(skill_flags "$repo")
 
     # Per-repo harness restriction: if `harnesses:` is set, build a filtered
-    # agent-flags array from the ap harness names (mapped via skill_agents.txt).
+    # agent-flags array from the registry harness names (mapped via skill_agents.txt).
     # Falls back to the global AGENT_FLAGS when unset.
     local repo_agent_flags=("${AGENT_FLAGS[@]}")
     local repo_supported="$SUPPORTED_HARNESSES"
@@ -312,24 +308,24 @@ install_source() {
         repo_agent_flags=()
         repo_supported=""
         local repo_excluded=0 repo_dropped_other=0
-        while IFS= read -r ap_name; do
-            [[ -z "$ap_name" ]] && continue
+        while IFS= read -r harness_name; do
+            [[ -z "$harness_name" ]] && continue
             local cli_id
-            cli_id=$(awk -F= -v key="$ap_name" \
+            cli_id=$(awk -F= -v key="$harness_name" \
                 '!/^[[:space:]]*#/ && NF==2 { gsub(/[[:space:]]/, "", $1); gsub(/[[:space:]]/, "", $2); if ($1 == key) print $2 }' \
                 "$SKILL_AGENTS_FILE")
             if [[ -z "$cli_id" ]]; then
-                echo -e "    ${YELLOW}Skipping unknown harness '$ap_name' for $repo (not in skill_agents.txt)${NC}" >&2
+                echo -e "    ${YELLOW}Skipping unknown harness '$harness_name' for $repo (not in skill_agents.txt)${NC}" >&2
                 repo_dropped_other=$((repo_dropped_other + 1))
                 continue
             fi
             if [[ " $KNOWN_AGENTS" != *" $cli_id "* ]]; then
-                echo -e "    ${YELLOW}Skipping '$ap_name' ($cli_id) for $repo (not a supported skills CLI agent)${NC}" >&2
+                echo -e "    ${YELLOW}Skipping '$harness_name' ($cli_id) for $repo (not a supported skills CLI agent)${NC}" >&2
                 repo_dropped_other=$((repo_dropped_other + 1))
                 continue
             fi
             if [[ " ${SKILL_EXCLUDE_AGENTS:-} " == *" $cli_id "* ]]; then
-                echo -e "    ${BLUE}Excluding harness '$ap_name' ($cli_id) for $repo (SKILL_EXCLUDE_AGENTS)${NC}"
+                echo -e "    ${BLUE}Excluding harness '$harness_name' ($cli_id) for $repo (SKILL_EXCLUDE_AGENTS)${NC}"
                 repo_excluded=$((repo_excluded + 1))
                 continue
             fi

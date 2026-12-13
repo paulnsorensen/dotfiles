@@ -132,22 +132,6 @@ All other packages (productivity tools, editors, optional CLIs). See catalog.
 
 ---
 
-## profiles/
-
-| Directory | Decision | Reason |
-|---|---|---|
-| `profiles/base/` | COPY | Generic base profile |
-| `profiles/global/` | COPY (audited) | No personal paths |
-| `profiles/_permissions/` | COPY (audited) | No personal paths |
-| `profiles/fe/` | SKIP | Catalog profile |
-| `profiles/notion/` | SKIP | Catalog profile |
-| `profiles/plugin/` | SKIP | Catalog profile |
-| `profiles/review/` | SKIP | Catalog profile |
-| `profiles/spec/` | SKIP | Catalog profile |
-| `profiles/todo/` | SKIP | Catalog profile |
-
----
-
 ## zsh/
 
 | File | Decision | Reason |
@@ -175,7 +159,6 @@ All other packages (productivity tools, editors, optional CLIs). See catalog.
 | `tests/sync-orchestrator.bats` | COPY | Tests sync machinery |
 | `tests/packages.bats` | COPY | Tests packages machinery |
 | `tests/chezmoi-wiring.bats` | COPY (adapted) | Removed tests for stripped personal content |
-| `tests/install-base-profile.bats` | COPY | Tests base profile installer |
 | `tests/git-guard.bats` | COPY (adapted) | Updated plugin path from `cheese-grok` to `repo-hooks` |
 | `tests/sensitive-file-guard.bats` | COPY (adapted) | Updated path reference from `cheese-grok` to `repo-hooks` |
 | `tests/git-file-risk.bats` | COPY | Tests git-file-risk |
@@ -186,14 +169,6 @@ All other packages (productivity tools, editors, optional CLIs). See catalog.
 | `tests/linux-smoke.sh` | NEW | Phase D: ubuntu:24.04 container smoke test (skips gracefully when Docker absent) |
 | `tests/e2e-onboarding-dry-run.sh` | NEW | Phase D: simulates all 8 onboarding passes; tests resumability and graduation |
 | Personal test files | SKIP | Tests for stripped personal content |
-
----
-
-## agent-profile/
-
-| Decision | Reason |
-|---|---|
-| COPY entire dir (excluding `.venv/`, `.pytest_cache/`, `.cheese/`) | Vendored tool; pure machinery |
 
 ---
 

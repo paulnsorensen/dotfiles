@@ -17,14 +17,13 @@ _Source: session-analytics mining, 2026-10-14 · Docs: code.claude.com/docs/en/p
 - A deny rule matches each part of a compound command. Thus `Bash(rm -rf:*)` blocked every `rm -rf /tmp/x && mkdir ... && git init ...` scratch setup. That was 207 denials in 45 days, which is almost all of the prompt denials.
 - Precedence is deny, then ask, then allow. An `ask` for `rm -rf:*` would also override a narrower allow. So the coarse rule is gone, not moved to `ask`.
 - Claude: `Bash(rm -rf /tmp/*)` is allowed. Exact `deny` rules block `rm -rf /`, `rm -rf / ...`, `rm -rf ~`, and `rm -rf ~/`. A wildcard deny such as `/*` would also match `/tmp`. The `ask` rules catch `..` traversal and the `/home/*`, `/Users/*`, and `~*` targets. The classifier reviews all other targets. It runs `git status` before `rm -rf`, and the built-in critical-path protection still applies.
-- Codex: the canonical floor in `profiles/_permissions/profile.yaml` no longer renders `rm -rf` as `forbidden`. The `workspace-write` sandbox confines writes, and the guardian reviewer reviews escalations.
+- Codex uses the native `workspace-write` sandbox and approval settings. See [[chezmoi-authoritative-codex]].
 - `Bash(sudo:*)` stays denied in every harness.
 
 ## Gotchas
 
 - `chezmoi/.chezmoidata/claude.yaml` expands `${HOME}` at render time. A rule cannot match a literal `$HOME` in a command.
-- A Codex `prefix_rule` matches the argv prefix only. A path glob such as `/tmp/*` is not possible, and `bash_argv` drops rules without `:*`.
+- A Codex `prefix_rule` matches the argv prefix only. A path glob such as `/tmp/*` is not possible.
 - Codex escalations with a leading env assignment (`UV_CACHE_DIR=... uv ...`) do not match any prefix rule.
-- `agent-profile/tests/test_canonical_permissions.py` pins `DOTFILES_DIR` to the checkout under test. The `global` include otherwise resolves `_permissions` from `~/Dev/dotfiles`.
 
 See also [[architecture/harness-permissions]] · [[architecture/cross-harness-guards]]

@@ -65,7 +65,6 @@ rectangle.bats	2.37
 claude-plugin-reconcile.bats	2.30
 omp-agents.bats	2.04
 sync-codex-sources.bats	1.98
-copilot-guard.bats	1.98
 worktree-settings.bats	1.93
 wt.bats	1.92
 gh-bootstrap.bats	1.91
@@ -102,7 +101,6 @@ permission-log.bats	0.68
 npm-nightly-daemon.bats	0.66
 agy-apparmor.bats	0.63
 cc-session-name.bats	0.61
-copilot-wrapper.bats	0.58
 cc-session-mirror.bats	0.56
 resume.bats	0.49
 claude-wrapper.bats	0.47
@@ -119,7 +117,7 @@ lib-gh-resolve.bats	0.30
 tilth-claude-code-hook.bats	0.29
 session-analytics-cache.bats	0.26
 tmux-default-shell.bats	0.25
-migrate-ap-claude.bats	0.24
+migrate-claude-assets.bats	0.24
 python-scaffold.bats	0.21
 agent-secret-doctor.bats	0.19
 claude-mcp-pins.bats	0.14

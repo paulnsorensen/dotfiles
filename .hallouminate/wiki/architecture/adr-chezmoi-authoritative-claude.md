@@ -24,6 +24,8 @@ Related: [[architecture/agent-profile]], [[operations/sync-and-chezmoi]].
 - **Consequences:** One workflow for claude (edit registry → `dots sync`).
   Other harness live configs stopped refreshing until their follow-up
   migrations landed.
+- **Superseded in part (2026-12, PR #1835):** `ap` is no longer installed, and
+  the scoped profiles (`ccp <name>`) are retired. See [[architecture/agent-profile]].
 
 ## ADR-002: Claude forks to its own registry — `chezmoi/.chezmoidata/claude.yaml` [status: accepted]
 

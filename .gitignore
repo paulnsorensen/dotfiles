@@ -36,14 +36,7 @@ iterm2/com.googlecode.iterm2.plist
 /ROADMAP.md
 
 
-# Cheese-flair assets — canonical copy lives under agents/. The base
-# plugin tree at ~/.claude/plugins/local/global/{hooks,lib,reference}/
-# is where ap deploys them (NOT through claude/.sync's directory
-# symlinks anymore — settings.json's legacy hook entry was retired in
-# favor of the plugin's own plugin.json wiring). The claude/lib/ +
-# claude/reference/ paths remain ignored here only to keep stragglers
-# from older deploys out of git on hosts that haven't fully migrated.
-# Safe to drop these lines once every host is past the migration.
+# Keep assets from older deployments out of Git. The sources live under agents/.
 claude/lib/cheese-flair.sh
 claude/reference/cheese-flair.md
 
@@ -106,6 +99,11 @@ vhs/output/
 # Python cache
 __pycache__/
 
+# Old clones can still hold local ap state after the package is removed.
+/agent-profile/.venv/
+/agent-profile/.pytest_cache/
+/agent-profile/manifest.json
+
 # DuckDB databases
 *.duckdb
 
@@ -132,7 +130,7 @@ chezmoi/private_dot_codex/hooks.json
 # Node install artifacts (hook runner deps; package-lock.json is tracked)
 node_modules/
 
-# Throwaway test scratch (ap-* temp dirs, pytest cache, uv locks)
+# Throwaway test scratch
 .tmp-tests/
 
 # Generated skills lockfile (produced by skills sync)

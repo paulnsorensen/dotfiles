@@ -31,7 +31,7 @@ reviews:
     - "!fonts/**"
 
   path_instructions:
-    # Repo-wide review focus, ported from the retired Copilot review instructions.
+    # Repo-wide review focus.
     - path: "**"
       instructions: |
         Flag hardcoded secrets, API keys, tokens, passwords, or credentials in any file.

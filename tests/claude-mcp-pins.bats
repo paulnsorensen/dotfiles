@@ -1,14 +1,12 @@
 #!/usr/bin/env bats
 # Behavioural tests for exact npx MCP pins and their Renovate annotations.
-# Secret-bearing packages are pinned at the privileged provisioning boundary;
-# profiles retain this convention for direct, non-secret npx MCPs.
+# Pin secret-bearing packages at the privileged provisioning boundary.
 
 load test_helper
 
 setup() {
     setup_test_env
     export PROVISIONER="$REAL_DOTFILES_DIR/bin/vault-provision"
-    export OSS_DOCS_YAML="$REAL_DOTFILES_DIR/profiles/oss-docs/profile.yaml"
     export RENOVATE_CONFIG="$REAL_DOTFILES_DIR/renovate.json5"
 }
 
@@ -48,18 +46,7 @@ broker_package() {
     done
 }
 
-@test "Renovate covers privileged and profile npx pin surfaces" {
-    local path
-    for path in \
-        '/^bin\\/vault-provision$/' \
-        '/^profiles\\/[^/]+\\/profile\\.yaml$/'; do
-        run grep -F "$path" "$RENOVATE_CONFIG"
-        [ "$status" -eq 0 ]
-    done
-}
-
-@test "direct profile npx MCP pins carry adjacent Renovate annotations" {
-    run grep -F -B1 'args: ["-y", "@playwright/mcp@' "$OSS_DOCS_YAML"
+@test "Renovate covers privileged MCP package pins" {
+    run grep -F '/^bin\\/vault-provision$/' "$RENOVATE_CONFIG"
     [ "$status" -eq 0 ]
-    [[ "$output" == *"# renovate: datasource=npm depName=@playwright/mcp"* ]]
 }
