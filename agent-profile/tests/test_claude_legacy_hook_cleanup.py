@@ -183,11 +183,6 @@ def test_non_hook_keys_preserved(tmp_path: Path) -> None:
     assert data["model"] == "sonnet"
 
 
-def test_result_is_valid_json(tmp_path: Path) -> None:
-    settings = _render(tmp_path)
-    json.loads(settings.read_text())  # raises on invalid
-
-
 def test_idempotent_second_render(tmp_path: Path) -> None:
     src = tmp_path / "src"
     src.mkdir()

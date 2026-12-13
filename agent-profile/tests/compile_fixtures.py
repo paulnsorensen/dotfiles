@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import yaml
-from agent_profile.compiled_types import CompileTarget
 
 
 def live_profile_yaml(*, compile_targets: dict | None = None, **overrides: object) -> str:
@@ -40,18 +39,6 @@ def write_minimal_includes(root: Path) -> None:
         profile_dir = root / name
         profile_dir.mkdir(parents=True, exist_ok=True)
         (profile_dir / "profile.yaml").write_text(f"name: {name}\n")
-
-
-def compiled_target(
-    tmp_path: Path,
-    *,
-    name: str = "home",
-    symbolic_root: str = "$HOME",
-    harnesses: tuple[str, ...] = ("claude", "codex"),
-) -> CompileTarget:
-    resolved_root = tmp_path / "targets" / name
-    resolved_root.mkdir(parents=True, exist_ok=True)
-    return CompileTarget(name, symbolic_root, resolved_root, harnesses)
 
 
 def write_json(path: Path, data: object) -> Path:

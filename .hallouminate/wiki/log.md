@@ -142,6 +142,18 @@
 
 2026-11-29 · pr-1715-t3-server-settings · new-page · architecture/t3-server-settings.md · Moved the T3 server settings decisions out of t3-code-launch. Recorded the live model catalog source, the protect guards for crabbot, and the rejected service.env channel.
 
+2026-12-11 · 7ad28046e15eec62 · merged · operations/bitwarden-secrets-manager.md, sources/bitwarden-secrets.md, sources/bitwarden-machine-accounts.md · Require pre-created Bitwarden records and a read-only machine account.
+
+2026-12-11 · a5cf622fc997e500 · merged · harnesses/codex.md, architecture/chezmoi-authoritative-codex.md · Use canonical Codex keys and clarify what enforces read-only access.
+
+2026-12-11 · f5845782efa5e838 · merged · architecture/t3-server-settings.md, architecture/t3-code-launch.md · Protect T3 userdata and recognize the two app-owned flags.
+
+2026-12-11 · 1008adfff59c6f47 · merged · operations/sync-and-chezmoi.md · Explain sync argument checks, separate previews, pinned downloads and account-owned Claude skills.
+
+2026-12-11 · 61a0ba8d7b08e03d · merged · operations/dev-environment.md · Record why older Git needs one repository-scope retry in a linked worktree.
+
+2026-12-11 · 21686b2766b15380 · merged · architecture/chezmoi-authoritative-codex.md · Record the supported Codex Vim setting and the strict startup failure with the old key.
+
 2026-12-12 · cbfc17030cc74d61 · merged · architecture/agents-dir.md · Keep Doop design tasks with shared evidence in one evaluation family to avoid reusing the same fixture across splits.
 
 2026-12-12 · dca8b8daf3e78b40 · merged · harnesses/cursor.md · Archived the four cheese-grok skills and four commands from PR #1813. Recorded how hard they pressed for evidence and human authorship, what Reader mode denied, and how to recover the originals at 1346d858.
@@ -149,5 +161,9 @@
 2026-12-12 · d9b4dac5dc41ecb7 · merged · architecture/agents-dir.md · Retired the second MCP installer. Keep the profile registry and shared plugin helpers. Updated the shell library and credential handling examples.
 
 2026-12-12 · 6781fa3bc3e2fb5c · merged · operations/sync-and-chezmoi.md · Explained why dots sync must recognize help after other options before passing arguments to .sync.
+
+2026-12-12 · f4f6bc082310c99b · merged · operations/test-suite-performance.md · Require a working directory for each final process except the completed inventory command. Keep live files when macOS hides processes or reports an alias.
+
+2026-12-12 · f4f6bc082310c99b · merged · operations/affected-check-gate.md · Select the whole Bats suite for shared setup and TAP counter changes because individual tests need not name these files.
 
 2026-12-12 · b0ddd583e0bb67cc · merged · architecture/cross-harness-guards.md · Document why the heavy-run launcher owns the crabbot build slot and how nested commands reuse it without a second lock.

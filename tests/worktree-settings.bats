@@ -180,11 +180,6 @@ JSON
     [[ "$result" == "$expected" ]]
 }
 
-@test "worktree-settings: output is valid JSON" {
-    result="$(bash "$GENERATOR" "$TMPDIR_TEST")"
-    jq empty <<< "$result"
-}
-
 @test "worktree-settings: permissions are sorted" {
     cat > "${TMPDIR_TEST}/agents/mcp/registry.yaml" <<'YAML'
 mcps:

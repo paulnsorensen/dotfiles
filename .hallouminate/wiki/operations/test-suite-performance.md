@@ -22,8 +22,24 @@ The implementation extracts config/bootstrap/migration logic into sourced functi
 
 - `teardown_test_env` now tries `rm -rf` first, then uses `chmod -R` and retries only after failure. A few Go/prek caches can still require the fallback.[^8]
 - Workflow parsing is cached by path in `tests/workflows/harness.mjs`; each execution still receives a fresh VM context.
-- Reusing prepared Git repository histories through local clones/worktrees in `wt-sweep`, `git-file-risk`, and similar suites remains a measured follow-up.
+- `wt-sweep` and `disk-guard` copy a plain Git seed before adding linked worktrees. Each remote-backed copy gets its own bare origin. A linked seed would retain absolute paths to another test.[^fixture-copies]
 - Pytest's read-only shipped-manifest fixtures are module-scoped; repeated setup previously cost roughly one second per case.[^9]
+
+## Private test fixtures and CI weights (2026-12-11)
+
+Bats owns the temporary directory for each run. Resolve the chezmoi shim before replacing `HOME`. Do not sweep other runs by PID: a sandbox can deny a probe of a live process. Analytics ingests once per file. Each report gets a writable copy of the database and logs, not links to shared files.[^fixture-copies]
+
+Keep the real mount check in cleanup tests. Fixtures can add mounts but cannot hide one. macOS reads the native mount table. Linux uses `/proc`. A failed mount check cannot authorize deletion.[^native-probes]
+
+On macOS, `lsof` can exit successfully and omit entire processes. Verify the working directory of each process in the final `ps` list, including processes that started during the scan. Exclude only the `ps` command that the guard started and waited for. If a directory is missing or its identity is uncertain, `wt-sweep` keeps the worktree and `disk-guard` keeps its caches. Check directory identity as well as names: the same directory can appear under both `/Users` and `/System/Volumes/Data/Users`.[^native-probes]
+
+Refresh the weights from all four JUnit artifacts of the same CI run. Run 48938367573 reported 152.64 seconds of test time for analytics, which had a weight of 3. The scheduler adds these weights, not elapsed job times. Recheck them after changing fixture costs. It uses the median for a new file until the next refresh.[^weights-december]
+
+[^fixture-copies]: tests/setup_suite.bash:3-17; tests/test_helper.bash:43-72; tests/analytics-skill-scripts.bats:17-42; tests/wt-sweep.bats:81-106; tests/disk-guard.bats:66-81.
+[^native-probes]: scripts/disk-guard-prune.py:13-21,52-122; bin/lib/worktree.sh:22 (wt_parse_lsof_cwds, wt_load_process_cwds, wt_process_cwd_inside); tests/worktree-lib.bats:47; tests/disk-guard.bats and tests/wt-sweep.bats, macOS omitted-PID cases.
+[^weights-december]: tests/shard-weights.tsv; tests/lib/shard.sh:24-62; GitHub Actions run 48938367573, artifacts `bats-timings-1` through `bats-timings-4`.
+
+*Source: PR #1821, native macOS process checks · Updated: 2026-12-12*
 
 ## CI gate coverage
 

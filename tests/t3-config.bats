@@ -3,7 +3,7 @@
 load test_helper
 bats_require_minimum_version 1.5.0
 
-# The T3 guard (chezmoi/dot_t3/userdata/modify_settings.json) merges the
+# The T3 guard (chezmoi/dot_t3/private_userdata/modify_settings.json) merges the
 # registry keys from .chezmoidata/t3.yaml into the live T3 settings.json.
 # T3 rewrites that file from its UI, so the guard must preserve UI state and
 # assert provider instances and the selected default model: drivers, wrapper
@@ -17,7 +17,7 @@ setup() {
     command -v yq >/dev/null 2>&1 || skip "yq not installed"
     export CZ_SRC="$REAL_DOTFILES_DIR/chezmoi"
     export REGISTRY="$CZ_SRC/.chezmoidata/t3.yaml"
-    export SCRIPT="$CZ_SRC/dot_t3/userdata/modify_settings.json"
+    export SCRIPT="$CZ_SRC/dot_t3/private_userdata/modify_settings.json"
     # The guard renders the main checkout when the tests run in a linked worktree.
     MAIN_DOTFILES_DIR="$REAL_DOTFILES_DIR"
     local common
@@ -45,7 +45,7 @@ setup() {
 }
 
 @test "t3 claude-settings.json disables claude.ai connectors" {
-    run jq -e '.disableClaudeAiConnectors == true' "$CZ_SRC/dot_t3/userdata/claude-settings.json"
+    run jq -e '.disableClaudeAiConnectors == true' "$CZ_SRC/dot_t3/private_userdata/claude-settings.json"
     [ "$status" -eq 0 ]
 }
 
@@ -188,6 +188,18 @@ JSON
     [[ "$stderr" == *"$REGISTRY"* ]]
     run jq -r '.futureSetting' <<<"$output"
     [ "$output" = "1" ]
+}
+
+@test "t3 settings keep known runtime flags without a warning" {
+    run --separate-stderr env CHEZMOI_SOURCE_DIR="$CZ_SRC" sh "$SCRIPT" <<'JSON'
+{"githubStarPromptDismissed": true, "providerDisplayNamesMigrated": true, "futureSetting": 1}
+JSON
+    [ "$status" -eq 0 ]
+    [[ "$stderr" != *"githubStarPromptDismissed"* ]]
+    [[ "$stderr" != *"providerDisplayNamesMigrated"* ]]
+    [[ "$stderr" == *"futureSetting"* ]]
+    run jq -e '.githubStarPromptDismissed == true and .providerDisplayNamesMigrated == true and .futureSetting == 1' <<<"$output"
+    [ "$status" -eq 0 ]
 }
 
 @test "t3 settings reject a corrupt live file" {
@@ -342,6 +354,7 @@ render_t3() {
     local cfg="$TEST_HOME/chezmoi.toml"
     local destination="$TEST_HOME/home"
     mkdir -p "$destination/.t3/userdata"
+    chmod 755 "$destination/.t3/userdata"
     printf 'runtime state\n' > "$destination/.t3/userdata/state.sqlite"
     printf '{"defaultThreadEnvMode":"worktree","providerInstances":{"cursor":{"driver":"cursor","enabled":false,"config":{}}}}\n' > "$destination/.t3/userdata/settings.json"
     cat > "$cfg" <<TOML
@@ -357,9 +370,27 @@ TOML
     run env HOME="$destination" chezmoi --config "$cfg" --source "$CZ_SRC" apply --force --exclude=scripts
     [ "$status" -eq 0 ]
     [ "$(cat "$destination/.t3/userdata/state.sqlite")" = "runtime state" ]
-    cmp -s "$CZ_SRC/dot_t3/userdata/claude-settings.json" "$destination/.t3/userdata/claude-settings.json"
+    [ "$(stat -c %a "$destination/.t3/userdata" 2>/dev/null || stat -f %Lp "$destination/.t3/userdata")" = 700 ]
+    cmp -s "$CZ_SRC/dot_t3/private_userdata/claude-settings.json" "$destination/.t3/userdata/claude-settings.json"
     run jq -r '.defaultThreadEnvMode, .providerInstances.cursor.enabled, .providerInstances.claudeAgent.config.launchArgs' "$destination/.t3/userdata/settings.json"
     [ "${lines[0]}" = "worktree" ]
     [ "${lines[1]}" = "false" ]
     [ "${lines[2]}" = "--permission-mode auto --settings $destination/.t3/userdata/claude-settings.json" ]
+
+    local fresh="$TEST_HOME/fresh-home"
+    mkdir -p "$fresh"
+    cfg="$TEST_HOME/fresh-chezmoi.toml"
+    cat > "$cfg" <<TOML
+sourceDir = "$CZ_SRC"
+destDir = "$fresh"
+
+[data]
+email = "test@example.com"
+work = false
+localLLM = false
+TOML
+    run env HOME="$fresh" chezmoi --config "$cfg" --source "$CZ_SRC" apply --force --exclude=scripts
+    [ "$status" -eq 0 ]
+    [ "$(stat -c %a "$fresh/.t3/userdata" 2>/dev/null || stat -f %Lp "$fresh/.t3/userdata")" = 700 ]
+    [ -f "$fresh/.t3/userdata/settings.json" ]
 }

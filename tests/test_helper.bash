@@ -71,16 +71,6 @@ setup_test_env() {
     fi
     mkdir -p "$DOTFILES_STATE_DIR"
 
-    # A mise shim fails once HOME and MISE_DATA_DIR move, so pin the real binary first.
-    local cz_shim cz_real
-    cz_shim="$(command -v chezmoi 2>/dev/null || true)"
-    if [[ "$cz_shim" == */mise/shims/* ]] \
-        && cz_real="$("$(readlink -f "$cz_shim")" which chezmoi 2>/dev/null)" && [[ -x "$cz_real" ]]; then
-        mkdir -p "$TEST_HOME/.test-bin"
-        ln -sf "$cz_real" "$TEST_HOME/.test-bin/chezmoi"
-        export PATH="$TEST_HOME/.test-bin:$PATH"
-    fi
-
     # Backup original HOME
     export ORIGINAL_HOME="$HOME"
     export HOME="$TEST_HOME"
@@ -152,15 +142,6 @@ assert_file_exists() {
     local file="$1"
     if [[ ! -f "$file" ]]; then
         echo "File does not exist: $file" >&2
-        return 1
-    fi
-}
-
-# Assert directory exists
-assert_dir_exists() {
-    local dir="$1"
-    if [[ ! -d "$dir" ]]; then
-        echo "Directory does not exist: $dir" >&2
         return 1
     fi
 }

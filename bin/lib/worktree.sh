@@ -19,6 +19,135 @@ wt_env() {
     fi
 }
 
+# Require a cwd for every final PID except the ps process we waited for.
+# Keep only final cwds, and require at least one PID in both inventories.
+wt_parse_lsof_cwds() {
+    LC_ALL=C awk -v final_ps_pid="$1" '
+        /^--$/ && section == 0 && before_count { section++; next }
+        /^--$/ && section == 1 && !field && cwd_count { section++; next }
+        section != 1 && /^[[:blank:]]*[1-9][0-9]*[[:blank:]]*$/ {
+            if (section == 0 && !($1 in before)) { before[$1] = 1; before_count++; next }
+            if (section == 2 && !($1 in after)) { after[$1] = 1; next }
+        }
+        section == 1 && field == 0 && /^p[1-9][0-9]*$/ {
+            pid = substr($0, 2)
+            if (!(pid in cwds)) { field++; next }
+        }
+        section == 1 && field == 1 && /^fcwd$/ { field++; next }
+        # Darwin cwd paths can reach their 1024-byte buffer limit.
+        section == 1 && field == 2 && /^n\// && length($0) < 1024 && !/[\\[:cntrl:]]/ {
+            cwds[pid] = substr($0, 2)
+            cwd_count++
+            field = 0
+            next
+        }
+        { invalid = 1; exit 1 }
+        END {
+            if (invalid || section != 2) exit 1
+            delete after[final_ps_pid]
+            for (pid in after) {
+                if (!(pid in cwds)) exit 1
+                if (pid in before) surviving++
+            }
+            if (!surviving) exit 1
+            for (pid in after)
+                if (!printed[cwds[pid]]++) print cwds[pid]
+        }'
+}
+
+wt_physical_process_cwd() (
+    cd -P -- "$1" && [[ "$PWD" == /* && ! "$PWD" =~ [[:cntrl:]] && . -ef "$PWD" ]] &&
+        printf '%s\n' "$PWD"
+)
+
+# Print one physical cwd per process. The caller must check the exit status
+# before using any output.
+wt_process_cwds() {
+    local root="$1" dir cwd
+    if [[ -n "$root" ]]; then
+        # Metadata in procfs is not a process. The self link is mandatory.
+        [[ -r "$root" && -x "$root" ]] || return 1
+        for dir in "$root/self" "$root"/[0-9]*; do
+            [[ "$dir" == "$root/self" || "${dir##*/}" =~ ^[0-9]+$ ]] || continue
+            [[ -L "$dir/cwd" ]] || return 1
+            wt_physical_process_cwd "$dir/cwd" || return 1
+        done
+    elif [[ "$OSTYPE" == darwin* ]]; then
+        local before snapshot final_ps_pid paths
+        before="$(ps -ax -o pid= 2>&1)" || return 1
+        # Keep the same capture shell alive across lsof and the final ps.
+        snapshot="$(
+            lsof -a -d cwd -Fn 2>&1 || exit 1
+            printf '%s\n' --
+            ps -ax -o pid= 2>&1 &
+            final_ps_pid=$!
+            wait "$final_ps_pid" || exit 1
+            printf 'probe=%s\n' "$final_ps_pid"
+        )" || return 1
+        # Only the line appended after wait can identify the probe.
+        final_ps_pid="${snapshot##*$'\n'probe=}"
+        [[ "$final_ps_pid" =~ ^[1-9][0-9]*$ ]] || return 1
+        paths="$(printf '%s\n' "$before" -- "${snapshot%$'\n'probe=*}" | wt_parse_lsof_cwds "$final_ps_pid")" || return 1
+        while IFS= read -r cwd; do
+            wt_physical_process_cwd "$cwd" || return 1
+        done <<< "$paths"
+    else
+        # Preserve both find's exit status and cwd boundaries. Newlines can
+        # occur in directory names, so validate paths before emitting lines.
+        (
+            set -o pipefail
+            [[ -L /proc/self/cwd ]] || return 1
+            find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\0' |
+                {
+                    while IFS= read -r -d '' cwd; do
+                        [[ "$cwd" == /* && ! "$cwd" =~ [[:cntrl:]] ]] || return 1
+                        printf '%s\n' "$cwd"
+                    done
+                    [[ -z "$cwd" ]]
+                }
+        )
+    fi
+}
+
+# An empty snapshot means the probe could not establish complete coverage.
+wt_load_process_cwds() {
+    local cwds
+    WT_PROCESS_CWDS=
+    cwds="$(wt_process_cwds "$1" 2>/dev/null)" || return 1
+    [[ -n "$cwds" ]] || return 1
+    WT_PROCESS_CWDS=$'\n'"${cwds}"$'\n'
+}
+
+# Return 0 for a match, 1 for no match, or 2 when we cannot establish idleness.
+wt_process_cwd_inside() {
+    local path cwd ancestor last_path=
+    [[ -n "${WT_PROCESS_CWDS:-}" ]] || return 2
+    for path; do
+        [[ "$path" == /* && ! "$path" =~ [[:cntrl:]] && -d "$path" && -x "$path" ]] || return 2
+        [[ "$path" != "$last_path" ]] || continue
+        last_path="$path"
+        path="${path%/}"
+        if [[ "$WT_PROCESS_CWDS" == *$'\n'"$path"$'\n'* ||
+            "$WT_PROCESS_CWDS" == *$'\n'"$path"/* ]]; then
+            return 0
+        fi
+        [[ "$OSTYPE" == darwin* ]] || continue
+        # Directory identity covers firmlinks and APFS case and Unicode aliases.
+        while IFS= read -r cwd; do
+            [[ -n "$cwd" ]] || continue
+            ancestor="$cwd"
+            while :; do
+                [[ -d "$ancestor" && -x "$ancestor" ]] || return 2
+                [[ "$ancestor" -ef "$path" ]] && return 0
+                [[ "$ancestor" != / ]] || break
+                ancestor="${ancestor%/*}"
+                ancestor="${ancestor:-/}"
+            done
+        done <<< "$WT_PROCESS_CWDS"
+    done
+    return 1
+}
+
 # Read active T3 worktree paths. A failed query cannot prove that any external
 # worktree is unowned; an absent DB is uncertain under the configured T3 root.
 # load_t3_owned <state-db> <t3-root>

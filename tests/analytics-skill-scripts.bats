@@ -14,7 +14,11 @@ setup() {
 
 teardown() { teardown_test_env; }
 
-make_fixture() {
+# Ingest once in a separate home. Keep the raw logs for tests that append
+# events and re-ingest, and never open a shared writable DuckDB file.
+setup_file() (
+    export TEST_HOME="$BATS_FILE_TMPDIR/seed"
+    package_fixture_env
     package_fixture_ingest >/dev/null
     printf '%s\n' \
         '{"type":"user","timestamp":"2026-08-01T10:00:00Z","sessionId":"s1","cwd":"/work/proj","gitBranch":"main","message":{"content":"fix the auth bug"}}' \
@@ -27,8 +31,15 @@ make_fixture() {
         '{"type":"user","timestamp":"2026-08-01T10:05:00Z","sessionId":"s1","cwd":"/work/proj","message":{"content":"/cheese go"}}' \
         >> "$CLAUDE_CONFIG_DIR/projects/proj/session.jsonl"
     "${PACKAGE_CLI[@]}" ingest --force >/dev/null
-    export SESSIONS_DB
-    SESSIONS_DB="$(package_fixture_db)"
+    local db
+    db="$(package_fixture_db)"
+    [[ "$db" == "$TEST_HOME/"* && -f "$db" ]]
+    printf '%s\n' "${db#"$TEST_HOME/"}" > "$BATS_FILE_TMPDIR/db-path"
+)
+
+make_fixture() {
+    cp -R "$BATS_FILE_TMPDIR/seed/." "$TEST_HOME/"
+    export SESSIONS_DB="$TEST_HOME/$(<"$BATS_FILE_TMPDIR/db-path")"
 }
 
 add_codex_token_fixture() {
@@ -89,6 +100,18 @@ assert_not_contains() {
     [ "$status" -eq 0 ]
     assert_contains "$output" '"claude"'
     assert_not_contains "$output" '"omp"'
+}
+
+@test "each report uses a private copy of the database and logs" {
+    make_fixture
+    local seed="$BATS_FILE_TMPDIR/seed"
+    local log=".claude/projects/proj/session.jsonl"
+    [[ "$SESSIONS_DB" == "$TEST_HOME/"* ]]
+    local source_db="$seed/${SESSIONS_DB#"$TEST_HOME/"}"
+    cmp "$source_db" "$SESSIONS_DB"
+    [[ ! "$source_db" -ef "$SESSIONS_DB" ]]
+    cmp "$seed/$log" "$TEST_HOME/$log"
+    [[ ! "$seed/$log" -ef "$TEST_HOME/$log" ]]
 }
 
 @test "default report invokes package freshness without an override" {
