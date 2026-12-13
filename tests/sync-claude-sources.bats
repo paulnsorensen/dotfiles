@@ -132,6 +132,8 @@ run_assembly() {
     [ "$status" -eq 0 ]
 
     cp "$REAL_DOTFILES_DIR/chezmoi/.chezmoiignore" "$SRC/.chezmoiignore"
+    # The ignore file includes a shared template, so the source needs the templates too.
+    cp -R "$REAL_DOTFILES_DIR/chezmoi/.chezmoitemplates" "$SRC/"
     local dest="$TEST_HOME/destination"
     mkdir -p "$dest/.claude/skills/synced/account-skill" "$dest/.claude/skills/stale-skill"
     printf '# account\n' > "$dest/.claude/skills/synced/account-skill/SKILL.md"
