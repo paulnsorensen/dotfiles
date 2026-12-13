@@ -126,6 +126,24 @@ run_assembly() {
     [ -f "$SRC/dot_claude/exact_lib/helper.js" ]
 }
 
+@test "chezmoi apply: preserves account-synced skills and removes stale siblings" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    run_assembly
+    [ "$status" -eq 0 ]
+
+    cp "$REAL_DOTFILES_DIR/chezmoi/.chezmoiignore" "$SRC/.chezmoiignore"
+    local dest="$TEST_HOME/destination"
+    mkdir -p "$dest/.claude/skills/synced/account-skill" "$dest/.claude/skills/stale-skill"
+    printf '# account\n' > "$dest/.claude/skills/synced/account-skill/SKILL.md"
+    printf '# stale\n' > "$dest/.claude/skills/stale-skill/SKILL.md"
+
+    run chezmoi apply --source "$SRC" --destination "$dest" --no-tty
+    [ "$status" -eq 0 ]
+    [ -f "$dest/.claude/skills/synced/account-skill/SKILL.md" ]
+    [ ! -e "$dest/.claude/skills/stale-skill" ]
+    [ -f "$dest/.claude/skills/alpha-skill/SKILL.md" ]
+}
+
 @test "assembly: renders agent frontmatter from registry metadata" {
     run_assembly
     [ "$status" -eq 0 ]
@@ -271,6 +289,7 @@ EXPECTED
     [ "$status" -eq 0 ]
     grep -q "pull --ff-only" "$GIT_CALLS"
     [[ "$output" == *"using cached checkout"* ]]
+    # Without skills_path the source uses the repo-root skills/ directory.
     [ -f "$SRC/dot_claude/exact_skills/exact_ext-skill/SKILL.md" ]
 }
 
@@ -511,14 +530,6 @@ YAML
     run_assembly
     [ "$status" -eq 0 ]
     [ -f "$SRC/dot_claude/exact_skills/exact_nested-skill/SKILL.md" ]
-}
-
-@test "assembly: a source without skills_path still vendors from repo-root skills/ (default unchanged)" {
-    # owner/ext-repo (setup fixture) has no skills_path; its skill lives at
-    # the repo-root skills/ext-skill, the pre-skills_path default location.
-    run_assembly
-    [ "$status" -eq 0 ]
-    [ -f "$SRC/dot_claude/exact_skills/exact_ext-skill/SKILL.md" ]
 }
 
 @test "assembly: a skills_path escaping the cache subtree fails loud" {

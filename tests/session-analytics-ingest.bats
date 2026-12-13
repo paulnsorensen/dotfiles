@@ -62,22 +62,40 @@ q() { duckdb "$DB" -json -c "$1"; }
 
 # --- tests ----------------------------------------------------------------
 
-@test "ingest: claude adapter still loads sessions tagged harness=claude" {
+@test "ingest: Claude-only logs load Skill calls without inventing other harnesses" {
     write_claude_fixture
     run "${PACKAGE_CLI[@]}" ingest --force
     assert_success
     run q "SELECT count(*) AS n FROM tool_uses WHERE harness='claude' AND tool_name='Skill';"
     assert_output_contains '"n":1'
+    run q "SELECT count(*) AS n FROM tool_uses WHERE harness='claude';"
+    assert_output_contains '"n":1'
+    run q "SELECT count(*) AS n FROM tool_uses WHERE harness='copilot';"
+    assert_output_contains '"n":0'
 }
 
-@test "ingest: codex adapter normalizes function_call into a tool_use tagged harness=codex" {
+@test "ingest: Codex shell calls retain their harness, command and matching result" {
     write_codex_fixture
     run "${PACKAGE_CLI[@]}" ingest --force
     assert_success
     run q "SELECT count(*) AS n FROM tool_uses WHERE harness='codex';"
     assert_output_contains '"n":1'
-}
+    run q "SELECT harness FROM sessions WHERE harness='codex';"
+    assert_output_contains '"harness":"codex"'
 
+    # write_codex_fixture's shell call carries command:[\"ls\"] — before #704
+    # the array extracted to NULL and command-level analysis was blind.
+    run q "SELECT bash_cmd FROM tool_uses WHERE harness='codex' AND tool_use_id='call-x-1';"
+    assert_output_contains '"bash_cmd":"ls"'
+
+    # The output side of the pair must land, keyed by the same call_id as the
+    # tool_use, or correlation (a tool's result) is silently lost.
+    run q "SELECT content FROM tool_results WHERE harness='codex' AND tool_use_id='call-x-1';"
+    assert_output_contains '"content":"a.txt"'
+    # Output with no exit marker is not an error.
+    run q "SELECT is_error FROM tool_results WHERE harness='codex' AND tool_use_id='call-x-1';"
+    assert_output_contains '"is_error":"false"'
+}
 
 @test "ingest: sessions.version and codex token_count model_turns rows land for claude and codex" {
     cat > "$TEST_HOME/.claude/projects/proj/sess-claude.jsonl" <<'JSONL'
@@ -135,32 +153,19 @@ JSONL
     assert_output_contains '"is_error":"false"'
 }
 
-@test "ingest: a harness-filtered query unifies multiple sources in one schema" {
+@test "ingest: Claude and Codex share a schema and report per-harness coverage" {
     write_claude_fixture
     write_codex_fixture
     run "${PACKAGE_CLI[@]}" ingest --force
     assert_success
+    assert_output_contains '"harness": "claude"'
+    assert_output_contains '"harness": "codex"'
+    assert_output_contains '"results_joined_pct"'
+    assert_output_contains '"explicit_error_flag_pct"'
+
     # The canonical schema must surface both reachable harnesses.
     run q "SELECT count(DISTINCT harness) AS n FROM tool_uses;"
     assert_output_contains '"n":2'
-}
-
-@test "ingest: sessions table carries the harness column" {
-    write_codex_fixture
-    run "${PACKAGE_CLI[@]}" ingest --force
-    assert_success
-    run q "SELECT harness FROM sessions WHERE harness='codex';"
-    assert_output_contains '"harness":"codex"'
-}
-
-@test "ingest: harness adapters with no logs are non-fatal (claude-only still succeeds)" {
-    write_claude_fixture
-    # No codex/omp fixtures written — those adapters must record "no logs"
-    # and the run must still complete and load the claude rows.
-    run "${PACKAGE_CLI[@]}" ingest --force
-    assert_success
-    run q "SELECT count(*) AS n FROM tool_uses WHERE harness='claude';"
-    assert_output_contains '"n":1'
 }
 
 @test "ingest: omp assistant turns land in model_turns with model, tokens, and latency" {
@@ -252,19 +257,6 @@ JSONL
 
 
 # --- boundary + round-trip hardening -------------------------------------
-
-@test "ingest: codex function_call_output round-trips into a tool_result with matching call_id" {
-    write_codex_fixture
-    run "${PACKAGE_CLI[@]}" ingest --force
-    assert_success
-    # The output side of the pair must land, keyed by the same call_id as the
-    # tool_use, or correlation (a tool's result) is silently lost.
-    run q "SELECT content FROM tool_results WHERE harness='codex' AND tool_use_id='call-x-1';"
-    assert_output_contains '"content":"a.txt"'
-    # Output with no exit marker is not an error.
-    run q "SELECT is_error FROM tool_results WHERE harness='codex' AND tool_use_id='call-x-1';"
-    assert_output_contains '"is_error":"false"'
-}
 
 @test "ingest: codex non-zero exit maps to is_error=true" {
     cat > "$TEST_HOME/.codex/sessions/2026/05/30/rollout-codex-fail.jsonl" <<'JSONL'
@@ -419,16 +411,6 @@ JSONL
     assert_output_contains '"bash_cmd":"git status"'
 }
 
-@test "ingest: codex shell argv array normalizes to the -lc payload string" {
-    # write_codex_fixture's shell call carries command:[\"ls\"] — before #704
-    # the array extracted to NULL and command-level analysis was blind.
-    write_codex_fixture
-    run "${PACKAGE_CLI[@]}" ingest --force
-    assert_success
-    run q "SELECT bash_cmd FROM tool_uses WHERE harness='codex' AND tool_use_id='call-x-1';"
-    assert_output_contains '"bash_cmd":"ls"'
-}
-
 @test "ingest: codex custom_tool_call exec raw string round-trips call + output" {
     cat > "$TEST_HOME/.codex/sessions/2026/05/30/rollout-custom.jsonl" <<'JSONL'
 {"timestamp":"2026-05-30T14:00:00Z","type":"session_meta","payload":{"id":"x-4","cwd":"/work/codex"}}
@@ -460,17 +442,6 @@ JSONL
     run q "SELECT is_error, is_error_explicit FROM tool_results WHERE tool_use_id='tu-nf-1';"
     assert_output_contains '"is_error":"false"'
     assert_output_contains '"is_error_explicit":false'
-}
-
-@test "ingest: coverage JSON reports per-harness join and flag quality" {
-    write_claude_fixture
-    write_codex_fixture
-    run "${PACKAGE_CLI[@]}" ingest --force
-    assert_success
-    assert_output_contains '"harness": "claude"'
-    assert_output_contains '"harness": "codex"'
-    assert_output_contains '"results_joined_pct"'
-    assert_output_contains '"explicit_error_flag_pct"'
 }
 
 @test "ingest: cursor remaps CallMcpTool only when server and toolName are present" {

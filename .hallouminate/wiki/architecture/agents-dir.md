@@ -8,7 +8,7 @@ The split that matters: **`agents/` declares shared content; each harness adapte
 
 Harnesses want different native shapes: Claude uses a plugin tree, Codex uses `config.toml` plus agent TOML, and OMP uses a native package tree. One shared declaration with explicit adapters prevents those copies from drifting.
 
-The registries are also the stable **edit surface**: `mcp-edit`, `hook-edit`, `agent-edit`, `skill-edit` open the relevant YAML. You never hand-edit a rendered artifact — you edit a registry and re-run the deploy.
+The registries are also the stable **edit surface**. `mcp-edit` opens the global Claude registry, not the profile registry.[^mcp-deploy] You never hand-edit a rendered artifact — you edit a registry and re-run the deploy.
 
 ## The four registries (one per concern)
 
@@ -32,7 +32,7 @@ A mapping of `name → {command, args, env, scope, harnesses, gate_unless, optio
 
 #### Per-harness `args`/`env` via Go templates
 
-A handful of MCP values must differ per harness. The registry expresses this with Go-template syntax against `$h` (the active harness), e.g. `'{{ if eq $h "claude" }}claude-code{{ else }}{{ $h }}{{ end }}'`. The leading comment line `# {{ $h := env "HARNESS" }}` documents the binding.
+A handful of MCP values must differ per harness. The registry expresses this with Go-template syntax against `$h` (the active harness), e.g. `'{{ if eq $h "claude" }}claude-code{{ else }}{{ $h }}{{ end }}'`.
 
 The mechanism is live but **currently unexercised** — its only real user was serena's `SERENA_MUX_HARNESS`, and serena is retired ([[serena-retirement]]). Expect to be the first to re-use it, and expect no existing entry to copy from.
 
@@ -217,11 +217,17 @@ Gotcha: `install-external.sh` installs external sources first, then the local tr
 
 ## The edit → render → deploy workflow
 
-1. **Edit the appropriate source.** Shared registry commands cover MCP, hooks, agents, and skills; native OMP settings stay in its own `.chezmoidata` registry.
+1. **Edit the appropriate source.** Use the profile registry for scoped MCP servers and each harness’s `.chezmoidata` registry for global Claude, Codex, or OMP settings.
 2. **Assemble.** `.sync-lib.sh` builds the Claude, Codex, and OMP payload trees.
 3. **Deploy with `dots sync`.** Chezmoi applies native files, then harness-specific reconcilers converge CLI-managed MCPs and packages.
 
-The standalone `agents/mcp/sync.sh` and `agents/hooks/sync.sh` remain legacy native-CLI helpers; `dots sync` does not call them.
+The standalone `agents/mcp/sync.sh` installer was retired because it could write a second, conflicting set of global servers. `dots sync` reconciles Claude user servers from `chezmoi/.chezmoidata/claude.yaml` and replaces Codex’s server table from `chezmoi/.chezmoidata/codex.yaml`. Keep `agents/mcp/registry.yaml`: the `ap` base profile reads it, and `wt` uses it to generate worktree permissions. Claude plugin sync also still uses the shared shell helpers.[^mcp-deploy]
+
+[^mcp-deploy]: `.sync:140`, `.sync-lib.sh:1429-1449`, `chezmoi/private_dot_codex/modify_private_config.toml:88-97`, `profiles/base/profile.yaml:12`, `bin/wt:94-98`, `claude/worktree-settings.sh:33-45`, `zsh/claude.zsh:209`, `claude/plugins/sync.sh:160-184`.
+
+The old hook installer was removed because it wrote a second copy of settings that `dots sync` already owns. Keep the hook registry: Codex still renders it, while Claude takes its hook settings from its own registry.[^hook-deploy]
+
+[^hook-deploy]: .sync-lib.sh:910; chezmoi/.chezmoidata/claude.yaml:59.
 
 ## The non-registry files in `agents/`
 
@@ -237,3 +243,5 @@ See [[../harnesses/index]] for how each harness consumes these artifacts and the
 [^judge]: `agents/agent_definitions/judge.md`, `tests/phase-agent-handoff.bats`. Advise mode runs at the registry tier. Verify mode runs at the default tier per call, set by the caller.
 
 *Source: preamble and coder prompt consolidation · Updated: 2026-07-28 · Supersedes: preamble-owned phase handoff schema*
+
+*Source: MCP deploy paths cited above · Updated: 2026-12-12 · Supersedes: standalone MCP installer guidance.*

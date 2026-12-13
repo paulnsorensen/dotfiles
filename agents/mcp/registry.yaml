@@ -1,25 +1,18 @@
-# MCP Registry - Source of truth for coding-agent MCP servers
-# (template var $h, set on the next line, is the active harness for this
-# render pass — sync.sh sets HARNESS=<name>. Entries may reference $h to
-# branch per-harness without restating the env lookup.)
-# {{ $h := env "HARNESS" }}
-#
-# The standalone sync.sh reads this file. Edit the native Claude and Codex MCPs in chezmoi/.chezmoidata/.
+# MCP server registry. `claude/worktree-settings.sh` reads the server names
+# to generate worktree permissions. No installer reads this file.
+# For global servers, edit chezmoi/.chezmoidata/claude.yaml or codex.yaml
+# and run `dots sync`.
 #
 # Per-entry fields:
 #   command      — stdio launcher (required)
-#   args         — array of arg strings. Rendered through `chezmoi execute-template`
-#                  per harness; the active harness name is exposed as the
-#                  Go-template var $h. Branch inline only when an entry diverges.
-#                  Existing ${VAR} bash-style env refs (resolved later in
-#                  mcp_build_env_flags) are untouched by the templating pass.
+#   args         — array of arg strings. ap renders Go templates in args and
+#                  env with `chezmoi execute-template`. $h is the active harness.
+#                  A separate pass resolves ${VAR} references in env.
 #   env          — env vars; values can reference shell vars via "${VAR}"
 #   scope        — claude-only: user | project | local (default user)
 #   harnesses    — list of harness names; default: [claude, codex]
-#   gate_unless  — claude-only: skip install when env var == "true" (defer to a plugin's bundled MCP)
-#   optional     — when true, skip this MCP non-fatally if any ${VAR} it
-#                  references is unset (instead of failing the sync). Use for
-#                  MCPs gated on a credential the user may not have configured.
+#   gate_unless  — Claude only: omit when the named environment variable is "true"
+#   optional     — skip the server if a referenced ${VAR} is unset.
 #   description  — human-readable purpose
 #   alwaysLoad   — claude-only: true loads the tool schemas up front instead
 #                  of behind ToolSearch

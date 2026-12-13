@@ -170,7 +170,7 @@ assert_rewrite() {
     [ "$before_hash" = "$after_hash" ]
 }
 
-@test "stdin mode writes rewritten content to stdout" {
+@test "stdin mode rewrites input without directives to stdout (issue #59)" {
     local got
     got="$(printf 'V=`pwd`\n' | python3 "$SCRIPT" -)"
     [[ "$got" == *'V=$(pwd)'* ]]
@@ -738,12 +738,6 @@ SH
     # Skipped line untouched; the line after still rewritten. Both required.
     [[ "$got" == *'W=`whoami`'* ]] \
         && [[ "$got" == *'X=$(date)'* ]]
-}
-
-@test "no directive present — behavior is unchanged (issue #59 backward-compat)" {
-    local got
-    got="$(printf 'V=`pwd`\n' | python3 "$SCRIPT" -)"
-    [[ "$got" == *'V=$(pwd)'* ]]
 }
 
 @test "directive disable without enable protects to EOF (issue #59)" {

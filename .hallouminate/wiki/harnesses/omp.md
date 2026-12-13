@@ -57,11 +57,11 @@ OMP 19.4.11 has a [native Vim editing mode](https://github.com/can1357/oh-my-pi/
 
 ## Hook isolation
 
-OMP does not receive entries from `agents/hooks/registry.yaml`: the registry synchronizer implements only Claude and Codex backends and its default loop names those two targets.[^1] OMP also disables discovery of the Claude, Codex, and other external harness providers that could import their hooks.[^2]
+OMP does not receive entries from `agents/hooks/registry.yaml`. The sync code stages hook scripts for Claude and Codex, which render their settings separately. It stages skills, not registry hooks, for OMP.[^1] OMP also disables discovery of the Claude, Codex, and other external harness providers that could import their hooks.[^2]
 
 Instead OMP deploys native extensions under `~/.omp/agent/extensions/`: `cheese-flair.ts`, `milknado-todo-guard.ts`, `commit-hallouminate-reminder.ts`, and `sliced-bread-audit.ts`. The flair extension runs the deployed `~/.claude/hooks/session-start-cheese-flair.sh` script, so both harnesses share one flair source.[^3]
 
-[^1]: `agents/hooks/sync.sh:3-18`, `agents/hooks/sync.sh:75-80`
+[^1]: `.sync-lib.sh:723-742`, `.sync-lib.sh:1005-1036`, `.sync-lib.sh:1060-1099`
 [^2]: `chezmoi/.chezmoidata/omp.yaml:20-24`, `chezmoi/.chezmoidata/omp.yaml:46-53`
 [^3]: `chezmoi/dot_omp/private_agent/extensions/`
 

@@ -62,16 +62,6 @@
     },
     {
       "customType": "regex",
-      "description": "Update the oh-my-pi native installer pin",
-      "managerFilePatterns": ["/^packages\\/sync\\.sh$/"],
-      "matchStrings": [
-        'OMP_PIN="(?<currentValue>[^"]+)"'
-      ],
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "can1357/oh-my-pi"
-    },
-    {
-      "customType": "regex",
       "description": "Update the agent-session-analytics pin in session-analytics code, tests, agents, and docs",
       "managerFilePatterns": [
         "/^\\.hallouminate\\/wiki\\/.+\\.md$/",
@@ -104,6 +94,11 @@
       "automergeType": "pr"
     },
     {
+      "description": "Coordinated version and digest pins require manual updates",
+      "matchDepNames": ["can1357/oh-my-pi", "aqua:mikefarah/yq"],
+      "enabled": false
+    },
+    {
       "description": "Keep the local ast-grep (mise) and the CI ast-grep-cli (PyPI) on one version",
       "matchDepNames": ["aqua:ast-grep/ast-grep", "ast-grep-cli"],
       "groupName": "ast-grep"
@@ -132,7 +127,6 @@
         "aqua:google-antigravity/antigravity-cli",
         "npm:@opencode/cli",
         "npm:t3",
-        "can1357/oh-my-pi",
         "@earendil-works/pi-coding-agent",
         "pi-mcp-adapter",
         "pi-subagents",

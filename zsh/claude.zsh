@@ -113,7 +113,6 @@ ccs() {
 # ═══════════════════════════════════════════════════════════════════
 # MCP Management (thin wrappers around native commands)
 # ═══════════════════════════════════════════════════════════════════
-CLAUDE_DOTFILES="$DOTFILES_DIR/claude"
 AGENTS_DOTFILES="$DOTFILES_DIR/agents"
 
 alias mcp='claude mcp'
@@ -133,19 +132,6 @@ alias hook-ls='yq -r ".hooks | keys | .[]" $AGENTS_DOTFILES/hooks/registry.yaml'
 # ═══════════════════════════════════════════════════════════════════
 alias agent-edit='${EDITOR:-vim} $AGENTS_DOTFILES/registry.yaml'
 alias agent-ls='yq -r ".agents | keys | .[]" $AGENTS_DOTFILES/registry.yaml'
-
-# Add user-scoped MCP (available in all projects)
-mcp-add() {
-    if [[ -z "$1" || -z "$2" ]]; then
-        echo "Usage: mcp-add <name> <command> [args...]"
-        echo "Example: mcp-add my-server npx -y @my/mcp-server"
-        return 1
-    fi
-    local name="$1"
-    shift
-    claude mcp add -s user "$name" -- "$@"
-    echo "Don't forget to add to registry: mcp-edit"
-}
 
 # ═══════════════════════════════════════════════════════════════════
 # Worktree Sessions
@@ -250,13 +236,6 @@ alias ccw-ls='wt-ls'
 alias ccw-check='wt-check'
 alias ccw-rm='wt-rm'
 alias ccw-find='wt-find'
-
-# GitHub helpers (gh-pr-review, gh-pr-prep, gh-issue-context) live in bin/
-
-# ═══════════════════════════════════════════════════════════════════
-# Config Shortcuts
-# ═══════════════════════════════════════════════════════════════════
-alias claude-settings='${EDITOR:-vim} ~/.claude/settings.json'
 
 # ═══════════════════════════════════════════════════════════════════
 # Plugin Management

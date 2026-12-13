@@ -218,11 +218,6 @@ if command -v dust &>/dev/null; then
     alias du='dust'
 fi
 
-# procs - process viewer with keyword filtering
-if command -v procs &>/dev/null; then
-    alias ps='procs'
-fi
-
 # cargo-nextest - faster parallel test runner
 if command -v cargo-nextest &>/dev/null; then
     alias cn='cargo nextest run'

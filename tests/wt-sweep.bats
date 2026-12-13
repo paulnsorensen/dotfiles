@@ -546,6 +546,26 @@ add_nested_child() {
   assert_success
   assert_not_contains "nests unmerged/dirty"
   assert_contains "Removed: 1"
+  assert_not_contains "command not found"
+  [[ ! -e "$parent" ]]
+}
+
+@test "auto keeps a parent whose clean nested worktree link points to a live child" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "parent"
+  local parent="$SCAN/repo/.worktrees/parent" child="$HOME/child"
+  printf '.worktrees/\n' > "$(git -C "$parent" rev-parse --git-path info/exclude)"
+  git -C "$parent" worktree add "$child" -b "claude/child" --quiet
+  mkdir -p "$parent/.worktrees" "$WT_SWEEP_PROC_ROOT/4242"
+  ln -s "$child" "$parent/.worktrees/child"
+  ln -s "$child" "$WT_SWEEP_PROC_ROOT/4242/cwd"
+
+  run wt-sweep --auto --path "$SCAN"
+  assert_success
+  assert_contains "Skipping removal"
+  assert_contains " skip_nested=1 "
+  assert_not_contains "command not found"
+  [[ -d "$parent" ]]
 }
 
 # A nested child that belongs to a DIFFERENT repo than its parent. The
@@ -701,6 +721,8 @@ make_t3_db() {
   kill "$BG_PID" 2>/dev/null || true
   assert_success
   assert_contains "live process in worktree"
+  assert_contains " skip_live=1 "
+  assert_contains " skip_warn=0 "
   assert_contains "Removed: 0"
   [[ -d "$wt" ]] || { echo "worktree with a live process removed"; return 1; }
 }
@@ -712,8 +734,74 @@ make_t3_db() {
   ln -s "$HOME/missing" "$WT_SWEEP_PROC_ROOT/4242/cwd"
   run wt-sweep --auto --path "$SCAN"
   assert_success
-  assert_contains "live process in worktree"
+  assert_contains "keep: process snapshot or path identity uncertain"
+  assert_contains " skip_live=0 "
+  assert_contains " skip_warn=1 "
   assert_kept w
+}
+
+@test "macOS auto keeps a live worktree when lsof omits a whole PID or reports a Data alias" {
+  [[ "$OSTYPE" == darwin* ]] || skip "requires macOS"
+  unset WT_SWEEP_PROC_ROOT
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+  local wt="$SCAN/repo/.worktrees/w"
+  mkdir "$wt-sibling"
+  export PROCESS_INVENTORY="$HOME/ps" LSOF_ROWS="$HOME/lsof" LSOF_DONE="$HOME/lsof-done" LATE_TEST_PID=
+  cat > "$HOME/stub-bin/ps" <<'STUB'
+#!/usr/bin/env bash
+cat "$PROCESS_INVENTORY" || exit
+printf '%s\n' "$$"
+if [[ -n "$LATE_TEST_PID" && -f "$LSOF_DONE" ]]; then printf '%s\n' "$LATE_TEST_PID"; fi
+STUB
+  cat > "$HOME/stub-bin/lsof" <<'STUB'
+#!/usr/bin/env bash
+cat "$LSOF_ROWS" || exit
+if [[ -n "$LATE_TEST_PID" ]]; then : > "$LSOF_DONE"; fi
+STUB
+  chmod +x "$HOME/stub-bin/ps" "$HOME/stub-bin/lsof"
+  (cd "$wt" && touch "$HOME/child-ready" && exec sleep 300) >/dev/null 2>&1 3>&- &
+  BG_PID=$!
+  local attempt
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    [[ -f "$HOME/child-ready" ]] && break
+    sleep 0.1
+  done
+  [ -f "$HOME/child-ready" ]
+  kill -0 "$BG_PID"
+  printf '%s\n' "$$" "$BG_PID" > "$PROCESS_INVENTORY"
+  printf 'p%s\nfcwd\nn%s\n' "$$" "$wt-sibling" > "$LSOF_ROWS"
+
+  run wt-sweep --auto --path "$SCAN"
+  assert_success
+  assert_kept w
+  assert_contains "keep: process snapshot or path identity uncertain"
+
+  printf '%s\n' "$$" > "$PROCESS_INVENTORY"
+  LATE_TEST_PID="$BG_PID"
+  run wt-sweep --auto --path "$SCAN"
+  assert_success
+  assert_kept w
+  assert_contains "keep: process snapshot or path identity uncertain"
+  LATE_TEST_PID=
+  printf '%s\n' "$$" "$BG_PID" > "$PROCESS_INVENTORY"
+
+  local alias="/System/Volumes/Data${wt%/*}/W"
+  [[ "$alias" -ef "$wt" ]] || alias="/System/Volumes/Data$wt"
+  [[ "$alias" -ef "$wt" ]]
+  printf 'p%s\nfcwd\nn%s\n' "$BG_PID" "$alias" >> "$LSOF_ROWS"
+  run wt-sweep --auto --path "$SCAN"
+  assert_success
+  assert_kept w
+  assert_contains "keep: live process in worktree"
+
+  kill "$BG_PID"
+  wait "$BG_PID" || true
+  BG_PID=
+  printf '%s\n' "$$" > "$PROCESS_INVENTORY"
+  run wt-sweep --auto --path "$SCAN"
+  assert_success
+  [ ! -d "$wt" ]
 }
 
 @test "auto keeps a locked worktree" {
@@ -1735,6 +1823,23 @@ strict_nx_sentinel() {
   run wt-sweep --auto --strict --path "$SCAN"
   assert_success
   assert_contains "keep: process cwd"
+  assert_kept w
+}
+
+@test "strict keeps a worktree if the refreshed process snapshot is incomplete" {
+  create_repo "$SCAN/repo"
+  add_safe_worktree "$SCAN/repo" "w"
+  strict_pr w MERGED "$(strict_head w)"
+  # The first process snapshot runs before gh. Break the proc fixture during
+  # the PR lookup, so only a new snapshot can catch the failure.
+  cat > "$HOME/stub-bin/gh" <<'STUB'
+#!/usr/bin/env bash
+mkdir -p "$WT_SWEEP_PROC_ROOT/4242"
+cat "$FAKE_GH_TSV"
+STUB
+  run wt-sweep --auto --strict --path "$SCAN"
+  assert_success
+  assert_contains "keep: process snapshot or path identity uncertain"
   assert_kept w
 }
 

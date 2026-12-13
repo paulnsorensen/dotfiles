@@ -39,6 +39,8 @@ source "$SCRIPT_DIR/lib-gh-resolve.sh"
 source "$SCRIPT_DIR/lib-mise-pins.sh"
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/lib-t3-service.sh"
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/lib-package-selection.sh"
 
 if [[ ! -f "$PACKAGES_FILE" ]]; then
     log_warning "packages.yaml not found"
@@ -293,18 +295,20 @@ sync_brew() {
         done <<< "$taps"
     fi
 
-    local installed_formulae installed_casks
+    local installed_formulae installed_casks formulae dev_formulae=""
     installed_formulae=$(brew list --formulae 2>/dev/null || true)
     installed_casks=$(brew list --cask 2>/dev/null || true)
+    formulae=$(get_platform_pkgs || true)
 
     # Casks are macOS-only — `brew install --cask` errors on Linux.
-    brew_install_pkgs "Formulae" "$(get_platform_pkgs)" "$installed_formulae"
+    brew_install_pkgs "Formulae" "$formulae" "$installed_formulae"
     if [[ "$PLATFORM" == "Darwin" ]]; then
         brew_install_pkgs "Casks" "$(get_source_pkgs "cask")" "$installed_casks" --cask
     fi
 
     if [[ "${DOTFILES_DEV:-false}" == "true" ]]; then
-        brew_install_pkgs "Dev formulae" "$(get_platform_pkgs "--dev")" "$installed_formulae"
+        dev_formulae=$(get_platform_pkgs "--dev" || true)
+        brew_install_pkgs "Dev formulae" "$dev_formulae" "$installed_formulae"
         if [[ "$PLATFORM" == "Darwin" ]]; then
             brew_install_pkgs "Dev casks" "$(get_source_pkgs "cask" "--dev")" "$installed_casks" --cask
         fi
@@ -322,18 +326,17 @@ sync_brew() {
         # upgrades through upgrade_casks_greedy instead, which honors the
         # exclusion list. `brew outdated --cask --greedy-auto-updates` is a
         # superset of the plain outdated set, so nothing is missed.
-        local -a upgrade_formulae=()
-        local formula
-        while IFS= read -r formula; do
-            [[ -n "$formula" ]] && upgrade_formulae+=( "$formula" )
-        done < <(get_platform_pkgs)
-        if [[ "${DOTFILES_DEV:-false}" == "true" ]]; then
+        local outdated_formulae formula
+        if ! outdated_formulae=$(brew outdated --formula --quiet 2>/dev/null); then
+            log_warning "brew outdated --formula failed; skipping formula upgrade"
+        elif [[ -n "$outdated_formulae" ]]; then
+            local -a upgrade_formulae=()
             while IFS= read -r formula; do
-                [[ -n "$formula" ]] && upgrade_formulae+=( "$formula" )
-            done < <(get_platform_pkgs "--dev")
-        fi
-        if ((${#upgrade_formulae[@]})); then
-            brew upgrade --formula "${upgrade_formulae[@]}" </dev/null || log_warning "brew upgrade failed"
+                upgrade_formulae+=( "$formula" )
+            done < <(select_outdated_brew_formulae "$outdated_formulae" "$formulae" "$dev_formulae")
+            if ((${#upgrade_formulae[@]})); then
+                brew upgrade --formula "${upgrade_formulae[@]}" </dev/null || log_warning "brew upgrade failed"
+            fi
         fi
         # Casks flagged `auto_updates true` (e.g. t3-code) are skipped by a plain
         # `brew upgrade`; --greedy-auto-updates version-checks them and reinstalls
@@ -392,7 +395,7 @@ bump_mise_manifest() {
     local pre_blob
     pre_blob="$(git hash-object -- "$source" 2>/dev/null)" || pre_blob=""
     log_info "Bumping mise pins (mise upgrade --bump)..."
-    if ! env -u MISE_GLOBAL_CONFIG_FILE mise -C "$HOME" upgrade --bump --yes </dev/null; then
+    if ! env -u MISE_GLOBAL_CONFIG_FILE mise -C "$HOME" upgrade --bump --yes --exclude aqua:codeberg.org/mergiraf/mergiraf --exclude aqua:mikefarah/yq </dev/null; then
         log_warning "mise upgrade --bump failed — pins unchanged"
         return 0
     fi
@@ -606,20 +609,15 @@ sync_npm() {
         done < <(jq -r '.[]' <<<"$flags_json")
 
         installed_version=$(awk -F '\t' -v package="$pkg" '$1 == package { print $2; exit }' <<<"$installed")
-        if [[ "$missing_only" == "true" && -n "$installed_version" ]] &&
-            [[ "$version" == "-" || "$installed_version" == "$version" ]]; then
+        if [[ -n "$installed_version" ]] &&
+            [[ "$version" == "-" || ( "$missing_only" == "true" && "$installed_version" == "$version" ) ]]; then
             echo "  + $name"
-            continue
-        fi
-
-        if [[ "$version" != "-" ]]; then
+        elif [[ "$version" != "-" ]]; then
             echo "  Installing $pkg@$version (pinned)..."
             if ! npm install "${install_args[@]}" "$pkg@$version" </dev/null; then
                 log_error "Failed to install $pkg@$version"
                 FAILED+=("$pkg")
             fi
-        elif [[ -n "$installed_version" ]]; then
-            echo "  + $name"
         else
             echo "  Installing $pkg..."
             if ! npm install "${install_args[@]}" "$pkg" </dev/null; then
@@ -676,10 +674,8 @@ sync_uv() {
                 # for the real commit so the URL stays a single well-formed
                 # git+ spec instead of appending a second @ref.
                 target="${pkg/@main/@$rev}"
-            elif [[ -n "$version" ]]; then
-                target="$pkg==$version"
             else
-                target="$pkg"
+                target="$pkg==$version"
             fi
             echo "  Installing $target (pinned)..."
             if ! uv tool install ${flags_array[@]+"${flags_array[@]}"} "$target" </dev/null; then
@@ -930,10 +926,13 @@ omp_release_asset() {
 # ETXTBSY while an omp session is running, and live processes keep the old
 # inode.
 converge_omp_native() {
-    local stage_dir="$1" staged="$1/omp" asset url
+    local stage_dir="$1" staged="$1/omp" asset url expected
     asset="$(omp_release_asset)" || return 1
+    if ! expected="$(pinned_asset_sha256 "$OMP_PIN" "$asset")" || [[ ! "$expected" =~ ^[a-f0-9]{64}$ ]]; then
+        log_error "omp: no valid SHA-256 pin for $OMP_PIN/$asset"
+        return 1
+    fi
     url="https://github.com/can1357/oh-my-pi/releases/download/$OMP_PIN/$asset"
-
     mkdir -p "$stage_dir"
     echo "  Downloading $asset ($OMP_PIN)..."
     # --max-time bounds the whole transfer: the stall floor alone lets a
@@ -951,6 +950,10 @@ converge_omp_native() {
     # below report the generic failure.
     if [[ ! -f "$staged" ]]; then
         log_error "omp download produced no file: $url"
+        return 1
+    fi
+    if ! verify_sha256_file "$staged" "$expected"; then
+        log_error "omp SHA-256 verification failed for $OMP_PIN/$asset"
         return 1
     fi
     if ! chmod +x "$staged"; then
@@ -994,14 +997,21 @@ retire_harnesses() {
     fi
 
     # OpenCode v2 installs from npm:@opencode/cli, so the old aqua backend is retired too.
-    local package
-    for package in aqua:charmbracelet/crush aqua:anomalyco/opencode; do
-        if command -v mise &>/dev/null && ! MISE_GLOBAL_CONFIG_FILE="$MISE_BOOTSTRAP_CONFIG_FILE" \
-            mise uninstall --yes --all "$package" </dev/null; then
-            log_error "failed to uninstall the retired mise package $package"
-            FAILED+=("retired-harnesses")
-        fi
-    done
+    local package installed
+    if command -v mise &>/dev/null; then
+        for package in aqua:charmbracelet/crush aqua:anomalyco/opencode; do
+            if ! installed=$(MISE_GLOBAL_CONFIG_FILE="$MISE_BOOTSTRAP_CONFIG_FILE" mise ls --installed "$package"); then
+                log_error "failed to inspect the retired mise package $package"
+                FAILED+=("retired-harnesses")
+                continue
+            fi
+            mise_has_installed_backend "$package" "$installed" || continue
+            if ! MISE_GLOBAL_CONFIG_FILE="$MISE_BOOTSTRAP_CONFIG_FILE" mise uninstall --yes --all "$package" </dev/null; then
+                log_error "failed to uninstall the retired mise package $package"
+                FAILED+=("retired-harnesses")
+            fi
+        done
+    fi
 
     rm -f "$HOME/.local/bin/crush"
 }
@@ -1031,8 +1041,13 @@ sync_native_harnesses() {
     fi
 
     echo "  Converging omp to $OMP_PIN (native)..."
-    local stage_dir="$HOME/.local/bin/.omp-stage"
-    rm -rf "$stage_dir"
+    mkdir -p "$HOME/.local/bin"
+    local stage_dir
+    if ! stage_dir="$(mktemp -d "$HOME/.local/bin/.omp-stage.XXXXXX")"; then
+        log_error "omp: cannot create a private staging directory"
+        FAILED+=("omp")
+        return 1
+    fi
     if converge_omp_native "$stage_dir"; then
         hash -r 2>/dev/null || true
         log_success "  Converged omp to $OMP_PIN"

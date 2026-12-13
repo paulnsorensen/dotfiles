@@ -146,15 +146,6 @@ assert_file_exists() {
     fi
 }
 
-# Assert directory exists
-assert_dir_exists() {
-    local dir="$1"
-    if [[ ! -d "$dir" ]]; then
-        echo "Directory does not exist: $dir" >&2
-        return 1
-    fi
-}
-
 # Assert symlink exists and points to target
 assert_symlink() {
     local link="$1"

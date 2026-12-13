@@ -158,23 +158,11 @@ Code intelligence is provided by tilth; its routing is defined in the tilth prea
 
 ## MCP Servers
 
-Edit the Claude MCP list in `chezmoi/.chezmoidata/claude.yaml` with `mcp-edit`. Run `dots sync` to apply it and `mcp-ls` to verify it.
+For Claude user scope, run `mcp-edit` to edit `chezmoi/.chezmoidata/claude.yaml`, then run `dots sync`. The sync tracks the servers it manages in `~/.claude/.chezmoi-mcp-manifest`. It leaves servers you added by hand alone. Run `mcp-ls` to check the result.
 
-User-scope MCPs (registered here):
+For Codex, edit `chezmoi/.chezmoidata/codex.yaml`. On `dots sync`, chezmoi replaces the `mcp_servers` table in `~/.codex/config.toml`.
 
-| MCP | Purpose |
-|-----|---------|
-| `todoist` | Todoist task/project management |
-| `tilth` | AST-aware code search/read/edit (Tree-sitter); backs `cheez-*` skills. Gated by `gate_unless: CHEESE_FLOW` — installed only when the cheese-flow plugin is dark, since the plugin bundles its own tilth MCP |
-
-Plugin-provided MCPs (declared by `cheese-flow`'s `.mcp.json` when `CHEESE_FLOW=true`, session-wide and accessible to all skills):
-
-| MCP | Provider | Purpose |
-|-----|----------|---------|
-| `context7` | cheese-flow | Library/framework docs (React, Tailwind, Next.js, …) |
-| `tavily` | cheese-flow | AI-powered technical research |
-| `tilth` | cheese-flow | AST-aware code search/read; backs `cheez-*` skills (supersedes the registry entry above when active) |
-| `milknado` | cheese-flow | Mikado-method change graph for `milknado-*` skills |
+Editing `agents/mcp/registry.yaml` does not change either global configuration.
 
 ---
 

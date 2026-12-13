@@ -33,14 +33,17 @@ runtime state into the same file the repo wants to own.
 
 | Half | Keys | Mechanism |
 |---|---|---|
-| Repo-authored | `mcp_servers`, root scalars, `sandbox_workspace_write`, `tui.input_mode` | `modify_private_config.toml` merge |
+| Repo-authored | `mcp_servers`, root scalars, `sandbox_workspace_write`, `tui.vim_mode_default`, agent concurrency and depth | `modify_private_config.toml` merge; remove obsolete `agents.max_threads` and `tui.input_mode` during migration |
 | Codex-CLI runtime state | `projects.*` trust, `hooks.state.*` approval hashes, `marketplaces`, `plugins`, `tui.model_availability_nux` | preserved untouched |
 
 So the merge is **preserve-by-default** — the inverse of
 `dot_claude/modify_settings.json`, which wipes unmanaged keys and halts on unknown
 ones. Clobbering Codex's state would re-prompt every hook approval and forget every
 trusted project. `tui` is deep-merged so `model_availability_nux` survives beside
-the declared `input_mode`.
+the declared `vim_mode_default`. Codex 0.177.3 rejects the old `tui.input_mode` in strict mode. Set `tui.vim_mode_default = true` both here and in isolated `ap` profiles to start the composer in Vim normal mode.[^vim-startup]
+
+[^vim-startup]: [Codex configuration reference](https://developers.openai.com/codex/config-reference), `codex app-server --strict-config --print-startup-config` (verified 2026-12-11).
+    Isolated render: `agent-profile/agent_profile/overlay.py:419` and `agent-profile/tests/test_overlay.py:1116-1120`.
 
 `mcp_servers` is the single exception: **replaced wholesale**, so deleting a server
 from the registry evicts it from the live file. That is the serena fix.
@@ -89,13 +92,9 @@ by the stale `lib/tool-reroute.js` and `lib/reroute/` disappearing on first sync
 
 ## `agent_is_read_only` was inverted for tilth writers
 
-Migrating surfaced a latent bug in `agent_profile/shared.py`: the predicate returned
-read-only when `disallowedTools` banned *any* built-in writer, even with
-`mcp__tilth__tilth_write` retained — contrary to its own docstring. Codex sandboxes
-by capability (`sandbox_mode`), so shipping that would have sandboxed `coder`,
-`researcher`, `reviewer`, `generalist`, and `explorer` out of their own jobs.
+`agent_profile/shared.py` used to classify an agent as read-only if it denied any built-in writer, even when it kept `mcp__tilth__tilth_write`. That would give writers such as `coder` conflicting instructions.
 
-The native `_cz_render_codex_agent` renderer sets `sandbox_mode = "read-only"` only when **no write tool remains reachable**. It checks both tool lists, including wildcards. The Bats suite checks the rendered mode of each selected agent against the access it needs. For example, `explorer` needs to write its optional `.cheese/explore/<slug>.md` artifact.[^2]
+The native `_cz_render_codex_agent` renderer sets `sandbox_mode = "read-only"` only when **no write tool remains reachable**. It checks both tool lists, including wildcards. It gives these roles, including `ghostbuster` and `nih-scanner`, an explicit no-edit instruction. It retains `sandbox_mode = "read-only"` as a compatibility hint.[^2] This is not an enforcement boundary. [Codex inherits the parent sandbox](https://learn.chatgpt.com/docs/agent-configuration/subagents), so use a restricted parent to enforce a read-only review. The Bats suite checks the rendered mode of each selected agent against the access it needs. For example, `explorer` needs to write its optional `.cheese/explore/<slug>.md` artifact.
 
 ## Scope
 
@@ -108,6 +107,8 @@ mixing old and new skill instructions (age v0.5.3 / ten dimensions, cook with
 covers it. This supersedes the earlier decision to leave it frozen.
 
 `rules/` stays outside this managed tree. Preserve existing user rules.
+
+*Source: Codex 0.177.3, the two Codex renderers and merge tests · Updated: 2026-12-11 · Supersedes: the per-agent sandbox enforcement assumption*
 
 See also [[codex-first-class-review]], [[../harnesses/codex-hooks-schema]],
 [[../operations/sync-and-chezmoi]], [[config-drift]].

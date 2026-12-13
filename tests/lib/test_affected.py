@@ -263,7 +263,18 @@ class BuildPlanTest(FixtureRepo):
         self.assertEqual(self.plan("tests/tool.bats"), {"test": {"tests/tool.bats"}})
 
     def test_shared_test_infrastructure_runs_whole_suite(self) -> None:
-        self.assertEqual(self.plan("tests/test_helper.bash")["test"], None)
+        for path in (
+            "tests/test_helper.bash",
+            "tests/setup_suite.bash",
+            "tests/lib/summarize-tap.awk",
+        ):
+            with self.subTest(path=path):
+                fixture = self.root / path
+                fixture.parent.mkdir(parents=True, exist_ok=True)
+                fixture.touch()
+                plan = affected.build_plan(self.root, [path])
+                self.assertIsNone(plan.files["test"])
+                self.assertEqual(plan.unmatched, [])
         self.assertEqual(self.plan("tests/workflows/harness.mjs"), {"smoke": None})
 
     def test_gate_change_runs_every_leg(self) -> None:
