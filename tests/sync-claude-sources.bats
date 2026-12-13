@@ -289,6 +289,7 @@ EXPECTED
     [ "$status" -eq 0 ]
     grep -q "pull --ff-only" "$GIT_CALLS"
     [[ "$output" == *"using cached checkout"* ]]
+    # Without skills_path the source uses the repo-root skills/ directory.
     [ -f "$SRC/dot_claude/exact_skills/exact_ext-skill/SKILL.md" ]
 }
 
@@ -529,14 +530,6 @@ YAML
     run_assembly
     [ "$status" -eq 0 ]
     [ -f "$SRC/dot_claude/exact_skills/exact_nested-skill/SKILL.md" ]
-}
-
-@test "assembly: a source without skills_path still vendors from repo-root skills/ (default unchanged)" {
-    # owner/ext-repo (setup fixture) has no skills_path; its skill lives at
-    # the repo-root skills/ext-skill, the pre-skills_path default location.
-    run_assembly
-    [ "$status" -eq 0 ]
-    [ -f "$SRC/dot_claude/exact_skills/exact_ext-skill/SKILL.md" ]
 }
 
 @test "assembly: a skills_path escaping the cache subtree fails loud" {

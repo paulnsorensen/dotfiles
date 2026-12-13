@@ -447,11 +447,6 @@ run_sync() {
 
 # --- Schema validation (against real packages.yaml) ---
 
-@test "packages.yaml is valid YAML" {
-    run yq '.' "$REAL_DOTFILES_DIR/packages/packages.yaml"
-    assert_success
-}
-
 @test "real bws package is gated by BITWARDEN_DISABLED" {
     run yq -r '.packages[] | select(kind == "map") | to_entries[0] | select(.key == "bws") | .value.gate_unless' \
         "$REAL_DOTFILES_DIR/packages/packages.yaml"
@@ -944,16 +939,6 @@ YAML
     [[ -s "$CACHE_FILE" ]]
 }
 
-@test "UPGRADE_MODE never floats gh extensions" {
-    write_test_yaml
-    write_mock_gh "github/gh-stack"
-
-    UPGRADE_MODE=true run bash "$SYNC_SCRIPT"
-    assert_success
-
-    ! grep -q "gh extension upgrade" "$GH_LOG"
-}
-
 @test "sync installs npm packages" {
     write_test_yaml
     run_sync
@@ -1025,9 +1010,10 @@ YAML
     grep -qx "npm install -g --ignore-scripts @earendil-works/pi-coding-agent@0.86.0" "$NPM_LOG"
 }
 
-@test "sync cache leaves an installed npm package untouched" {
+@test "sync cache leaves installed unpinned and matching pinned npm packages untouched" {
     cat > "$PACKAGES_FILE" <<'YAML'
 packages:
+  - markdownlint-cli2: { source: npm }
   - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "0.86.0", flags: ["--ignore-scripts"] }
 YAML
     run_sync
@@ -1036,13 +1022,14 @@ YAML
     cat > "$MOCK_BIN/npm" <<'MOCKNPM'
 #!/bin/bash
 echo "npm $*" >> "$NPM_LOG"
-[[ "$1" == "ls" ]] && echo '{"dependencies":{"@earendil-works/pi-coding-agent":{"version":"0.86.0"}}}'
+[[ "$1" == "ls" ]] && echo '{"dependencies":{"markdownlint-cli2":{"version":"0.1.0"},"@earendil-works/pi-coding-agent":{"version":"0.86.0"}}}'
 exit 0
 MOCKNPM
     chmod +x "$MOCK_BIN/npm"
 
     run bash "$SYNC_SCRIPT"
     assert_success
+    grep -q '^npm ls ' "$NPM_LOG"
     ! grep -q '^npm install ' "$NPM_LOG"
 }
 

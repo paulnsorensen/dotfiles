@@ -203,9 +203,6 @@ assert_explicit_provider_package_handoff() {
     printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
     mkdir -p "$FAKE_DOTFILES/bin/lib"
     cp "$REAL_DOTFILES_DIR/bin/lib/vault.sh" "$FAKE_DOTFILES/bin/lib/vault.sh"
-    cat >> "$FAKE_DOTFILES/bin/lib/vault.sh" <<'MOCK'
-vault_materialize() { :; }
-MOCK
     rm -f "$FAKE_DOTFILES/packages/sync.sh"
     cat > "$FAKE_DOTFILES/packages/sync.sh" <<'MOCK'
 #!/bin/bash

@@ -524,10 +524,8 @@ case "${1:-status}" in
         echo -e "${BLUE}⬆️  Updating dotfiles, then upgrading unpinned channels...${NC}"
         cd_dotfiles
         git pull --rebase --autostash
-        # UPGRADE_MODE bypasses the package cache, but pinned installers still
-        # converge to their recorded versions. `do_sync` also refreshes
-        # unpinned external skills for non-Claude harnesses.
-        UPGRADE_MODE=true do_sync "$@"
+        # The sync parser enables upgrades by default and honors --no-upgrade.
+        do_sync "$@"
         ;;
     status|st)
         do_status

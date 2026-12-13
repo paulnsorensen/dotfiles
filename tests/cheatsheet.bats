@@ -16,13 +16,7 @@ ALLOW="z"
 # Former names kept as aliases; the sheet documents the current wt-* names.
 LEGACY="ccw-clean ccw-sweep ccw-ls ccw-check ccw-rm ccw-find"
 
-strip_ansi() { printf '%s' "$1" | sed $'s/\x1b\\[[0-9;]*m//g'; }
-
-assert_section() {
-    local clean
-    clean=$(strip_ansi "$output")
-    [[ "$clean" == *"$1"* ]] || { echo "Missing section: $1"; echo "$clean"; return 1; }
-}
+load cheatsheet-helper
 
 # Every alias name + function name defined across zsh/*.zsh.
 defined_names() {
@@ -40,42 +34,20 @@ documented_tokens() {
         | sed -E 's/^row "//; s/"$//' | awk '{print $1}' | sort -u
 }
 
-@test "exits 0" {
+@test "cheatsheet lists core sections and tmux help, not retired commands" {
     run cheatsheet
     [[ $status -eq 0 ]]
-}
-
-@test "output is not empty" {
-    run cheatsheet
     [[ ${#output} -gt 100 ]]
-}
 
-@test "prints core sections" {
-    run cheatsheet
-    assert_section "Git"
-    assert_section "Claude launchers"
-    assert_section "Worktrees"
-    assert_section "MCP / Hooks / Agents"
-}
-
-@test "does not document the retired base-sync entry point" {
-    run cheatsheet
     local clean
     clean=$(strip_ansi "$output")
+    assert_sections "$clean" "Git" "Claude launchers" "Worktrees" "MCP / Hooks / Agents" \
+        "tmux-cheatsheet" "Ctrl+Space"
     [[ "$clean" != *"base-sync"* ]]
+    [[ "$clean" != *"ccfresh"* ]]
+    [[ "$clean" != *gh-pr-* && "$clean" != *gh-issue-context* ]]
 }
 
-@test "does not advertise the retired GitHub helpers" {
-    run cheatsheet
-    [[ $status -eq 0 ]]
-    [[ "$output" != *gh-pr-* && "$output" != *gh-issue-context* ]]
-}
-
-@test "points at tmux-cheatsheet for tmux keys" {
-    run cheatsheet
-    assert_section "tmux-cheatsheet"
-    assert_section "Ctrl+Space"
-}
 @test "drift: every zsh alias/function is documented (minus internals + tmux sheet)" {
     # Match against the row token set (not free text) so a future alias whose
     # name happens to appear in a description can't pass vacuously.
@@ -109,9 +81,4 @@ documented_tokens() {
         echo "Documented but undefined (dead refs): ${unresolved[*]}"
         return 1
     fi
-}
-
-@test "the dead ccfresh reference is gone" {
-    run cheatsheet
-    [[ "$(strip_ansi "$output")" != *"ccfresh"* ]]
 }

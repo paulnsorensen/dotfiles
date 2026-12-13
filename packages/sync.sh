@@ -609,20 +609,15 @@ sync_npm() {
         done < <(jq -r '.[]' <<<"$flags_json")
 
         installed_version=$(awk -F '\t' -v package="$pkg" '$1 == package { print $2; exit }' <<<"$installed")
-        if [[ "$missing_only" == "true" && -n "$installed_version" ]] &&
-            [[ "$version" == "-" || "$installed_version" == "$version" ]]; then
+        if [[ -n "$installed_version" ]] &&
+            [[ "$version" == "-" || ( "$missing_only" == "true" && "$installed_version" == "$version" ) ]]; then
             echo "  + $name"
-            continue
-        fi
-
-        if [[ "$version" != "-" ]]; then
+        elif [[ "$version" != "-" ]]; then
             echo "  Installing $pkg@$version (pinned)..."
             if ! npm install "${install_args[@]}" "$pkg@$version" </dev/null; then
                 log_error "Failed to install $pkg@$version"
                 FAILED+=("$pkg")
             fi
-        elif [[ -n "$installed_version" ]]; then
-            echo "  + $name"
         else
             echo "  Installing $pkg..."
             if ! npm install "${install_args[@]}" "$pkg" </dev/null; then
@@ -679,10 +674,8 @@ sync_uv() {
                 # for the real commit so the URL stays a single well-formed
                 # git+ spec instead of appending a second @ref.
                 target="${pkg/@main/@$rev}"
-            elif [[ -n "$version" ]]; then
-                target="$pkg==$version"
             else
-                target="$pkg"
+                target="$pkg==$version"
             fi
             echo "  Installing $target (pinned)..."
             if ! uv tool install ${flags_array[@]+"${flags_array[@]}"} "$target" </dev/null; then
