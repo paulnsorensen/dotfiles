@@ -1,5 +1,7 @@
 # cheese-board workflow
 
+**Retired.** This page describes the workflow at `22037740`, not a command to run. See [[architecture/saved-workflows]] for the current deployment.
+
 `claude/workflows/cheese-board.js` is the strategy layer above `cheese-factory`. It triages open issues and gathers ideas. It grounds them in the repo wiki, synthesizes themes and initiatives, and researches open external facts. It then mints validated mini-specs, and each spec is one `cheese-factory` input. It writes spec files, a report, and one wiki page. It never mutates GitHub and never runs `cheese-factory`.
 
 ## Shape
@@ -46,7 +48,7 @@ The Workflow runtime cannot pause, so approval takes two runs bound by a digest.
 - **Code validates a resume before the first agent.** It checks the state shape, the digest, the answers, closed options, `lanes`, and the auto flag, and it returns every error in one `blocked` result. The digest detects edits, not a hostile caller.
 - **A resume restores state.** It does not rerun Gather, Ground, or the first-round Strategy. A strategy resume applies the answers and `lanes`, runs one synthesizer revision, and advises again. A spec resume redrafts only the answered initiatives. A done resume skips Verify and either records (`approve`) or applies one fix to the report.
 - **A leverage trigger asks "mold or spec anyway"**, with mold recommended.
-- **The `cheese-board-loop` skill drives the loop** with AskUserQuestion, recommended option first. See `skills/cheese-board-loop/SKILL.md`. It stops on any other status. The skill name differs from the workflow name `cheese-board`, so the two do not collide.
+- **No skill drives the loop.** PR #1829 retired the `cheese-board-loop` skill and its contract test. The skill only asked the user each `needs-input` question with AskUserQuestion and reran the workflow, so it was a second entry point to the board. A caller now reruns the workflow directly. It passes the original `stamp` unchanged, the `state` and `digest` from the `needs-input` result unchanged, and the `answers`. At the `strategy` checkpoint it can also pass `lanes`.
 
 ## Gotchas
 
@@ -57,7 +59,7 @@ The Workflow runtime cannot pause, so approval takes two runs bound by a digest.
 - `artifact-path` rejects a slug with a leading, trailing, or double hyphen, or more than 64 characters. `SLUG_RE` and `validSlug()` match that rule, so Resolve cannot block on a slug that `checkStrategy()` passed.
 - Every gap ends the run `partial`: a failed strategist lens, an ungrounded issue, and missing routing when issues were grounded. Dropped seeds, ideas over the cap, and unused themes go to `log()` and to the `dropped` result list.
 
-Tests: `tests/workflows/cheese-board.test.mjs` runs with `auto: true` and stubs both the `triage-sweep` and the `brie-ground` children through the `workflow` override. `tests/workflows/cheese-board.interactive.test.mjs` covers the checkpoints and resume. `tests/workflows/cheese-board-loop-skill-contract.test.mjs` pins the skill file.
+Tests: `tests/workflows/cheese-board.test.mjs` runs with `auto: true` and stubs both the `triage-sweep` and the `brie-ground` children through the `workflow` override. `tests/workflows/cheese-board.interactive.test.mjs` covers the checkpoints and resume.
 
 Related: [[architecture/saved-workflows]], [[adr/cheese-factory-workflow]].
 

@@ -1,5 +1,7 @@
 # ADRs — cheese-factory-workflow
 
+**Retired workflow.** PR #1830 deleted `claude/workflows/cheese-factory.js`. These ADRs record the design at `22037740`. ADR-018 still applies to move-my-cheese ([[architecture/move-my-cheese-workflow]]), and ADR-007 still applies to `age-fanout`.
+
 Decisions behind replacing `claude/workflows/curd-flock.js` with the spec-driven `/cheese-factory` workflow. Spec: durable corpus `specs/cheese-factory-workflow.md` (`~/.local/share/cheese/paulnsorensen-dotfiles/`).
 
 ## ADR-001: Real-skill phase agents over prompt-modeled phases  [status: accepted]

@@ -363,7 +363,6 @@ claude:
   skills:
     - bash-shortening
     - bin-doctor
-    - cheese-board-loop
     - claude-local
     - claude-workflows
     - de-slop
