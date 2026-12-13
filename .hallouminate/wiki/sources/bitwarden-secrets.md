@@ -11,6 +11,6 @@ This supports the dotfiles runbook's preference for entering and rotating provid
 
 ## Project relevance
 
-The web interface avoids placing a value in `bws secret create` process arguments. `bin/vault-provision:148-166` uses that CLI form only as a fallback when a record is missing, so creating all three records in the web application first keeps every value out of the process table.
+Create the required records in the web application. `bin/vault-provision` reads them but never runs `bws secret create`, which would put a value in the process arguments.
 
-_Source: <https://bitwarden.com/help/secrets/> · Updated: 2026-08-09 · Supersedes: none_
+_Source: <https://bitwarden.com/help/secrets/> and `bin/vault-provision` · Updated: 2026-12-11 · Supersedes: CLI creation on a missing record_

@@ -6,7 +6,6 @@ set -euo pipefail
 # Colors
 GREEN='\033[0;32m'
 RED='\033[0;31m'
-BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0m'
@@ -115,19 +114,6 @@ run_tests() {
         test_files="${_found[*]}"
     fi
 
-    # Count total tests
-    local total_tests=0
-    for file in $test_files; do
-        if [[ -f "$file" ]]; then
-            local count
-            count=$(grep -c "^@test" "$file" || true)
-            ((total_tests += count))
-        fi
-    done
-
-    echo -e "${BLUE}Running $total_tests tests...${NC}"
-    echo
-
     # Suppress GNU parallel's citation notice (bats --jobs dispatches via parallel)
     mkdir -p "$HOME/.parallel" && touch "$HOME/.parallel/will-cite"
 
@@ -152,9 +138,9 @@ run_tests() {
     if [[ "$VERBOSE" == true ]]; then
         bats --jobs "$jobs" ${timing_args[@]+"${timing_args[@]}"} $test_files || rc=$?
     else
-        # TAP output filtered to failures only (plan line + not-ok + diagnostics)
+        # Count actual TAP results, including generated tests, without rescanning each file.
         bats --formatter tap --jobs "$jobs" ${timing_args[@]+"${timing_args[@]}"} $test_files |
-            grep -v '^ok ' || rc=$?
+            awk -f "$TESTS_DIR/lib/summarize-tap.awk" || rc=$?
     fi
 
     if (( rc == 0 )); then

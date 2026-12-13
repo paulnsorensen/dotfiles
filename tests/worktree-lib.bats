@@ -22,6 +22,179 @@ teardown() {
   rm -rf "$SCAN"
 }
 
+@test "a partial lsof report cannot prove a worktree is idle" {
+  run wt_parse_lsof_cwds 702 <<'ROWS'
+123
+456
+--
+p123
+fcwd
+n/first dir
+p456
+fcwd
+--
+123
+456
+ROWS
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+}
+
+@test "the final inventory excludes only the completed probe and discards exited cwds" {
+  run wt_parse_lsof_cwds 702 <<'ROWS'
+  123
+  456
+  417
+  701
+--
+p123
+fcwd
+n/first dir
+p456
+fcwd
+n/exited
+p417
+fcwd
+n/second
+p901
+fcwd
+n/new process
+--
+  123
+  417
+  702
+  901
+ROWS
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | LC_ALL=C sort)" = $'/first dir\n/new process\n/second' ]
+}
+
+@test "a final PID without a cwd is uncertain even if it started after the first inventory" {
+  run wt_parse_lsof_cwds 702 <<'ROWS'
+101
+--
+p101
+fcwd
+n/private/tmp
+--
+101
+202
+702
+ROWS
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+}
+
+@test "escaped, control, and potentially truncated lsof paths are uncertain" {
+  local path long_path
+  printf -v long_path '/%01022d' 0
+  for path in '/escaped\x09path' $'/control\tpath' "$long_path"; do
+    run wt_parse_lsof_cwds 702 <<< "$(printf '123\n--\np123\nfcwd\nn%s\n--\n123' "$path")"
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+  done
+}
+
+@test "proc override ignores metadata but rejects a PID with no cwd" {
+  mkdir -p "$SCAN/proc/self" "$SCAN/proc/123" "$SCAN/live"
+  ln -s "$SCAN" "$SCAN/proc/self/cwd"
+  ln -s "$SCAN/live" "$SCAN/proc/123/cwd"
+  touch "$SCAN/proc/cpuinfo"
+  run wt_process_cwds "$SCAN/proc"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$SCAN"$'\n'"$SCAN/live" ]
+  mkdir "$SCAN/proc/456"
+  if wt_load_process_cwds "$SCAN/proc"; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+}
+
+@test "a failed lsof with plausible output clears an earlier process snapshot" {
+  OSTYPE=darwin
+  ps() { printf '123\n'; }
+  lsof() { printf 'p123\nfcwd\nn%s\n' "$SCAN"; }
+  wt_load_process_cwds ""
+  wt_process_cwd_inside "$SCAN"
+  lsof() { printf 'p123\nfcwd\nn%s\n' "$SCAN"; return 9; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+  run wt_process_cwd_inside "$SCAN"
+  [ "$status" -eq 2 ]
+}
+
+@test "the Linux process probe discards valid paths followed by failure or invalid data" {
+  [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
+  find() { printf '%s\0' "$SCAN"; }
+  wt_load_process_cwds ""
+  wt_process_cwd_inside "$SCAN"
+  find() { printf '%s\0' "$SCAN"; return 9; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+  find() { printf '%s' "$SCAN"; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+  find() { printf '%s\0' "$SCAN"$'\n/second'; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+}
+
+@test "a failed, empty, or malformed process inventory cannot prove idleness" {
+  OSTYPE=darwin
+  local final_case
+  lsof() { printf 'p123\nfcwd\nn%s\n' "$SCAN"; : > "$SCAN/lsof-done"; }
+  ps() { printf '123\n'; return 9; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+  ps() { printf '123\n[truncated]\n'; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+  ps() {
+    if [[ ! -f "$SCAN/lsof-done" ]]; then printf '123\n'; return; fi
+    case "$final_case" in
+      failed) printf '123\n'; return 9 ;;
+      empty) return 0 ;;
+      warning) printf '123\n'; printf '[truncated]\n' >&2 ;;
+      fake_probe) printf '123\n202\nprobe=202\n' ;;
+    esac
+  }
+  for final_case in failed empty warning fake_probe; do
+    rm -f "$SCAN/lsof-done"
+    if wt_load_process_cwds ""; then return 1; fi
+    [ -z "$WT_PROCESS_CWDS" ]
+  done
+}
+
+@test "an unresolvable cwd or worktree path cannot prove idleness" {
+  OSTYPE=darwin
+  ps() { printf '123\n'; }
+  lsof() { printf 'p123\nfcwd\nn%s/missing\n' "$SCAN"; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+  lsof() { printf 'p123\nfcwd\nn%s\n' "$SCAN"; }
+  wt_load_process_cwds ""
+  run wt_process_cwd_inside "$SCAN/missing"
+  [ "$status" -eq 2 ]
+}
+
+@test "the native process probe sees a real child or refuses to prove idleness" {
+  mkdir "$SCAN/live"
+  (cd "$SCAN/live" && touch "$SCAN/ready" && exec sleep 300) >/dev/null 2>&1 3>&- &
+  local child=$! attempt loaded=false
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    [[ -f "$SCAN/ready" ]] && break
+    sleep 0.1
+  done
+  if wt_load_process_cwds ""; then loaded=true; fi
+  run wt_process_cwd_inside "$SCAN/live"
+  kill "$child"
+  wait "$child" || true
+  [ -f "$SCAN/ready" ]
+  if $loaded; then
+    [ "$status" -eq 0 ]
+  else
+    [ "$status" -eq 2 ]
+  fi
+}
+
 # ── wt_repo_name / wt_regen_select / wt_path_under ──────────────────────────
 
 @test "wt_repo_name: reads the name from ssh, https, and path origins" {

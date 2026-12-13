@@ -103,8 +103,20 @@ EOF
 )"
 }
 
+# Validate before pull or settle. The direct .sync entrypoint uses the same validator.
+preflight_sync_args() {
+    # shellcheck source=.sync-lib.sh
+    source "$DOTFILES_DIR/.sync-lib.sh"
+    validate_sync_args "$@"
+}
+
 # Update dotfiles
 do_update() {
+    preflight_sync_args "$@" || return $?
+    if [[ "$SYNC_HELP" == true ]]; then
+        "$DOTFILES_DIR/.sync" --help
+        return
+    fi
     echo -e "${BLUE}📦 Updating dotfiles...${NC}"
     cd_dotfiles
 
@@ -134,7 +146,7 @@ do_update() {
         echo -e "${GREEN}✅ Updated successfully!${NC}"
         echo
         echo -e "${BLUE}Running sync...${NC}"
-        "$DOTFILES_DIR/.sync"
+        "$DOTFILES_DIR/.sync" "$@"
     else
         echo -e "${YELLOW}⚠️  Local changes detected${NC}" >&2
         echo "Please commit or stash your changes first" >&2
@@ -163,24 +175,15 @@ do_sync() {
     echo -e "${BLUE}🔄 Syncing dotfiles...${NC}"
     cd_dotfiles
 
-    local arg informational=false
-    for arg in "$@"; do
-        case "$arg" in
-            help|--help|-h)
-                # .sync recognizes help only in the first position.
-                "$DOTFILES_DIR/.sync" --help
-                return
-                ;;
-            --dry-run) informational=true ;;
-        esac
-    done
+    preflight_sync_args "$@" || return $?
+    if [[ "$SYNC_HELP" == true ]]; then
+        "$DOTFILES_DIR/.sync" --help
+        return
+    fi
 
     # Settle before .sync starts, so the fast-forward never rewrites a running script.
-    [[ "$informational" == true ]] || settle_pin_bump
-
+    settle_pin_bump
     "$DOTFILES_DIR/.sync" "$@"
-
-    [[ "$informational" == true ]] && return 0
 
     local skill_exclude_agents="${SKILL_EXCLUDE_AGENTS:+$SKILL_EXCLUDE_AGENTS }claude-code"
     SKILL_EXCLUDE_AGENTS="$skill_exclude_agents" \
@@ -485,7 +488,8 @@ do_claude_diff() {
 # Main command handler
 case "${1:-status}" in
     update|u)
-        do_update
+        shift
+        do_update "$@"
         ;;
     sync|s)
         shift
@@ -511,11 +515,16 @@ case "${1:-status}" in
         resume_main "$@"
         ;;
     upgrade|up)
+        shift
+        preflight_sync_args "$@"
+        if [[ "$SYNC_HELP" == true ]]; then
+            "$DOTFILES_DIR/.sync" --help
+            exit $?
+        fi
         echo -e "${BLUE}⬆️  Updating dotfiles, then upgrading unpinned channels...${NC}"
         cd_dotfiles
         git pull --rebase --autostash
         # The sync parser enables upgrades by default and honors --no-upgrade.
-        shift
         do_sync "$@"
         ;;
     status|st)

@@ -29,7 +29,7 @@ codex:
     # text verbosity. The key is global, so it also covers every sub-agent.
     model_verbosity: "low"
     approval_policy: "on-request"
-    approvals_reviewer: "guardian_subagent"
+    approvals_reviewer: "auto_review"
     sandbox_mode: "workspace-write"
     service_tier: "default"
     # Compact at 150k tokens, near the measured context "dumb zone". Codex
@@ -54,14 +54,14 @@ codex:
         TMPDIR: "~/.cache/codex-tmp"
         UV_CACHE_DIR: "~/.cache/codex-tmp/uv-cache"
     agents:
-      max_threads: 32
+      max_concurrent_threads_per_session: 32
       max_depth: 1
     apps:
       connector_76869538009648d5b282a4bb21c3d157:
         enabled: false
     tui:
       # Deep-merged: tui.model_availability_nux is CLI state and survives.
-      input_mode: "vim"
+      vim_mode_default: true
 
   # ── MCP servers (→ config.toml [mcp_servers]; replaced wholesale) ─────────
   # No `env` blocks by design. Codex is terminal-launched and its MCP children
