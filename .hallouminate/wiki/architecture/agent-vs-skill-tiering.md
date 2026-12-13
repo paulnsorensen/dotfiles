@@ -10,7 +10,7 @@ A behaviour is *not* redundant across an agent and a skill when it differs on ei
 
 **Axis 1 — agent-tier vs skill-tier (isolation).** A sub-agent earns its own context window for exactly three reasons:
 
-1. **Parallel fork** — N specialists run at once (per-dimension `reviewer` lens workers in `/age` fan-out; per-curd workers in `/cheese-factory`).
+1. **Parallel fork** — N specialists run at once (per-dimension `reviewer` lens workers in `/age` fan-out; per-curd workers in the `/cook` fan pathway).
 2. **Bulky-evidence isolation** — it consumes a flood of tool output (ast-grep, full test logs, git history) and hands back a small (~2 KB) digest, keeping the noise out of the orchestrator. (`nih-scanner` ~30 calls, `whey-drainer` test output, `duckdb-expert` query dumps, `explorer`.)
 3. **Read-only / write-isolated fork target** — the orchestrator can't inline it safely (`ghostbuster`'s no-write boundary; `roquefort-wrecker` writes in isolation).
 
@@ -28,7 +28,7 @@ A dispatch-side audit of the six surviving specialists asked: "if the skill spaw
 
 This is the constraint that governs what is even *doable* in dotfiles:
 
-- **dotfiles owns**: the agent *bodies* (`agents/agent_definitions/` + `agents/registry.yaml`), the **local** skills (`/ghostbuster`, `/nih-audit`, `/de-slop`, … the `skills/` tree), and the `claude/workflows/` scripts (`age-fanout`, `cheese-factory`, `move-my-cheese`, …).
+- **dotfiles owns**: the agent *bodies* (`agents/agent_definitions/` + `agents/registry.yaml`), the **local** skills (`/ghostbuster`, `/nih-audit`, `/de-slop`, … the `skills/` tree), and the `claude/workflows/` scripts (`age-fanout`, `move-my-cheese`, …).
 - **The external easy-cheese plugin owns** the pipeline skills — `/age`, `/cook`, `/press`, `/cure`, `/affinage`, `/mold`, `/cheese`, etc. These install to `~/.claude/skills/` via `npx skills add` (registry `paulnsorensen/easy-cheese`).
 
 Consequence: editing an **agent body** (scoring vocab, a bugfix, a rename) is dotfiles-local. But changing an agent's *output contract* can break a consumer **across the repo boundary** — so every "modernize" needs to confirm whether the easy-cheese consumer parses the field. And "merge agent into skill" is only doable here when the *skill* is dotfiles-local (e.g. `/ghostbuster`); merging into `/age` or `/affinage` is a cross-repo (easy-cheese) change.

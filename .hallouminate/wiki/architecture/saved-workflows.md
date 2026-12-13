@@ -8,9 +8,11 @@ Source of truth is `claude/workflows/*.js`. `dots sync` copies the whole dir int
 - No registry listing needed: the whole dir syncs, unlike MCPs/hooks/agents which are selected via `chezmoi/.chezmoidata/claude.yaml`.
 - Gate: `just smoke` runs `tests/workflows-test.sh`, which execs `node --test tests/workflows/*.test.mjs` (skips, not fails, when `node` is off `PATH` outside CI). `tests/workflows/harness.mjs` stubs the runtime globals and drives each saved workflow's `run()` offline; `tests/workflows/all-parse.test.mjs` covers every script in `claude/workflows/`. `just check` fans `smoke` out alongside the other legs via GNU parallel. This replaced the old grep-based `tests/workflows-parse.sh` guard (PR #436, `docs/adr/workflow-test-harness-00{1,2,3}.md`); a regression test in `all-parse.test.mjs` now asserts that script and its justfile reference stay gone, so don't resurrect the name.
 
-**Current inventory note (PR #486, restructured 2026-07-21):** `cheese-factory.js` replaced `curd-flock.js` outright (no alias) — the spec-driven easy-cheese pipeline, now: Resolve → Criteria → Decompose → Advise → per-curd chain (cook→taste→press) → Integrate barrier (merge surviving curd branches) → whole-diff Age (fan-out via `age-fanout` above the scale threshold) → routed per-curd Cure → Re-age → Verify → Done → Plate. Criteria, Advise, Verify, and Done (ADR-015..017) gate Cook and Plate. A plan the advisor does not approve returns `status: 'blocked'`. The final report adds the `verification` and `advice` fields. Design rationale: [[adr/cheese-factory-workflow]] (ADR-001..007 — ADR-006 moved review from per-curd to the barrier). `age-fanout.js` is the shared child workflow (Packet → one reviewer per /age dimension → Reconcile) also used by `move-my-cheese.js`'s threshold-gated Age ([[architecture/move-my-cheese-workflow]]); its prompts carry zero copied review semantics — agents read the deployed `~/.claude/skills/age/` files at runtime (ADR-007). Any doc still pointing at curd-flock or per-curd age is stale.
+**Current inventory:** `move-my-cheese` still uses `age-fanout` and the workflow prelude. Keep those when editing the workflow set.[^live] PR #1830 deleted the Claude workflows `cheese-board`, `cheese-factory`, and `sliced-bread-audit` from `claude/workflows/`. The next `dots sync` removes their copies from `~/.claude/workflows/`, because the chezmoi target is an `exact_` directory. PR #1829 removed the `cheese-board-loop` skill, because that skill ran the retired board. This does not retire OMP's separate extension. The older design and session evidence below describe the versions at `22037740` or earlier.
 
-**Skill tool inside workflow agents (smoke-verified, 2026-07-20):** agents spawned by a dynamic workflow's `agent()` DO have the Skill tool and can invoke skills successfully (verified by a one-agent throwaway workflow: `Skill(skill='justfile')` loaded instructions; the agent also sees the full skill listing). This is the premise cheese-factory's real-skill phase agents rest on (ADR-001) — no prompt-modeled fallback needed.
+[^live]: claude/workflow-prelude/sync.mjs:11; claude/workflows/age-fanout.js:4.
+
+**Skill tool inside workflow agents (smoke-verified, 2026-07-20):** agents spawned by a dynamic workflow's `agent()` DO have the Skill tool and can invoke skills successfully (verified by a one-agent throwaway workflow: `Skill(skill='justfile')` loaded instructions; the agent also sees the full skill listing).
 
 **Farming ground (why `/session-harvest` exists):** every ad-hoc Workflow-tool invocation persists its script under `~/.claude/projects/<project>/<session-uuid>/workflows/scripts/<name>-wf_*.js`. Shapes that recur there ≥2× under different names are promotion candidates — a 2026-07 sweep found 61 such scripts and promoted three (`triage-sweep`, `curd-flock` — since replaced by `cheese-factory`, `sliced-bread-audit`). The `/session-harvest` workflow automates that sweep; it requires `sinceIso` as an arg because workflow scripts cannot call `Date.now()`.
 
@@ -30,18 +32,16 @@ Source of truth is `claude/workflows/*.js`. `dots sync` copies the whole dir int
 **Resume inputs:** a Workflow cannot pause, so a gated workflow returns its state and the caller passes it back in a new run.
 
 - move-my-cheese takes `{ prs, plan, approve }`, plus `revise` or `answers`. `plan` is the landing from a `needs-approval` or `needs-input` result, and `approve` is its digest. A changed plan fails the digest check. `answers` applies only to a landing with open questions.
-- cheese-board takes `state`, `digest`, `answers`, and `lanes` (PR #1316). `answers` maps a question or its 1-based number to an answer. An unknown key or a repeated answer blocks the run. PR #1361 (open, pending its base PR #1358) holds research questions at the spec checkpoint, so brie-ground runs only for the questions the user approves.
-- cheese-factory has no resume input on main. A `resume` object that skips Criteria and Ground has no PR yet.
 
 **vm-realm test gotcha** (PR #486): `tests/workflows/harness.mjs` runs workflow scripts in a `node:vm` context, so objects/arrays the workflow returns carry foreign prototypes — `assert.deepEqual` from `node:assert/strict` fails with "Values have same structure but are not reference-equal" even when contents match. Convention: spread-clone (`{ ...obj }`), `Array.from(arr)`, or JSON round-trip before `deepEqual`. Fixture objects built in the *test* realm and passed through mocks compare fine; only workflow-realm-constructed values trip it.
 
-**Strategy layer (2026-10-14):** `cheese-board.js` sits above `cheese-factory`. It runs `triage-sweep` as a child, then synthesizes a strategy and mints resolver-path mini-specs that form a `factory_queue`. See [[architecture/cheese-board-workflow]].
+**Historical strategy layer (2026-10-14):** [[architecture/cheese-board-workflow]] describes how the board fed [[adr/cheese-factory-workflow]].
 
 **Host-fit failures (session analytics, 2026-10-11 to 2026-10-14):** 54 runs of cheese-board, cheese-factory, and move-my-cheese used about 23.5M tokens, and none returned `ok`. The causes were the host setup, not model quality:
 
 - Workflow agents run under the same PreToolUse hooks as the parent. The tool-reroute hook denies shell `grep`/`cat`/`sed` on a file over 16 KiB, so `grep -Fq` criteria checks never ran and clean curds ended `partial` (PR #1324: checks run marked tests; a guard denial is `unrun`).
 - The plan advisor blocked 8 of 22 cheese-factory runs on its own payload: the single-pass curd sent `brief: null` and `files: []`. Round two also reversed round-one concerns (PR #1322: single-pass brief, round-two resolve-only rule).
-- 7 runs died on argument parsing (PR #1323). The runtime bans `Date`, so cheese-board still needs an explicit stamp.
+- 7 runs died on argument parsing (PR #1323). The runtime bans `Date`, so cheese-board needed an explicit stamp.
 - 19 of 28 move-my-cheese runs were gate hops with no build, because a Workflow cannot pause and the caller round-trips the plan.
 - The auto-mode classifier denies a relaunch of an edited `scriptPath` copy as `[Self-Modification]`. Edit the source, `dots sync`, and relaunch by name.
 
@@ -58,4 +58,4 @@ The design rules live in `skills/claude-workflows/references/environment.md`; th
 
 Related: [[architecture/cheese-board-workflow]], [[architecture/agents-dir]], [[operations/sync-and-chezmoi]], [[adr/cheese-factory-workflow]], [[architecture/move-my-cheese-workflow]].
 
-*Source: main-clone wiki page (untracked) + cheese-factory-workflow implementation session (PR #486) + barrier-age restructure session (2026-07-21) + cheese workflow session-analytics review (2026-10-14) · Updated: 2026-10-14 · Supersedes: untracked main-clone copy of this page*
+*Source: main-clone wiki page (untracked) + cheese-factory-workflow implementation session (PR #486) + barrier-age restructure session (2026-07-21) + cheese workflow session-analytics review (2026-10-14) + retirement of cheese-board, cheese-factory, and sliced-bread-audit (PR #1830) · Updated: 2026-12-13 · Supersedes: untracked main-clone copy of this page*
