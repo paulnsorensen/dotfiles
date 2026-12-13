@@ -61,7 +61,22 @@ local-llm/**
 !local-llm/README.md
 {{ end }}
 
-{{ if and (ne (includeTemplate "stop-judge-enabled" . | trim) "true") (not (stat (joinPath .chezmoi.homeDir "Dev" "dotfiles" ".vaudeville" "dotfiles-stop-judge.receipt"))) }}
+{{- /*
+Dotfiles-only shadow Stop checks are per-machine, opt-in. Keep the project
+tree managed while the gate is on, or while any output this source owns still
+exists there. Chezmoi removes the receipt before the rules, so a receipt-only
+test strands the rules when an apply stops between those removals. Stranded
+rules keep sending final replies after the operator revokes the approval.
+The list below must name every template under Dev/dotfiles/dot_vaudeville;
+tests/vaudeville-stop-judge.bats compares the two.
+*/ -}}
+{{- $stopJudgeDir := joinPath .chezmoi.homeDir "Dev" "dotfiles" ".vaudeville" }}
+{{- $stopJudgeOwned := false }}
+{{- range list "dotfiles-stop-judge.receipt" "rules/stop-deferred-work.yaml" "rules/stop-missed-instruction.yaml" "rules/stop-recoverable-blocker.yaml" }}
+{{-   if stat (joinPath $stopJudgeDir .) }}{{ $stopJudgeOwned = true }}{{ end }}
+{{- end }}
+
+{{ if and (ne (includeTemplate "stop-judge-enabled" . | trim) "true") (not $stopJudgeOwned) }}
 # Do not create a project checkout or its parents on unapproved machines.
 Dev/
 Dev/dotfiles/
