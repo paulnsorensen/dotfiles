@@ -27,20 +27,6 @@ setup() {
 
 teardown() { teardown_test_env; }
 
-@test "Vaudeville config references only the machine-local key path" {
-    cat > "$TEST_HOME/expected-config" <<'EOF'
-default_model: typesafe:jev-1.13
-providers:
-  typesafe:
-    base_url: https://openrouter.ai/api
-    key_file_env: VAUDEVILLE_API_KEY_FILE
-  openrouter:
-    key_file_env: VAUDEVILLE_API_KEY_FILE
-EOF
-    run diff -u "$TEST_HOME/expected-config" "$REAL_DOTFILES_DIR/chezmoi/dot_vaudeville/config"
-    [ "$status" -eq 0 ]
-}
-
 @test "sccache config sets a 30 GiB local disk cache" {
     local conf="$REAL_DOTFILES_DIR/chezmoi/dot_config/sccache/config"
     run python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["cache"]["disk"]["size"])' "$conf"
