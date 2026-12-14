@@ -140,8 +140,13 @@ input()
         worker = self.home / "first repo" / "worker.py"
         _ = worker.write_text(
             """import signal
-signal.signal(signal.SIGTERM, lambda *_: print("cleanup", flush=True))
+# Block before announcing readiness so a signal cannot interrupt the flush.
+term = {signal.SIGTERM}
+signal.pthread_sigmask(signal.SIG_BLOCK, term)
 print("ready", flush=True)
+signal.sigwait(term)
+signal.pthread_sigmask(signal.SIG_UNBLOCK, term)
+print("cleanup", flush=True)
 input()
 """
         )
@@ -161,7 +166,7 @@ input()
     def test_foreground_input_and_one_interrupt_per_cancellation(self):
         worker = self.home / "first repo" / "terminal.py"
         _ = worker.write_text(
-            """import fcntl, os, signal, subprocess, sys, termios
+            """import fcntl, os, select, signal, subprocess, sys, termios
 if len(sys.argv) == 1:
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
     signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -169,8 +174,17 @@ if len(sys.argv) == 1:
     assert os.tcgetpgrp(0) == os.getpgrp()
     sys.exit()
 assert os.tcgetpgrp(0) == os.getpgrp()
-signal.signal(signal.SIGINT, lambda *_: print("interrupt", flush=True))
+# A shared group can receive Ctrl-C both directly and via qrun.
+assert os.getpgrp() != os.getpgid(os.getppid())
+# Read one byte per delivered signal, without blocking SIGINT or printing in a handler.
+events, writer = os.pipe()
+os.set_blocking(writer, False)
+signal.set_wakeup_fd(writer)
+signal.signal(signal.SIGINT, lambda *_: None)
 for _ in range(3):
+    while events in select.select([events, 0], [], [])[0]:
+        assert os.read(events, 1)[0] == signal.SIGINT
+        print("interrupt", flush=True)
     print(input(), flush=True)
 """
         )
