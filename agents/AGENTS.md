@@ -60,7 +60,7 @@ Test observable behavior and real failure modes.
 Keep real boundaries in the acceptance check; put mocks only in separate offline tests.
 Never mock the system under test or weaken the acceptance check to fit the implementation.
 Run focused checks while editing.
-In every repo, use `qrun <command> [args...]` for large top-level commands and `qjust` for every top-level `just`. Never bypass or nest.
+In every repository, run large top-level commands with `qrun <command>` and top-level `just` with `qjust`, except servers and watchers. Never bypass or nest.
 If available, use `eatmydata` for throwaway tests, gates, and builds: `VAR=value eatmydata qjust check`.
 Never use it for durability or crash recovery tests or retained writes (installs, databases, real Git operations, backups, deploys).
 Stay within the authorized live-call budget; ask before you exceed it.

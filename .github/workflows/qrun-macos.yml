@@ -7,6 +7,7 @@ on:
       - .github/workflows/qrun-macos.yml
       - bin/qjust
       - bin/qrun
+      - chezmoi/dot_config/mise/config.toml
       - scripts/qrun.py
       - tests/lib/test_qrun.py
       - tests/qrun.bats
@@ -25,7 +26,10 @@ jobs:
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
         with:
-          # Match the dotfiles pin in chezmoi/dot_config/mise/config.toml.
+          # Keep this pin equal to "aqua:casey/just" in
+          # chezmoi/dot_config/mise/config.toml. Renovate groups the two bumps
+          # (group "just"), and tests/qrun.bats fails when they differ.
+          # renovate: datasource=github-releases depName=casey/just
           just-version: "1.59.0"
       - name: Exercise qrun and qjust in noninteractive zsh
         run: |
