@@ -1,30 +1,14 @@
 # Cross-harness plugin support
 
-`agents/plugins/registry.yaml` feeds Claude's settings overlay and marketplace reconciler. They read existing Git checkouts from `~/.cache/ap/plugins/<key>` or use the configured `path:`. A missing checkout does not authorize pruning that marketplace.[^current]
+`agents/plugins/registry.yaml` declares which plugins each harness installs. On a full `dots sync`, the registry drives user-wide Claude and Codex installs. A plugin that opts in to one harness stays out of the other.
 
-[^current]: `chezmoi/dot_claude/modify_settings.json:196`, `chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-plugins.sh.tmpl:78`, `chezmoi/lib/claude-plugin-reconcile.sh:116`.
+## Marketplace refresh
 
-## Populate the cache by hand
+Before chezmoi applies settings, sync clones missing Git marketplaces and fast-forwards clean checkouts under `~/.cache/ap/plugins/<key>`. The directory name is historical; the retired profile compiler does not own it. Sync stops before applying settings if it cannot verify or refresh a checkout. It does not reset local changes or switch branches. A `path:` source stays local; sync uses its current files without fetching Git.[^refresh]
 
-Nothing in dotfiles clones a `git:` plugin. The retired profile compiler did that. On a new machine, or after a cache loss, clone each `git:` entry before `dots sync`:
+After chezmoi applies settings, sync reads the marketplace name from each harness's manifest. Claude installs a missing user-scope plugin or updates an existing one. Codex upgrades a matching Git registration or uses the refreshed checkout for a matching local registration. Sync does not replace registrations that point elsewhere.[^refresh]
 
-```bash
-git clone --branch main https://github.com/paulnsorensen/milknado ~/.cache/ap/plugins/milknado
-```
-
-Use the entry key as the directory name and the `branch` of the entry. While the checkout is absent, the settings overlay writes `enabledPlugins` and `extraKnownMarketplaces` without that plugin, so Claude does not load it. The reconciler warns, keeps the ownership record of the plugin, and defers its prune.[^cache-manual]
-
-A clone that you make after that sync needs one more step. The next `dots sync` restores the settings entries. But the reconcile script runs again only when the registry or the live plugin state changes, and a new checkout changes neither. Prime the plugin by hand with the two commands that the reconciler runs:
-
-```bash
-claude plugin marketplace add ~/.cache/ap/plugins/<key>
-claude plugin install <key>@<marketplace name>
-```
-
-The marketplace name is the `name` field of `.claude-plugin/marketplace.json` in the checkout. To refresh a checkout, run `git -C ~/.cache/ap/plugins/<key> pull`.[^cache-late]
-
-[^cache-manual]: `agents/plugins/registry.yaml:8-10`, `chezmoi/dot_claude/modify_settings.json:206-210,256-257`, `chezmoi/lib/claude-plugin-reconcile.sh:65-70`.
-[^cache-late]: `chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-plugins.sh.tmpl:12-26`, `chezmoi/lib/claude-plugin-reconcile.sh:80,103`.
+[^refresh]: `bin/lib/native-plugin-sync.sh`; `chezmoi/.sync`.
 
 ## Historical design
 
@@ -144,10 +128,9 @@ plugins:
 ```
 
 **`git:` vs `path:` mutual exclusivity** — exactly one is required per entry. `git:` is the
-portable form. The retired compiler shallow-cloned the repo into `~/.cache/ap/plugins/<KEY>` on
-first use and refreshed it on later runs. Nothing does that now; see
-[Populate the cache by hand](#populate-the-cache-by-hand). `path:` is the dev-machine
-form for local checkouts. The two are mutually exclusive so the resolution is never ambiguous.
+portable form. Full sync now refreshes native Git marketplaces; see
+[Marketplace refresh](#marketplace-refresh). `path:` is the dev-machine form for
+local checkouts. The two are mutually exclusive so the resolution is never ambiguous.
 
 **`subdir:`** — optional; only needed when `marketplace.json` lives inside a subdirectory of
 the cloned repo rather than the repo root. Relative paths only; `..` is rejected loud.

@@ -52,15 +52,16 @@ fi
 # Refresh the clone before Claude's settings and installer read it. Update
 # the installed plugins after chezmoi has applied the user configuration.
 if [[ "${CHEZMOI_SYNC_PHASE:-}" == final ]]; then
-    # shellcheck source=bin/lib/hallouminate-plugin-sync.sh
-    source "$dotfiles_dir/bin/lib/hallouminate-plugin-sync.sh"
+    # shellcheck source=bin/lib/native-plugin-sync.sh
+    source "$dotfiles_dir/bin/lib/native-plugin-sync.sh"
     plugin_registry="$dotfiles_dir/agents/plugins/registry.yaml"
-    plugin_status=0
-    hallouminate_prepare_plugins "$plugin_registry" || plugin_status=$?
+    # The Claude overlay reads the same marketplace roots. Do not apply
+    # settings or install plugins from a cache that failed validation.
+    native_plugins_prepare "$plugin_registry" || exit $?
 fi
 
 apply_chezmoi_source "$source_dir" || exit $?
 
 if [[ "${CHEZMOI_SYNC_PHASE:-}" == final ]]; then
-    hallouminate_update_plugins "$plugin_registry" "$plugin_status"
+    native_plugins_update
 fi

@@ -995,11 +995,12 @@ YAML
 @test "chezmoi prepare wires only while direct and final phases fully apply" {
     local fake_root="$TEST_HOME/chezmoi-phase"
     mkdir -p "$fake_root/chezmoi" "$fake_root/bin/lib"
-    cat > "$fake_root/bin/lib/hallouminate-plugin-sync.sh" <<'SCRIPT'
-hallouminate_prepare_plugins() {
+    cat > "$fake_root/bin/lib/native-plugin-sync.sh" <<'SCRIPT'
+native_plugins_prepare() {
     printf 'refresh-plugin-marketplace\n'
+    [[ "${REJECT_MARKETPLACE:-}" != yes ]]
 }
-hallouminate_update_plugins() {
+native_plugins_update() {
     printf 'update-plugins\n'
 }
 SCRIPT
@@ -1033,6 +1034,11 @@ SCRIPT
         bash "$fake_root/chezmoi/.sync"
     assert_success
     [[ "$output" == $'prepare\nassemble\nrefresh-plugin-marketplace\napply\nupdate-plugins' ]]
+
+    run env CHEZMOI_SYNC_PHASE=final CHEZMOI_WIRING_SKIP=false REJECT_MARKETPLACE=yes \
+        bash "$fake_root/chezmoi/.sync"
+    assert_failure
+    [[ "$output" == $'prepare\nassemble\nrefresh-plugin-marketplace' ]]
 }
 
 # Regression: the tracked mise manifest is an INPUT to package convergence.
