@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+bats_require_minimum_version 1.5.0
+
 setup() {
     export HOME="$BATS_TEST_TMPDIR/home with spaces"
     export MISE_DATA_DIR="$HOME/.local/share/mise"
@@ -46,8 +48,8 @@ setup() {
 
 @test "only an unmanaged test host may use setup-uv without a mise config" {
     export MISE_CONFIG_DIR="$HOME/absent"
-    run managed_uv_binary uv
-    [ "$status" -ne 0 ]
+    run ! managed_uv_binary uv
+    [[ "$status" == 1 || "$status" == 127 ]]
     run managed_uv_binary uvx --allow-unmanaged
     [ "$status" -eq 0 ]
     [ "$output" = "$BATS_TEST_TMPDIR/old/uvx" ]
