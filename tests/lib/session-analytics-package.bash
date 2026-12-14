@@ -5,26 +5,47 @@ source "${BASH_SOURCE[0]%/*}/../../bin/lib/managed-uv.sh"
 
 PACKAGE_CLI=(uvx -q agent-session-analytics==0.2.1)
 
-package_duckdb_binary() {
+# package_non_shim_binary <name> — print the first absolute PATH match that is
+# not a mise shim. A shim run from the caller's directory could select a
+# project tool or install one.
+package_non_shim_binary() {
     local candidate
-    candidate="$(type -P duckdb)" || return 1
-    if [[ "$candidate" == */shims/* ]]; then
+    while IFS= read -r candidate; do
+        if [[ "$candidate" == /* && "$candidate" != */shims/* ]]; then
+            printf '%s\n' "$candidate"
+            return
+        fi
+    done < <(type -a -P "$1")
+    return 1
+}
+
+package_duckdb_binary() {
+    package_non_shim_binary duckdb ||
         (cd / && MISE_OFFLINE=1 MISE_AUTO_INSTALL=0 mise which duckdb)
+}
+
+# Resolve uv or uvx. CI installs uv with setup-uv and has no mise config, so
+# a test host falls back to a non-shim PATH lookup there.
+package_resolve_tool() {
+    if managed_mise_config_present; then
+        managed_uv_binary "$1"
     else
-        printf '%s\n' "$candidate"
+        package_non_shim_binary "$1"
     fi
 }
 
-# Call before setup_test_env replaces HOME, XDG and mise settings.
+# Call before setup_test_env replaces HOME, XDG and mise settings. The
+# exports let one setup_file call serve every test in a suite.
 package_resolve_tools() {
-    PACKAGE_UV="$(managed_uv_binary uv --allow-unmanaged)" || return
-    PACKAGE_UVX="$(managed_uv_binary uvx --allow-unmanaged)" || return
+    PACKAGE_UV="$(package_resolve_tool uv)" || return
+    PACKAGE_UVX="$(package_resolve_tool uvx)" || return
     PACKAGE_DUCKDB="$(package_duckdb_binary)" || return
     PACKAGE_ARTIFACT_CACHE="$(
         unset UV_CONFIG_FILE UV_PROJECT UV_WORKING_DIR
         # Honor UV_NO_CACHE: uv returns a temporary path instead of the caller's cache.
         UV_NO_CONFIG=1 "$PACKAGE_UV" cache dir
-    )"
+    )" || return
+    export PACKAGE_UV PACKAGE_UVX PACKAGE_DUCKDB PACKAGE_ARTIFACT_CACHE
 }
 
 package_uv_env() {

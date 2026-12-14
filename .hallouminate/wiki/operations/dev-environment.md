@@ -7,11 +7,12 @@ The local developer-experience tooling that isn't agent config: git diff/merge t
 Cargo disables incremental Rust builds by default because sccache cannot cache them.
 `cargo/.sync` adds `build.jobs = 6` only on Linux to bound memory when several agents compile at once.
 macOS keeps its own job default. These settings belong in Cargo, not interactive zsh, so direct and noninteractive launches use the same policy.[^cargo-cache]
+On Linux, `~/.cargo/config.toml` is a rendered copy, not a symlink. Edit `cargo/config.toml` and run `dots sync`. The next sync replaces local edits to the copy. The sync fails when the source has no exact `[build]` line.[^cargo-cache]
 
 Keep target directories private. Use `CARGO_BUILD_JOBS`, `--jobs` or `CARGO_INCREMENTAL` for deliberate overrides.
 A sandbox can still deny socket creation on cold sccache startup. A successful config render does not prove a cache hit.[^cargo-cache]
 
-[^cargo-cache]: `cargo/config.toml:4-7`; `cargo/lib.sh:27-35`; `tests/cargo-config.bats:28-40`.
+[^cargo-cache]: `cargo/config.toml:4-7`; `cargo/lib.sh:27-42`; `tests/cargo-config.bats:28-75`.
 
 ## Git tooling
 

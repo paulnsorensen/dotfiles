@@ -1,18 +1,28 @@
 # shellcheck shell=bash
-# Resolve the installed global pin before a test changes HOME. Running a shim
+# Maintenance contract: resolve only the installed global uv pin, never a uv
+# found on PATH. Callers run this before a test changes HOME. Running a shim
 # from the caller's directory could select a project tool or install one.
+# Returns 127 when no mise config and no mise exist, and 1 for any other
+# failure. A test host without mise supplies its own PATH lookup.
+
+# managed_mise_config_path — print the global mise config file path.
+managed_mise_config_path() {
+    printf '%s\n' "${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/config.toml"
+}
+
+# managed_mise_config_present — succeed when the global mise config exists.
+# A dangling symlink counts as present, so the resolver fails closed on it.
+managed_mise_config_present() {
+    local config
+    config=$(managed_mise_config_path)
+    [[ -e "$config" || -L "$config" ]]
+}
+
 managed_uv_binary() {
     local name=$1 config data version install binary
-    config="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/config.toml"
+    config=$(managed_mise_config_path)
     data="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
-    if [[ ! -e "$config" && ! -L "$config" ]]; then
-        # CI installs uv with setup-uv. Maintenance never takes this path.
-        if [[ ${2:-} == --allow-unmanaged ]]; then
-            binary=$(type -P "$name") || return 127
-            [[ "$binary" == /* && "$binary" != */shims/* ]] || return 127
-            printf '%s\n' "$binary"
-            return
-        fi
+    if ! managed_mise_config_present; then
         if ! command -v mise >/dev/null; then return 127; fi
         printf 'Missing mise config: %s\n' "$config" >&2
         return 1

@@ -37,7 +37,7 @@ Never edit a rendered target. Edit the source, then deploy.
 
 | Change | Edit | Deploy |
 |---|---|---|
-| Claude MCP, hook, agent, skill, permissions, or marketplace | `chezmoi/.chezmoidata/claude.yaml` (+ referenced source files) | `dots sync` |
+| Claude MCP, hook, agent, skill, permissions, env, or marketplace | `chezmoi/.chezmoidata/claude.yaml` (+ referenced source files) | `dots sync` |
 | Sub-agent definition | `agents/registry.yaml` + `agents/agent_definitions/` + `claude.yaml` | `dots sync` |
 | Claude built-in agent shadow (`Explore`, `Plan`, `general-purpose`) | `claude/agents/<name>.md` | `dots sync` |
 | Local/external skill | `skills/` or `skills/_registry.yaml` + `claude.yaml` | `dots sync` |

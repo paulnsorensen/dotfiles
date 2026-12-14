@@ -18,8 +18,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export DOTFILES_DIR="${DOTFILES_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 # shellcheck source=bin/lib/bin-doctor.sh
 source "$SCRIPT_DIR/lib/bin-doctor.sh"
-# shellcheck source=bin/lib/managed-uv.sh
-source "$SCRIPT_DIR/lib/managed-uv.sh"
 
 PACKAGES_FILE="${BIN_DOCTOR_PACKAGES:-$DOTFILES_DIR/packages/packages.yaml}"
 ALLOW_FILE="${BIN_DOCTOR_ALLOW:-$DOTFILES_DIR/packages/bin-doctor.allow}"

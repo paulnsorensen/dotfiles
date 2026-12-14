@@ -38,21 +38,32 @@ setup() {
     [ "$status" -eq 1 ]
     [[ "$output" == *"1.2.3"* ]]
     printf '%s\n' '[tools]' '"aqua:astral-sh/uv" = "1.2.4"' > "$MISE_CONFIG_DIR/config.toml"
-    run managed_uv_binary uvx --allow-unmanaged
+    run managed_uv_binary uvx
     [ "$status" -eq 1 ]
     [[ "$output" == *"1.2.4"* ]]
+    mkdir -p "$MISE_DATA_DIR/installs/aqua-astral-sh-uv/latest/.mise-bins"
+    printf '#!/bin/sh\nexit 0\n' > "$MISE_DATA_DIR/installs/aqua-astral-sh-uv/latest/.mise-bins/uv"
+    chmod +x "$MISE_DATA_DIR/installs/aqua-astral-sh-uv/latest/.mise-bins/uv"
     printf '%s\n' '[tools]' '"aqua:astral-sh/uv" = "latest"' > "$MISE_CONFIG_DIR/config.toml"
     run managed_uv_binary uv
     [ "$status" -eq 1 ]
+    [[ "$output" == *"Expected an exact"* ]]
 }
 
-@test "only an unmanaged test host may use setup-uv without a mise config" {
+@test "without a mise config, the resolver never falls back to PATH" {
     export MISE_CONFIG_DIR="$HOME/absent"
-    run ! managed_uv_binary uv
-    [[ "$status" == 1 || "$status" == 127 ]]
-    run managed_uv_binary uvx --allow-unmanaged
-    [ "$status" -eq 0 ]
-    [ "$output" = "$BATS_TEST_TMPDIR/old/uvx" ]
+    local empty="$BATS_TEST_TMPDIR/nomise"
+    mkdir -p "$empty"
+    printf '#!/bin/sh\nexit 0\n' > "$empty/uvx"
+    chmod +x "$empty/uvx"
+    PATH="$empty" run -127 managed_uv_binary uvx
+    [[ "$output" != *"$empty/uvx"* ]]
+    printf '#!/bin/sh\nexit 0\n' > "$empty/mise"
+    chmod +x "$empty/mise"
+    PATH="$empty" run managed_uv_binary uvx
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Missing mise config"* ]]
+    [[ "$output" != *"$empty/uvx"* ]]
 }
 
 @test "a symlinked installation tree cannot redirect the managed binary" {

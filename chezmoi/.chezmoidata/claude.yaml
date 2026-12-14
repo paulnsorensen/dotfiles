@@ -8,9 +8,10 @@
 #                            (via the `claude mcp` CLI + a manifest at
 #                            ~/.claude/.chezmoi-mcp-manifest). Hand-added live
 #                            MCPs outside this registry are flagged, never touched.
-#   hooks / enabledPlugins / extraKnownMarketplaces / permissions
+#   env / hooks / enabledPlugins / extraKnownMarketplaces / permissions
 #                          → authored into ~/.claude/settings.json by
 #                            dot_claude/modify_settings.json on every apply.
+#                            env overlays the authoritative settings env.
 #                            Live drift (session-granted permissions, in-app
 #                            plugin toggles) is WIPED unless promoted here.
 #   skills / agents        → selected from repo skills/ and

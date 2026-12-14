@@ -30,6 +30,32 @@ build_policy() {
     [ "$status" -eq 0 ]
     run build_policy
     [ "$output" = $'incremental = false\njobs = 6\nrustc-wrapper = "sccache"' ]
+    run sed -n 2p "$config"
+    [ "$output" = '# Edit cargo/config.toml in the dotfiles clone, then run dots sync. Sync replaces local edits.' ]
+}
+
+@test "cargo sync: Linux fails when the source has no exact build header" {
+    source_config="$fixture/config.toml"
+    printf '%s\n' '[build] # sccache' 'incremental = false' > "$source_config"
+
+    run env -i PATH=/usr/bin:/bin /bin/bash -c 'source "$1" && cargo_sync "$2" "$3" Linux' _ \
+        "$BATS_TEST_DIRNAME/../cargo/lib.sh" "$cargo_home" "$source_config"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *'Cannot add jobs = 6'* ]]
+    [ ! -e "$config" ]
+    [ -z "$(find "$cargo_home" -name '.dotfiles-config.*')" ]
+}
+
+@test "cargo sync: Linux reports an unreadable source config" {
+    source_config="$fixture/missing.toml"
+
+    run env -i PATH=/usr/bin:/bin /bin/bash -c 'source "$1" && cargo_sync "$2" "$3" Linux' _ \
+        "$BATS_TEST_DIRNAME/../cargo/lib.sh" "$cargo_home" "$source_config"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Cannot read Cargo config source: $source_config"* ]]
+    [[ "$output" != *'no exact [build] line'* ]]
+    [ ! -e "$config" ]
+    [ -z "$(find "$cargo_home" -name '.dotfiles-config.*')" ]
 }
 
 @test "cargo sync: macOS disables incremental builds without setting jobs" {

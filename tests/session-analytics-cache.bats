@@ -24,6 +24,29 @@ load lib/session-analytics-package
     [ "${PACKAGE_CLI[*]}" = "uvx -q agent-session-analytics==0.2.1" ]
 }
 
+@test "duckdb lookup skips a mise shim that precedes a real binary" {
+    local bin="$BATS_TEST_TMPDIR"
+    mkdir -p "$bin/shims" "$bin/real"
+    printf '#!/bin/sh\nexit 1\n' > "$bin/shims/duckdb"
+    printf '#!/bin/sh\nexit 1\n' > "$bin/shims/mise"
+    printf '#!/bin/sh\nexit 0\n' > "$bin/real/duckdb"
+    chmod +x "$bin/shims/duckdb" "$bin/shims/mise" "$bin/real/duckdb"
+    PATH="$bin/shims:$bin/real:$PATH" run package_duckdb_binary
+    [ "$status" -eq 0 ]
+    [ "$output" = "$bin/real/duckdb" ]
+}
+
+@test "without a mise config, uv lookup skips a shim that precedes a real binary" {
+    local bin="$BATS_TEST_TMPDIR"
+    mkdir -p "$bin/shims" "$bin/real"
+    printf '#!/bin/sh\nexit 1\n' > "$bin/shims/uv"
+    printf '#!/bin/sh\nexit 0\n' > "$bin/real/uv"
+    chmod +x "$bin/shims/uv" "$bin/real/uv"
+    MISE_CONFIG_DIR="$bin/absent" PATH="$bin/shims:$bin/real:$PATH" run package_resolve_tool uv
+    [ "$status" -eq 0 ]
+    [ "$output" = "$bin/real/uv" ]
+}
+
 @test "cache warmer rechecks a marker published before lock acquisition" {
     export BATS_RUN_TMPDIR="$BATS_TEST_TMPDIR/race"
     command mkdir -p "$BATS_RUN_TMPDIR"

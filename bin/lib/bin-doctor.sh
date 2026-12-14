@@ -11,8 +11,12 @@
 # Check functions print findings as TSV lines: <category>\t<name>\t<detail>.
 # The bin/bin-doctor CLI formats them. Nothing here uninstalls anything.
 #
-# Functions only — no top-level side effects, so sourcing is safe. Written for
-# bash 3.2 (macOS /bin/bash): no associative arrays, no ${var,,}, no mapfile.
+# Functions only — sourcing also loads managed-uv.sh and has no other side
+# effects. Written for bash 3.2 (macOS /bin/bash): no associative arrays, no
+# ${var,,}, no mapfile.
+
+# shellcheck source=bin/lib/managed-uv.sh
+source "$(dirname "${BASH_SOURCE[0]}")/managed-uv.sh" || return 1
 
 # bd_resolve <path> — follow every symlink in <path> (portable stand-in for
 # GNU `readlink -f`, which BSD readlink lacks). A relative link target stays
@@ -312,7 +316,7 @@ bd_clean_steps() {
         printf 'mise\tmise cache prune\n'
     fi
     if command -v uv >/dev/null 2>&1 || command -v mise >/dev/null 2>&1 ||
-        [[ -f "${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/config.toml" ]]; then
+        managed_mise_config_present; then
         printf 'uv\tuv cache prune\n'
     fi
     command -v npm >/dev/null 2>&1 && printf 'npm\tnpm cache verify\n'
@@ -344,6 +348,11 @@ bd_run_step() {
     case "$*" in
         "bun pm cache rm") bd_bun_cache_rm ;;
         "mise prune -y") bd_mise_prune ;;
+        # bd_uv_cache_prune owns uv cache commands: root checks, the managed pin
+        # and the lock timeout.
+        "uv cache "*)
+            echo "bin-doctor: uv step is not routed through bd_uv_cache_prune: $*" >&2
+            return 1 ;;
         *) "$@" ;;
     esac
 }
@@ -408,22 +417,31 @@ bd_uv_cache_path() {
 # uv prune removes unrelated files in its target. A .lock or the generic
 # CACHEDIR.TAG alone is not enough to identify a custom cache directory.
 bd_uv_cache_safe() {
-    local root="$1" standard="$2" agent="$3" entry signature="" known=false
+    local root="$1" standard="$2" agent="$3" entry name signature="" known=false custom=true
     [[ -O "$root" && -r "$root" ]] || return 1
+    [[ "$root" == "$standard" || "$root" == "$agent" ]] && custom=false
     # Inspect only the top level. uv manages links inside its buckets.
     for entry in "$root"/* "$root"/.[!.]* "$root"/..?*; do
         [[ ! -L "$entry" ]] || return 1
-        case "${entry##*/}" in
+        [[ -e "$entry" ]] || continue
+        name=${entry##*/}
+        case "$name" in
             .git | Cargo.toml | pyproject.toml | package.json | uv.lock | setup.py | uv.toml | pyvenv.cfg) return 1 ;;
             .lock | CACHEDIR.TAG | .gitignore)
                 [[ -f "$entry" && -O "$entry" ]] || return 1 ;;
+            .tmp*) ;;
+            *)
+                if [[ "$name" =~ ^(archive|built-wheels|interpreter|sdists|simple|wheels)-v[0-9]+$ ]]; then
+                    [[ -d "$entry" && -O "$entry" ]] || return 1
+                    known=true
+                elif [[ "$custom" == true ]]; then
+                    # uv prune deletes every entry it does not know, so a custom
+                    # root may hold only what uv creates.
+                    [[ "$name" =~ ^[a-z0-9-]+-v[0-9]+$ && -d "$entry" && -O "$entry" ]] || return 1
+                fi ;;
         esac
-        if [[ "${entry##*/}" =~ ^(archive|built-wheels|interpreter|sdists|simple|wheels)-v[0-9]+$ ]]; then
-            [[ -d "$entry" && -O "$entry" ]] || return 1
-            known=true
-        fi
     done
-    [[ "$root" == "$standard" || "$root" == "$agent" ]] && return 0
+    [[ "$custom" == false ]] && return 0
 
     [[ "$known" == true && -f "$root/.lock" && -f "$root/CACHEDIR.TAG" ]] || return 1
     # uv writes the tag without a trailing newline.
@@ -432,10 +450,11 @@ bd_uv_cache_safe() {
 }
 
 # uv holds a shared cache lock while uv run or uvx is active. Prune must
-# take the exclusive lock, never override it with --force.
+# take the exclusive lock, never override it with --force. uv treats an empty
+# or relative XDG_CACHE_HOME as unset, and so does this function.
 bd_uv_cache_prune() {
-    local dry_run="$1" path root home standard agent xdg previous="" uv="" uv_status=-1 rc failed=0 err
-    local roots=()
+    local dry_run="$1" path root home standard agent xdg rc failed=0 err uv lock_timeout=10
+    local roots=() valid=()
     if ! home="$(bd_uv_cache_path "$HOME")"; then
         printf '↷ skipped [uv] invalid home directory: %q\n' "$HOME"
         return 0
@@ -445,7 +464,7 @@ bd_uv_cache_prune() {
 
     if [[ ${UV_CACHE_DIR+x} ]]; then
         roots=("$UV_CACHE_DIR")
-    elif [[ ${XDG_CACHE_HOME+x} ]]; then
+    elif [[ -n "${XDG_CACHE_HOME:-}" && "$XDG_CACHE_HOME" == /* ]]; then
         if xdg="$(bd_uv_cache_path "$XDG_CACHE_HOME")"; then
             roots=("$xdg/uv")
             [[ "$xdg/uv" == "$standard" ]] && roots+=("$agent")
@@ -465,29 +484,28 @@ bd_uv_cache_prune() {
                 printf '↷ skipped [uv] invalid cache root: %q\n' "$path"
                 continue
             fi
-            [[ -n "$previous" && "$previous" -ef "$root" ]] && continue
-            previous="$root"
+            valid+=("$root")
         else
             rc=$?
             if ((rc == 2)); then
                 printf '↷ skipped [uv] invalid cache root: %q\n' "$path"
             fi
-            continue
         fi
+    done
+    ((${#valid[@]} > 0)) || return 0
 
-        if ((uv_status == -1)); then
-            uv_status=0
-            uv="$(managed_uv_binary uv)" || uv_status=$?
-        fi
-        if ((uv_status == 127)); then
-            printf '↷ skipped [uv] uv cache prune: no managed uv for %q\n' "$root"
-            continue
-        elif ((uv_status != 0)); then
-            failed=1
-            continue
-        fi
+    rc=0
+    uv="$(managed_uv_binary uv)" || rc=$?
+    if ((rc == 127)); then
+        printf '↷ skipped [uv] uv cache prune: no managed uv\n'
+        return 0
+    elif ((rc != 0)); then
+        return 1
+    fi
+
+    for root in "${valid[@]}"; do
         if [[ "$dry_run" == true ]]; then
-            printf 'would run [uv] UV_LOCK_TIMEOUT=10 %q cache prune --no-config --cache-dir %q\n' "$uv" "$root"
+            printf 'would run [uv] UV_LOCK_TIMEOUT=%s %q cache prune --no-config --cache-dir %q\n' "$lock_timeout" "$uv" "$root"
             continue
         fi
         printf '▸ [uv] %q cache prune --no-config --cache-dir %q\n' "$uv" "$root"
@@ -495,10 +513,10 @@ bd_uv_cache_prune() {
         {
             err="$(
                 unset UV_CONFIG_FILE UV_NO_CACHE UV_PROJECT UV_WORKING_DIR
-                UV_LOCK_TIMEOUT=10 UV_OFFLINE=true "$uv" cache prune --no-config --cache-dir "$root" 2>&1 1>&3
+                UV_LOCK_TIMEOUT="$lock_timeout" UV_OFFLINE=true "$uv" cache prune --no-config --cache-dir "$root" 2>&1 1>&3
             )" || rc=$?
         } 3>&1
-        if ((rc != 0)) && [[ $'\n'"$err" == *$'\nerror: Timeout (10s) when waiting for lock on '* ]]; then
+        if ((rc != 0)) && [[ $'\n'"$err" == *$'\nerror: Timeout ('"$lock_timeout"$'s) when waiting for lock on '* ]]; then
             printf '↷ skipped [uv] uv cache prune: cache lock is busy for %q\n' "$root"
             continue
         fi

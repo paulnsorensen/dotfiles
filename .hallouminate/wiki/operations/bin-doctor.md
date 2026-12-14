@@ -35,12 +35,15 @@
 
 `bin-doctor clean` uses the installed global mise pin for uv, not a repository pin or an older binary on `PATH`.
 It prunes the existing ordinary and agent caches separately. A busy cache does not prevent work on the other.
-An explicit `UV_CACHE_DIR` selects only that directory. A nondefault `XDG_CACHE_HOME` selects only its `uv` directory. Invalid overrides never select a fallback.[^uv-prune]
+An explicit `UV_CACHE_DIR` selects only that directory. A nondefault `XDG_CACHE_HOME` selects only its `uv` directory. Invalid overrides never select a fallback.
+An empty or relative `XDG_CACHE_HOME` counts as unset, as it does for uv, so the two default caches apply.[^uv-prune]
 
 Do not use `uv cache prune` to check whether a directory is a cache. It can remove unrelated files even when a regular `.lock` exists.
-Reject projects (including `uv.lock` or `setup.py`), linked paths and any top-level symlink. Do not walk links inside package buckets. Outside the two standard locations, require an owned cache under the home directory with a regular lock, the `CACHEDIR.TAG` signature and a versioned uv bucket.[^uv-prune]
+Reject projects (including `uv.lock` or `setup.py`), linked paths and any top-level symlink. Do not walk links inside package buckets. Outside the two standard locations, require an owned cache under the home directory with a regular lock, the `CACHEDIR.TAG` signature and a versioned uv bucket.
+Such a custom root may hold only entries that uv creates: `.lock`, `CACHEDIR.TAG`, `.gitignore`, `.tmp*` entries and owned versioned bucket directories. Any other top-level entry makes `bin-doctor` skip the root, because prune would delete it.
+`bd_run_step` fails on any `uv cache` step that `run_steps` does not route to `bd_uv_cache_prune`, so a changed step text cannot run an unchecked prune. Other uv steps, such as the `outdated` report, run as usual.[^uv-prune]
 
-[^uv-prune]: `bin/lib/bin-doctor.sh:387-509`; `bin/lib/managed-uv.sh:4-36`; `tests/bin-doctor.bats:445-555`.
+[^uv-prune]: `bin/lib/bin-doctor.sh:395-530`; `bin/lib/managed-uv.sh:1-47`; `tests/bin-doctor.bats:443-800`.
 
 Related: [[operations/brew-machine-prune]] (the macOS prune and the accepted-unmanaged list the allowlist copies), [[operations/mise-manifest-precedence]].
 
