@@ -122,6 +122,18 @@ The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stac
 
 [^eatmydata]: `agents/AGENTS.md` (While editing); `agents/instruction-budgets.toml`.
 
+## Queue large commands with qrun and top-level Just calls with qjust (2026-12-14)
+
+Agents use `qrun` for large commands in every repo. For example, `qrun cargo build` and `qjust check` share one foreground slot. `qjust` is shorthand for `qrun just`. Use `VAR=value eatmydata qjust check` for a throwaway gate when available, but omit `eatmydata` for retained writes.[^qrun]
+
+Noninteractive zsh gets both commands from the dotfiles `bin/` directory. They use the Python 3 standard library on Linux and macOS. The lock lives at `~/.cache/codex-tmp/qrun.lock` because agent sandboxes share this writable directory even with different `TMPDIR` values. Never remove the lock file to free the slot or fall back to unqueued work.[^qrun]
+
+Only the wrapper holds the lock. This prevents commands that close extra file descriptors from releasing it early and persistent children from keeping it after the command exits. Recipes still use `just` directly and can run in parallel. Nested wrappers fail instead of waiting for themselves. The queue does not promise FIFO order.[^qrun]
+
+[^qrun]: `agents/AGENTS.md:63-65`, `zshenv:72-84`, `chezmoi/dot_config/mise/config.toml:81`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun.py:12-80`, `tests/lib/test_qrun.py`.
+
+*Source: qrun implementation and cross-repo tests · Updated: 2026-12-14*
+
 ## Output rules for succinct and clear text (2026-12-06)
 
 `agents/AGENTS.md` § Communication holds one rule for succinct output and Anthropic's text for clear output.

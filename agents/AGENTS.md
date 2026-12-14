@@ -60,10 +60,9 @@ Test observable behavior and real failure modes.
 Keep real boundaries in the acceptance check; put mocks only in separate offline tests.
 Never mock the system under test or weaken the acceptance check to fit the implementation.
 Run focused checks while editing.
-When `eatmydata` is on PATH, run throwaway test suites, gates, and builds as `eatmydata <cmd>`.
-Do not use it for commands that write data you keep: persistent installs, databases, real-repo git operations, backups, or deploys.
-Do not use it for tests that check durability or crash recovery.
-When a guide or skill gives the exact command, put `eatmydata` after any leading `VAR=value` assignments.
+In every repo, use `qrun <command> [args...]` for large top-level commands and `qjust` for every top-level `just`. Never bypass or nest.
+If available, use `eatmydata` for throwaway tests, gates, and builds: `VAR=value eatmydata qjust check`.
+Never use it for durability or crash recovery tests or retained writes (installs, databases, real Git operations, backups, deploys).
 Stay within the authorized live-call budget; ask before you exceed it.
 
 ## Tools
