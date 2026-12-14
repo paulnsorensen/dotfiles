@@ -15,7 +15,7 @@ def run(command: list[str]) -> int:
     child = None
     pending = None
 
-    def forward(signum, _frame):
+    def forward(signum: int, _frame: object) -> None:
         nonlocal pending
         if child is None:
             pending = signum
@@ -23,7 +23,7 @@ def run(command: list[str]) -> int:
             child.send_signal(signum)
 
     for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM):
-        signal.signal(sig, forward)
+        _ = signal.signal(sig, forward)
 
     child = subprocess.Popen(command, close_fds=False)
     if pending is not None:
@@ -32,7 +32,7 @@ def run(command: list[str]) -> int:
     if status < 0:
         sig = -status
         if sig != signal.SIGKILL:
-            signal.signal(sig, signal.SIG_DFL)
+            _ = signal.signal(sig, signal.SIG_DFL)
         os.kill(os.getpid(), sig)
     return status
 
@@ -61,16 +61,19 @@ def main() -> int:
     lock = directory / "qrun.lock"
     flags = os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     fd = os.open(lock, flags, 0o600)
-    info = os.fstat(fd)
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
-        sys.exit(f"qrun: unsafe lock file: {lock}")
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+            sys.exit(f"qrun: unsafe lock file: {lock}")
 
-    # Only this process holds the lock. Python opens fd close-on-exec, so
-    # commands cannot release it early or pass it to persistent descendants.
-    signal.signal(signal.SIGINT, signal.SIG_DFL)
-    fcntl.flock(fd, fcntl.LOCK_EX)
-    os.environ["QRUN_ACTIVE"] = "1"
-    return run(sys.argv[1:])
+        # Only this process holds the lock. Python opens fd close-on-exec, so
+        # commands cannot release it early or pass it to persistent descendants.
+        _ = signal.signal(signal.SIGINT, signal.SIG_DFL)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.environ["QRUN_ACTIVE"] = "1"
+        return run(sys.argv[1:])
+    finally:
+        os.close(fd)
 
 
 if __name__ == "__main__":

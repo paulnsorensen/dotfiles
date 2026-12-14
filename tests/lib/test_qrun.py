@@ -1,12 +1,16 @@
 """Run qrun and qjust on the noninteractive zsh path."""
 
+from __future__ import annotations
+
 import os
 import select
 import signal
 import subprocess
 import tempfile
 import unittest
+from functools import cached_property
 from pathlib import Path
+from typing import IO
 
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = """
@@ -33,24 +37,26 @@ linger:
 
 
 class QueueTest(unittest.TestCase):
-    def setUp(self):
+    @cached_property
+    def home(self) -> Path:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name).resolve()
-        (self.home / ".zshenv").symlink_to(ROOT / "zshenv")
-        shims = self.home / ".local/share/mise/shims"
+        home = Path(tmp.name).resolve()
+        (home / ".zshenv").symlink_to(ROOT / "zshenv")
+        shims = home / ".local/share/mise/shims"
         shims.mkdir(parents=True)
         (shims / "just").symlink_to(os.environ["JUST_BIN"])
         for name in ("first repo", "second"):
-            repo = self.home / name
+            repo = home / name
             repo.mkdir()
-            (repo / "justfile").write_text(RECIPES)
+            _ = (repo / "justfile").write_text(RECIPES)
+        return home
 
-    def start(self, *args, repo="first repo", command="qjust"):
+    def start(self, *args: str, repo: str = "first repo", command: str = "qjust"):
         cwd = self.home / repo
         env = dict(os.environ, HOME=str(self.home), TMPDIR=str(cwd), VALUE="x y")
         for key in ("DOTFILES_DIR", "ZDOTDIR", "XDG_DATA_HOME", "QRUN_ACTIVE"):
-            env.pop(key, None)
+            _ = env.pop(key, None)
         env["PATH"] = "/usr/bin:/bin"
         env["XDG_CACHE_HOME"] = str(cwd)
         proc = subprocess.Popen(
@@ -67,22 +73,26 @@ class QueueTest(unittest.TestCase):
         return proc
 
     @staticmethod
-    def stop(proc):
+    def stop(proc: subprocess.Popen[str]) -> None:
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate(timeout=5)
+        _ = proc.communicate(timeout=5)
+
+    def first_line(self, stream: IO[str] | None) -> str:
+        assert stream is not None
+        self.assertTrue(select.select([stream], [], [], 5)[0])
+        return stream.readline()
 
     def hold(self):
         proc = self.start("hold")
-        self.assertTrue(select.select([proc.stdout], [], [], 5)[0])
-        self.assertEqual(proc.stdout.readline(), "held\n")
+        self.assertEqual(self.first_line(proc.stdout), "held\n")
         return proc
 
     def test_other_repo_waits_until_stdin_releases_holder(self):
         holder = self.hold()
         other = self.start("enter", repo="second")
         with self.assertRaises(subprocess.TimeoutExpired):
-            other.wait(timeout=0.5)
+            _ = other.wait(timeout=0.5)
         self.assertEqual(holder.communicate("done\n", timeout=5), ("done\n", ""))
         self.assertEqual(holder.returncode, 0)
         self.assertEqual(other.communicate(timeout=5), ("entered\n", ""))
@@ -90,20 +100,20 @@ class QueueTest(unittest.TestCase):
 
     def test_other_commands_share_the_slot_even_if_they_close_extra_fds(self):
         script = self.home / "first repo" / "large job.py"
-        script.write_text(
-            "import os, signal, sys\n"
-            "os.closerange(3, 256)\n"
-            "signal.signal(signal.SIGTERM, lambda *_: sys.exit(23))\n"
-            "print(sys.argv[1], flush=True)\n"
-            "input()\n"
+        _ = script.write_text(
+            """import os, signal, sys
+os.closerange(3, 256)
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(23))
+print(sys.argv[1], flush=True)
+input()
+"""
         )
         arg = "a b; $(exit 1) *"
         holder = self.start("python3", "-IS", script.name, arg, command="qrun")
-        self.assertTrue(select.select([holder.stdout], [], [], 5)[0])
-        self.assertEqual(holder.stdout.readline(), arg + "\n")
+        self.assertEqual(self.first_line(holder.stdout), arg + "\n")
         other = self.start("enter", repo="second")
         with self.assertRaises(subprocess.TimeoutExpired):
-            other.wait(timeout=0.5)
+            _ = other.wait(timeout=0.5)
         holder.terminate()
         self.assertEqual(holder.wait(timeout=5), 23)
         self.assertEqual(other.communicate(timeout=5), ("entered\n", ""))
@@ -112,7 +122,7 @@ class QueueTest(unittest.TestCase):
         holder = self.hold()
         waiter = self.start("printf", "unexpected", command="qrun")
         with self.assertRaises(subprocess.TimeoutExpired):
-            waiter.wait(timeout=0.5)
+            _ = waiter.wait(timeout=0.5)
         waiter.terminate()
         self.assertEqual(waiter.wait(timeout=5), -signal.SIGTERM)
         os.killpg(holder.pid, signal.SIGTERM)
@@ -151,4 +161,4 @@ class QueueTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()
