@@ -32,6 +32,10 @@
 # writing (needed for keys Claude reads as literal JSON, e.g. marketplace paths).
 
 claude:
+  # Share only uv's cache with Codex. Never export this in the shell profile.
+  env:
+    UV_CACHE_DIR: "${HOME}/.cache/codex-tmp/uv-cache"
+
   # ── user-scope MCP servers (→ ~/.claude.json mcpServers) ──────────────────
   mcps:
     tilth:

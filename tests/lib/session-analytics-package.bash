@@ -1,55 +1,96 @@
 #!/usr/bin/env bash
-# Isolated session logs for package-backed Bats tests.
-# Keep uv progress out of asserted output. Isolated homes share one run-wide cache.
-# Warm the pinned package once, then run consumers offline.
+# Test runs share uv package artifacts, not installed tools or session data.
+# shellcheck source=bin/lib/managed-uv.sh
+source "${BASH_SOURCE[0]%/*}/../../bin/lib/managed-uv.sh"
+
 PACKAGE_CLI=(uvx -q agent-session-analytics==0.2.1)
 
-package_real_binary() {
+package_duckdb_binary() {
     local candidate
-    while IFS= read -r candidate; do
-        if [[ "$candidate" != */shims/* ]]; then
-            printf '%s\n' "$candidate"
-            return 0
-        fi
-    done < <(type -a -P "$1")
-    command -v mise >/dev/null && mise which "$1"
+    candidate="$(type -P duckdb)" || return 1
+    if [[ "$candidate" == */shims/* ]]; then
+        (cd / && MISE_OFFLINE=1 MISE_AUTO_INSTALL=0 mise which duckdb)
+    else
+        printf '%s\n' "$candidate"
+    fi
 }
 
-# Fill the run-wide uv cache once; parallel jobs wait on a mkdir lock.
+# Call before setup_test_env replaces HOME, XDG and mise settings.
+package_resolve_tools() {
+    PACKAGE_UV="$(managed_uv_binary uv --allow-unmanaged)" || return
+    PACKAGE_UVX="$(managed_uv_binary uvx --allow-unmanaged)" || return
+    PACKAGE_DUCKDB="$(package_duckdb_binary)" || return
+    PACKAGE_ARTIFACT_CACHE="$(
+        unset UV_CONFIG_FILE UV_PROJECT UV_WORKING_DIR
+        # Honor UV_NO_CACHE: uv returns a temporary path instead of the caller's cache.
+        UV_NO_CONFIG=1 "$PACKAGE_UV" cache dir
+    )"
+}
+
+package_uv_env() {
+    local root="$1"
+    export UV_CACHE_DIR="$root/cache" UV_TOOL_DIR="$root/tools" UV_TOOL_BIN_DIR="$root/bin"
+    export UV_PYTHON_INSTALL_DIR="$root/python" UV_PYTHON_BIN_DIR="$root/python-bin"
+    export UV_LINK_MODE=copy UV_ISOLATED=0 UV_NO_CONFIG=1 UV_NO_ENV_FILE=1
+    unset UV_CONFIG_FILE UV_ENV_FILE UV_PROJECT UV_WORKING_DIR
+}
+
+package_home_env() {
+    local home="$1"
+    export HOME="$home" XDG_CACHE_HOME="$home/.cache"
+    export XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share"
+    export XDG_STATE_HOME="$home/.local/state"
+    export CLAUDE_CONFIG_DIR="$home/.claude" CODEX_HOME="$home/.codex" CURSOR_HOME="$home/.cursor"
+    unset SESSIONS_DB SESSIONS_DUCKDB_MEMORY_LIMIT
+}
+
+package_install() (
+    local root="$1" requirement="${PACKAGE_CLI[2]}"
+    package_uv_env "$root"
+    package_home_env "$root/home"
+    mkdir -p "$HOME" || return
+
+    # Only installation reads or adds package artifacts in the caller's cache.
+    # Copy files out of that cache into this run's tool environment.
+    (
+        export UV_CACHE_DIR="$PACKAGE_ARTIFACT_CACHE"
+        if [[ ${UV_OFFLINE:-} == 1 || ${UV_OFFLINE:-} == true ]]; then
+            "$PACKAGE_UV" tool install -q "$requirement"
+        else
+            UV_OFFLINE=1 "$PACKAGE_UV" tool install -q "$requirement" 2>/dev/null ||
+                "$PACKAGE_UV" tool install -q "$requirement"
+        fi
+    ) || return
+
+    UV_OFFLINE=1 "$PACKAGE_UVX" -q "$requirement" --help >/dev/null
+)
+
+package_claim_lock() (set -C; : >"$1")
+
+# Warm one installed tool per run; parallel jobs wait on an exclusive lock.
 package_warm_cache() {
     local root="${BATS_RUN_TMPDIR:?package tests need a bats run directory}/session-analytics-uv"
     local lock="$root.lock" waited=0
     until [[ -f "$root/warm" ]]; do
-        if mkdir "$lock" 2>/dev/null; then
-            if [[ -f "$root/warm" ]] || {
-                mkdir -p "$root/cache" "$root/python" &&
-                    UV_CACHE_DIR="$root/cache" UV_PYTHON_INSTALL_DIR="$root/python" \
-                        "${PACKAGE_CLI[@]}" --help >/dev/null 2>&1
-            }; then
+        if package_claim_lock "$lock" 2>/dev/null; then
+            if [[ -f "$root/warm" ]] || package_install "$root"; then
                 : >"$root/warm"
             fi
-            rmdir "$lock"
+            rm -f -- "$lock"
             [[ -f "$root/warm" ]] || return 1
         else
             sleep 1
             ((++waited < 600)) || return 1
         fi
     done
-    export UV_CACHE_DIR="$root/cache" UV_PYTHON_INSTALL_DIR="$root/python" UV_OFFLINE=1
+    package_uv_env "$root"
+    export UV_OFFLINE=1
 }
 
 package_fixture_env() {
-    local uvx_bin duckdb_bin
-    uvx_bin="$(package_real_binary uvx)" || return
-    duckdb_bin="$(package_real_binary duckdb)" || return
-    export PATH="${uvx_bin%/*}:${duckdb_bin%/*}:$PATH"
+    export PATH="${PACKAGE_UVX%/*}:${PACKAGE_DUCKDB%/*}:$PATH"
     package_warm_cache || return
-    export HOME="$TEST_HOME"
-    export XDG_CACHE_HOME="$TEST_HOME/.cache"
-    export CLAUDE_CONFIG_DIR="$TEST_HOME/.claude"
-    export CODEX_HOME="$TEST_HOME/.codex"
-    export CURSOR_HOME="$TEST_HOME/.cursor"
-    unset SESSIONS_DB SESSIONS_DUCKDB_MEMORY_LIMIT
+    package_home_env "$TEST_HOME"
     mkdir -p "$CLAUDE_CONFIG_DIR/projects/proj"
 }
 

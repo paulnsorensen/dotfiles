@@ -44,9 +44,12 @@ setup() {
     [ "$status" -eq 0 ]
 }
 
-@test "t3 claude-settings.json disables claude.ai connectors" {
-    run jq -e '.disableClaudeAiConnectors == true' "$CZ_SRC/dot_t3/private_userdata/claude-settings.json"
+@test "T3 Claude settings disable connectors and expand the agent cache path" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    run --separate-stderr chezmoi --source "$CZ_SRC" cat "$HOME/.t3/userdata/claude-settings.json"
     [ "$status" -eq 0 ]
+    jq -e --arg cache "$HOME/.cache/codex-tmp/uv-cache" \
+        '. == {disableClaudeAiConnectors: true, env: {UV_CACHE_DIR: $cache}}' <<<"$output"
 }
 
 @test "t3 settings render from the registry with HOME expanded" {
@@ -371,7 +374,13 @@ TOML
     [ "$status" -eq 0 ]
     [ "$(cat "$destination/.t3/userdata/state.sqlite")" = "runtime state" ]
     [ "$(stat -c %a "$destination/.t3/userdata" 2>/dev/null || stat -f %Lp "$destination/.t3/userdata")" = 700 ]
-    cmp -s "$CZ_SRC/dot_t3/private_userdata/claude-settings.json" "$destination/.t3/userdata/claude-settings.json"
+    local agent_cache="$destination/.cache/codex-tmp/uv-cache"
+    jq -e --arg cache "$agent_cache" '.disableClaudeAiConnectors == true and .env.UV_CACHE_DIR == $cache' \
+        "$destination/.t3/userdata/claude-settings.json"
+    jq -e --arg cache "$agent_cache" '.env.UV_CACHE_DIR == $cache and .env.ENABLE_TOOL_SEARCH == "true"' \
+        "$destination/.claude/settings.json"
+    [ "$(yq -p=toml -r '.shell_environment_policy.set.UV_CACHE_DIR' "$destination/.codex/config.toml")" = "$agent_cache" ]
+    [ "$(yq -p=toml -o=json '.sandbox_workspace_write.writable_roots' "$destination/.codex/config.toml" | jq -c .)" = "[\"$destination/.cache/codex-tmp\"]" ]
     run jq -r '.defaultThreadEnvMode, .providerInstances.cursor.enabled, .providerInstances.claudeAgent.config.launchArgs' "$destination/.t3/userdata/settings.json"
     [ "${lines[0]}" = "worktree" ]
     [ "${lines[1]}" = "false" ]

@@ -4,6 +4,7 @@ load test_helper
 load lib/session-analytics-package
 
 setup() {
+    package_resolve_tools
     setup_test_env
     package_fixture_env
 }

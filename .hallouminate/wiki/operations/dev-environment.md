@@ -2,6 +2,17 @@
 
 The local developer-experience tooling that isn't agent config: git diff/merge tooling, pre-commit hooks, and Claude marketplace plugins.
 
+## Cargo and sccache
+
+Cargo disables incremental Rust builds by default because sccache cannot cache them.
+`cargo/.sync` adds `build.jobs = 6` only on Linux to bound memory when several agents compile at once.
+macOS keeps its own job default. These settings belong in Cargo, not interactive zsh, so direct and noninteractive launches use the same policy.[^cargo-cache]
+
+Keep target directories private. Use `CARGO_BUILD_JOBS`, `--jobs` or `CARGO_INCREMENTAL` for deliberate overrides.
+A sandbox can still deny socket creation on cold sccache startup. A successful config render does not prove a cache hit.[^cargo-cache]
+
+[^cargo-cache]: `cargo/config.toml:4-7`; `cargo/lib.sh:27-35`; `tests/cargo-config.bats:28-40`.
+
 ## Git tooling
 
 - **Default email** is templated via chezmoi (`{{ .email }}`); override per-repo with `git config user.email` (the `cpersonal` alias is a shortcut).
@@ -76,3 +87,5 @@ Check completed-review evidence for the exact commit before relying on a replace
 [^coderabbit-guidelines]: `.coderabbit.yaml:33-75`; `tests/config-validation.bats` checks the shell and repeated-defect guidance.
 [^coderabbit-limit]: <https://github.com/paulnsorensen/dotfiles/pull/967#issuecomment-5644530712>
 [^coderabbit-deploy]: `skills/_registry.yaml:1-5`; `.sync-lib.sh`, `_cz_vendor_external_skills`; `chezmoi/lib/install-external.sh`; `chezmoi/.chezmoiignore:19-24`.
+
+*Source: Cargo installer and isolated Linux builds · Updated: 2026-12-14 · Supersedes: interactive-only zsh defaults*

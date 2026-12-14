@@ -7,6 +7,7 @@ load lib/session-analytics-package
 SKILLS="$REAL_DOTFILES_DIR/skills"
 
 setup() {
+    package_resolve_tools
     setup_test_env
     package_fixture_env
     unset SESSIONS_COHORT SESSIONS_SINCE SESSIONS_UNTIL
@@ -17,6 +18,7 @@ teardown() { teardown_test_env; }
 # Ingest once in a separate home. Keep the raw logs for tests that append
 # events and re-ingest, and never open a shared writable DuckDB file.
 setup_file() (
+    package_resolve_tools
     export TEST_HOME="$BATS_FILE_TMPDIR/seed"
     package_fixture_env
     package_fixture_ingest >/dev/null

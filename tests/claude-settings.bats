@@ -54,6 +54,13 @@ STDIN"
     # dedicated test below, now that the committed base ships no marketplace.)
 }
 
+@test "modify_settings: replace a stale uv cache without changing Claude sandbox access" {
+    run_modify '{"env":{"UV_CACHE_DIR":"/stale/cache"}}'
+    assert_success
+    [ "$(jq -r '.env.UV_CACHE_DIR' "$OUT")" = "$HOME/.cache/codex-tmp/uv-cache" ]
+    diff <(jq -S .sandbox "$AUTH") <(jq -S .sandbox "$OUT")
+}
+
 @test "modify_settings: Claude runs the shared guard and session hook" {
     run_modify '{}'
     assert_success
