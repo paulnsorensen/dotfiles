@@ -7,6 +7,7 @@ import select
 import signal
 import subprocess
 import tempfile
+import termios
 import unittest
 from functools import cached_property
 from pathlib import Path
@@ -176,6 +177,10 @@ for _ in range(3):
         master, slave = os.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, slave)
+        # We read stdout, not the PTY. Unread echo blocks session exit on macOS.
+        attrs = termios.tcgetattr(slave)
+        attrs[3] &= ~(termios.ECHO | termios.ECHONL)
+        termios.tcsetattr(slave, termios.TCSANOW, attrs)
         proc = self.start("-IS", worker.name, command="python3", tty=slave)
         _ = os.write(master, b"first\n")
         self.assertEqual(self.first_line(proc.stdout), "first\n")
