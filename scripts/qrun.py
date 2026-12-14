@@ -4,14 +4,29 @@ import fcntl
 import os
 import signal
 import stat
-import subprocess
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 
 def run(command: list[str]) -> int:
-    # Stay in the foreground process group for terminal I/O. Also relay
-    # cancellation sent to the wrapper PID alone, including during startup.
+    # Give the command its own group so terminal signals reach it only once.
+    # Never take a terminal that belongs to another foreground job.
+    tty = None
+    for fd in range(3):
+        with suppress(OSError):
+            if os.tcgetpgrp(fd) == os.getpgrp():
+                tty = fd
+                break
+
+    def foreground(group: int) -> None:
+        if tty is not None:
+            previous = signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+            try:
+                os.tcsetpgrp(tty, group)
+            finally:
+                _ = signal.signal(signal.SIGTTOU, previous)
+
     child = None
     pending = None
 
@@ -20,15 +35,32 @@ def run(command: list[str]) -> int:
         if child is None:
             pending = signum
         else:
-            child.send_signal(signum)
+            with suppress(ProcessLookupError):
+                os.killpg(child, signum)
 
     for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM):
         _ = signal.signal(sig, forward)
 
-    child = subprocess.Popen(command, close_fds=False)
-    if pending is not None:
-        child.send_signal(pending)
-    status = child.wait()
+    # posix_spawnp sets the group atomically, including on macOS Python 3.9.
+    child = os.posix_spawnp(
+        command[0],
+        command,
+        os.environ,
+        setpgroup=0,
+        setsigdef=(signal.SIGPIPE, signal.SIGXFSZ),
+    )
+    try:
+        if tty is not None:
+            foreground(child)
+            # An immediate read before the handoff can stop the group with SIGTTIN.
+            forward(signal.SIGCONT, None)
+        if pending is not None:
+            forward(pending, None)
+        _, result = os.waitpid(child, 0)
+    finally:
+        child = None
+        foreground(os.getpgrp())
+    status = os.waitstatus_to_exitcode(result)
     if status < 0:
         sig = -status
         if sig != signal.SIGKILL:

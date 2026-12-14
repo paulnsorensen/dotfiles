@@ -52,7 +52,13 @@ class QueueTest(unittest.TestCase):
             _ = (repo / "justfile").write_text(RECIPES)
         return home
 
-    def start(self, *args: str, repo: str = "first repo", command: str = "qjust"):
+    def start(
+        self,
+        *args: str,
+        repo: str = "first repo",
+        command: str = "qjust",
+        tty: int | None = None,
+    ):
         cwd = self.home / repo
         env = dict(os.environ, HOME=str(self.home), TMPDIR=str(cwd), VALUE="x y")
         for key in ("DOTFILES_DIR", "ZDOTDIR", "XDG_DATA_HOME", "QRUN_ACTIVE"):
@@ -64,7 +70,7 @@ class QueueTest(unittest.TestCase):
             cwd=cwd,
             env=env,
             text=True,
-            stdin=subprocess.PIPE,
+            stdin=subprocess.PIPE if tty is None else tty,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             start_new_session=True,
@@ -128,6 +134,60 @@ input()
         os.killpg(holder.pid, signal.SIGTERM)
         self.assertNotEqual(holder.wait(timeout=5), 0)
         self.assertEqual(self.start("enter").communicate(timeout=5)[0], "entered\n")
+
+    def test_cancel_reaches_the_shell_worker_and_waits_for_cleanup(self):
+        worker = self.home / "first repo" / "worker.py"
+        _ = worker.write_text(
+            """import signal
+signal.signal(signal.SIGTERM, lambda *_: print("cleanup", flush=True))
+print("ready", flush=True)
+input()
+"""
+        )
+        shell = self.start(
+            "sh", "-c", 'trap "exit 23" TERM; python3 -IS worker.py', command="qrun"
+        )
+        self.assertEqual(self.first_line(shell.stdout), "ready\n")
+        shell.terminate()
+        self.assertEqual(self.first_line(shell.stdout), "cleanup\n")
+        other = self.start("enter", repo="second")
+        with self.assertRaises(subprocess.TimeoutExpired):
+            _ = other.wait(timeout=0.5)
+        self.assertEqual(shell.communicate("done\n", timeout=5), ("", ""))
+        self.assertEqual(shell.returncode, 23)
+        self.assertEqual(other.communicate(timeout=5), ("entered\n", ""))
+
+    def test_foreground_input_and_one_interrupt_per_cancellation(self):
+        worker = self.home / "first repo" / "terminal.py"
+        _ = worker.write_text(
+            """import fcntl, os, signal, subprocess, sys, termios
+if len(sys.argv) == 1:
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    subprocess.run(["qrun", sys.executable, "-IS", __file__, "read"], check=True)
+    assert os.tcgetpgrp(0) == os.getpgrp()
+    sys.exit()
+assert os.tcgetpgrp(0) == os.getpgrp()
+signal.signal(signal.SIGINT, lambda *_: print("interrupt", flush=True))
+for _ in range(3):
+    print(input(), flush=True)
+"""
+        )
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        proc = self.start("-IS", worker.name, command="python3", tty=slave)
+        _ = os.write(master, b"first\n")
+        self.assertEqual(self.first_line(proc.stdout), "first\n")
+        _ = os.write(master, b"\x03")
+        self.assertEqual(self.first_line(proc.stdout), "interrupt\n")
+        _ = os.write(master, b"second\n")
+        self.assertEqual(self.first_line(proc.stdout), "second\n")
+        os.killpg(proc.pid, signal.SIGINT)
+        self.assertEqual(self.first_line(proc.stdout), "interrupt\n")
+        _ = os.write(master, b"third\n")
+        self.assertEqual(proc.communicate(timeout=5), ("third\n", ""))
+        self.assertEqual(proc.returncode, 0)
 
     def test_flags_argv_cwd_environment_streams_and_failure_release(self):
         arg = "two words; $(exit 1) ' *"
