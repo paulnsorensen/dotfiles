@@ -49,6 +49,18 @@ if ! assemble_chezmoi_sources "$dotfiles_dir" "$source_dir"; then
     exit 1
 fi
 
-chezmoi_status=0
-apply_chezmoi_source "$source_dir" || chezmoi_status=$?
-exit "$chezmoi_status"
+# Refresh the clone before Claude's settings and installer read it. Update
+# the installed plugins after chezmoi has applied the user configuration.
+if [[ "${CHEZMOI_SYNC_PHASE:-}" == final ]]; then
+    # shellcheck source=bin/lib/hallouminate-plugin-sync.sh
+    source "$dotfiles_dir/bin/lib/hallouminate-plugin-sync.sh"
+    plugin_registry="$dotfiles_dir/agents/plugins/registry.yaml"
+    plugin_status=0
+    hallouminate_prepare_plugins "$plugin_registry" || plugin_status=$?
+fi
+
+apply_chezmoi_source "$source_dir" || exit $?
+
+if [[ "${CHEZMOI_SYNC_PHASE:-}" == final ]]; then
+    hallouminate_update_plugins "$plugin_registry" "$plugin_status"
+fi
