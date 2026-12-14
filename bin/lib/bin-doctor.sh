@@ -414,7 +414,7 @@ bd_uv_cache_safe() {
     for entry in "$root"/* "$root"/.[!.]* "$root"/..?*; do
         [[ ! -L "$entry" ]] || return 1
         case "${entry##*/}" in
-            .git | Cargo.toml | pyproject.toml | package.json | uv.lock | setup.py) return 1 ;;
+            .git | Cargo.toml | pyproject.toml | package.json | uv.lock | setup.py | uv.toml | pyvenv.cfg) return 1 ;;
             .lock | CACHEDIR.TAG | .gitignore)
                 [[ -f "$entry" && -O "$entry" ]] || return 1 ;;
         esac

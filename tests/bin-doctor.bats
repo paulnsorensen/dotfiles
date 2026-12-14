@@ -533,13 +533,18 @@ EOF
 }
 
 @test "bin-doctor clean rejects project markers even at an otherwise valid cache path" {
-    local root marker
+    local root marker override
     stub_managed_uv "echo \"\$*\" >> '$LOG'"
-    for root in "$HOME/.cache/uv" "$HOME/custom"; do
+    for root in "$HOME/.cache/uv" "$HOME/.cache/codex-tmp/uv-cache" "$HOME/custom" "$HOME/.config/uv"; do
         make_uv_cache "$root"
-        for marker in .git Cargo.toml pyproject.toml package.json uv.lock setup.py; do
+        if [[ "$root" == "$HOME/.config/uv" ]]; then
+            override="XDG_CACHE_HOME=$HOME/.config"
+        else
+            override="UV_CACHE_DIR=$root"
+        fi
+        for marker in .git Cargo.toml pyproject.toml package.json uv.lock setup.py uv.toml pyvenv.cfg; do
             : > "$root/$marker"
-            run env UV_CACHE_DIR="$root" "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+            run env "$override" "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
             [ "$status" -eq 0 ]
             [[ "$output" == *"skipped [uv] invalid cache root"* ]]
             [ ! -s "$LOG" ]
