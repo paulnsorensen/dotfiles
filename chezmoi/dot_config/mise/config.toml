@@ -97,7 +97,7 @@
 "aqua:rust-lang/mdBook" = "v0.5.4"
 "aqua:anthropics/claude-code" = "v2.1.347"
 "aqua:openai/codex" = "0.177.4"
-"aqua:google-antigravity/antigravity-cli" = "1.5.30"
+"aqua:google-antigravity/antigravity-cli" = "1.5.31"
 
 node = "26.15.0"
 bun = "1.4.5"
