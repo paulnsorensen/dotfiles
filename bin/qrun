@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ignore project Python settings and site packages without changing the command's environment.
+exec python3 -IS "${0%/*}/../scripts/qrun.py" "$@"

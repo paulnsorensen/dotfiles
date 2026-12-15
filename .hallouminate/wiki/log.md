@@ -172,3 +172,7 @@
 2026-12-14 · 0c8f79c27488c803 · merged · operations/dev-environment.md · Put Rust build defaults in Cargo so direct launches use the same policy.
 
 2026-12-14 · a6187a616a80cf06 · merged · operations/bin-doctor.md · Reject top-level cache links and project markers such as uv.lock and setup.py without walking package trees.
+
+2026-12-14 · e38620b840828bd5 · merged · architecture/global-agents-doc.md · Agents use qjust for top-level Just calls in every repository. A shared process-owned lock serializes them across sandboxes without locking nested Just calls or waiting for persistent descendants.
+
+2026-12-14 · 5ccf87a8364c2742 · merged · architecture/global-agents-doc.md · Use qrun for large commands and qjust for every top-level Just call. The wrapper alone holds one lock because arbitrary commands can close inherited file descriptors or start persistent children.

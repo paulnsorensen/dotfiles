@@ -85,7 +85,7 @@ teardown() { teardown_test_env; }
     assert_file_exists "$target"
 }
 
-@test "rendered run-on-change installs shared instructions for Pi, OpenCode, and Antigravity" {
+@test "rendered run-on-change installs shared instructions for all five harnesses" {
     command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
     local cfg="$TEST_HOME/chezmoi.toml"
     local destination="$TEST_HOME/home"
@@ -102,6 +102,8 @@ TOML
     chezmoi --config "$cfg" --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$template" > "$rendered"
     run env HOME="$destination" bash "$rendered"
     assert_success
+    cmp -s "$REAL_DOTFILES_DIR/agents/AGENTS.md" "$destination/.claude/CLAUDE.md"
+    cmp -s "$REAL_DOTFILES_DIR/agents/AGENTS.md" "$destination/.codex/AGENTS.md"
     cmp -s "$REAL_DOTFILES_DIR/agents/AGENTS.md" "$destination/.pi/agent/AGENTS.md"
     cmp -s "$REAL_DOTFILES_DIR/agents/AGENTS.md" "$destination/.config/opencode/AGENTS.md"
     cmp -s "$REAL_DOTFILES_DIR/agents/AGENTS.md" "$destination/.gemini/config/AGENTS.md"
