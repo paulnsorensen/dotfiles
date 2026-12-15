@@ -1,13 +1,12 @@
 # agents/plugins/registry.yaml — cross-harness plugin registry
 #
-# The Claude settings overlay and marketplace reconciler read this file.
-# A plugin is native to Claude when native is [claude] or when native is
-# true and harnesses includes claude. The entry key names the plugin;
-# .claude-plugin/marketplace.json supplies the marketplace name.
+# dots sync refreshes native plugins for the installed harnesses. A list in
+# native selects those harnesses; true selects the harnesses in harnesses.
+# The entry key names the plugin. Each harness manifest names its marketplace.
 #
 # path: local marketplace root (absolute, ~/ or relative to the checkout).
-# git: marketplace URL. Both readers expect an existing clone under
-# ~/.cache/ap/plugins/<key>. They do not populate the cache.
+# git: marketplace URL. dots sync clones and fast-forwards the configured
+# branch under ~/.cache/ap/plugins/<key>. It leaves local changes untouched.
 # See chezmoi/dot_claude/modify_settings.json and
 # chezmoi/.chezmoiscripts/run_onchange_after_sync-claude-plugins.sh.tmpl.
 

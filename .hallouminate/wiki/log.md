@@ -166,6 +166,13 @@
 
 2026-12-12 · f4f6bc082310c99b · merged · operations/affected-check-gate.md · Select the whole Bats suite for shared setup and TAP counter changes because individual tests need not name these files.
 
+2026-12-14 · 832352f46c11736c · merged · operations/bin-doctor.md · Validate custom uv caches before pruning and bound lock waits for each existing root.
+2026-12-14 · 9be62d62052d228d · merged · operations/session-analytics-gotchas.md · Reuse package artifacts across Bats runs without sharing writable tools or session homes.
+2026-12-14 · 1355a2a5beb36b13 · merged · architecture/t3-code-launch.md · Expand Claude’s agent cache path in the T3 settings template.
+2026-12-14 · 0c8f79c27488c803 · merged · operations/dev-environment.md · Put Rust build defaults in Cargo so direct launches use the same policy.
+
+2026-12-14 · a6187a616a80cf06 · merged · operations/bin-doctor.md · Reject top-level cache links and project markers such as uv.lock and setup.py without walking package trees.
+
 2026-12-14 · e38620b840828bd5 · merged · architecture/global-agents-doc.md · Agents use qjust for top-level Just calls in every repository. A shared process-owned lock serializes them across sandboxes without locking nested Just calls or waiting for persistent descendants.
 
 2026-12-14 · 5ccf87a8364c2742 · merged · architecture/global-agents-doc.md · Use qrun for large commands and qjust for every top-level Just call. The wrapper alone holds one lock because arbitrary commands can close inherited file descriptors or start persistent children.

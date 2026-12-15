@@ -37,14 +37,14 @@ Never edit a rendered target. Edit the source, then deploy.
 
 | Change | Edit | Deploy |
 |---|---|---|
-| Claude MCP, hook, agent, skill, permissions, or marketplace | `chezmoi/.chezmoidata/claude.yaml` (+ referenced source files) | `dots sync` |
+| Claude MCP, hook, agent, skill, permissions, env, or marketplace | `chezmoi/.chezmoidata/claude.yaml` (+ referenced source files) | `dots sync` |
 | Sub-agent definition | `agents/registry.yaml` + `agents/agent_definitions/` + `claude.yaml` | `dots sync` |
 | Claude built-in agent shadow (`Explore`, `Plan`, `general-purpose`) | `claude/agents/<name>.md` | `dots sync` |
 | Local/external skill | `skills/` or `skills/_registry.yaml` + `claude.yaml` | `dots sync` |
 | Cross-harness plugin | `agents/plugins/registry.yaml` | `dots sync` or `plugin-sync` |
 | Claude-native plugin | `claude/plugins/registry.yaml` | `dots sync` |
 | Codex MCP, config scalar, or agent selection | `chezmoi/.chezmoidata/codex.yaml` | `dots sync` |
-| T3 Code Claude launch args or T3-only Claude settings | `chezmoi/.chezmoidata/t3.yaml` / `chezmoi/dot_t3/private_userdata/claude-settings.json` | `dots sync`, then restart T3 |
+| T3 Code Claude launch args or T3-only Claude settings | `chezmoi/.chezmoidata/t3.yaml` / `chezmoi/dot_t3/private_userdata/claude-settings.json.tmpl` | `dots sync`, then restart T3 |
 | Package / OMP, Pi, OpenCode, or Agy config | `packages/packages.yaml` / `chezmoi/.chezmoidata/{omp,pi,opencode,agy}.yaml` | relevant `dots` command |
 | Secret (API key, token) | the vault — never `.env`. Key names: `secrets/secrets.env.tmpl` | run `bin/vault-provision` as the operator |
 | Repo-local skill (this repo only) | `.agents/skills/<name>/` + `.claude/skills/<name>` symlink | none — reads directly, no `dots sync` |

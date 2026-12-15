@@ -8,6 +8,8 @@ load lib/session-analytics-package
 
 DB="$TEST_HOME/.cache/agent-session-analytics/sessions.duckdb"
 
+setup_file() { package_resolve_tools; }
+
 setup() {
     setup_test_env
     package_fixture_env

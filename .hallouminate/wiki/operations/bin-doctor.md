@@ -27,8 +27,24 @@
 - **`cargo uninstall` refuses a crate whose binary is already gone** ("corrupt metadata"). Remove its entries from `~/.cargo/.crates.toml` and `~/.cargo/.crates2.json`.
 - **Check both PATHs.** Interactive zsh (`mise activate`) and non-interactive shells (mise shims from `zshenv`) resolve differently; agents and timers use the non-interactive one.
 - **`mise prune` leaves stale PATH in running processes.** A shell or agent started before the prune keeps install dirs of pruned versions on PATH. Interactive zsh recomputes PATH on the next prompt. Non-interactive processes fall back to the shims, but sandboxed bats tests (own `MISE_DATA_DIR`) fail with "is not a valid shim". Run `eval "$(mise env -s zsh)"` first.
-- **`uv cache prune` cannot get the cache lock while any `uv run` or `uvx` process runs.** Each one holds a shared lock for its whole life, and prune needs an exclusive lock. On 2026-11-02 every holder came from an open agent session: the vaudeville plugin's `uv run ... vaudeville.server`, one `milknado-mcp` uvx per Claude session (15–17 days old), and a `uv run milknado web` started from a Claude shell, so prune never ran and the cache reached 32 GB. `--sync` sets `UV_LOCK_TIMEOUT=10`. `bd_uv_cache_prune` reports a lock timeout as `↷ skipped`, not a failure. `--force` is unsafe: the uvx environments of running servers live in the cache (`archive-v0/`), and the uv docs allow `--force` only when no uv process runs.
+- **`uv cache prune` cannot get the cache lock while any `uv run` or `uvx` process runs.** Each one holds a shared lock for its whole life, and prune needs an exclusive lock. On 2026-11-02 every holder came from an open agent session: the vaudeville plugin's `uv run ... vaudeville.server`, one `milknado-mcp` uvx per Claude session (15–17 days old), and a `uv run milknado web` started from a Claude shell, so prune never ran and the cache reached 32 GB. Both `clean` and `clean --sync` set `UV_LOCK_TIMEOUT=10` for each cache. `bd_uv_cache_prune` reports a lock timeout as `↷ skipped`, not a failure. `--force` is unsafe: the uvx environments of running servers live in the cache (`archive-v0/`), and the uv docs allow `--force` only when no uv process runs.
 - **`bun pm cache rm` needs a `package.json` in the working directory** (bun 1.3.14), although it clears the global cache. `-g` fails too. `bd_bun_cache_rm` runs it from a temporary directory that holds a `{}` stub.
 - **systemd user timers need a session.** Without `loginctl enable-linger`, the timer runs only while the user is logged in; `Persistent=true` catches up a missed week.
 
+## Safe uv cache cleanup
+
+`bin-doctor clean` uses the installed global mise pin for uv, not a repository pin or an older binary on `PATH`.
+It prunes the existing ordinary and agent caches separately. A busy cache does not prevent work on the other.
+An explicit `UV_CACHE_DIR` selects only that directory. A nondefault `XDG_CACHE_HOME` selects only its `uv` directory. Invalid overrides never select a fallback.
+An empty or relative `XDG_CACHE_HOME` counts as unset, as it does for uv, so the two default caches apply.[^uv-prune]
+
+Do not use `uv cache prune` to check whether a directory is a cache. It can remove unrelated files even when a regular `.lock` exists.
+Reject projects (including `uv.lock` or `setup.py`), linked paths and any top-level symlink. Do not walk links inside package buckets. Outside the two standard locations, require an owned cache under the home directory with a regular lock, the `CACHEDIR.TAG` signature and a versioned uv bucket.
+Such a custom root may hold only entries that uv creates: `.lock`, `CACHEDIR.TAG`, `.gitignore`, `.tmp*` entries and owned versioned bucket directories. Any other top-level entry makes `bin-doctor` skip the root, because prune would delete it.
+`bd_run_step` fails on any `uv cache` step that `run_steps` does not route to `bd_uv_cache_prune`, so a changed step text cannot run an unchecked prune. Other uv steps, such as the `outdated` report, run as usual.[^uv-prune]
+
+[^uv-prune]: `bin/lib/bin-doctor.sh:395-530`; `bin/lib/managed-uv.sh:1-47`; `tests/bin-doctor.bats:443-800`.
+
 Related: [[operations/brew-machine-prune]] (the macOS prune and the accepted-unmanaged list the allowlist copies), [[operations/mise-manifest-precedence]].
+
+_Source: bin-doctor cleanup tests · Updated: 2026-12-14 · Supersedes: the sync-only lock timeout_
