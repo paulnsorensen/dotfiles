@@ -148,7 +148,8 @@ def nested() -> bool:
             os.kill(holder, 0)
             return True
     except (ValueError, OSError):
-        pass
+        # A malformed value or an ended holder means no qrun runs this tree.
+        return False
     return False
 
 

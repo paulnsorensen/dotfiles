@@ -132,7 +132,7 @@ Only the wrapper holds the lock. This prevents commands that close extra file de
 
 A wrapper that leads its job gives the command its own process group and terminal. A SIGKILL to the caller's group, such as a harness timeout, then ends only the wrapper and frees the lock while the command keeps running. The wrapper therefore writes the command's PID, process group, and session into the lock file, and the next holder waits until that command exits. The orphaned command still runs to completion. The wrapper also passes Ctrl-Z on to its shell, so `fg` resumes the command. Inside another job, such as a script loop, the command stays in the caller's group, so Ctrl-C also stops the caller. The wrapper still forwards a SIGINT or SIGQUIT sent only to its PID when no terminal has the group in the foreground. The command keeps each signal that its caller ignores, so `qrun cmd &` in a script and `nohup qrun cmd` act as they do without qrun.[^qrun]
 
-[^qrun]: `agents/AGENTS.md:63-65`, `zshenv:72-84`, `chezmoi/dot_config/mise/config.toml:81`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun.py:36-208`, `tests/lib/test_qrun.py`, `tests/qrun.bats`.
+[^qrun]: `agents/AGENTS.md:63-65`, `zshenv:72-84`, `chezmoi/dot_config/mise/config.toml:81`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun.py:36-209`, `tests/lib/test_qrun.py`, `tests/qrun.bats`.
 
 *Source: qrun implementation and cross-repo tests · Updated: 2026-12-14*
 
