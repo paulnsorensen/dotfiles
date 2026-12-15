@@ -1,6 +1,6 @@
 # Shared fixture for the tool-reroute Bats suites.
 # Load it after test_helper: load test_helper; load tool-reroute
-# shellcheck disable=SC2034,SC2154  # the loading suites use these values; Bats sets status and output
+# shellcheck disable=SC2034  # the loading suites use these values
 
 HOOK_SH="$REAL_DOTFILES_DIR/agents/hooks/tool-reroute.sh"
 HOOK_JS="$REAL_DOTFILES_DIR/agents/lib/tool-reroute.js"
@@ -53,16 +53,16 @@ setup() {
 teardown() { teardown_test_env; }
 
 # Raw hook stdout for a Bash command event (empty when allowed with no rewrite).
-# The JSON travels as an argv, not inside the -c string, so a command with a
-# literal single or double quote cannot break the shell string.
 out_for_safe() {
-    local cmd="$1" json
+    local cmd="$1" json hook_status
     json=$(jq -nc --arg c "$cmd" --arg w "$W" \
-        '{tool_name:"Bash", tool_input:{command:$c}, cwd:$w}')
-    # shellcheck disable=SC2016  # $1/$2 expand inside the inner bash, by design
-    run env bash -c 'printf "%s" "$1" | "$2"' bash "$json" "$DEPLOY/hooks/tool-reroute.sh"
-    [ "$status" -eq 0 ]
-    printf '%s' "$output"
+        '{tool_name:"Bash", tool_input:{command:$c}, cwd:$w}') || return
+    "$DEPLOY/hooks/tool-reroute.sh" <<<"$json" || {
+        hook_status=$?
+        # Keep stdout nonempty so callers that only check for empty output fail.
+        printf 'hook exited with status %s\n' "$hook_status"
+        return "$hook_status"
+    }
 }
 
 decision() { jq -r '.hookSpecificOutput.permissionDecision' <<<"$1"; }

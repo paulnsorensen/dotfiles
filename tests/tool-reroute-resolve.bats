@@ -13,26 +13,49 @@ load tool-reroute
 # leaves the token as written, and a target with an expansion denies. The rule
 # tests point the variable at scratch, where a resolved path would pass.
 
-# The hook verdict for a Bash command. Empty stdout is an allow. Any other
-# stdout must be hook JSON, so malformed output prints no verdict and the
-# comparison in the caller fails.
-verdict() {
-    local out; out=$(out_for_safe "$1")
-    [[ -n "$out" ]] || { echo allow; return; }
-    jq -er '.hookSpecificOutput | .permissionDecision // "allow"' <<<"$out"
+# Empty stdout from a successful hook means allow. Nonempty stdout must contain
+# exactly one PreToolUse response.
+verdict() (
+    set -o pipefail
+    out_for_safe "$1" | node -e '
+        const raw = require("node:fs").readFileSync(0, "utf8");
+        let verdict = "allow";
+        if (raw !== "") {
+            let response;
+            try {
+                response = JSON.parse(raw)?.hookSpecificOutput;
+            } catch {
+                process.exit(1);
+            }
+            if (response?.hookEventName !== "PreToolUse") process.exit(1);
+            const decision = response.permissionDecision;
+            if (decision === "allow" || decision === "deny") {
+                verdict = decision;
+            } else if (Object.hasOwn(response, "permissionDecision") ||
+                       typeof response.updatedInput?.command !== "string") {
+                process.exit(1);
+            }
+        }
+        console.log(verdict);
+    '
+)
+
+has_verdict() {
+    local actual
+    actual=$(verdict "$2") && [[ "$actual" == "$1" ]]
 }
 
 # pair <verdict> <variable spelling> <literal spelling>
 pair() {
-    [[ "$(verdict "$3")" == "$1" ]] || { echo "literal spelling is not $1: $3" >&2; return 1; }
-    [[ "$(verdict "$2")" == "$1" ]] || { echo "variable spelling is not $1: $2" >&2; return 1; }
+    has_verdict "$1" "$3" || { echo "literal spelling is not $1: $3" >&2; return 1; }
+    has_verdict "$1" "$2" || { echo "variable spelling is not $1: $2" >&2; return 1; }
 }
 
 # unresolved <command>... — every command denies.
 unresolved() {
     local cmd
     for cmd in "$@"; do
-        [[ "$(verdict "$cmd")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
+        has_verdict deny "$cmd" || { echo "expected deny: $cmd" >&2; return 1; }
     done
 }
 
@@ -65,18 +88,23 @@ cat \$S/a.txt | grep -E \"(x|y)\"" "cat $SCRATCH/a.txt | grep -E \"(x|y)\""
 
 @test "tool-reroute/resolve: a small file outside scratch passes in both spellings" {
     pair allow "F=$W/small.txt; cat \$F" "cat $W/small.txt"
+    pair allow "F=$W/small.txt; cat < \$F" "cat < $W/small.txt"
     pair allow "D=$W; grep tiny \$D/small.txt \$D/dir/inner.txt" "grep tiny $W/small.txt $W/dir/inner.txt"
 }
 
 @test "tool-reroute/resolve: a file over 16 KiB denies in both spellings and the hint names the resolved path" {
+    local why out redirect="F=$W/README.md; cat < \$F"
     pair deny "D=$W; cat \$D/README.md" "cat $W/README.md"
     pair deny "D=$W; grep x \$D/README.md" "grep x $W/README.md"
-    local why
+    pair deny "$redirect" "cat < $W/README.md"
     why=$(reason "$(out_for_safe "D=$W; cat \$D/README.md")")
     [[ "$why" == *"paths:[\"$W/README.md\"]"* ]] || { echo "no resolved path: $why" >&2; return 1; }
     [[ "$why" != *'<absolute path>'* ]] || return 1
     why=$(reason "$(out_for_safe "D=$W; grep x \$D/README.md")")
-    [[ "$why" == *"($W/README.md)"* ]]
+    [[ "$why" == *"($W/README.md)"* ]] || return 1
+    out=$(out_for_safe "$redirect") || return
+    why=$(reason "$out")
+    [[ "$why" == *"paths:[\"$W/README.md\"]"* ]] || { echo "no resolved redirect path: $why" >&2; return 1; }
 }
 
 @test "tool-reroute/resolve: a write-redirect through a variable follows the resolved target" {
@@ -182,7 +210,7 @@ EOF"
         "S=$SCRATCH; for S in a b; do :; done; cat \$S/a.txt" '(S=/etc); cat $S/a'
     # The hook does not look past `do`, so this loop passes as it did before.
     # shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
-    [[ "$(verdict 'for S in a b; do cat $S; done')" == "allow" ]]
+    has_verdict allow 'for S in a b; do cat $S; done'
 }
 
 @test "tool-reroute/resolve rule 5: only live arithmetic inside double quotes blocks the marker" {
@@ -251,24 +279,108 @@ cat \$S/a.txt"
 }
 
 @test "tool-reroute/resolve: a .. after a resolved scratch variable cannot use the scratch exemption" {
-    local uid; uid=$(id -u)
+    local uid variable literal
+    uid=$(id -u)
     mkdir -p "$SCRATCH/a"
     pair deny "S=$SCRATCH/a; cat \$S/../../../../cwd/README.md" "cat $SCRATCH/a/../../../../cwd/README.md"
     pair deny "S=$SCRATCH/a; echo x > \$S/../../../../cwd/new.txt" "echo x > $SCRATCH/a/../../../../cwd/new.txt"
-    [[ "$(verdict "S=/tmp/claude-$uid/a; cat \$S/../../../etc/passwd")" == "$(verdict "cat /tmp/claude-$uid/a/../../../etc/passwd")" ]]
+    variable=$(verdict "S=/tmp/claude-$uid/a; cat \$S/../../../etc/passwd") || return
+    literal=$(verdict "cat /tmp/claude-$uid/a/../../../etc/passwd") || return
+    [[ "$variable" == "$literal" ]]
 }
 
 @test "tool-reroute/resolve: resolution never turns an allowed command into a denied one" {
     # The hook does not see through a variable command word. That gap is not new.
-    [[ "$(verdict "C=/bin/cat; \$C $W/README.md")" == "allow" ]] || return 1
-    [[ "$(verdict "C=/bin/cat; bash -c \"\$C $W/README.md\"")" == "allow" ]]
+    has_verdict allow "C=/bin/cat; \$C $W/README.md" || return
+    has_verdict allow "C=/bin/cat; bash -c \"\$C $W/README.md\""
+}
+
+replace_fixture_hook() {
+    rm "$DEPLOY/hooks/tool-reroute.sh" || return
+    printf '%s\n' '#!/usr/bin/env bash' "$1" > "$DEPLOY/hooks/tool-reroute.sh"
+    chmod +x "$DEPLOY/hooks/tool-reroute.sh"
+}
+
+assert_pair_rejects_allow() {
+    run pair allow 'true' 'true'
+    [ "$status" -ne 0 ] || return 1
+    [[ "$output" == *'literal spelling is not allow'* ]]
+}
+
+@test "tool-reroute/resolve: a silent failing hook is not an allow" {
+    replace_fixture_hook 'exit 7'
+    assert_pair_rejects_allow
+    run out_for_safe 'true'
+    [ "$status" -eq 7 ]
+    [ -n "$output" ]
+}
+
+@test "tool-reroute/resolve: a successful empty hook response is an allow" {
+    run out_for_safe 'true'
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    pair allow 'true' 'true'
+}
+
+@test "tool-reroute/resolve: a decision-free command rewrite is an allow verdict" {
+    local cmd="cd $W && frobnicate --x"
+    run out_for_safe "$cmd"
+    [ "$status" -eq 0 ]
+    jq -e '.hookSpecificOutput | .updatedInput.command == "frobnicate --x" and (has("permissionDecision") | not)' \
+        <<<"$output" >/dev/null
+    pair allow "$cmd" 'frobnicate --x'
+}
+
+@test "tool-reroute/resolve: a newline-only hook response is not an allow" {
+    replace_fixture_hook 'printf "\n"'
+    assert_pair_rejects_allow
+}
+
+@test "tool-reroute/resolve: a NUL-only hook response is not an allow" {
+    replace_fixture_hook 'printf "\\000"'
+    assert_pair_rejects_allow
+}
+
+ALLOW_RESPONSE='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'
+
+@test "tool-reroute/resolve: an allow followed by a NUL byte is not an allow" {
+    replace_fixture_hook "printf '%s\\000' '$ALLOW_RESPONSE'"
+    assert_pair_rejects_allow
+}
+
+@test "tool-reroute/resolve: an allow response can end in a newline" {
+    replace_fixture_hook "printf '%s\\n' '$ALLOW_RESPONSE'"
+    pair allow 'true' 'true'
 }
 
 @test "tool-reroute/resolve: malformed hook output is not an allow" {
-    rm "$DEPLOY/hooks/tool-reroute.sh"
-    printf '#!/usr/bin/env bash\necho "not-json{"\n' > "$DEPLOY/hooks/tool-reroute.sh"
-    chmod +x "$DEPLOY/hooks/tool-reroute.sh"
-    run pair allow 'true' 'true'
-    [ "$status" -ne 0 ]
-    [[ "$output" == *'literal spelling is not allow'* ]]
+    replace_fixture_hook 'echo "not-json{"'
+    assert_pair_rejects_allow
+}
+
+@test "tool-reroute/resolve: unrelated JSON is not an allow" {
+    replace_fixture_hook 'echo "{}"'
+    assert_pair_rejects_allow
+}
+
+@test "tool-reroute/resolve: an allow followed by malformed text is not an allow" {
+    replace_fixture_hook "printf '%s\\n' '$ALLOW_RESPONSE' 'not-json{'"
+    assert_pair_rejects_allow
+}
+
+@test "tool-reroute/resolve: an allow followed by another JSON result is not an allow" {
+    replace_fixture_hook "printf '%s\\n' '$ALLOW_RESPONSE' 'null'"
+    assert_pair_rejects_allow
+}
+
+@test "tool-reroute/resolve: an allow with a leading-zero timeout is not an allow" {
+    local response='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"timeout":01}}}'
+    replace_fixture_hook "printf '%s\\n' '$response'"
+    assert_pair_rejects_allow
+}
+
+@test "tool-reroute/resolve: an allow with a NaN timeout is not an allow" {
+    local response='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"timeout":NaN}}}'
+    replace_fixture_hook "printf '%s\\n' '$response'"
+    assert_pair_rejects_allow
 }
