@@ -14,9 +14,14 @@ setup() {
 
 teardown() { teardown_test_env; }
 
+setup_file() {
+    package_resolve_tools
+    seed_session_db
+}
+
 # Ingest once in a separate home. Keep the raw logs for tests that append
 # events and re-ingest, and never open a shared writable DuckDB file.
-setup_file() (
+seed_session_db() (
     export TEST_HOME="$BATS_FILE_TMPDIR/seed"
     package_fixture_env
     package_fixture_ingest >/dev/null

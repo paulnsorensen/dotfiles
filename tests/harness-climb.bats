@@ -8,7 +8,8 @@ load lib/session-analytics-package
 
 # Register each module separately so Bats can run modules in parallel.
 run_unittest_module() {
-    package_warm_cache || return
+    package_resolve_tools || return
+    TEST_HOME="$BATS_TEST_TMPDIR/home" package_fixture_env || return
     run python3 -m unittest discover -s "$REPO_ROOT/tests/harness_climb" -t "$REPO_ROOT/tests" -p "$1"
     [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
     [[ "$output" =~ Ran\ [1-9][0-9]*\ test ]] || { echo "$1 ran no tests: $output" >&2; false; }
@@ -18,6 +19,18 @@ for module in "$REPO_ROOT"/tests/harness_climb/test_*.py; do
     bats_test_function --description "harness-climb unittest ${module##*/} passes through the Bats gate" \
         -- run_unittest_module "${module##*/}"
 done
+
+@test "harness-climb asks uv for the pinned package when it starts a cold offline shard" {
+    export BATS_RUN_TMPDIR="$BATS_TEST_TMPDIR/cold"
+    export UV_CACHE_DIR="$BATS_TEST_TMPDIR/empty" UV_OFFLINE=1
+    export UV_DEFAULT_INDEX="file://$BATS_TEST_TMPDIR/index"
+    mkdir -p "$BATS_RUN_TMPDIR" "$UV_CACHE_DIR"
+
+    run run_unittest_module test_analyze.py
+    [ "$status" -ne 0 ]
+    [[ "$output" == *agent-session-analytics* ]]
+    [ ! -e "$BATS_RUN_TMPDIR/session-analytics-uv/warm" ]
+}
 
 @test "skill layout" {
     head -n 5 "$SKILL" | grep -qx 'name: harness-climb'

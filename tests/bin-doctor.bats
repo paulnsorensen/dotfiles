@@ -15,8 +15,9 @@ REAL_XDG_DATA_HOME="${XDG_DATA_HOME-}"
 CHEZMOI="$(command -v chezmoi || true)"
 
 setup() {
-    T=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/bindoctor.XXXXXX")" && pwd)
+    T=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/bindoctor.XXXXXX")" && pwd -P)
     export HOME="$T/home"
+    unset UV_CACHE_DIR XDG_CACHE_HOME XDG_CONFIG_HOME MISE_CONFIG_DIR MISE_DATA_DIR
     export CARGO_HOME="$HOME/.cargo"
     export XDG_DATA_HOME="$HOME/.local/share"
     export GOBIN="$T/nogo"
@@ -33,7 +34,7 @@ setup() {
     mkdir -p "$T/sys"
     local tool
     for tool in bash sh env awk sed grep sort cut tr dirname basename readlink \
-        mkdir chmod cat rm ln printf id head tail wc uniq mktemp; do
+        mkdir chmod cat rm ln printf id head tail wc uniq mktemp realpath; do
         [[ -x "/usr/bin/$tool" ]] && ln -s "/usr/bin/$tool" "$T/sys/$tool" && continue
         [[ -x "/bin/$tool" ]] && ln -s "/bin/$tool" "$T/sys/$tool"
     done
@@ -72,6 +73,25 @@ exe() {
 stub() {
     printf '#!/bin/bash\n%s\n' "$2" > "$T/tools/$1"
     chmod +x "$T/tools/$1"
+}
+
+write_uv_pin() {
+    mkdir -p "$HOME/.config/mise"
+    printf '[tools]\n"aqua:astral-sh/uv" = "1.2.3"\n' > "$HOME/.config/mise/config.toml"
+}
+
+stub_managed_uv() {
+    write_uv_pin
+    local dir="$XDG_DATA_HOME/mise/installs/aqua-astral-sh-uv/1.2.3/.mise-bins"
+    mkdir -p "$dir"
+    printf '#!/bin/bash\n%s\n' "$1" > "$dir/uv"
+    chmod +x "$dir/uv"
+}
+
+make_uv_cache() {
+    mkdir -p "$1/wheels-v8"
+    : > "$1/.lock"
+    printf 'Signature: 8a477f597d28d172789f06886806bc55' > "$1/CACHEDIR.TAG"
 }
 
 # ── bd_manager_of ────────────────────────────────────────────────────
@@ -319,13 +339,14 @@ esac'
 }
 
 @test "bin-doctor clean --dry-run prints the plan and runs nothing" {
-    stub uv "echo \"uv \$*\" >> '$LOG'"
+    mkdir -p "$HOME/.cache/uv"
+    stub_managed_uv "echo \"uv \$*\" >> '$LOG'"
     stub mise "echo \"mise \$*\" >> '$LOG'"
 
     run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --dry-run
     [[ $status -eq 0 ]]
     [[ "$output" == *"would run [mise] mise cache prune"* ]]
-    [[ "$output" == *"would run [uv] uv cache prune"* ]]
+    [[ "$output" == *"would run [uv]"*"cache prune --no-config --cache-dir $HOME/.cache/uv"* ]]
     [[ "$output" != *"brew autoremove"* ]]
     [[ "$output" != *"mise prune"* ]]
     [[ ! -s "$LOG" ]]
@@ -419,12 +440,268 @@ EOF
     [[ ! -s "$LOG" ]]
 }
 
-@test "bin-doctor clean --sync gives a busy uv cache lock a short timeout" {
-    stub uv "echo \"uv timeout=\$UV_LOCK_TIMEOUT \$*\" >> '$LOG'"
+@test "bin-doctor clean prunes existing standard and agent caches, with bounded locking" {
+    local standard="$HOME/.cache/uv" agent="$HOME/.cache/codex-tmp/uv-cache"
+    mkdir -p "$standard" "$agent"
+    stub_managed_uv "echo \"\$UV_LOCK_TIMEOUT|\$*\" >> '$LOG'"
+    export UV_LOCK_TIMEOUT=300
 
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$(cat "$LOG")" == "10|cache prune --no-config --cache-dir $standard"$'\n'"10|cache prune --no-config --cache-dir $agent" ]]
+
+    : > "$LOG"
     run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --sync
     [[ $status -eq 0 ]]
-    grep -qx "uv timeout=10 cache prune" "$LOG"
+    grep -qx "10|cache prune --no-config --cache-dir $standard" "$LOG"
+}
+
+@test "bin-doctor clean --sync --dry-run reports each existing cache without invoking uv" {
+    local standard="$HOME/.cache/uv" agent="$HOME/.cache/codex-tmp/uv-cache"
+    mkdir -p "$standard" "$agent"
+    stub_managed_uv "echo \"uv \$*\" >> '$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --sync --dry-run
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"would run [uv]"*"--cache-dir $standard"* ]]
+    [[ "$output" == *"would run [uv]"*"--cache-dir $agent"* ]]
+    [[ ! -s "$LOG" ]]
+}
+
+@test "bin-doctor clean honors explicit cache and XDG roots without adding other caches" {
+    local standard="$HOME/.cache/uv" agent="$HOME/.cache/codex-tmp/uv-cache"
+    export XDG_CACHE_HOME="$HOME/cache home"
+    mkdir -p "$standard" "$agent"
+    make_uv_cache "$XDG_CACHE_HOME/uv"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$(cat "$LOG")" == "cache prune --no-config --cache-dir $XDG_CACHE_HOME/uv" ]]
+
+    : > "$LOG"
+    export UV_CACHE_DIR="$HOME/.cache/codex-tmp//./uv-cache/"
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$(cat "$LOG")" == "cache prune --no-config --cache-dir $agent" ]]
+}
+
+@test "bin-doctor clean treats an empty or relative XDG_CACHE_HOME as unset, like uv" {
+    local standard="$HOME/.cache/uv" agent="$HOME/.cache/codex-tmp/uv-cache" xdg
+    mkdir -p "$standard" "$agent"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+    for xdg in "" "relative/cache"; do
+        : > "$LOG"
+        run env XDG_CACHE_HOME="$xdg" "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+        [[ $status -eq 0 ]]
+        [[ "$(cat "$LOG")" == "cache prune --no-config --cache-dir $standard"$'\n'"cache prune --no-config --cache-dir $agent" ]]
+    done
+}
+
+@test "the pruned agent cache path matches the claude and codex UV_CACHE_DIR settings" {
+    command -v yq >/dev/null 2>&1 || skip "yq not installed"
+    local standard="$HOME/.cache/uv" agent="$HOME/.cache/codex-tmp/uv-cache" claude codex
+    mkdir -p "$standard" "$agent"
+    claude="$(yq '.claude.env.UV_CACHE_DIR' "$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/claude.yaml")"
+    codex="$(yq '[.. | select(tag == "!!map" and has("UV_CACHE_DIR")) | .UV_CACHE_DIR][0]' "$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/codex.yaml")"
+    # shellcheck disable=SC2016  # claude.yaml holds a literal ${HOME}
+    claude="${claude/'${HOME}'/$HOME}"
+    codex="${codex/#\~\//$HOME/}"
+    [[ "$claude" == "$agent" ]]
+    [[ "$codex" == "$agent" ]]
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --dry-run
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"--cache-dir $claude"* ]]
+    [[ "$output" == *"--cache-dir $codex"* ]]
+}
+
+@test "bin-doctor clean skips any top-level cache symlink without walking package data" {
+    local entry cache="$HOME/.cache/uv"
+    make_uv_cache "$cache"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+    for entry in other .hidden ..hidden; do
+        ln -s "$HOME/missing" "$cache/$entry"
+        run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+        [ "$status" -eq 0 ]
+        [[ "$output" == *"skipped [uv] invalid cache root"* ]]
+        [ ! -s "$LOG" ]
+        rm "$cache/$entry"
+    done
+    ln -s "$HOME/missing" "$cache/wheels-v8/package"
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [ "$status" -eq 0 ]
+    [ "$(< "$LOG")" = "cache prune --no-config --cache-dir $cache" ]
+}
+
+@test "bin-doctor clean never prunes a directory based on .lock or a generic cache tag alone" {
+    local custom="$HOME/project"
+    mkdir -p "$custom" "$HOME/.cache/uv"
+    : > "$custom/.lock"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+    export UV_CACHE_DIR="$custom"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"skipped [uv] invalid cache root"* ]]
+    [ ! -s "$LOG" ]
+
+    printf 'Signature: 8a477f597d28d172789f06886806bc55' > "$custom/CACHEDIR.TAG"
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"skipped [uv] invalid cache root"* ]]
+    [ ! -s "$LOG" ]
+
+    # A versioned directory passes the custom-root allowlist but is not a uv bucket.
+    mkdir "$custom/photos-v2"
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"skipped [uv] invalid cache root"* ]]
+    [ ! -s "$LOG" ]
+
+    rm -r "$custom/photos-v2"
+    : > "$custom/wheels-v1"
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"skipped [uv] invalid cache root"* ]]
+    [ ! -s "$LOG" ]
+}
+
+@test "bin-doctor clean rejects project markers even at an otherwise valid cache path" {
+    local root marker override
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+    for root in "$HOME/.cache/uv" "$HOME/.cache/codex-tmp/uv-cache" "$HOME/custom" "$HOME/.config/uv"; do
+        make_uv_cache "$root"
+        if [[ "$root" == "$HOME/.config/uv" ]]; then
+            override="XDG_CACHE_HOME=$HOME/.config"
+        else
+            override="UV_CACHE_DIR=$root"
+        fi
+        for marker in .git Cargo.toml pyproject.toml package.json uv.lock setup.py uv.toml pyvenv.cfg; do
+            : > "$root/$marker"
+            run env "$override" "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+            [ "$status" -eq 0 ]
+            [[ "$output" == *"skipped [uv] invalid cache root"* ]]
+            [ ! -s "$LOG" ]
+            rm "$root/$marker"
+        done
+    done
+}
+
+@test "bin-doctor clean accepts only a valid tag on explicit custom caches" {
+    export UV_CACHE_DIR="$HOME/custom"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+    make_uv_cache "$UV_CACHE_DIR"
+    printf 'not a cache' > "$UV_CACHE_DIR/CACHEDIR.TAG"
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [ "$status" -eq 0 ]
+    [ ! -s "$LOG" ]
+
+    make_uv_cache "$UV_CACHE_DIR"
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [ "$status" -eq 0 ]
+    [ "$(< "$LOG")" = "cache prune --no-config --cache-dir $UV_CACHE_DIR" ]
+}
+
+@test "bin-doctor clean rejects a complete custom cache outside HOME" {
+    local outside="$T/outside"
+    mkdir -p "$HOME/.cache/uv"
+    make_uv_cache "$outside"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+
+    run env UV_CACHE_DIR="$outside" "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"skipped [uv] invalid cache root"*"$outside"* ]]
+    [[ ! -s "$LOG" ]]
+}
+
+@test "bin-doctor clean rejects a complete custom cache that lost its lock marker" {
+    local custom="$HOME/custom"
+    make_uv_cache "$custom"
+    rm "$custom/.lock"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+
+    run env UV_CACHE_DIR="$custom" "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"skipped [uv] invalid cache root"*"$custom"* ]]
+    [[ ! -s "$LOG" ]]
+}
+
+@test "bin-doctor clean rejects an empty UV_CACHE_DIR" {
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+    run env UV_CACHE_DIR="" "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"skipped [uv] invalid cache root"* ]]
+    [[ ! -s "$LOG" ]]
+}
+
+@test "bin-doctor clean never prunes a custom cache that holds an entry uv did not create" {
+    local custom="$HOME/.cache"
+    make_uv_cache "$custom"
+    mkdir -p "$custom/mise"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+
+    run env UV_CACHE_DIR="$custom" "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"skipped [uv] invalid cache root"*"$custom"* ]]
+    [[ ! -s "$LOG" ]]
+    [[ -d "$custom/mise" ]]
+}
+
+@test "bd_run_step fails closed on an unrouted uv step" {
+    stub uv "echo \"uv \$*\" >> '$LOG'"
+    run bd_run_step uv cache prune --x
+    [[ $status -eq 1 ]]
+    [[ ! -s "$LOG" ]]
+}
+
+@test "bin-doctor outdated runs the uv tool report" {
+    stub uv "echo \"uv \$*\" >> '$LOG'"
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" outdated
+    [[ $status -eq 0 ]]
+    [[ "$output" != *"not routed"* && "$output" != *failed* ]]
+    [ "$(< "$LOG")" = "uv tool list --outdated" ]
+}
+
+@test "bin-doctor clean rejects a symlink ancestor and continues with the safe cache" {
+    local standard="$HOME/.cache/uv" agent="$HOME/.cache/codex-tmp/uv-cache"
+    mkdir -p "$standard" "$T/elsewhere/uv-cache"
+    ln -s "$T/elsewhere" "$HOME/.cache/codex-tmp"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"skipped [uv] invalid cache root"*"$agent"* ]]
+    [[ "$(cat "$LOG")" == "cache prune --no-config --cache-dir $standard" ]]
+}
+
+@test "bin-doctor clean does not initialize a missing cache or follow a lock symlink" {
+    local standard="$HOME/.cache/uv" agent="$HOME/.cache/codex-tmp/uv-cache"
+    mkdir -p "$agent"
+    ln -s "$T/elsewhere" "$agent/.lock"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"skipped [uv] invalid cache root"*"$agent"* ]]
+    [[ ! -e "$standard" && ! -e "$T/elsewhere" && ! -s "$LOG" ]]
+}
+
+@test "bin-doctor clean reports lock errors that are not timeouts and continues with other caches" {
+    local standard="$HOME/.cache/uv" agent="$HOME/.cache/codex-tmp/uv-cache"
+    mkdir -p "$standard" "$agent"
+    stub_managed_uv "echo \"\$*\" >> '$LOG'
+if [[ \$5 == '$standard' ]]; then
+    echo 'error: Permission denied when waiting for lock' >&2
+    exit 2
+fi"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 1 ]]
+    [[ "$output" == *"Permission denied when waiting for lock"* ]]
+    [[ "$output" != *"skipped [uv]"* ]]
+    [[ "$(cat "$LOG")" == "cache prune --no-config --cache-dir $standard"$'\n'"cache prune --no-config --cache-dir $agent" ]]
 }
 
 @test "bin-doctor clean rejects an unknown flag and runs nothing" {
@@ -445,12 +722,13 @@ EOF
 }
 
 @test "bin-doctor clean runs every step and fails when one step fails" {
-    stub uv "echo \"uv \$*\" >> '$LOG'; exit 1"
+    mkdir -p "$HOME/.cache/uv"
+    stub_managed_uv "echo \"uv \$*\" >> '$LOG'; exit 1"
     stub npm "echo \"npm \$*\" >> '$LOG'"
 
     run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
     [[ $status -eq 1 ]]
-    grep -qx "uv cache prune" "$LOG"
+    grep -qx "uv cache prune --no-config --cache-dir $HOME/.cache/uv" "$LOG"
     grep -qx "npm cache verify" "$LOG"
 }
 
@@ -474,21 +752,51 @@ EOF
 
 @test "bin-doctor clean reports a busy uv cache lock as a skip, not a failure" {
     # A running uvx MCP server or uv run daemon holds a shared lock for its whole life.
-    stub uv 'echo "error: Timeout (10s) when waiting for lock on /x/.lock, is another uv process running?" >&2; exit 2'
+    mkdir -p "$HOME/.cache/uv" "$HOME/.cache/codex-tmp/uv-cache"
+    stub_managed_uv "echo \"\$5\" >> '$LOG'
+if [[ \$5 == '$HOME/.cache/uv' ]]; then
+    echo 'error: Timeout (10s) when waiting for lock on \`$HOME/.cache/uv\` at \`$HOME/.cache/uv/.lock\`, is another uv process running?' >&2
+    exit 2
+fi"
 
     run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --sync
     [[ $status -eq 0 ]]
     [[ "$output" == *"skipped [uv]"*"cache lock"* ]]
     [[ "$output" != *"✗ [uv]"* ]]
+    [[ "$(cat "$LOG")" == "$HOME/.cache/uv"$'\n'"$HOME/.cache/codex-tmp/uv-cache" ]]
 }
 
 @test "bin-doctor clean still fails a uv prune error that is not a busy lock" {
-    stub uv 'echo "error: permission denied" >&2; exit 2'
+    mkdir -p "$HOME/.cache/uv"
+    stub_managed_uv 'echo "error: permission denied" >&2; exit 2'
 
     run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
     [[ $status -eq 1 ]]
     [[ "$output" == *"permission denied"* ]]
     [[ "$output" == *"✗ [uv] uv cache prune failed"* ]]
+}
+
+@test "bin-doctor clean never uses PATH uv if the configured pin is not installed" {
+    mkdir -p "$HOME/.cache/uv"
+    write_uv_pin
+    stub uv "echo \"stale uv \$*\" >> '$LOG'"
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean --dry-run
+    [[ $status -eq 1 ]]
+    [[ "$output" == *"uv"*"1.2.3"* ]]
+    [[ "$output" != *"would run [uv]"* ]]
+    [[ ! -s "$LOG" ]]
+}
+
+@test "bin-doctor clean rejects a relative override instead of pruning default caches" {
+    mkdir -p "$HOME/.cache/uv" "$HOME/.cache/codex-tmp/uv-cache"
+    stub_managed_uv "echo \"uv \$*\" >> '$LOG'"
+    export UV_CACHE_DIR=relative
+
+    run "$REAL_DOTFILES_DIR/bin/bin-doctor" clean
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"skipped [uv] invalid cache root"*": relative"* ]]
+    [[ ! -s "$LOG" ]]
 }
 
 # ── bd_bootstrap_path ───────────────────────────────────────────────

@@ -4,6 +4,8 @@ load lib/session-analytics-package
 
 QUERY_SH="$REAL_DOTFILES_DIR/skills/session-analytics/scripts/query.sh"
 
+setup_file() { package_resolve_tools; }
+
 setup() {
     setup_test_env
     package_fixture_env

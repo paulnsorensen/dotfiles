@@ -103,11 +103,13 @@ _Source: PR #1224 cure; `agent-session-analytics` 0.1.0 package and C4 consumer 
 [^cache-move]: skillz-that-grillz PR #545 and release `agent-session-analytics-v0.2.1` (`_db.py::_default_db_path`).
 [^fixture-isolation]: `tests/lib/session-analytics-package.bash`; package `tests/conftest.py`.
 
-Bats package tests warm the exact pinned package in a run-wide uv cache before exporting `UV_OFFLINE=1`.
-Per-test homes still isolate session discovery.
-Recheck the warm marker after lock acquisition: another caller can publish it between the initial check and acquisition.[^cache-warm]
+Bats session analytics tests reuse uv package artifacts, not writable virtual environments.
+Resolve the installed uv and uvx and the caller's cache directory before changing `HOME`. Honor `UV_NO_CACHE`.
+One process per run installs a copy of the pinned tool in the run directory. It tries offline first.
+Recheck the warm marker after acquiring the lock: another caller may have finished while this process waited.
+Consumers use `UV_OFFLINE=1`, run-local tool paths and separate test homes for session discovery.[^cache-warm]
 
-[^cache-warm]: `tests/lib/session-analytics-package.bash:18-38`; `tests/session-analytics-cache.bats:18-35`; PR #1425.
+[^cache-warm]: `tests/lib/session-analytics-package.bash:18-94`; `tests/session-analytics-cache.bats:4-114`.
 
 ## Canonical prompts and benchmark session cohorts (2026-11-11)
 
@@ -147,3 +149,5 @@ A flat `[[corpus]]` such as `cheez-wiki` reads the main checkout under `~/Dev`, 
 The `grounding` domain of `skills/tool-efficiency/scripts/analyze.sh` applies these rules. The harness-climb step 3 records its baseline.
 
 [^grounding]: `skills/tool-efficiency/scripts/analyze.sh` (`d_grounding`); `tests/analytics-skill-scripts.bats`; hallouminate assessment thread, 2026-12-02; dotfiles PRs #1733 and its follow-up.
+
+_Source: session analytics Bats fixtures · Updated: 2026-12-14 · Supersedes: the run-only package cache in PR #1425_

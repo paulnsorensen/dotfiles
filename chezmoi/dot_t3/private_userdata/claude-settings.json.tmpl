@@ -1,0 +1,6 @@
+{
+  "disableClaudeAiConnectors": true,
+  "env": {
+    "UV_CACHE_DIR": {{ .claude.env.UV_CACHE_DIR | replace "${HOME}" .chezmoi.homeDir | toJson }}
+  }
+}

@@ -8,8 +8,8 @@
 #   * $CHEZMOI_SOURCE_DIR/lib/claude-settings-authoritative.json — static
 #     repo-owned keys (model, effortLevel, env, sandbox, theme, ...).
 #   * $CHEZMOI_SOURCE_DIR/.chezmoidata/claude.yaml — the claude registry;
-#     authors `hooks`, `enabledPlugins`, `extraKnownMarketplaces`, and
-#     `permissions.allow/deny/ask/additionalDirectories`.
+#     adds environment paths and authors `hooks`, `enabledPlugins`,
+#     `extraKnownMarketplaces`, and `permissions.allow/deny/ask/additionalDirectories`.
 #   * $CHEZMOI_SOURCE_DIR/../claude/plugins/registry.yaml — the plugin
 #     registry; gate-filtered at apply time and overlaid onto the claude.yaml
 #     `enabledPlugins` / `extraKnownMarketplaces` keys. This script is the
@@ -252,7 +252,8 @@ desired=$(
         def expand: walk(if type == "string" then gsub("\\$\\{HOME\\}"; $home) else . end);
         . as $reg | ($auth[0]) as $a
         | $a
-        + { hooks:                  (($reg.hooks // {}) | expand),
+        + { env:                    (($a.env // {}) + (($reg.env // {}) | expand)),
+            hooks:                  (($reg.hooks // {}) | expand),
             enabledPlugins:         (($reg.enabledPlugins // {}) + $reg_enabled + $native_enabled),
             extraKnownMarketplaces: ((($reg.extraKnownMarketplaces // {}) | expand) + $reg_marketplaces + $native_marketplaces),
             permissions: ( ($a.permissions // {}) + ({

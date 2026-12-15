@@ -33,6 +33,13 @@ teardown() {
     [[ ! -d "$REAL_DOTFILES_DIR/zsh/cache" ]]
 }
 
+@test "ordinary shells keep the uv cache and Cargo defaults" {
+    # Claude and Codex set UV_CACHE_DIR; Cargo owns its build defaults.
+    run grep -nE '(export|typeset -x|declare -x)[^#]*\b(UV_CACHE_DIR|CARGO_INCREMENTAL|CARGO_BUILD_JOBS)\b' \
+        "$REAL_DOTFILES_DIR"/zsh/*.zsh "$REAL_DOTFILES_DIR/zshrc"
+    [ "$status" -eq 1 ]
+}
+
 @test "core.zsh contains essential settings" {
     local core_file="$REAL_DOTFILES_DIR/zsh/core.zsh"
 

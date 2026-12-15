@@ -73,6 +73,10 @@ run_steps() {
     local dry_run="$1" steps="$2" manager cmd failed=0
     [[ -n "$steps" ]] || return 0
     while IFS=$'\t' read -r manager cmd; do
+        if [[ "$cmd" == "uv cache prune" ]]; then
+            bd_uv_cache_prune "$dry_run" </dev/null || failed=1
+            continue
+        fi
         if [[ "$dry_run" == true ]]; then
             printf 'would run [%s] %s\n' "$manager" "$cmd"
             continue
@@ -107,8 +111,6 @@ main() {
             done
             bd_bootstrap_path
             if [[ "$sync" == true ]]; then
-                # A busy uv cache lock (a running uvx) must not hold dots sync for uv's 300s default.
-                export UV_LOCK_TIMEOUT="${UV_LOCK_TIMEOUT:-10}"
                 run_steps "$dry_run" "$(bd_sync_steps)"
             else
                 run_steps "$dry_run" "$(bd_clean_steps)"

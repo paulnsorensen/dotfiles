@@ -52,25 +52,6 @@ if [[ -d "$HOME/.bun" ]]; then
     [[ -s "$BUN_INSTALL/_bun" ]] && source "$BUN_INSTALL/_bun"
 fi
 
-# ─── sccache (Rust compile cache) ────────────────────────────────────────
-# RUSTC_WRAPPER lives in cargo/config.toml ([build] rustc-wrapper = "sccache")
-# so it applies to every cargo invocation, not just interactive shells.
-# sccache cannot wrap incremental builds, so we must disable them globally.
-# Tradeoff: net win for branch-switching / clean builds, net loss for small
-# in-place edits in a single project.
-if command -v sccache &>/dev/null; then
-    export CARGO_INCREMENTAL=0
-fi
-
-# ─── bounded cargo parallelism (earlyoom coexistence, Linux only) ───────
-# Parallel agent fan-outs that each run a Rust gate multiply peak memory and
-# get OOM-reaped (earlyoom --prefer targets claude/node/rustc/cargo on this
-# box). earlyoom is Linux-only, so cap jobs only there; override per-shell
-# (CARGO_BUILD_JOBS=N) for a one-off fast build.
-if [[ "$DOTFILES_OS" == "linux" ]]; then
-  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}"
-fi
-
 # ─── vaudeville (SLM hook enforcement for Claude Code) ───────────────────
 export VAUDEVILLE_DEBUG="${VAUDEVILLE_DEBUG:-0}"
 
