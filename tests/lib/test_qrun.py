@@ -359,12 +359,16 @@ class QueueTest(unittest.TestCase):
         # A busy host is not a stalled one. The parent quota allows three jobs.
         _ = (self.home / "load").write_text("8")
         _ = (self.home / GROUP / "cpu.max").write_text("350000 100000")
+        # Compare starts against the same clock, even on macOS Python before 3.10.
         jobs = [
             self.start(
                 "python3",
                 "-IS",
                 "-c",
-                "import time; print(time.monotonic(), flush=True); print(input())",
+                """import time
+print(time.clock_gettime(time.CLOCK_MONOTONIC), flush=True)
+print(input())
+""",
                 command="qrun",
                 repo="second",
             )
@@ -786,7 +790,11 @@ for _ in range(3):
         os.mkfifo(metric)
         proc, master, _ = self.job("qrun", "printf", "resumed\\n")
         deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
+        while True:
+            if time.monotonic() >= deadline:
+                raise AssertionError(
+                    "foreground job did not open memory pressure input"
+                )
             try:
                 writer = os.open(metric, os.O_WRONLY | os.O_NONBLOCK)
             except OSError as exc:
@@ -795,8 +803,6 @@ for _ in range(3):
                 time.sleep(0.02)
             else:
                 break
-        else:
-            self.fail("foreground job did not open memory pressure input")
         try:
             other = self.start("enter", repo="second")
             self.assertIn("admission lock", self.first_line(other.stderr))
