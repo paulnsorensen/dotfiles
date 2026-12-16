@@ -2,21 +2,28 @@
 
 from __future__ import annotations
 
+import errno
+import fcntl
 import os
+import resource
 import select
 import signal
 import subprocess
+import sys
 import tempfile
 import termios
 import time
 import unittest
-from contextlib import suppress
+from collections.abc import Generator
+from contextlib import contextmanager, suppress
 from functools import cached_property
 from pathlib import Path
 from typing import IO
 
 ROOT = Path(__file__).resolve().parents[2]
 WAITING = "qrun: waiting: 1 running, limit 1 (system load)\n"
+CACHE = Path(".cache/codex-tmp")
+MAC_NORMAL = "1\n17179869184\n"
 # Feed only kernel inputs to the real wrapper. CI load must not decide whether
 # the process and terminal tests can run. There is no production test switch.
 KERNEL = """#!/usr/bin/python3 -BIS
@@ -29,6 +36,9 @@ home = Path.home()
 read = Path.read_text
 def read_metric(path, *args, **kwargs):
     if path.is_absolute() and path.parts[1] in ("proc", "sys"):
+        if (home / "reads").exists():
+            with (home / "reads").open("a") as trace:
+                trace.write(str(path) + "\\n")
         path = home / path.relative_to("/")
     return read(path, *args, **kwargs)
 Path.read_text = read_metric
@@ -39,7 +49,14 @@ if (home / "mac").exists():
     sys.platform = "darwin"
     def sysctl(command, **kwargs):
         assert command == ["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level", "hw.memsize"]
-        return read(home / "mac") + "17179869184\\n"
+        output = read(home / "mac")
+        if (home / "reads").exists():
+            with (home / "reads").open("a") as trace:
+                trace.write("sysctl\\n")
+        status_path = home / "mac-status"
+        if status_path.exists():
+            raise subprocess.CalledProcessError(int(read(status_path)), command, output)
+        return output
     subprocess.check_output = sysctl
 else:
     sys.platform = "linux"
@@ -196,10 +213,33 @@ class QueueTest(unittest.TestCase):
             os.killpg(proc.pid, signal.SIGKILL)
         _ = proc.communicate(timeout=5)
 
-    def first_line(self, stream: IO[str] | None) -> str:
+    def first_line(self, stream: IO[str] | None, deadline: float | None = None) -> str:
         assert stream is not None
-        self.assertTrue(select.select([stream], [], [], 5)[0])
-        return stream.readline()
+        # Do not read ahead: communicate() and select() also use this pipe.
+        line = bytearray()
+        if deadline is None:
+            deadline = time.monotonic() + 5
+        while True:
+            self.assertTrue(
+                select.select([stream], [], [], max(0, deadline - time.monotonic()))[0]
+            )
+            char = os.read(stream.fileno(), 1)
+            line.extend(char)
+            if not char or char == b"\n":
+                return line.decode()
+
+    @contextmanager
+    def metric(self, filename: str, value: str) -> Generator[Path, None, None]:
+        path = self.home / filename
+        normal = path.read_text() if path.exists() else None
+        _ = path.write_text(value)
+        try:
+            yield path
+        finally:
+            if normal is None:
+                path.unlink(missing_ok=True)
+            else:
+                _ = path.write_text(normal)
 
     def order(self) -> list[str]:
         return (self.home / "order").read_text().splitlines()
@@ -229,6 +269,83 @@ class QueueTest(unittest.TestCase):
         with suppress(ProcessLookupError):
             os.killpg(group, signal.SIGKILL)
 
+    def test_lock_path(self) -> None:
+        job = self.start("true", command="qrun")
+        self.assertEqual(job.communicate(timeout=5), ("", ""))
+        self.assertEqual(job.returncode, 0)
+        self.assertEqual(
+            list(self.home.rglob("qrun.lock")), [self.home / CACHE / "qrun.lock"]
+        )
+
+    def test_many_idle_slots_fit_a_low_file_limit(self) -> None:
+        legacy = self.home / CACHE
+        queue = legacy / "qrun"
+        legacy.mkdir(parents=True, mode=0o700)
+        queue.mkdir(mode=0o700)
+        for directory in (legacy, queue):
+            for number in range(2, 49):
+                (directory / f"qrun.{number}.lock").touch(mode=0o600)
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        try:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (24, hard))
+            job = self.start("enter", repo="second")
+        finally:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+        self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+        self.assertEqual(job.returncode, 0)
+
+    def test_legacy_numbered_slot_still_counts(self) -> None:
+        legacy = self.home / CACHE
+        legacy.mkdir(parents=True, mode=0o700)
+        with (legacy / "qrun.2.lock").open("x+") as slot:
+            os.fchmod(slot.fileno(), 0o600)
+            _ = slot.write("0\n")
+            slot.flush()
+            os.utime(slot.fileno(), (0, 0))
+            fcntl.flock(slot, fcntl.LOCK_EX)
+            job = self.start("enter", repo="second")
+            self.assertEqual(self.first_line(job.stderr), WAITING)
+            self.assertFalse((self.home / "order").exists())
+        self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+        self.assertEqual(job.returncode, 0)
+
+    def test_legacy_numbered_slot_created_while_waiting_counts(self) -> None:
+        legacy = self.home / CACHE
+        legacy.mkdir(parents=True, mode=0o700)
+        (legacy / "qrun").mkdir(mode=0o700)
+        (legacy / "qrun.lock").touch(mode=0o600)
+        pressure = QUIET.replace("0.00", "12.00")
+        with self.metric("proc/pressure/memory", pressure) as metric:
+            job = self.start("enter", repo="second")
+            self.assertEqual(
+                self.first_line(job.stderr), "qrun: waiting: memory pressure in host\n"
+            )
+            with (legacy / "qrun.admit.lock").open("r+") as gate:
+                deadline = time.monotonic() + 5
+                while True:
+                    try:
+                        fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.01)
+                    else:
+                        break
+                directory = legacy.stat()
+                with (legacy / "qrun.2.lock").open("x+") as slot:
+                    os.fchmod(slot.fileno(), 0o600)
+                    _ = slot.write("0\n")
+                    slot.flush()
+                    os.utime(slot.fileno(), (0, 0))
+                    fcntl.flock(slot, fcntl.LOCK_EX)
+                    # A filesystem can record both snapshots at the same time.
+                    os.utime(legacy, ns=(directory.st_atime_ns, directory.st_mtime_ns))
+                    _ = metric.write_text(QUIET)
+                    fcntl.flock(gate, fcntl.LOCK_UN)
+                    self.assertEqual(self.first_line(job.stderr), WAITING)
+                    self.assertFalse((self.home / "order").exists())
+            self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+            self.assertEqual(job.returncode, 0)
+
     def test_probe_finishes_while_other_repo_holds_just(self):
         _ = (self.home / "load").write_text("1")
         holder = self.hold()
@@ -238,39 +355,67 @@ class QueueTest(unittest.TestCase):
         self.assertIsNone(holder.poll())
         self.assertEqual(holder.communicate("done\n", timeout=5), ("done\n", ""))
 
-    def test_simultaneous_arrivals_and_shrinking_capacity(self):
+    def test_simultaneous_arrivals_at_the_cpu_quota(self) -> None:
         # A busy host is not a stalled one. The parent quota allows three jobs.
         _ = (self.home / "load").write_text("8")
         _ = (self.home / GROUP / "cpu.max").write_text("350000 100000")
-        started = time.monotonic()
-        jobs = [self.start("hold", repo="second") for _ in range(5)]
-        running: list[subprocess.Popen[str]] = []
-        for job in jobs:
-            assert job.stdout is not None and job.stderr is not None
-            readable = select.select([job.stdout, job.stderr], [], [], 5)[0]
+        jobs = [
+            self.start(
+                "python3",
+                "-IS",
+                "-c",
+                "import time; print(time.monotonic(), flush=True); print(input())",
+                command="qrun",
+                repo="second",
+            )
+            for _ in range(5)
+        ]
+        waiting = {job.stdout: job for job in jobs if job.stdout is not None}
+        running: dict[subprocess.Popen[str], float] = {}
+        deadline = time.monotonic() + 5
+        while len(running) < 3:
+            readable = select.select(
+                list(waiting), [], [], max(0, deadline - time.monotonic())
+            )[0]
             self.assertTrue(readable)
-            if job.stdout in readable:
-                self.assertEqual(self.first_line(job.stdout), "held\n")
-                running.append(job)
+            for stream in readable:
+                running[waiting.pop(stream)] = float(self.first_line(stream))
         self.assertEqual(len(running), 3)
-        self.assertGreaterEqual(time.monotonic() - started, 1.9)
-        for job in jobs:
-            if job not in running:
-                self.assertIn(
-                    "3 running, limit 3 (CPU quota", self.first_line(job.stderr)
+        first, second, third = sorted(running.values())
+        self.assertGreaterEqual(second - first, 0.9)
+        self.assertGreaterEqual(third - second, 0.9)
+        for job in waiting.values():
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                reason = self.first_line(job.stderr, deadline)
+                if "3 running, limit 3 (CPU quota" in reason:
+                    break
+                self.assertTrue(
+                    "starting" in reason or "admission lock" in reason, reason
                 )
-                job.terminate()
-                self.assertEqual(job.wait(timeout=5), -signal.SIGTERM)
-
-        # Drop to one slot. Every job still counts, even in a higher slot.
-        _ = (self.home / "load").write_text("16")
-        for job in running[:2]:
+            else:
+                self.fail("waiter did not report the quota")
+            assert job.stdout is not None
+            self.assertFalse(select.select([job.stdout], [], [], 0)[0])
+            job.terminate()
+            self.assertEqual(job.wait(timeout=5), -signal.SIGTERM)
+        for job in running:
             self.assertEqual(job.communicate("done\n", timeout=5)[0], "done\n")
-        waiter = self.start("enter")
+            self.assertEqual(job.returncode, 0)
+
+    def test_shrinking_capacity_counts_the_higher_live_slot(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        first = self.hold()
+        second = self.hold()
+        self.assertTrue((self.home / CACHE / "qrun/qrun.2.lock").is_file())
+        self.assertEqual(first.communicate("done\n", timeout=5), ("done\n", ""))
+        _ = (self.home / "load").write_text("16")
+        waiter = self.start("enter", repo="second")
         self.assertEqual(self.first_line(waiter.stderr), WAITING)
-        self.assertEqual(running[2].communicate("done\n", timeout=5)[0], "done\n")
+        self.assertEqual(self.order(), ["released"])
+        self.assertEqual(second.communicate("done\n", timeout=5), ("done\n", ""))
         self.assertEqual(waiter.communicate(timeout=5), ("entered\n", ""))
-        self.assertEqual(self.order(), ["released"] * 3 + ["entered"])
+        self.assertEqual(self.order(), ["released", "released", "entered"])
 
     def test_recover_capacity_without_waiting_for_the_first_job_to_exit(self):
         _ = (self.home / "load").write_text("1")
@@ -284,15 +429,18 @@ class QueueTest(unittest.TestCase):
         ]
         for filename, value, reason in cases:
             with self.subTest(filename):
-                path = self.home / filename
-                normal = path.read_text()
-                _ = path.write_text(value)
-                other = self.start("enter", repo="second")
-                self.assertIn(reason, self.first_line(other.stderr))
-                self.assertIsNone(other.poll())
-                _ = path.write_text(normal)
-                self.assertEqual(other.communicate(timeout=5), ("entered\n", ""))
-                self.assertIsNone(holder.poll())
+                other = None
+                try:
+                    with self.metric(filename, value):
+                        other = self.start("enter", repo="second")
+                        self.assertIn(reason, self.first_line(other.stderr))
+                        self.assertIsNone(other.poll())
+                    self.assertEqual(other.communicate(timeout=5), ("entered\n", ""))
+                    self.assertIsNone(holder.poll())
+                finally:
+                    if other is not None:
+                        self.stop(other)
+                    (self.home / "order").unlink(missing_ok=True)
         self.assertEqual(holder.communicate("done\n", timeout=5), ("done\n", ""))
 
     def test_idle_file_cache_leaves_room_for_one_more_job_not_a_burst(self):
@@ -336,19 +484,42 @@ class QueueTest(unittest.TestCase):
             (f"{GROUP}/memory.high", "1073741824", "user.slice"),
             (f"{GROUP}/memory.max", "1150000000", "user.slice"),
             (f"{GROUP}/memory.pressure", QUIET.replace("0.00", "12.00"), "user.slice"),
+            ("sys/fs/cgroup/memory.pressure", QUIET.replace("0.00", "12.00"), "cgroup"),
         ]
         for filename, value, reason in cases:
             with self.subTest(filename):
                 path = self.home / filename
-                normal = path.read_text()
-                _ = path.write_text(value)
-                job = self.start("enter")
-                self.assertIn(reason, self.first_line(job.stderr))
-                self.assertFalse((self.home / "order").exists())
-                _ = path.write_text(normal)
-                self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
-                self.assertEqual(job.returncode, 0)
-                (self.home / "order").unlink()
+                normal = path.read_text() if path.exists() else QUIET
+                order = self.home / "order"
+                with self.metric(filename, value):
+                    job = self.start("enter")
+                    try:
+                        self.assertIn(reason, self.first_line(job.stderr))
+                        self.assertFalse(order.exists())
+                        _ = path.write_text(normal)
+                        self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+                        self.assertEqual(job.returncode, 0)
+                    finally:
+                        self.stop(job)
+                        order.unlink(missing_ok=True)
+
+    def test_memory_limits_share_one_usage_sample(self) -> None:
+        group = self.home / GROUP
+        for name in ("memory.high", "memory.max"):
+            _ = (group / name).write_text(str(8 * 1024**3))
+        trace = self.home / "reads"
+        trace.touch()
+        job = self.start("true", command="qrun")
+        self.assertEqual(job.communicate(timeout=5), ("", ""))
+        self.assertEqual(job.returncode, 0)
+        samples = [
+            line
+            for line in trace.read_text().splitlines()
+            if line.endswith(("/memory.stat", "/memory.current"))
+        ]
+        self.assertCountEqual(
+            samples, [f"/{GROUP}/memory.stat", f"/{GROUP}/memory.current"]
+        )
 
     def test_cgroup_namespace_root_can_limit_an_unrestricted_child(self):
         # A container can expose a limited group as the root of its mount.
@@ -374,17 +545,93 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(other.communicate(timeout=5), ("entered\n", ""))
         self.assertEqual(self.order(), ["released", "entered"])
 
-    def test_mac_memory_warning_blocks_until_normal(self):
-        _ = (self.home / "mac").write_text("2\n")
-        job = self.start("enter")
-        self.assertIn("memory", self.first_line(job.stderr))
-        _ = (self.home / "mac").write_text("1\n")
+    def test_mac_pressure_survives_partial_and_failed_probes(self) -> None:
+        cases = [
+            ("2\n17179869184\n", 0),
+            ("4\n17179869184\n", 0),
+            ("2\n", 0),
+            ("4\n", 1),
+        ]
+        for response, status in cases:
+            with (
+                self.subTest(response=response, status=status),
+                self.metric("mac", response),
+            ):
+                if status:
+                    _ = (self.home / "mac-status").write_text(str(status))
+                order = self.home / "order"
+                job = self.start("enter")
+                try:
+                    self.assertIn("macOS memory pressure", self.first_line(job.stderr))
+                    self.assertFalse(order.exists())
+                    _ = (self.home / "mac").write_text(MAC_NORMAL)
+                    (self.home / "mac-status").unlink(missing_ok=True)
+                    self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+                    self.assertEqual(job.returncode, 0)
+                finally:
+                    self.stop(job)
+                    order.unlink(missing_ok=True)
+                    (self.home / "mac-status").unlink(missing_ok=True)
+
+    def test_mac_physical_memory_limits_overlap(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        _ = (self.home / "mac").write_text("1\n8589934592\n")
+        first = self.hold()
+        second = self.hold()
+        job = self.start("enter", repo="second")
+        self.assertIn(
+            "2 running, limit 2 (physical memory)", self.first_line(job.stderr)
+        )
+        self.assertEqual(first.communicate("done\n", timeout=5), ("done\n", ""))
+        self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+        self.assertIsNone(second.poll())
+        self.assertEqual(second.communicate("done\n", timeout=5), ("done\n", ""))
+
+    def test_mac_failed_probe_permits_only_one_command(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        _ = (self.home / "mac").write_text("")
+        _ = (self.home / "mac-status").write_text("1")
+        first = self.hold()
+        job = self.start("enter", repo="second")
+        self.assertIn(
+            "1 running, limit 1 (resource metrics unavailable)",
+            self.first_line(job.stderr),
+        )
+        self.assertEqual(first.communicate("done\n", timeout=5), ("done\n", ""))
+        self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+
+    def test_mac_waiter_samples_again_after_a_prolonged_start(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        _ = (self.home / "mac").write_text("4\n8589934592\n")
+        trace = self.home / "reads"
+        trace.touch()
+        directory = self.home / CACHE
+        directory.mkdir(parents=True, mode=0o700)
+        with (directory / "qrun.lock").open("x+") as slot:
+            os.fchmod(slot.fileno(), 0o600)
+            _ = slot.write("0\n")
+            slot.flush()
+            fcntl.flock(slot, fcntl.LOCK_EX)
+            job = self.start("enter", repo="second")
+            assert job.stderr is not None
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                os.utime(slot.fileno(), None)
+                if select.select([job.stderr], [], [], 0.05)[0]:
+                    break
+            else:
+                self.fail("waiter did not report the prolonged start")
+            self.assertIn("starting", self.first_line(job.stderr))
+            self.assertEqual(trace.read_text(), "")
+        self.assertIn("macOS memory pressure", self.first_line(job.stderr))
+        self.assertFalse((self.home / "order").exists())
+        _ = (self.home / "mac").write_text(MAC_NORMAL)
         self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
 
     def test_second_command_can_prompt_on_its_controlling_terminal(self):
         # Like an interactive sudo prompt, but no privileges or credentials.
         _ = (self.home / "load").write_text("1")
-        _ = (self.home / "mac").write_text("1\n")
+        _ = (self.home / "mac").write_text(MAC_NORMAL)
         holder = self.hold()
         prompt = self.home / "first repo" / "prompt.py"
         _ = prompt.write_text(
@@ -533,6 +780,42 @@ for _ in range(3):
         _ = os.write(master, b"resumed\n")
         self.assertEqual(proc.communicate(timeout=5), ("resumed\nstatus 0\n", ""))
 
+    def test_ctrl_z_during_admission_releases_gate_and_rechecks_pressure(self) -> None:
+        metric = self.home / "proc/pressure/memory"
+        metric.unlink()
+        os.mkfifo(metric)
+        proc, master, _ = self.job("qrun", "printf", "resumed\\n")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                writer = os.open(metric, os.O_WRONLY | os.O_NONBLOCK)
+            except OSError as exc:
+                if exc.errno != errno.ENXIO:
+                    raise
+                time.sleep(0.02)
+            else:
+                break
+        else:
+            self.fail("foreground job did not open memory pressure input")
+        try:
+            other = self.start("enter", repo="second")
+            self.assertIn("admission lock", self.first_line(other.stderr))
+            metric.unlink()
+            _ = metric.write_text(QUIET)
+            _ = os.write(master, b"\x1a")
+            self.assertEqual(self.first_line(proc.stdout), "stopped job\n")
+        finally:
+            os.close(writer)
+        self.assertEqual(other.communicate(timeout=5), ("entered\n", ""))
+        self.assertEqual(other.returncode, 0)
+        _ = metric.write_text(QUIET.replace("0.00", "12.00"))
+        _ = os.write(master, b"fg\n")
+        self.assertIn("memory pressure", self.first_line(proc.stderr))
+        assert proc.stdout is not None
+        self.assertFalse(select.select([proc.stdout], [], [], 0)[0])
+        _ = metric.write_text(QUIET)
+        self.assertEqual(proc.communicate(timeout=5), ("resumed\nstatus 0\n", ""))
+
     def test_ctrl_c_also_stops_a_calling_script(self):
         loop = "for i in 1 2; do qrun python3 -IS sleeper.py; echo after-$i; done; echo end"
         proc, master, _ = self.job("sh", "-c", loop)
@@ -610,29 +893,61 @@ for _ in range(3):
         self.assertEqual(out, "")
 
     def test_unusable_lock_file_never_runs_just(self):
-        directory = self.home / ".cache/codex-tmp"
+        directory = self.home / CACHE
+        queue = directory / "qrun"
         directory.mkdir(parents=True, mode=0o700)
+        queue.mkdir(mode=0o700)
         target = self.home / "target"
         _ = target.write_text("keep\n")
-        for name in ("qrun.lock", "qrun.2.lock", "qrun.admit.lock"):
-            lock = directory / name
+        for lock in (
+            directory / "qrun.lock",
+            queue / "qrun.2.lock",
+            directory / "qrun.admit.lock",
+        ):
             # Earlier cases can leave a valid lock in this disposable home.
             lock.unlink(missing_ok=True)
-            for kind in ("symlink", "fifo", "hard link"):
-                with self.subTest(name, kind=kind):
+            for kind in ("symlink", "fifo", "hard link", "permissive"):
+                with self.subTest(name=lock.name, kind=kind):
                     if kind == "symlink":
                         lock.symlink_to(target)
                     elif kind == "fifo":
                         os.mkfifo(lock)
-                    else:
+                    elif kind == "hard link":
                         os.link(target, lock)
-                    proc = self.start("enter")
-                    out, err = proc.communicate(timeout=5)
-                    self.assertNotEqual(proc.returncode, 0)
-                    self.assertIn("qrun:", err)
-                    self.assertEqual(out, "")
-                    lock.unlink()
+                    else:
+                        lock.touch()
+                        lock.chmod(0o644)
+                    try:
+                        proc = self.start("enter")
+                        out, err = proc.communicate(timeout=5)
+                        self.assertNotEqual(proc.returncode, 0)
+                        self.assertIn("qrun:", err)
+                        self.assertIn(str(lock), err)
+                        self.assertEqual(out, "")
+                    finally:
+                        lock.unlink()
         self.assertEqual(target.read_text(), "keep\n")
+
+
+@unittest.skipUnless(sys.platform == "darwin", "native macOS memory probe")
+class NativeMacTest(unittest.TestCase):
+    def test_native_mac_memory(self) -> None:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-Bc",
+                "from scripts.qrun_capacity import _mac_memory; print(*_mac_memory())",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=5,
+        )
+        self.assertRegex(
+            result.stdout,
+            r"\A(?:0 macOS memory pressure|[1-9][0-9]* physical memory)\n\Z",
+        )
 
 
 if __name__ == "__main__":

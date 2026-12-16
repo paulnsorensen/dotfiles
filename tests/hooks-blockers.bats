@@ -187,6 +187,51 @@ setup_worktree() {
     [[ "$output" == "allowed" ]]
 }
 
+@test "worktree-guard: symlinked cwd allows the worktree, symlinks out of it are blocked" {
+    setup_sibling_worktrees
+    ln -s "$SIB/wt" "$SIB/wtlink"
+    ln -s "$SIB/main" "$SIB/wt/out"
+    ln -s "$SIB/main/none.txt" "$SIB/wt/dangle.txt"
+    run_hook_event "$HOOKS_DIR/worktree-guard.js" Write '{"file_path":"inside.txt","new_string":"ok"}' "$SIB/wtlink"
+    [ "$status" -eq 0 ]
+    [[ "$output" == "allowed" ]]
+    run_hook_event "$HOOKS_DIR/worktree-guard.js" Write '{"file_path":"out/f.txt","new_string":"x"}' "$SIB/wtlink"
+    [ "$status" -eq 0 ]
+    [[ "$output" == blocked:* ]]
+    run_hook_event "$HOOKS_DIR/worktree-guard.js" Write '{"file_path":"dangle.txt","new_string":"x"}' "$SIB/wtlink"
+    [ "$status" -eq 0 ]
+    [[ "$output" == blocked:* ]]
+}
+
+@test "worktree-guard: tilth_write resolves allowed prefix aliases once per batch" {
+    setup_sibling_worktrees
+    mkdir -p "$SIB/wt/inside"
+    ln -s "$SIB/other-wt" "$SIB/allow"
+    CLAUDE_WORKTREE_GUARD_ALLOW="$SIB/allow" run node -e '
+        const fs = require("fs");
+        const [hookPath, cwd, alias, destination] = process.argv.slice(1);
+        const { matcher } = require(hookPath).hooks[0];
+        const realpath = fs.realpathSync;
+        let rootCalls = 0;
+        let aliasCalls = 0;
+        fs.realpathSync = (target, ...args) => {
+            if (target === cwd) rootCalls++;
+            if (target === alias) aliasCalls++;
+            return realpath(target, ...args);
+        };
+        const match = (dir) => matcher("mcp__tilth__tilth_write", {
+            edits: [{ path: dir + "/new-a.md" }, { path: dir + "/new-b.md" }],
+        }, { cwd });
+        console.log("direct", match(cwd + "/inside"), rootCalls, aliasCalls);
+        console.log("alias", match(destination), aliasCalls);
+        console.log("next batch", match(destination), aliasCalls);
+    ' "$HOOKS_DIR/worktree-guard.js" "$SIB/wt" "$SIB/allow" "$SIB/other-wt"
+    [ "$status" -eq 0 ]
+    [[ "${lines[0]}" == "direct false 0 0" ]]
+    [[ "${lines[1]}" == "alias false 1" ]]
+    [[ "${lines[2]}" == "next batch false 2" ]]
+}
+
 @test "worktree-guard: write to sibling/main path outside worktree is blocked" {
     mkdir -p "$TEST_HOME/main"
     (
@@ -209,6 +254,42 @@ setup_worktree() {
     [[ "$output" == blocked:* ]]
 }
 
+@test "worktree-guard: Claude side-session notes are writable, other app files are not" {
+    setup_sibling_worktrees
+    local hook="$HOOKS_DIR/worktree-guard.js"
+    local app="$SIB/home/Library/Application Support/Claude"
+    local notes="$app/side-session-notes/local_1"
+    mkdir -p "$notes"
+    ln -s "$app" "$notes/out"
+    ln -s "$app/settings.json" "$notes/dangle.json"
+
+    HOME="$SIB/home" run_hook_event "$hook" Write "{\"file_path\":\"$notes/plan.md\",\"new_string\":\"x\"}" "$SIB/wt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == "allowed" ]]
+    HOME="$SIB/home" run_hook_event "$hook" Write "{\"file_path\":\"$app/settings.json\",\"new_string\":\"x\"}" "$SIB/wt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == blocked:* ]]
+    [[ "$output" == *'- ~/Library/Application Support/Claude/side-session-notes/'* ]]
+    HOME="$SIB/home" run_hook_event "$hook" Write "{\"file_path\":\"$notes/out/settings.json\",\"new_string\":\"x\"}" "$SIB/wt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == blocked:* ]]
+
+    HOME="$SIB/home" run_hook_event "$hook" mcp__tilth__tilth_write \
+        "{\"cwd\":\"$SIB/wt\",\"edits\":[{\"path\":\"$notes/plan.md\",\"ops\":[{\"op\":\"create_file\",\"content\":\"x\"}]}]}" \
+        "$SIB/wt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == "allowed" ]]
+    HOME="$SIB/home" run_hook_event "$hook" mcp__tilth__tilth_write \
+        "{\"cwd\":\"$SIB/wt\",\"edits\":[{\"path\":\"$app/settings.json\",\"ops\":[{\"op\":\"create_file\",\"content\":\"x\"}]}]}" \
+        "$SIB/wt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == blocked:* ]]
+    HOME="$SIB/home" run_hook_event "$hook" mcp__tilth__tilth_write \
+        "{\"cwd\":\"$SIB/wt\",\"edits\":[{\"path\":\"$notes/dangle.json\",\"ops\":[{\"op\":\"create_file\",\"content\":\"x\"}]}]}" \
+        "$SIB/wt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == blocked:* ]]
+}
 @test "worktree-guard: write to .cheese path outside worktree is allowed" {
     mkdir -p "$TEST_HOME/main"
     (

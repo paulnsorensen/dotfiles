@@ -47,7 +47,7 @@ Claude receives `additionalContext`. Codex receives a one-shot block continuatio
 
 It denies each call below and names the Tilth MCP call to make instead:
 
-- The built-in `Read` on a text file. Images, PDFs, and notebooks pass, because `Read` is Claude's only viewer for them.
+- The built-in `Read` on a text file. Images, PDFs, and notebooks pass because `Read` is Claude’s only viewer for them. `Read` also accepts saved tool results and Markdown whose absolute and real paths stay under the same `~/.claude/skills/` or `~/.claude/plugins/` root. These text exceptions require a regular file with one link. Use Tilth for references linked outside those roots. If Tilth skips a generated skill, request a section such as `SKILL.md#1-40`.
 - `Write`, `Edit`, `MultiEdit`, and the Codex `apply_patch` tool. Claude plan files (`~/.claude/plans/`) and auto-memory (`~/.claude/projects/*/memory/`) pass for `Read`, `Write`, and `Edit`.
 - On Codex only, `tilth_write` targets outside the checkout. See Codex specifics.
 - The `Grep` and `Glob` tools.
@@ -55,10 +55,14 @@ It denies each call below and names the Tilth MCP call to make instead:
 - Shell reads: `cat`, `head`, `tail`, `sed`, `awk`, `nl`, `less`, `bat`, and `tac` with a file operand. `sed -i` names `tilth_write`.
 - Shell write-redirects by `echo`, `printf`, or `cat` to any file, in the tree or outside it. Only stream devices, `/proc`, and `/sys` pass.
 
-Shell routing applies outside the checkout too. Two bounded exemptions reduce friction without making an unresolved path look safe.[^reroute-exemptions]
+Shell routing applies outside the checkout too. Bounded exemptions reduce friction without making an unresolved path look safe.[^reroute-exemptions]
 
-- Claude scratch paths under `/tmp`, `/private/tmp`, or `$TMPDIR`, each followed by `claude-<uid>/`, pass after destination checks.
+- Scratch paths pass after destination checks. Scratch is `<root>/claude-<uid>/` for `/tmp`, `/private/tmp`, and `$TMPDIR`. It is also the real `$TMPDIR` itself when that directory is not `/tmp` or `/private/tmp`, is owned by the current user, and has no group or other permission bits (the per-user macOS temp dir).
 - Plain shell reads and searches pass when every target is a literal regular file of at most 16 KiB.
+- Shell reads and searches also pass when every target is a saved tool result. Its real path must be `~/.claude/projects/<project>/[<session>/]tool-results/<file>`. This exemption does not cover a directory, a hard link, a write, or `sed -i`.
+
+A literal absolute or `./` destination, including one proven from a variable, must resolve to an existing directory before `cd` can supply a working directory.
+Only the following `&&` chain can rely on that change. With `cd X; cat file`, the shell can still read from the old directory if `cd` fails.[^reroute-path-context]
 
 Scratch checks preserve raw `..` components, resolve symlinks through existing ancestors, reject dangling links, and reject multiply linked files.
 New subdirectories can qualify when their existing ancestors resolve inside scratch.
@@ -72,6 +76,17 @@ An unknown directory produces a placeholder in recovery hints, not a path resolv
 Expansion markers must remain visible on concatenated path tokens.
 A backtick substitution can append `..` components to an apparently safe scratch prefix.
 Checking only that prefix grants an exemption to a different destination.[^reroute-path-context]
+
+**Same-command paths.** The shell read, search and redirect checks first judge the command as written.
+Only a denial needs a second check with proven paths. This step can lift a denial but cannot create one.
+A remaining denial can point to the resolved file instead of a variable name.[^reroute-same-command-vars]
+
+- An assignment must stand alone without a redirect. Its value must be a simple path or a known value with a literal suffix. A relative path still needs a known working directory.
+- Only later tokens can use `$NAME` or `${NAME}`. Single-quoted or escaped dollars stay literal. A dollar inside an `awk` program does not hide a different token's path.
+- Only an unbroken `&&` chain proves that a conditional assignment ran. A reassignment, an uncertain write or an unknown command invalidates the affected proof. The guard does not assume that commands with unfamiliar effects are read-only.
+- For example, `[ $T ]` can split into a test that changes a variable through arithmetic. The name need not appear in the command. Keep the original denial rather than trust the old value.
+- Only an unchanged, private inherited `TMPDIR` supplies a temp path. Never restore it after a command may have changed it.
+- A leading `D=$(mktemp -d) && cat "$D/out"` or `T=$(mktemp) && echo ok > "$T"` can prove one scratch operand under that private root. Do not guess a filename or use it for a size check. A semicolon cannot prove creation succeeded.
 
 A small input file does not make its reader harmless.
 Inline `sed` and `awk` programs must match known read-only forms before the small-file exemption applies.
@@ -87,8 +102,9 @@ On Codex, ask before adding an allowed root to `DOTFILES_WRITE_GUARD_ALLOW`.[^re
 [^reroute-exemptions]: `agents/lib/tool-reroute/exempt.js` (`isScratchPath`, `allSmallFiles`); `agents/hooks/registry.yaml` (`tool-reroute.shared_assets`); `tests/tool-reroute-native.bats`.
 [^reroute-path-context]: `agents/lib/tool-reroute/shell.js` (`parse`, `commandsWithCwd`); `agents/lib/tool-reroute/io.js` (`suggestPath`); `tests/tool-reroute.bats`.
 [^reroute-script-effects]: `agents/lib/tool-reroute/io.js` (`readerScripts`, `scriptUnsafe`); `tests/tool-reroute.bats` (script writes and read-only controls).
+[^reroute-same-command-vars]: `agents/lib/tool-reroute/shell.js` (`parse`, `detectResolved`); `agents/lib/tool-reroute/assignments.js` (`resolveAssigned`); `tests/tool-reroute-{resolve,stale,context}.bats`. PR #1856 tightens PR #1782 because an unquoted test operand can change a name that never appears literally in the test.
 
-_Source: PR #1190 review and approved guard fixes · Updated: 2026-10-06 · Supersedes: blanket scratch denial and event-cwd-only exemption checks._
+_Source: PR #1190 and the #1782 / #1856 guard review · Updated: 2026-12-16 · Supersedes: separate shell resolvers and unverified working-directory changes._
 
 Calls that read no file run unchanged: pipe filters such as `git log | grep fix`, here-doc bodies sent to a non-interpreter, `tail -f`, reads of `/dev`, `/proc`, and `/sys`, `find`, and `rg --files`. A piped `sed -f rules.sed` also runs: the script file runs but does not print, and Tilth cannot run it. The lexer looks through wrappers (`xargs`, `command`, `time`, `nice`, `timeout`, `sudo`, `env`, `find -exec`, backticks, `bash -c`) and ignores `#` comments. The hook still rewrites `cd <path> && git …` to `wt-git`.[^reroute-tests]
 
@@ -134,7 +150,7 @@ Agents that only read files grant `mcp__tilth__tilth_read` instead of `Read`. `r
 
 Beyond the cross-harness git-guard, Claude wires a `PreToolUse` guard (in `claude/hooks/`):
 
-- **`worktree-guard.js`** (Edit/Write/MultiEdit/`tilth_write`) — opt-out: it enforces inside a git worktree by default. `CLAUDE_WORKTREE_GUARD=0` disables; `CLAUDE_WORKTREE_GUARD_ALLOW=/abs,/abs2` extends the allowlist (worktree root, `$TMPDIR`, `/tmp`, `~/.claude/`, and any `.cheese/` dir are always allowed).
+- **`worktree-guard.js`** (Edit/Write/MultiEdit/`tilth_write`) — opt-out: it enforces inside a git worktree by default. `CLAUDE_WORKTREE_GUARD=0` disables; `CLAUDE_WORKTREE_GUARD_ALLOW=/abs,/abs2` extends the allowlist (worktree root, `$TMPDIR`, `/tmp`, `~/.claude/`, any `.cheese/` dir, and the Claude app's `~/Library/Application Support/Claude/side-session-notes/` are always allowed). The guard compares real paths on both sides: git reports the worktree root as a real path (`/private/var/...`), and a symlinked event cwd (`/var/...`) used to block writes inside the worktree itself. A dangling symlink resolves to its target, because a write through it creates the target. Before 2026-12-15, 16 of 16 Claude side sessions in 30 days hit the guard once on their notes file.
 
 ### Sibling worktrees through the request `cwd` (issue #1396)
 
@@ -160,6 +176,8 @@ Decisions:
 - **Fail closed when the scan cannot follow the shell.** An unquoted `#`, `$'...'` or `$"..."` quoting, or an open quote gives no exemption. So does a jq command with `$(` or a backtick, or with `-f`/`--from-file`. A re-review showed that a comment or ANSI-C quote could hide `cat .key` inside the jq segment.
 - **File operands stay targets.** Redirect targets, `--rawfile`/`--slurpfile` files, gh `--input`, and `@file` values are never exempt. A quoted jq binding can contain spaces, so counting whitespace-separated words can select the wrong file. Quote-aware binding analysis only adds file operands. It never selects the command or decides whether jq reads its program from a file.[^jq-paths]
 - **Accepted residual:** a positional jq file operand that looks like a jq path (`jq . .key`) is allowed.
+- **A variable file operand does not hide the query (2026-12-15).** After the query, a word that is one quoted variable plus a literal `/` suffix (`"$D"/out.json`, `"$D/out.json"`) is an input file. A bare `"$F"` stays uncertain, because it can expand to `-f`: jq then reads the query as a program file and prints its lines in compile errors. An unquoted `$D/x` stays uncertain, because it can split into options. It stays a target, so `jq -R . "$HOME/.env"` is still denied, but it no longer makes the query role uncertain. A replay of the 60 sensitive-file denials from 30 days of Claude sessions still blocked 30 before this rule and the template rule below, and 23 after; most of the 23 are real `.env` reads.
+- **Template env files (2026-12-15).** A safe keyword (`example`, `sample`, `template`, `dist`, `defaults`) counts when it is one whole dot-separated part of the name, so `.env.template.development` passes. `.env.template-prod` and `.env.notsample` stay denied. A name whose last part is `local` (`.env.example.local`) is denied, because by dotenv convention a `.local` file holds real values. In `tilth_search`, a query uses its own glob or the top-level default. Do not apply the literal template exception to `.env.example.*`: the wildcard can select `.env.example.local`.
 
 Gotcha: a non-jq command must give the same tokens as before. The scan splits only at characters that the tokenizer also splits on. The bats `guard` helper sends the event through an env var, and `guard_cmd` builds a Bash event from a `$'...'` string, so tests can hold single quotes.
 

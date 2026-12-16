@@ -10,7 +10,7 @@ import stat
 import sys
 import time
 from collections.abc import Generator
-from contextlib import ExitStack, contextmanager, suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 # -IS excludes both the caller's project and our scripts. Add only our checkout.
@@ -54,17 +54,18 @@ def orphan(lock: int) -> int | None:
 
 
 @contextmanager
-def open_lock(path: Path) -> Generator[int, None, None]:
+def open_lock(path: Path, *, create: bool = True) -> Generator[int, None, None]:
     # Only the wrapper holds these close-on-exec descriptors. A command can
     # close extra files or leave persistent children without affecting a slot.
-    flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
-    fd = os.open(path, flags, 0o600)
+    flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
+    fd = os.open(path, flags | (os.O_CREAT if create else 0), 0o600)
     try:
         info = os.fstat(fd)
         if (
             not stat.S_ISREG(info.st_mode)
             or info.st_uid != os.getuid()
             or info.st_nlink != 1
+            or stat.S_IMODE(info.st_mode) & ~0o600
         ):
             sys.exit(f"qrun: unsafe lock file: {path}")
         yield fd
@@ -72,75 +73,171 @@ def open_lock(path: Path) -> Generator[int, None, None]:
         os.close(fd)
 
 
-def try_reserve(directory: Path, stack: ExitStack) -> tuple[int | None, str]:
+class StopAdmission(Exception):
+    """Interrupt an admission sample so the wrapper can stop without locks."""
+
+
+class AdmissionStop:
+    pending: bool = False
+    sampling: bool = False
+
+    def request(self, _signum: int, _frame: object) -> None:
+        self.pending = True
+        if self.sampling:
+            raise StopAdmission
+
+    def sample(self) -> tuple[int, str]:
+        try:
+            self.sampling = True
+            if self.pending:
+                raise StopAdmission
+            return capacity()
+        finally:
+            self.sampling = False
+
+    def pause(self) -> None:
+        if self.pending:
+            self.pending = False
+            _ = signal.signal(signal.SIGTSTP, signal.SIG_DFL)
+            os.kill(os.getpid(), signal.SIGTSTP)
+            _ = signal.signal(signal.SIGTSTP, self.request)
+
+
+def numbered_slots(directory: Path) -> set[Path]:
+    return {
+        path
+        for path in directory.iterdir()
+        if re.fullmatch(r"qrun\.\d+\.lock", path.name)
+    }
+
+
+def next_slot(directory: Path, numbered: set[Path]) -> Path:
+    number = 2
+    while (path := directory / f"qrun.{number}.lock") in numbered:
+        number += 1
+    return path
+
+
+def private_queue(directory: Path) -> Path:
+    queue = directory / "qrun"
+    queue.mkdir(mode=0o700, exist_ok=True)
+    info = queue.lstat()
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or info.st_uid != os.getuid()
+        or stat.S_IMODE(info.st_mode) != 0o700
+    ):
+        sys.exit(f"qrun: unsafe lock directory: {queue}")
+    return queue
+
+
+def try_lock(fd: int) -> bool:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+STARTING = "another command is starting"
+CONTENDED = "admission lock is busy"
+
+
+def try_reserve(
+    directory: Path, queue: Path, legacy: set[Path], stop: AdmissionStop
+) -> tuple[int | None, str]:
     """Count all slots, including those above a newly reduced limit."""
-    paths = [directory / "qrun.lock"]
-    paths.extend(
-        p for p in directory.iterdir() if re.fullmatch(r"qrun\.\d+\.lock", p.name)
-    )
+    numbered = numbered_slots(queue)
     active = 0
     free = None
     survivor = None
     starting = False
-    for path in paths:
-        fd = stack.enter_context(open_lock(path))
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            pass
-        else:
-            pid = orphan(fd)
-            if pid is None:
-                if free is None:
-                    free = fd
-                continue
-            survivor = pid
-        active += 1
-        # Let each job start before admitting another from the same burst.
-        # The command PID write timestamps its slot, including after SIGKILL.
-        info = os.fstat(fd)
-        if 0 <= time.time() - info.st_mtime < 1:
-            starting = True
-        elif not info.st_size:
-            return None, "another wrapper has not recorded its command yet"
+    try:
+        for path in (directory / "qrun.lock", *numbered, *legacy):
+            try:
+                with open_lock(path, create=path not in legacy) as fd:
+                    locked = try_lock(fd)
+                    pid = orphan(fd) if locked else None
+                    if locked and pid is None:
+                        if free is None and path not in legacy:
+                            free = os.dup(fd)
+                        continue
+                    if pid is not None:
+                        survivor = pid
+                    active += 1
+                    # A command PID write timestamps the start, even after SIGKILL.
+                    info = os.fstat(fd)
+                    if 0 <= time.time() - info.st_mtime < 1:
+                        starting = True
+                    elif not info.st_size:
+                        return None, "another wrapper has not recorded its command yet"
+            except FileNotFoundError:
+                if path not in legacy:
+                    raise
 
-    limit, reason = capacity()
-    if active >= limit:
-        if limit:
-            reason = f"{active} running, limit {limit} ({reason})"
-        if survivor is not None:
-            reason += f"; command {survivor} outlived its qrun"
-        return None, reason
-    if starting:
-        return None, ""
-    if free is None:
-        # Grow only on demand. Only the admission lock holder creates slots.
-        number = 2
-        while (path := directory / f"qrun.{number}.lock") in paths:
-            number += 1
-        free = stack.enter_context(open_lock(path))
-        fcntl.flock(free, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    os.ftruncate(free, 0)
-    return free, ""
+        if starting:
+            return None, STARTING
+        limit, reason = stop.sample()
+        if active >= limit:
+            if limit:
+                reason = f"{active} running, limit {limit} ({reason})"
+            if survivor is not None:
+                reason += f"; command {survivor} outlived its qrun"
+            return None, reason
+        if free is None:
+            with open_lock(next_slot(queue, numbered)) as fd:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                free = os.dup(fd)
+        os.ftruncate(free, 0)
+        slot, free = free, None
+        return slot, ""
+    finally:
+        if free is not None:
+            os.close(free)
 
 
-def reserve(directory: Path) -> int:
+def reserve(directory: Path, stop: AdmissionStop) -> int:
     # Serialize the snapshot and claim, never the sleep or the command.
+    legacy: set[Path] = set()
+    legacy_mtime = None
+    missing = next_slot(directory, legacy)
     previous = ""
+    waiting_since = time.monotonic()
     while True:
-        with open_lock(directory / "qrun.admit.lock") as gate, ExitStack() as stack:
-            fcntl.flock(gate, fcntl.LOCK_EX)
-            slot, reason = try_reserve(directory, stack)
-            if slot is not None:
-                # The duplicate keeps just the chosen flock when the stack closes.
-                return os.dup(slot)
+        try:
+            with open_lock(directory / "qrun.admit.lock") as gate:
+                reason = CONTENDED
+                if try_lock(gate):
+                    mtime = directory.stat().st_mtime_ns
+                    # An older checkout fills the first missing number. Check
+                    # it even when creation can share a directory timestamp.
+                    if mtime != legacy_mtime or os.path.lexists(missing):
+                        legacy = numbered_slots(directory)
+                        legacy_mtime = mtime
+                        missing = next_slot(directory, legacy)
+                    slot, reason = try_reserve(
+                        directory, private_queue(directory), legacy, stop
+                    )
+                    if slot is not None:
+                        return slot
+        except StopAdmission:
+            reason = ""
+        if stop.pending:
+            stop.pause()
+            previous = ""
+            waiting_since = time.monotonic()
+            continue
+        if reason in (CONTENDED, STARTING) and time.monotonic() - waiting_since < 1.5:
+            reason = ""
         if reason and reason != previous:
             print(f"qrun: waiting: {reason}", file=sys.stderr, flush=True)
             previous = reason
         time.sleep(0.5)
 
 
-def run(command: list[str], lock: int, ignored: set[signal.Signals]) -> int:
+def run(
+    command: list[str], lock: int, ignored: set[signal.Signals], stop: AdmissionStop
+) -> int:
     # A job leader gives the command its own group, so terminal signals reach
     # it only once and a cancellation sent to this PID alone reaches the whole
     # command. Inside another job, such as a script loop or a pipeline, the
@@ -191,6 +288,13 @@ def run(command: list[str], lock: int, ignored: set[signal.Signals]) -> int:
             give_terminal(tty, pid)
             # An immediate read before the handoff can stop the group with SIGTTIN.
             send(pid, signal.SIGCONT)
+        if signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN:
+            _ = signal.signal(signal.SIGTSTP, signal.SIG_DFL)
+            if stop.pending:
+                if leader:
+                    send(pid, signal.SIGTSTP)
+                else:
+                    os.kill(os.getpid(), signal.SIGTSTP)
         if pending is not None:
             send(pid, pending)
         while True:
@@ -259,12 +363,19 @@ def main() -> int:
     ignored = {sig for sig in CANCEL if signal.getsignal(sig) == signal.SIG_IGN}
     if signal.SIGINT not in ignored:
         _ = signal.signal(signal.SIGINT, signal.SIG_DFL)
-    slot = reserve(directory)
-    try:
-        os.environ["QRUN_ACTIVE"] = str(os.getpid())
-        return run(sys.argv[1:], slot, ignored)
-    finally:
-        os.close(slot)
+    stop = AdmissionStop()
+    if signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN:
+        _ = signal.signal(signal.SIGTSTP, stop.request)
+    os.environ["QRUN_ACTIVE"] = str(os.getpid())
+    while True:
+        slot = reserve(directory, stop)
+        try:
+            # After this check, run hands any stop to the starting command.
+            if not stop.pending:
+                return run(sys.argv[1:], slot, ignored, stop)
+        finally:
+            os.close(slot)
+        stop.pause()
 
 
 if __name__ == "__main__":

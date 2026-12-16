@@ -9,6 +9,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 # A missing input forbids overlap, but never cancels a known reason to wait.
 Limit = tuple[int, str]
@@ -45,8 +46,10 @@ def _limits() -> Iterator[Limit]:
 
 
 def _mac_memory() -> Limit:
+    failed = False
+    output: object
     try:
-        level, size = subprocess.check_output(
+        output = subprocess.check_output(
             [
                 "/usr/sbin/sysctl",
                 "-n",
@@ -57,15 +60,23 @@ def _mac_memory() -> Limit:
             stdin=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=1,
-        ).split()
-    except (OSError, subprocess.SubprocessError, ValueError):
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        failed = True
+        output = cast(object, error.output)
+    except (OSError, ValueError):
         return UNKNOWN
+    if isinstance(output, bytes):
+        output = output.decode("ascii", errors="replace")
+    if not isinstance(output, str):
+        return UNKNOWN
+    fields = output.split()
     # The sysctl reports dispatch flags: normal, warning, critical.
-    if level in ("2", "4"):
+    if fields and fields[0] in ("2", "4"):
         return 0, "macOS memory pressure"
-    if level != "1" or not size.isdecimal():
+    if failed or len(fields) != 2 or fields[0] != "1" or not fields[1].isdecimal():
         return UNKNOWN
-    return max(1, int(size) // (4 * GIB)), "physical memory"
+    return max(1, int(fields[1]) // (4 * GIB)), "physical memory"
 
 
 def _read(path: Path) -> str:
@@ -89,11 +100,13 @@ def _memory(available: int, total: int, scope: str) -> Limit:
     return 1 + spare // (3 * GIB), f"memory headroom in {scope}"
 
 
-def _pressure(path: Path, scope: str) -> Iterator[Limit]:
+def _pressure(path: Path, scope: str, *, optional: bool = False) -> Iterator[Limit]:
     # PSI reports the percentage of time at least one task was stalled.
-    match = re.search(r"^some avg10=([0-9]+(?:\.[0-9]+)?)\b", _read(path))
+    data = _read(path)
+    match = re.search(r"^some avg10=([0-9]+(?:\.[0-9]+)?)\b", data)
     if not match:
-        yield UNKNOWN
+        if data or not optional:
+            yield UNKNOWN
     elif path.name == "cpu.pressure":
         if float(match[1]) >= 50:
             yield 1, f"CPU contention in {scope}"
@@ -127,27 +140,35 @@ def _linux_limits() -> Iterator[Limit]:
         high = _read(group / "memory.high")
         maximum = _read(group / "memory.max")
         cpu = _read(group / "cpu.max")
-        # The host root has no limits. A namespace root can be constrained.
-        if group == root and group != leaf and not (high or maximum or cpu):
+        # The host root has no limits. A namespace root can still report stalls.
+        no_root_limits = (
+            group == root and group != leaf and not (high or maximum or cpu)
+        )
+        yield from _pressure(
+            group / "memory.pressure", group.name, optional=no_root_limits
+        )
+        if no_root_limits:
             return
-        yield from _pressure(group / "memory.pressure", group.name)
         yield from _pressure(group / "cpu.pressure", group.name)
         quota = re.fullmatch(r"(max|[0-9]+) ([1-9][0-9]*)", cpu)
         if not quota:
             yield UNKNOWN
         elif quota[1] != "max":
             yield max(1, int(quota[1]) // int(quota[2])), f"CPU quota in {group.name}"
-        current = _read(group / "memory.current")
+        used = None
+        if high.isdecimal() or maximum.isdecimal():
+            current = _read(group / "memory.current")
+            if current.isdecimal():
+                usage = int(current)
+                # Credit only half of the inactive file cache, never active pages.
+                inactive = _field(_read(group / "memory.stat"), "inactive_file") or 0
+                used = usage - min(inactive, usage) // 2
         for limit in (high, maximum):
             if limit == "max":
                 continue
-            if not limit.isdecimal() or not current.isdecimal():
+            if not limit.isdecimal() or used is None:
                 yield UNKNOWN
                 continue
-            # Counting all cached files as busy can strand an idle slice.
-            # Credit only half of its inactive file cache, never active pages.
-            inactive = _field(_read(group / "memory.stat"), "inactive_file") or 0
-            used = int(current) - min(inactive, int(current)) // 2
             yield _memory(int(limit) - used, int(limit), group.name)
         if group == root:
             break

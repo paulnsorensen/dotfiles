@@ -1,28 +1,25 @@
 #!/usr/bin/env bats
 
-@test "qrun and qjust share bounded foreground slots across repositories" {
+qrun_queue_tests() {
     # Resolve mise before the suite switches to disposable home directories.
     local just_bin
     just_bin=$(command -v just)
     if [[ "$just_bin" == */mise/shims/just ]]; then
         just_bin=$(mise which just)
     fi
-    JUST_BIN="$just_bin" python3 "$BATS_TEST_DIRNAME/lib/test_qrun.py" -v
+    JUST_BIN="$just_bin" python3 "$BATS_TEST_DIRNAME/lib/test_qrun.py" -v "$@"
+}
+
+@test "qrun and qjust share bounded foreground slots across repositories" {
+    qrun_queue_tests QueueTest
 }
 
 @test "qrun keeps its lock under a Codex writable root" {
-    # chezmoi/.chezmoidata/codex.yaml owns the directory. Codex agents can
-    # take the lock only while it stays in sandbox_workspace_write.writable_roots.
-    local root="$BATS_TEST_DIRNAME/.." home lock
-    home=$(mktemp -d "$BATS_TEST_TMPDIR/home.XXXXXX")
-    env -u QRUN_ACTIVE HOME="$home" "$root/bin/qrun" true
-    lock=$(cd "$home" && find . -name qrun.lock)
-    [ -n "$lock" ]
-    lock=${lock#./}
-    # writable_roots spells the home directory as a literal ~.
-    dir=${lock%/qrun.lock} yq -e \
+    # The process test checks this path with controlled resource readings.
+    qrun_queue_tests QueueTest.test_lock_path
+    dir='.cache/codex-tmp' yq -e \
         '.codex.config.sandbox_workspace_write.writable_roots[] | select(. == "~/" + strenv(dir))' \
-        "$root/chezmoi/.chezmoidata/codex.yaml" >/dev/null
+        "$BATS_TEST_DIRNAME/../chezmoi/.chezmoidata/codex.yaml" >/dev/null
 }
 
 @test "the macOS queue test pins the dotfiles Just version" {
