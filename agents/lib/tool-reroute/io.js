@@ -186,12 +186,9 @@ function readTargets(seg, spec, args, xargs) {
   const scriptGiven = (spec.script || []).some((f) => flags.has(f));
   if (spec.inPlace && inPlace && !scriptGiven && operands[0] === '') operands = operands.slice(1); // macOS `sed -i ''`
   let files = spec.script && !scriptGiven ? operands.slice(1) : operands;
-  if (spec.script) files = files.filter((f) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(f)); // awk var=value
+  if (spec === READERS.awk) files = files.filter((f) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(f)); // awk var=value
   files = [...realFiles(files), ...inputFiles(seg)];
-  if (!files.length) {
-    if (!xargs) return null;
-    files = ['(files from xargs)'];
-  }
+  if (!files.length && !xargs) return null;
   return { files, inPlace };
 }
 
@@ -223,12 +220,14 @@ function detectSegs(segs, harness) {
     if (!spec) continue;
     const hit = readTargets(seg, spec, args, xargs);
     if (!hit) continue;
-    if ((hit.files.length === 1 && hit.files[0] === seg.freshScratch) || allScratch(hit.files, seg.cwd)) continue;
-    // The other exemptions cover a plain read only.
-    if (!hit.inPlace && !segWritesFile(seg, seg.cwd) && !scriptUnsafe(word, args)
-        && (allSmallFiles(hit.files, seg.cwd) || allToolResults(hit.files, seg.cwd))) continue;
-    const hintCwd = seg.cwd;
-    const reason = hit.inPlace ? editReason(word, hit.files, hintCwd) : readReason(word, hit.files, hintCwd);
+    if (!xargs) {
+      if ((hit.files.length === 1 && hit.files[0] === seg.freshScratch) || allScratch(hit.files, seg.cwd)) continue;
+      // The other exemptions cover a plain read only.
+      if (!hit.inPlace && !segWritesFile(seg, seg.cwd) && !scriptUnsafe(word, args)
+          && (allSmallFiles(hit.files, seg.cwd) || allToolResults(hit.files, seg.cwd))) continue;
+    }
+    const files = xargs ? [...hit.files, '(files from xargs)'] : hit.files;
+    const reason = hit.inPlace ? editReason(word, files, seg.cwd) : readReason(word, files, seg.cwd);
     return { reason, module: 'io' };
   }
   return null;

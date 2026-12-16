@@ -92,14 +92,14 @@ function sensitiveDir(p) {
   return false;
 }
 
-function isSensitive(rawPath, searchGlob = false) {
+function isSensitive(rawPath, checkGlob = false) {
   if (!rawPath) return false;
   const p = String(rawPath).trim();
   if (!p) return false;
   if (allowList().some((a) => p.includes(a))) return false;
   const base = p.slice(p.lastIndexOf('/') + 1);
   // A dotenv glob can match a secret even when it contains a template keyword.
-  if (searchGlob && /^\.env(?:\..*)?[*?{}[\]\\]/s.test(base)) return true;
+  if (checkGlob && /^\.env(?:\..*)?[*?{}[\]\\]/s.test(base)) return true;
   return sensitiveBasename(base) || sensitiveDir(p);
 }
 
@@ -529,7 +529,7 @@ function extractTargets(toolName, input) {
 
 function blockedTargets(toolName, input) {
   if (toolName === SEARCH_TOOL && input) return tilthSearchTargets(input, isSensitive);
-  return extractTargets(toolName, input).filter((target) => isSensitive(target));
+  return extractTargets(toolName, input).filter((target) => isSensitive(target, toolName === 'Bash'));
 }
 
 function denyReason(toolName, hit) {

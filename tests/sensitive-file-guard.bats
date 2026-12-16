@@ -103,6 +103,12 @@ guard_cmd() {
     [[ "$(guard Read '{"file_path":".env.dist.local"}')" == "deny" ]]
 }
 
+@test "Bash denies dotenv template wildcards and their protected matches" {
+    [[ "$(guard_cmd 'git log -- config/.env.example')" == "allow" ]]
+    [[ "$(guard_cmd 'git log -- config/.env.example.local')" == "deny" ]]
+    [[ "$(guard_cmd 'git log -- config/.env.example.*')" == "deny" ]]
+}
+
 @test "Read dotenv.js source file is allowed (not an env file)" {
     [[ "$(guard Read '{"file_path":"src/dotenv.js"}')" == "allow" ]]
 }

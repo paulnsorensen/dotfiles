@@ -32,6 +32,22 @@ private_tmpdir() {
     done
 }
 
+@test "tool-reroute/vars: sed checks filenames with equals signs, unlike awk assignments" {
+    local cmd out failed=0
+    printf 'a\n' > "$W/report=old"
+    # shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
+    for cmd in 'sed -i s/a/b/ report=old' 'F=report=old; sed -i s/a/b/ "$F"' \
+        "sed -i '' s/a/b/ report=old"; do
+        out=$(out_for_safe "$cmd")
+        if [[ "$(decision "$out")" != deny || "$(reason "$out")" != *report=old* ]]; then
+            echo "expected deny naming report=old: $cmd" >&2
+            failed=1
+        fi
+    done
+    has_verdict allow "awk '{print}' var=value small.txt" || failed=1
+    [[ "$failed" == 0 ]]
+}
+
 @test "tool-reroute/vars: a variable that is reassigned, rebound, grouped, piped, looped, or used early denies" {
     local cmd
     for cmd in "export S=$SCRATCH; cat \${S}/a.txt" "S=$SCRATCH; cat \$S/a.txt; S=/etc; cat \$S/hosts" \

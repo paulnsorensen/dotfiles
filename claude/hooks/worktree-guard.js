@@ -106,20 +106,19 @@ function realPath(p) {
   }
 }
 
-function isAllowedPath(filePath, roots, cwd) {
+function isAllowedPath(filePath, prefixes, resolvedPrefixes, cwd) {
   const lexical = path.isAbsolute(filePath) ? path.resolve(filePath) : path.resolve(cwd, filePath);
   const resolved = realPath(lexical);
   // /tmp and /private/tmp (macOS) are always writable scratch.
   if (/^(\/private)?\/tmp(\/|$)/.test(resolved)) return true;
   // Any .cheese/ artifact dir (specs, rfds, reports) is always writable.
   if (/(^|\/)\.cheese(\/|$)/.test(resolved)) return true;
-  for (const prefix of allowedPrefixes(roots)) {
-    if (!prefix) continue;
-    for (const root of new Set([prefix, realPath(prefix)])) {
-      if (resolved === root || resolved.startsWith(root + '/')) return true;
-    }
-  }
-  return false;
+  const matches = (prefix) => resolved === prefix || resolved.startsWith(prefix + '/');
+  if (prefixes.some(matches)) return true;
+  return prefixes.some((prefix) => {
+    if (!resolvedPrefixes.has(prefix)) resolvedPrefixes.set(prefix, realPath(prefix));
+    return matches(resolvedPrefixes.get(prefix));
+  });
 }
 
 function resolveEditPath(rawPath, inputCwd, eventCwd) {
@@ -159,8 +158,11 @@ function blockedTargets(toolName, input, event) {
   const cwd = (event && event.cwd) || process.cwd();
   const session = detectWorktree(cwd);
   if (!session.isWorktree) return { session, blocked: [] };
-  const roots = [session.worktreeRoot, requestRoot(input, session, cwd)].filter(Boolean);
-  const blocked = targetPaths(toolName, input, cwd).filter((p) => !isAllowedPath(p, roots, cwd));
+  const roots = [session.worktreeRoot, requestRoot(input, session, cwd)];
+  const prefixes = allowedPrefixes(roots).filter(Boolean);
+  const resolvedPrefixes = new Map();
+  const blocked = targetPaths(toolName, input, cwd)
+    .filter((p) => !isAllowedPath(p, prefixes, resolvedPrefixes, cwd));
   return { session, blocked };
 }
 
@@ -182,6 +184,7 @@ In a worktree, writes are scoped to:
 - the tilth_write \`cwd\` worktree, when it is a linked worktree of the same repository
 - $TMPDIR, /tmp (scratch)
 - ~/.claude/ (memories, specs)
+- ~/Library/Application Support/Claude/side-session-notes/ (side-session notes)
 - any .cheese/ dir (specs, rfds, reports)
 - \${XDG_DATA_HOME:-~/.local/share}/cheese/ (durable corpus)
 - CLAUDE_WORKTREE_GUARD_ALLOW prefixes

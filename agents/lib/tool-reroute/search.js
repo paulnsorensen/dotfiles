@@ -72,18 +72,30 @@ Add glob:"*.rs" to a query to narrow it. Filters on command output (\`git log | 
 
 // The files a shell search reads, or null when it reads none.
 function searchTargets(seg, spec, args, xargs) {
-  const { flags, operands } = splitArgs(args, new Set(spec.valuedShort), new Set(spec.valuedLong));
+  const { flags, operands, options } = splitArgs(args, new Set(spec.valuedShort), new Set(spec.valuedLong));
   if ((spec.listing || []).some((f) => flags.has(f))) return null;
   const patternGiven = PATTERN_FLAGS.some((f) => flags.has(f));
   const pattern = patternGiven ? null : operands[0];
-  const paths = realFiles(patternGiven ? operands : operands.slice(1));
-  const targets = [...paths, ...inputFiles(seg)];
-  if (targets.length) return { targets, pattern };
-  const recursive = spec.recursive === 'always' || spec.recursive.some((f) => flags.has(f));
+  const paths = patternGiven ? operands : operands.slice(1);
+  const patternFiles = [];
+  let grepRecursive = false;
+  for (const [flag, value] of options) {
+    if (value !== undefined && (flag === '-f' || flag === '--file')) patternFiles.push(value);
+    if (spec === BINS.grep) {
+      if (spec.recursive.includes(flag)) grepRecursive = true;
+      if (flag === '-d' || flag === '--directories') grepRecursive = value === 'recurse';
+    }
+  }
+  const targets = [...realFiles([...paths, ...patternFiles]), ...inputFiles(seg)];
   const stdinFed = pipedIn(seg) || seg.inputRedirects.length > 0;
-  if (recursive && !stdinFed) return { targets: ['.'], pattern };
-  if (xargs) return { targets: ['(files from xargs)'], pattern }; // xargs feeds file names on stdin
-  return null;
+  // Without a data operand, grep searches the working directory if its last
+  // directory option enables recursion. Ripgrep uses stdin as data unless it
+  // supplies patterns instead.
+  const defaultDirectory = spec.recursive === 'always'
+    ? !stdinFed || (spec === BINS.rg && patternFiles.includes('-'))
+    : grepRecursive;
+  if (defaultDirectory && !paths.length && !xargs) targets.push('.');
+  return targets.length || xargs ? { targets, pattern } : null;
 }
 
 function detectSegs(segs) {
@@ -92,10 +104,12 @@ function detectSegs(segs) {
     const spec = word && Object.hasOwn(BINS, word) && BINS[word];
     if (!spec) continue;
     const hit = searchTargets(seg, spec, args, xargs);
-    if (hit && (allScratch(hit.targets, seg.cwd)
+    if (!hit) continue;
+    if (!xargs && (allScratch(hit.targets, seg.cwd)
         || (!segWritesFile(seg, seg.cwd)
             && (allSmallFiles(hit.targets, seg.cwd) || allToolResults(hit.targets, seg.cwd))))) continue;
-    if (hit) return { reason: reason(`\`${word}\``, hit.pattern, hit.targets), pattern: hit.pattern, module: 'search' };
+    const targets = xargs ? [...hit.targets, '(files from xargs)'] : hit.targets;
+    return { reason: reason(`\`${word}\``, hit.pattern, targets), pattern: hit.pattern, module: 'search' };
   }
   return null;
 }

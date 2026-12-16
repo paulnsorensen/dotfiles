@@ -47,6 +47,7 @@ setup() {
     export TMPDIR="$BATS_TEST_TMPDIR/tmp"
     SCRATCH="$TMPDIR/claude-$(id -u)/session"
     mkdir -p "$SCRATCH"
+    chmod 0755 "$TMPDIR"
     export CLAUDE_TOOL_REROUTE_LOG_DIR="$BATS_TEST_TMPDIR/reroute-log"
 }
 

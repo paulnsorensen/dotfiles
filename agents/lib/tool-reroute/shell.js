@@ -387,7 +387,7 @@ function commandsWithCwd(command, cwd, resolve = false) {
 // resolved paths.
 function detectResolved(command, cwd, detectSegs) {
   const hit = detectSegs(commandsWithCwd(command, cwd));
-  if (!hit) return null;
+  if (!hit || !command.includes('$')) return hit;
   const resolved = commandsWithCwd(command, cwd, true);
   return resolved ? detectSegs(resolved) : hit;
 }
@@ -423,34 +423,38 @@ function shQuote(tok) {
   return `'${tok.replace(/'/g, "'\\''")}'`;
 }
 
-// Split a command's args into the flags it sets and its operands. A short flag
-// letter in `valuedShort` or a long flag in `valuedLong` consumes the next token
-// as its value unless the value is fused (`-n5`, `--lines=5`). Bare numeric
-// flags (`head -5`) carry no operand. `--` makes every later token an operand.
+// Split args into flags, operands, and ordered options, including repeats.
+// Options are [flag, value] pairs with undefined for flags without a value.
+// A valued short or long flag takes the next token unless its value is fused
+// (`-n5`, `--lines=5`). Bare numeric flags (`head -5`) carry no operand.
+// `--` makes every later token an operand.
 function splitArgs(args, valuedShort = new Set(), valuedLong = new Set()) {
-  const flags = new Set();
   const operands = [];
+  const options = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--') { operands.push(...args.slice(i + 1)); break; }
     if (a.startsWith('--')) {
       const eq = a.indexOf('=');
       const name = eq === -1 ? a : a.slice(0, eq);
-      flags.add(name);
-      if (eq === -1 && valuedLong.has(name)) i++;
+      const value = valuedLong.has(name) ? (eq === -1 ? args[++i] ?? '' : a.slice(eq + 1)) : undefined;
+      options.push([name, value]);
       continue;
     }
     if (/^-\d+$/.test(a)) continue;
     if (a.startsWith('-') && a.length > 1) {
       for (let k = 1; k < a.length; k++) {
-        flags.add('-' + a[k]);
-        if (valuedShort.has(a[k])) { if (k === a.length - 1) i++; break; }
+        const name = '-' + a[k];
+        const takesValue = valuedShort.has(a[k]);
+        const value = takesValue ? (k === a.length - 1 ? args[++i] ?? '' : a.slice(k + 1)) : undefined;
+        options.push([name, value]);
+        if (takesValue) break;
       }
       continue;
     }
     operands.push(a);
   }
-  return { flags, operands };
+  return { flags: new Set(options.map(([flag]) => flag)), operands, options };
 }
 
 // Paths that name a stream or kernel interface, not a file in a tree:

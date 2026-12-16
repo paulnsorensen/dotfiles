@@ -203,6 +203,35 @@ setup_worktree() {
     [[ "$output" == blocked:* ]]
 }
 
+@test "worktree-guard: tilth_write resolves allowed prefix aliases once per batch" {
+    setup_sibling_worktrees
+    mkdir -p "$SIB/wt/inside"
+    ln -s "$SIB/other-wt" "$SIB/allow"
+    CLAUDE_WORKTREE_GUARD_ALLOW="$SIB/allow" run node -e '
+        const fs = require("fs");
+        const [hookPath, cwd, alias, destination] = process.argv.slice(1);
+        const { matcher } = require(hookPath).hooks[0];
+        const realpath = fs.realpathSync;
+        let rootCalls = 0;
+        let aliasCalls = 0;
+        fs.realpathSync = (target, ...args) => {
+            if (target === cwd) rootCalls++;
+            if (target === alias) aliasCalls++;
+            return realpath(target, ...args);
+        };
+        const match = (dir) => matcher("mcp__tilth__tilth_write", {
+            edits: [{ path: dir + "/new-a.md" }, { path: dir + "/new-b.md" }],
+        }, { cwd });
+        console.log("direct", match(cwd + "/inside"), rootCalls, aliasCalls);
+        console.log("alias", match(destination), aliasCalls);
+        console.log("next batch", match(destination), aliasCalls);
+    ' "$HOOKS_DIR/worktree-guard.js" "$SIB/wt" "$SIB/allow" "$SIB/other-wt"
+    [ "$status" -eq 0 ]
+    [[ "${lines[0]}" == "direct false 0 0" ]]
+    [[ "${lines[1]}" == "alias false 1" ]]
+    [[ "${lines[2]}" == "next batch false 2" ]]
+}
+
 @test "worktree-guard: write to sibling/main path outside worktree is blocked" {
     mkdir -p "$TEST_HOME/main"
     (
@@ -240,6 +269,7 @@ setup_worktree() {
     HOME="$SIB/home" run_hook_event "$hook" Write "{\"file_path\":\"$app/settings.json\",\"new_string\":\"x\"}" "$SIB/wt"
     [ "$status" -eq 0 ]
     [[ "$output" == blocked:* ]]
+    [[ "$output" == *'- ~/Library/Application Support/Claude/side-session-notes/'* ]]
     HOME="$SIB/home" run_hook_event "$hook" Write "{\"file_path\":\"$notes/out/settings.json\",\"new_string\":\"x\"}" "$SIB/wt"
     [ "$status" -eq 0 ]
     [[ "$output" == blocked:* ]]
