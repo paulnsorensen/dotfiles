@@ -14,10 +14,9 @@
 // Claude's session scratch directory (<tmp>/claude-<uid>/, see exempt.js) is
 // harness-owned too, so the same four tools pass there. A `..` segment or a
 // shell expansion in the path never qualifies.
-// Read alone also passes for Claude Code's persisted tool output
-// (~/.claude/projects/<project>/[<session>/]tool-results/, which Claude Code
-// tells the model to Read) and for skill and plugin reference files under
-// ~/.claude/skills/ and ~/.claude/plugins/. Write and Edit stay denied there.
+// Read alone also passes for saved result files and Markdown references
+// inside ~/.claude/skills/ and ~/.claude/plugins/. Use Tilth to read linked
+// references outside those directories.
 // Claude removes Grep/Glob through permissions.deny; this deny is the second
 // layer. MultiEdit stays in the set for older Claude builds.
 // Codex approves tilth_write without a prompt and tilth_write accepts absolute
@@ -166,7 +165,7 @@ function detect(toolName, input, cwd, harness) {
     if (file) {
       const resolved = toolFilePath(input, eventCwd);
       if (isHarnessOwnedPath(resolved, home()) || isScratchPath(file, eventCwd)
-          || isClaudeReadablePath(file, resolved, home())) return null;
+          || isClaudeReadablePath(file, eventCwd, home())) return null;
     }
     return { reason: readReason(file), module: 'native' };
   }

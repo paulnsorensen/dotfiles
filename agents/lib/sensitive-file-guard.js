@@ -92,12 +92,14 @@ function sensitiveDir(p) {
   return false;
 }
 
-function isSensitive(rawPath) {
+function isSensitive(rawPath, searchGlob = false) {
   if (!rawPath) return false;
   const p = String(rawPath).trim();
   if (!p) return false;
   if (allowList().some((a) => p.includes(a))) return false;
   const base = p.slice(p.lastIndexOf('/') + 1);
+  // A dotenv glob can match a secret even when it contains a template keyword.
+  if (searchGlob && /^\.env(?:\..*)?[*?{}[\]\\]/s.test(base)) return true;
   return sensitiveBasename(base) || sensitiveDir(p);
 }
 
@@ -460,8 +462,8 @@ function editTargets(input) {
   return targets;
 }
 
-// tilth_search targets: every query glob, plus the scope. A glob is also
-// tried with its wildcards stripped, because a wildcard can match nothing:
+// Check each query's glob or its top-level default, plus the literal scope.
+// Try each glob with its wildcards stripped. A wildcard can match nothing:
 // `.env*` and `*.env` both match `.env`. The stripped `*.pem` is `.pem`,
 // which the key-extension rule catches.
 // A scope that is a credential directory itself (`~/.aws`, `.ssh`) is
@@ -474,21 +476,26 @@ function globCandidates(glob) {
   const lead = glob.replace(/(^|\/)\*+(?=[^/*])/g, '$1'); // leading `*` of a path segment
   const bare = lead.replace(/\*+$/, ''); // trailing `*`
   if (lead !== glob && SOURCE_EXT.test(bare)) return [glob];
-  return [glob, bare];
+  return [...new Set([glob, lead, bare])];
 }
 
-function tilthSearchTargets(input) {
+function tilthSearchTargets(input, match = () => true) {
   const out = [];
   if (Array.isArray(input.queries)) {
     for (const q of input.queries) {
-      if (!q || typeof q.glob !== 'string' || !q.glob) continue;
-      out.push(...globCandidates(q.glob));
+      if (!q) continue;
+      const glob = typeof q.glob === 'string' && q.glob ? q.glob : input.glob;
+      if (typeof glob !== 'string' || !glob) continue;
+      out.push(...globCandidates(glob).filter((candidate) => match(candidate, true)));
     }
   }
   if (typeof input.scope === 'string' && input.scope) {
     const scope = resolveEditPath(input.scope, input.cwd);
-    out.push(scope);
-    if (/(^|\/)\.(aws|ssh|gnupg)\/?$/.test(scope)) out.push(scope.replace(/\/?$/, '/') + 'credentials');
+    if (match(scope)) out.push(scope);
+    if (/(^|\/)\.(aws|ssh|gnupg)\/?$/.test(scope)) {
+      const target = scope.replace(/\/?$/, '/') + 'credentials';
+      if (match(target)) out.push(target);
+    }
   }
   return out;
 }
@@ -521,7 +528,8 @@ function extractTargets(toolName, input) {
 }
 
 function blockedTargets(toolName, input) {
-  return extractTargets(toolName, input).filter(isSensitive);
+  if (toolName === SEARCH_TOOL && input) return tilthSearchTargets(input, isSensitive);
+  return extractTargets(toolName, input).filter((target) => isSensitive(target));
 }
 
 function denyReason(toolName, hit) {

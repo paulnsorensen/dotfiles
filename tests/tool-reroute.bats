@@ -15,56 +15,7 @@
 # fail-open tests encode that a non-file or broken hook never blocks a call.
 
 load test_helper
-
-HOOK_SH="$REAL_DOTFILES_DIR/agents/hooks/tool-reroute.sh"
-HOOK_JS="$REAL_DOTFILES_DIR/agents/lib/tool-reroute.js"
-MOD_DIR="$REAL_DOTFILES_DIR/agents/lib/tool-reroute"
-
-setup_file() {
-    export GUARD_MASTER="$BATS_FILE_TMPDIR/guard-mocks"
-    mkdir -p "$GUARD_MASTER/hooks" "$GUARD_MASTER/lib/tool-reroute"
-    cp "$HOOK_SH" "$GUARD_MASTER/hooks/tool-reroute.sh"
-    cp "$HOOK_JS" "$GUARD_MASTER/lib/tool-reroute.js"
-    cp "$MOD_DIR"/*.js "$GUARD_MASTER/lib/tool-reroute/"
-    cp "$REAL_DOTFILES_DIR/agents/lib/jsonl-log.js" "$GUARD_MASTER/lib/jsonl-log.js"
-    chmod +x "$GUARD_MASTER/hooks/tool-reroute.sh"
-}
-
-# Symlink the setup_file-built master into a deploy root. Measurements showed
-# a first-exec delay for fresh script inodes. Symlinking reuses the target inode
-# and improved timings; the mechanism is unspecified.
-deploy_reroute() {
-    local root="$1"
-    mkdir -p "$root/hooks" "$root/lib/tool-reroute"
-    ln -s "$GUARD_MASTER/hooks/tool-reroute.sh" "$root/hooks/tool-reroute.sh"
-    ln -s "$GUARD_MASTER/lib/tool-reroute.js" "$root/lib/tool-reroute.js"
-    ln -s "$GUARD_MASTER/lib/jsonl-log.js" "$root/lib/jsonl-log.js"
-    local f
-    for f in "$GUARD_MASTER/lib/tool-reroute/"*; do
-        ln -s "$f" "$root/lib/tool-reroute/$(basename "$f")"
-    done
-}
-
-setup() {
-    setup_test_env
-    # Mirror the deployed layout: <root>/hooks/<bridge> + <root>/lib/<logic>
-    # + <root>/lib/tool-reroute/<modules>. The bridge defaults to Claude.
-    DEPLOY="$TEST_HOME/.claude"
-    deploy_reroute "$DEPLOY"
-    # A real dir stands in as the event cwd. README.md is over the 16 KiB
-    # small-file limit, so shell reads of it still deny; small.txt is under it.
-    W="$BATS_TEST_TMPDIR/cwd"
-    mkdir -p "$W/dir"
-    head -c 20480 /dev/zero | tr '\0' 'x' > "$W/README.md"
-    printf 'tiny\n' > "$W/small.txt"
-    printf 'tiny\n' > "$W/dir/inner.txt"
-    export TMPDIR="$BATS_TEST_TMPDIR/tmp"
-    SCRATCH="$TMPDIR/claude-$(id -u)/session"
-    mkdir -p "$SCRATCH"
-    export CLAUDE_TOOL_REROUTE_LOG_DIR="$BATS_TEST_TMPDIR/reroute-log"
-}
-
-teardown() { teardown_test_env; }
+load tool-reroute
 
 # Raw hook stdout for a Bash command event (empty when allowed with no rewrite).
 out_for() {
@@ -86,21 +37,7 @@ out_for_input() {
     printf '%s' "$output"
 }
 
-# Like out_for, but passes the JSON as an argv (not interpolated into -c) so a
-# cmd containing a literal single/double quote can't break the shell string.
-out_for_safe() {
-    local cmd="$1" json
-    json=$(jq -nc --arg c "$cmd" --arg w "$W" \
-        '{tool_name:"Bash", tool_input:{command:$c}, cwd:$w}')
-    # shellcheck disable=SC2016  # $1/$2 expand inside the inner bash, by design
-    run env bash -c 'printf "%s" "$1" | "$2"' bash "$json" "$DEPLOY/hooks/tool-reroute.sh"
-    [ "$status" -eq 0 ]
-    printf '%s' "$output"
-}
-
-decision() { jq -r '.hookSpecificOutput.permissionDecision' <<<"$1"; }
 newcmd()   { jq -r '.hookSpecificOutput.updatedInput.command' <<<"$1"; }
-reason()   { jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$1"; }
 no_permission_decision() { jq -e '.hookSpecificOutput | has("permissionDecision") | not' <<<"$1" >/dev/null; }
 
 # ── tool-reroute/search: file searches → tilth_search (deny) ───────────────
@@ -569,8 +506,17 @@ denied() { [[ "$1" == *'"permissionDecision":"deny"'* ]]; }
 }
 
 # shellcheck disable=SC2016
-@test "tool-reroute/io: a variable write target gets a placeholder path in the hint" {
+@test "tool-reroute/io: a known relative write target gets the resolved path in the hint" {
     local out; out=$(out_for_safe 'D=.cheese/notes; cat > $D/x.md')
+    [[ "$(decision "$out")" == "deny" ]]
+    [[ "$(reason "$out")" == *'write-redirect to .cheese/notes/x.md'* ]]
+    [[ "$(reason "$out")" == *'path:".cheese/notes/x.md"'* ]]
+}
+
+# shellcheck disable=SC2016
+@test "tool-reroute/io: an unknown variable write target gets a placeholder path in the hint" {
+    local out; out=$(out_for_safe 'D=$UNSET_DIR; cat > $D/x.md')
+    [[ "$(decision "$out")" == "deny" ]]
     [[ "$(reason "$out")" == *'write-redirect to $D/x.md'* ]]
     [[ "$(reason "$out")" == *'path:"<absolute path>"'* ]]
 }
@@ -1246,7 +1192,7 @@ NODE
         [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
     done
     for cmd in "cd $W/dir && cat inner.txt" "cd ./dir && grep tiny inner.txt" \
-        "cd $SCRATCH && echo hi > a.txt" "cd $SCRATCH; echo hi > a.txt" "cd $SCRATCH && sed -i s/a/b/ a.txt"; do
+        "cd $SCRATCH && echo hi > a.txt" "cd $SCRATCH && sed -i s/a/b/ a.txt"; do
         [[ -z "$(out_for_safe "$cmd")" ]] || { echo "expected pass: $cmd" >&2; return 1; }
     done
 }
@@ -1259,7 +1205,8 @@ NODE
         'pushd dir && cat small.txt' 'source change-dir.sh; cat small.txt' \
         'env -C dir cat small.txt' 'bash -c "cd dir; cat small.txt"' \
         'find dir -execdir cat small.txt \;' 'cd dir | cat small.txt' \
-        "echo x | cd $SCRATCH && echo hi > a.txt"; do
+        "echo x | cd $SCRATCH && echo hi > a.txt" \
+        "cd $SCRATCH; echo hi > a.txt" "cd $W/dir && true; cat small.txt"; do
         [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
     done
 }
@@ -1403,204 +1350,16 @@ NODE
     [[ "$(decision "$(out_for_safe 'cat over.txt')")" == "deny" ]]
 }
 
-# ── same-command variables and the private $TMPDIR root ───────────────────
-
-# A private $TMPDIR (mode 0700, owned by this uid) is a scratch root itself.
-private_tmpdir() {
-    export TMPDIR="$BATS_TEST_TMPDIR/priv"
-    mkdir -m 700 "$TMPDIR"
+@test "tool-reroute/shell: command distinguishes lookup flags from the invoked command's arguments" {
+    node - "$MOD_DIR/shell.js" /marker <<'NODE'
+const assert = require('node:assert/strict');
+const [file, cwd] = process.argv.slice(2);
+const { commandsWithCwd, commandWord } = require(file);
+const classify = (input) => commandWord(commandsWithCwd(input, cwd)[0].argv);
+assert.deepEqual(classify('command -p -- note -v -V'), { word: 'note', args: ['-v', '-V'], xargs: false });
+assert.equal(classify('command -- -V').word, '-V');
+for (const options of ['-v', '-V', '-p -v', '-pV']) {
+  assert.equal(classify(`command ${options} note`).word, null, options);
 }
-
-@test "tool-reroute/vars: a variable assigned to a scratch path passes reads and searches" {
-    local cmd
-    for cmd in "S=$SCRATCH; awk '{print \$1}' \$S/out.txt" "S=$SCRATCH; grep -c FAIL \$S/log" \
-        "export S=$SCRATCH; cat \${S}/a.txt" "S=$SCRATCH && head -5 \$S/a.txt" \
-        "S=\"$SCRATCH\"; rg foo \"\$S/a.txt\"" "S=$SCRATCH; D=\$S/sub; cat \$D/a.txt" \
-        "S=$SCRATCH"$'\n'"sed -n 1,5p \$S/a.txt" "S=$SCRATCH; echo hi > \$S/a.txt"; do
-        [[ -z "$(out_for_safe "$cmd")" ]] || { echo "expected pass: $cmd" >&2; return 1; }
-    done
-}
-
-# shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
-@test "tool-reroute/vars: a variable assigned to a repo path is judged like the literal path" {
-    local cmd
-    for cmd in 'F=dir; cat $F/inner.txt' 'F=dir; grep tiny ${F}/inner.txt' 'F=small.txt; head -n 1 $F'; do
-        [[ -z "$(out_for_safe "$cmd")" ]] || { echo "expected pass: $cmd" >&2; return 1; }
-    done
-    # README.md is over 16 KiB, so the variable form denies like the literal one.
-    for cmd in 'F=.; cat $F/README.md' 'F=README.md; cat $F' 'F=README.md; grep x $F' 'F=dir; cat $F/missing.txt'; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
-}
-
-@test "tool-reroute/vars: a variable that is reassigned, rebound, grouped, piped, looped, or used early denies" {
-    local cmd
-    for cmd in "S=$SCRATCH; cat \$S/a.txt; S=/etc; cat \$S/hosts" \
-        "S=$SCRATCH/../x; cat \$S/a.txt" "S=$SCRATCH/*; cat \$S" "S=\$HOME/x; cat \$S/a.txt" \
-        "( S=$SCRATCH; cat \$S/a.txt )" "echo x | S=$SCRATCH; cat \$S/a.txt" \
-        "S=$SCRATCH | cat; cat \$S/a.txt" "S=$SCRATCH & cat \$S/a.txt" "false || S=$SCRATCH; cat \$S/a.txt" \
-        "for S in $SCRATCH; do :; done; cat \$S/a.txt" "for i in 1; do S=$SCRATCH; done; cat \$S/a.txt" \
-        "if true; then S=$SCRATCH; fi; cat \$S/a.txt" "f() { S=$SCRATCH; }; f; cat \$S/a.txt" \
-        "cat \$S/a.txt; S=$SCRATCH; cat \$S/a.txt" "S=$SCRATCH; read S; cat \$S/a.txt" \
-        "S=$SCRATCH; unset S; cat \$S/a.txt" "S=$SCRATCH; eval 'S=/etc'; cat \$S/a.txt" \
-        "S=$SCRATCH; cat \$S/a.txt \$X/b" "bash -c 'S=$SCRATCH'; cat \$S/a.txt" \
-        "S=\"$SCRATCH x\"; cat \$S/a.txt"; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
-}
-
-@test "tool-reroute/vars: an appended, loop-read, or possibly skipped assignment or cd denies" {
-    local cmd
-    for cmd in "S=$SCRATCH; S+=/../../../..$W; cat \$S/README.md" \
-        "S=$SCRATCH; while read S; do :; done < /dev/null; cat \$S/README.md" \
-        "S=$SCRATCH; if read S; then :; fi; cat \$S/README.md" \
-        "false && S=$SCRATCH; cat \$S/README.md" "false && S=$SCRATCH || cat \$S/README.md" \
-        "false && cd $SCRATCH; cat README.md" "false && cd $SCRATCH || cat README.md"; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
-    # The same steps joined by `&&` only run together, so they still pass.
-    for cmd in "true && S=$SCRATCH && cat \$S/a.txt" "true && cd $SCRATCH && cat a.txt"; do
-        [[ -z "$(out_for_safe "$cmd")" ]] || { echo "expected pass: $cmd" >&2; return 1; }
-    done
-}
-
-# shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
-@test "tool-reroute/vars: a variable cannot make a missing or oversized repo file pass" {
-    local cmd
-    for cmd in 'F=README.md; cat $F small.txt' 'F=dir; cat $F' 'F=nope; cat $F'; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
-}
-
-# shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
-@test "tool-reroute/vars: a private TMPDIR and its variables pass" {
-    private_tmpdir
-    local cmd
-    for cmd in 'cat $TMPDIR/a.txt' 'cat ${TMPDIR}/a.txt' 'grep x "$TMPDIR/a.txt"' 'T=$TMPDIR/work; awk 1 $T/a.txt' \
-        'D=$(mktemp -d); cat $D/a.txt' 'D=$(mktemp -d); echo hi > $D/a.txt' 'T=$(mktemp); cat $T' \
-        'T=$(mktemp -t foo); grep x $T' 'D="$(mktemp -d -q)"; head -3 "$D/a.txt"' \
-        'D=$(mktemp -d) && cat $D/a.txt' 'echo hi > $TMPDIR/a.txt'; do
-        [[ -z "$(out_for_safe "$cmd")" ]] || { echo "expected pass: $cmd" >&2; return 1; }
-    done
-}
-
-# shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
-@test "tool-reroute/vars: TMPDIR assigned by the command is the base of mktemp" {
-    private_tmpdir
-    local cmd
-    cmd="TMPDIR=$TMPDIR/sub; D=\$(mktemp -d); cat \$D/a.txt"
-    [[ -z "$(out_for_safe "$cmd")" ]] || { echo "expected pass: $cmd" >&2; return 1; }
-    for cmd in 'TMPDIR=/tmp; D=$(mktemp -d); cat $D/a.txt' 'TMPDIR=/tmp; cat $TMPDIR/a.txt'; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
-}
-
-# shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
-@test "tool-reroute/vars: mktemp with other flags or a template, or a suffix after the substitution, denies" {
-    private_tmpdir
-    local cmd
-    for cmd in 'D=$(mktemp -p /etc); cat $D/a.txt' 'D=$(mktemp /etc/x.XXXX); cat $D' 'D=$(mktemp -d)/sub; cat $D/a.txt' \
-        'D=$(mktemp -d | cat); cat $D/a.txt' 'D=$(mktemp -u); cat $D/../a' 'D=$(rm -rf x); cat $D/a'; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
-}
-
-# shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
-@test "tool-reroute/vars: TMPDIR of /tmp, a group-writable dir, or a foreign mode is not scratch" {
-    local cmd mode
-    export TMPDIR=/tmp
-    for cmd in 'cat $TMPDIR/a.txt' 'D=$(mktemp -d); cat $D/a.txt' 'cat /tmp/a.txt'; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: TMPDIR=/tmp $cmd" >&2; return 1; }
-    done
-    export TMPDIR=/private/tmp
-    [[ "$(decision "$(out_for_safe 'cat $TMPDIR/a.txt')")" == "deny" ]]
-    for mode in 770 750 705 755; do
-        export TMPDIR="$BATS_TEST_TMPDIR/shared$mode"
-        mkdir "$TMPDIR"; chmod "$mode" "$TMPDIR"
-        for cmd in 'cat $TMPDIR/a.txt' 'D=$(mktemp -d); cat $D/a.txt' "cat $TMPDIR/a.txt"; do
-            [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: mode $mode $cmd" >&2; return 1; }
-        done
-    done
-}
-
-# shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
-@test "tool-reroute/vars: a relative TMPDIR and a symlink to /tmp are not scratch" {
-    export TMPDIR="relative/dir"
-    [[ "$(decision "$(out_for_safe 'cat $TMPDIR/a.txt')")" == "deny" ]]
-    ln -s /private/tmp "$BATS_TEST_TMPDIR/tmplink"
-    export TMPDIR="$BATS_TEST_TMPDIR/tmplink"
-    [[ "$(decision "$(out_for_safe 'cat $TMPDIR/a.txt')")" == "deny" ]]
-}
-
-# shellcheck disable=SC2016  # literal commands for the hook; nothing expands here.
-@test "tool-reroute/vars: a private TMPDIR does not exempt a path that escapes it" {
-    private_tmpdir
-    ln -s "$W" "$TMPDIR/out"
-    local cmd
-    for cmd in 'cat $TMPDIR/../x' 'cat $TMPDIR/out/README.md' 'D=$(mktemp -d); cat $D/../x'; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
-}
-
-# ── cd that may have failed, cd through variables, and tool-results reads ──────
-
-# `cd X; cmd` runs cmd in the old directory or in X, so a relative target must
-# pass in both. `cd X && cmd` runs cmd in X.
-cd_fixture() {
-    printf 'tiny\n' > "$W/dir/small.txt"
-    head -c 20480 /dev/zero | tr '\0' 'x' > "$W/dir/big.txt"
-    printf 'tiny\n' > "$W/big.txt"
-}
-
-@test "tool-reroute/cwd: a cd to an existing directory sets it for && and ; successors; || and failures stay unknown" {
-    cd_fixture
-    mkdir -p "$SCRATCH/sub"
-    local cmd
-    for cmd in "cd $SCRATCH && cat out.txt" "cd $SCRATCH && cat a.txt && cat b.txt" "cd $SCRATCH; cat out.txt" \
-        "cd ./dir && cat inner.txt" "cd ./dir; cat small.txt" "cd ./dir; cat inner.txt" \
-        "cd ./dir && cat small.txt; cat small.txt" "cd ./dir && cat small.txt; cat inner.txt" \
-        "cd ./dir && cat small.txt | head -1; cat /dev/null"; do
-        [[ -z "$(out_for_safe "$cmd")" ]] || { echo "expected pass: $cmd" >&2; return 1; }
-    done
-    for cmd in "cd ./dir; cat big.txt" "cd ./dir && cat big.txt" "cd ./dir && cat small.txt; cat big.txt" \
-        "cd ./dir || exit; cat small.txt" "cd ./dir || true; cat small.txt" "cd $SCRATCH || true; cat out.txt" \
-        "cd /nonexistent; cat out.txt" "cd ./missing; cat small.txt" "cd ./dir && cd ./missing; cat small.txt" \
-        "cd \$UNKNOWN; cat small.txt" "cd \$UNKNOWN && cat small.txt" "cd ../x && cat small.txt"; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
-}
-
-@test "tool-reroute/cwd: cd resolves through tracked variables with the literal cd checks" {
-    mkdir -p "$SCRATCH/sub"
-    local cmd
-    for cmd in "S=$SCRATCH; cd \$S && cat out.txt" "S=$SCRATCH; cd \"\$S/sub\" && grep x a.txt" \
-        "S=$SCRATCH && cd \$S && head -3 a.txt"; do
-        [[ -z "$(out_for_safe "$cmd")" ]] || { echo "expected pass: $cmd" >&2; return 1; }
-    done
-    for cmd in "S=$SCRATCH; cd \$S/../.. && cat out.txt" "S=$SCRATCH; S=/etc; cd \$S && cat out.txt" \
-        "S=$SCRATCH/missing; cd \$S && cat out.txt" "S=$SCRATCH/*; cd \$S && cat out.txt" \
-        "S=$SCRATCH; for i in 1; do :; done; cd \$S && cat out.txt" "cd \$S && cat out.txt" \
-        "S=sub; cd \$S && cat out.txt" "S=$SCRATCH; cd \${S} && cat out.txt" "(S=$SCRATCH; cd \$S && cat out.txt)"; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
-}
-
-@test "tool-reroute/results: shell reads and searches pass on tool-results files only" {
-    local dir="$HOME/.claude/projects/-Users-me-repo/sess/tool-results" cmd
-    mkdir -p "$dir" "$HOME/.claude/skills/x" "$HOME/.claude/projects/-Users-me-repo/sess"
-    head -c 20480 /dev/zero | tr '\0' 'x' > "$dir/t.txt"
-    head -c 20480 /dev/zero | tr '\0' 'x' > "$HOME/.claude/skills/x/ref.md"
-    head -c 20480 /dev/zero | tr '\0' 'x' > "$HOME/.claude/projects/-Users-me-repo/sess/transcript.jsonl"
-    for cmd in "cat $dir/t.txt" "f=$dir/t.txt; tail -n +2 \"\$f\"" "F=$dir/t.txt; grep -c x \$F" \
-        "head -5 $dir/t.txt" "rg x $dir/t.txt" "cd $dir && cat t.txt" "awk '{print \$1}' $dir/t.txt"; do
-        [[ -z "$(out_for_safe "$cmd")" ]] || { echo "expected pass: $cmd" >&2; return 1; }
-    done
-    ln -s "$W/README.md" "$dir/link.txt"
-    ln "$W/README.md" "$dir/hard.txt"
-    for cmd in "sed -i s/a/b/ $dir/t.txt" "cat $dir/t.txt > $W/copy.txt" "cat $dir/t.txt README.md" \
-        "cat $HOME/.claude/skills/x/ref.md" "cat $HOME/.claude/projects/-Users-me-repo/sess/transcript.jsonl" \
-        "cat $dir/../transcript.jsonl" "cat $dir/link.txt" "cat $dir/hard.txt" "grep -r x $dir" \
-        "cat $dir/*" "X=$dir/t.txt; X=/etc/hosts; cat \$X" "cat $dir"; do
-        [[ "$(decision "$(out_for_safe "$cmd")")" == "deny" ]] || { echo "expected deny: $cmd" >&2; return 1; }
-    done
+NODE
 }

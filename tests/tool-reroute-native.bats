@@ -262,20 +262,61 @@ load tool-reroute-fixture
     done
 }
 
-@test "native: a tool-results symlink that points outside ~/.claude denies Read" {
-    mkdir -p "$HOME/.claude/projects/p/s/tool-results"
+@test "native: Read allows only regular single-link files at the saved result depth" {
+    local dir="$HOME/.claude/projects/p/s/tool-results" p
+    mkdir -p "$dir/nested"
     printf 'x\n' > "$REPO/secret.txt"
-    ln -s "$REPO/secret.txt" "$HOME/.claude/projects/p/s/tool-results/link.txt"
-    hook claude Read "$(jq -nc --arg f "$HOME/.claude/projects/p/s/tool-results/link.txt" '{file_path:$f}')"
-    [[ "$(decision)" == "deny" ]]
+    ln -s "$REPO/secret.txt" "$dir/link.txt"
+    ln "$REPO/secret.txt" "$dir/hard.txt"
+    printf 'x\n' > "$dir/nested/t.txt"
+    printf 'x\n' > "$dir/t.txt"
+    mkfifo "$dir/pipe"
+    hook claude Read "$(jq -nc --arg f 's/tool-results/t.txt' '{file_path:$f}')" "$dir/../.."
+    [[ -z "$output" ]]
+    for p in "$dir" "$dir/nested" "$dir/nested/t.txt" "$dir/link.txt" "$dir/hard.txt" \
+        "$dir/pipe" "$dir/t.txt/" "$dir/missing.txt"; do
+        hook claude Read "$(jq -nc --arg f "$p" '{file_path:$f}')" || return 1
+        [[ "$(decision)" == "deny" ]] || { echo "expected deny: $p" >&2; return 1; }
+    done
+}
+
+@test "native: Read denies non-Markdown and escaped skill or plugin references" {
+    local claude="$HOME/.claude" p
+    mkdir -p "$claude/skills/cook" "$claude/plugins" "$REPO/ref"
+    printf 'x\n' > "$REPO/ref/outside.md"
+    printf 'x\n' > "$claude/skills/cook/config.json"
+    ln -s "$REPO/ref/outside.md" "$claude/skills/cook/link.md"
+    ln -s "$REPO/ref" "$claude/plugins/link"
+    ln "$REPO/ref/outside.md" "$claude/skills/cook/hard.md"
+    for p in "$claude/skills/cook" "$claude/skills/cook/missing.md" \
+        "$claude/skills/cook/config.json" "$claude/skills/cook/link.md" \
+        "$claude/skills/cook/hard.md" "$claude/plugins/link/outside.md"; do
+        hook claude Read "$(jq -nc --arg f "$p" '{file_path:$f}')" || return 1
+        [[ "$(decision)" == "deny" ]] || { echo "expected deny: $p" >&2; return 1; }
+    done
+}
+
+@test "native: a linked .claude root does not grant reads outside HOME" {
+    export HOME="$BATS_TEST_TMPDIR/other-home"
+    mkdir -p "$HOME" "$REPO/app/skills/cook" "$REPO/app/projects/p/tool-results"
+    ln -s "$REPO/app" "$HOME/.claude"
+    printf 'x\n' > "$REPO/app/skills/cook/SKILL.md"
+    printf 'x\n' > "$REPO/app/projects/p/tool-results/t.txt"
+    local p
+    for p in "$HOME/.claude/skills/cook/SKILL.md" "$HOME/.claude/projects/p/tool-results/t.txt"; do
+        hook claude Read "$(jq -nc --arg f "$p" '{file_path:$f}')" || return 1
+        [[ "$(decision)" == "deny" ]] || { echo "expected deny: $p" >&2; return 1; }
+    done
 }
 
 @test "native: Write, Edit, and MultiEdit stay denied under skills, plugins, and tool-results" {
     local tool p
-    for tool in Write Edit MultiEdit; do
-        for p in "$HOME/.claude/skills/cook/SKILL.md" "$HOME/.claude/plugins/x/README.md" \
-            "$HOME/.claude/projects/p/s/tool-results/t.txt"; do
-            hook claude "$tool" "$(jq -nc --arg f "$p" '{file_path:$f}')"
+    for p in "$HOME/.claude/skills/cook/SKILL.md" "$HOME/.claude/plugins/x/README.md" \
+        "$HOME/.claude/projects/p/s/tool-results/t.txt"; do
+        mkdir -p "${p%/*}"
+        printf 'x\n' > "$p"
+        for tool in Write Edit MultiEdit; do
+            hook claude "$tool" "$(jq -nc --arg f "$p" '{file_path:$f}')" || return 1
             [[ "$(decision)" == "deny" ]] || { echo "expected deny: $tool $p" >&2; return 1; }
         done
     done

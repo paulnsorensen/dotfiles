@@ -58,6 +58,8 @@ A 14-day analysis found 205 `tool-reroute/io` write-redirect blocks in 134 sessi
 
 **Superseded 2026-10-03.** The write-redirect deny now applies to every file target outside `/dev`, so the variable resolution above was removed. A variable target denies, and the hint shows `<absolute path>` instead of the raw expansion. See [[../architecture/cross-harness-guards]].
 
+**Updated 2026-12-09.** Shell reads, searches, and write-redirects resolve a same-command variable again, under stricter rules than the removed step. Only `$NAME` or `${NAME}` with a literal absolute path value resolves, and resolution can lift a deny but cannot add one. In two 7-day windows, 89 of 111 and 38 of 62 denied variable-target reads and searches had such an assignment. See the same page for the rules.
+
 The same pass added `tilth_write` rules to `agents/preamble.md`. Top `tilth_write` failures in 14 days were:
 
 - A TAG reused for lines its read never displayed: 138.

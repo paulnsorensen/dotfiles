@@ -913,3 +913,40 @@ JS
 @test "tilth_search for .env.example is allowed" {
     [[ "$(guard mcp__tilth__tilth_search '{"queries":[{"query":"KEY","glob":".env.example"}]}')" == "allow" ]]
 }
+
+@test "tilth_search denies dotenv template globs that can match local files" {
+    local glob input
+    for glob in '.env.example.*' '**/*.env.example.*' 'config/.env.example.?ocal' \
+                '.env.example.[l]ocal' '.env.example.{development,local}'; do
+        input=$(jq -nc --arg g "$glob" '{cwd:"/project",queries:[{query:"KEY",glob:$g}]}')
+        [[ "$(guard mcp__tilth__tilth_search "$input")" == "deny" ]] || { echo "expected deny: $glob" >&2; return 1; }
+    done
+}
+
+@test "tilth_search guards the top-level dotenv glob" {
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":"**/.env.example.*","queries":[{"query":"SAFE","glob":"*.md"},{"query":"KEY"}]}')" == "deny" ]]
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":".env.example.local","queries":[{"query":"KEY"}]}')" == "deny" ]]
+}
+
+@test "tilth_search denies glob metacharacters immediately after .env in a query" {
+    local glob input
+    for glob in '.env*.local' 'config/.env?local' '.env[.]local' '.env{.local,.example}'; do
+        input=$(jq -nc --arg g "$glob" '{cwd:"/project",queries:[{query:"KEY",glob:$g}]}')
+        [[ "$(guard mcp__tilth__tilth_search "$input")" == "deny" ]] || { echo "expected deny: $glob" >&2; return 1; }
+    done
+}
+
+@test "tilth_search denies glob metacharacters immediately after .env in the effective top-level glob" {
+    local glob input
+    for glob in '.env*.local' 'config/.env?local' '.env[.]local' '.env{.local,.example}'; do
+        input=$(jq -nc --arg g "$glob" '{cwd:"/project",glob:$g,queries:[{query:"SAFE",glob:"*.md"},{query:"KEY"}]}')
+        [[ "$(guard mcp__tilth__tilth_search "$input")" == "deny" ]] || { echo "expected deny: $glob" >&2; return 1; }
+    done
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":".env*.local","queries":[{"query":"SAFE","glob":".envrc.md"}]}')" == "allow" ]]
+}
+
+@test "tilth_search allows literal dotenv templates" {
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":".env.example","queries":[{"query":"KEY"}]}')" == "allow" ]]
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","queries":[{"query":"KEY","glob":"apps/web/.env.template.development"}]}')" == "allow" ]]
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":".env.example.*","queries":[{"query":"KEY","glob":".env.example"}]}')" == "allow" ]]
+}
