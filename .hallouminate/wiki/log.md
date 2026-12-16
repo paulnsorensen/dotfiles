@@ -188,3 +188,11 @@
 2026-12-16 · ab916603db442397 · new-page · architecture/qrun.md · Explain why only overlapping jobs wait between starts and how admission protects shared slots.
 
 2026-12-16 · ab916603db442397 · merged · architecture/global-agents-doc.md · Keep the queue rule here and link to the foreground queue for the resource and lock details.
+
+2026-12-16 · f24faf6df919a0f3 · merged · architecture/qrun.md · Explain why a command that starts after Ctrl-Z needs a stop before its wrapper stops.
+
+2026-12-16 · 200026c32094345c · merged · architecture/qrun.md · Supersede the manual stop above. After admission the terminal stops the script directly. A stopped wrapper uses one slot and leaves spare capacity available.
+
+2026-12-16 · 472d4e31ace14192 · merged · architecture/qrun.md · Recheck capacity and the start gap on fg before native launch. Do not mistake a delayed start for a stopped script.
+
+2026-12-16 · 472d4e31ace14192 · merged · architecture/global-agents-doc.md · Point the queue rule to the updated admission loop.

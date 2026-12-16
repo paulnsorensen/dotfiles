@@ -27,7 +27,7 @@ MAC_NORMAL = "1\n17179869184\n"
 # Feed only kernel inputs to the real wrapper. CI load must not decide whether
 # the process and terminal tests can run. There is no production test switch.
 KERNEL = """#!/usr/bin/python3 -BIS
-import os, runpy, subprocess, sys, time
+import os, runpy, signal, subprocess, sys, time
 from pathlib import Path
 if len(sys.argv) < 3 or not sys.argv[2].endswith("/scripts/qrun.py"):
     os.execv("/usr/bin/python3", sys.argv)
@@ -49,12 +49,48 @@ launches = home / "launches"
 if launches.is_dir():
     spawn = os.posix_spawnp
     def trace_spawn(*args, **kwargs):
+        def pause(marker, event):
+            barrier = launches / marker
+            if Path.cwd() == home / "first repo" and barrier.exists():
+                barrier.unlink()
+                print(event, os.getpid(), flush=True)
+                deadline = time.monotonic() + 10
+                while not (launches / "release").exists():
+                    assert time.monotonic() < deadline, "test did not release spawn"
+                    time.sleep(0.02)
+
+        pause("pause", "spawning")
         pid = spawn(*args, **kwargs)
         # The OS clock is shared across processes on Linux and macOS.
         stamp = time.clock_gettime(time.CLOCK_MONOTONIC)
+        pause("pause-after", "spawned")
         (launches / str(os.getpid())).write_text(str(stamp))
         return pid
     os.posix_spawnp = trace_spawn
+if (home / "pause-record").exists():
+    pwrite = os.pwrite
+    def trace_record(*args):
+        print("recording", os.getpid(), flush=True)
+        deadline = time.monotonic() + 5
+        while not (home / "release-record").exists():
+            assert time.monotonic() < deadline, "test did not release record write"
+            time.sleep(0.02)
+        return pwrite(*args)
+    os.pwrite = trace_record
+if (home / "pause-claim").exists():
+    sigmask = signal.pthread_sigmask
+    def trace_claim(how, mask):
+        result = sigmask(how, mask)
+        marker = home / "pause-claim"
+        if how == signal.SIG_SETMASK and Path.cwd() == home / "first repo" and marker.exists():
+            marker.unlink()
+            print("claimed", os.getpid(), flush=True)
+            deadline = time.monotonic() + 5
+            while not (home / "release-claim").exists():
+                assert time.monotonic() < deadline, "test did not release claim"
+                time.sleep(0.02)
+        return result
+    signal.pthread_sigmask = trace_claim
 if (home / "mac").exists():
     sys.platform = "darwin"
     def sysctl(command, **kwargs):
@@ -101,6 +137,7 @@ later:
 # A minimal job-control shell. It runs its arguments as one foreground job,
 # reports job stops, and resumes the job when the test sends a line.
 SHELL = """import contextlib, fcntl, os, signal, sys, termios
+from pathlib import Path
 JOB = (signal.SIGINT, signal.SIGQUIT, signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU)
 fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 for sig in JOB:
@@ -125,8 +162,23 @@ while True:
     input()
     os.tcsetpgrp(0, pid)
     os.killpg(pid, signal.SIGCONT)
+    if (Path.home() / "report-resume").exists():
+        print("resumed job", flush=True)
 os.tcsetpgrp(0, os.getpgrp())
 print("status", os.waitstatus_to_exitcode(status), flush=True)
+"""
+COUNT_STOPS = """import os, signal, time
+from pathlib import Path
+
+def report_stop(signum, frame):
+    os.write(1, b"command received stop\\n")
+
+signal.signal(signal.SIGTSTP, report_stop)
+print("ready", flush=True)
+deadline = time.monotonic() + 10
+while not Path("done").exists():
+    assert time.monotonic() < deadline
+    time.sleep(0.02)
 """
 # A command that reports its parent, which is the qrun wrapper.
 SLEEPER = """import os, signal, time
@@ -852,6 +904,179 @@ for _ in range(3):
         self.assertFalse(select.select([proc.stdout], [], [], 0)[0])
         _ = metric.write_text(QUIET)
         self.assertEqual(proc.communicate(timeout=5), ("resumed\nstatus 0\n", ""))
+
+    def test_ctrl_z_before_spawn_stops_script_and_leaves_spare_slot(self) -> None:
+        _ = (self.home / "load").write_text("0")
+        launches = self.home / "launches"
+        launches.mkdir()
+        (launches / "pause").touch()
+        proc, master, group = self.job("sh", "-c", "qrun echo started; echo after")
+        event, wrapper = self.first_line(proc.stdout).split()
+        self.assertEqual(event, "spawning")
+        self.assertNotEqual(int(wrapper), group)
+        self.assertEqual(os.getpgid(int(wrapper)), group)
+        _ = os.write(master, b"\x1a")
+        self.assertEqual(self.first_line(proc.stdout), "stopped job\n")
+        other = self.start("enter", repo="second")
+        # The probe runs normally, even though the first wrapper is still stopped.
+        self.assertEqual(other.communicate(timeout=5)[0], "entered\n")
+        self.assertEqual(other.returncode, 0)
+        (launches / "release").touch()
+        self.wait_until_stopped(time.monotonic() + 5, wrapper)
+        self.assertFalse((launches / wrapper).exists())
+
+        _ = os.write(master, b"fg\n")
+        self.assertEqual(
+            proc.communicate(timeout=5), ("started\nafter\nstatus 0\n", "")
+        )
+
+    def test_runnable_script_delayed_before_spawn_keeps_start_gap(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        launches = self.home / "launches"
+        launches.mkdir()
+        (launches / "pause").touch()
+        proc, master, _ = self.job(
+            "sh", "-c", "qrun sh -c 'echo held; read input'; echo after"
+        )
+        event, wrapper = self.first_line(proc.stdout).split()
+        self.assertEqual(event, "spawning")
+        time.sleep(1.1)
+        other = self.start("enter", repo="second")
+        assert other.stdout is not None and other.stderr is not None
+        ready, _, _ = select.select([other.stdout, other.stderr], [], [], 5)
+        self.assertNotIn(
+            other.stdout, ready, "another command launched during admission"
+        )
+        self.assertIn(other.stderr, ready, "waiter did not report admission")
+        self.assertIn("has not recorded its command yet", self.first_line(other.stderr))
+        (launches / "release").touch()
+        self.assertEqual(self.first_line(proc.stdout), "held\n")
+        self.assertEqual(other.communicate(timeout=5)[0], "entered\n")
+        self.assertEqual(other.returncode, 0)
+        gap = float((launches / str(other.pid)).read_text()) - float(
+            (launches / wrapper).read_text()
+        )
+        self.assertGreaterEqual(gap, 0.9)
+        _ = os.write(master, b"done\n")
+        self.assertEqual(proc.communicate(timeout=5), ("after\nstatus 0\n", ""))
+
+    def test_ctrl_z_before_spawn_accepts_fg_before_releasing_the_pause(self) -> None:
+        launches = self.home / "launches"
+        launches.mkdir()
+        (launches / "pause").touch()
+        (self.home / "report-resume").touch()
+        proc, master, _ = self.job("sh", "-c", "qrun echo started; echo after")
+        self.assertEqual(self.first_line(proc.stdout).split()[0], "spawning")
+        _ = os.write(master, b"\x1a")
+        self.assertEqual(self.first_line(proc.stdout), "stopped job\n")
+        _ = os.write(master, b"fg\n")
+        self.assertEqual(self.first_line(proc.stdout), "resumed job\n")
+        (launches / "release").touch()
+        self.assertEqual(
+            proc.communicate(timeout=5), ("started\nafter\nstatus 0\n", "")
+        )
+
+    def test_ctrl_z_during_claim_accepts_fg_before_releasing_the_pause(self) -> None:
+        (self.home / "pause-claim").touch()
+        proc, master, _ = self.pause_script_at("claimed")
+        self.resume_script(proc, master)
+        (self.home / "release-claim").touch()
+        self.assertEqual(
+            proc.communicate(timeout=5), ("started\nafter\nstatus 0\n", "")
+        )
+
+    def test_ctrl_z_before_spawn_rechecks_pressure(self) -> None:
+        launches = self.home / "launches"
+        launches.mkdir()
+        (launches / "pause").touch()
+        proc, master, wrapper = self.pause_script_at("spawning")
+        pressure = self.home / "proc/pressure/memory"
+        _ = pressure.write_text(QUIET.replace("0.00", "12.00"))
+        self.resume_script(proc, master)
+        (launches / "release").touch()
+        self.assertIn("memory pressure", self.first_line(proc.stderr))
+        self.assertFalse((launches / wrapper).exists())
+        _ = pressure.write_text(QUIET)
+        self.assertEqual(
+            proc.communicate(timeout=5), ("started\nafter\nstatus 0\n", "")
+        )
+
+    def test_ctrl_z_before_spawn_waits_for_the_start_gap(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        launches = self.home / "launches"
+        launches.mkdir()
+        (launches / "pause").touch()
+        proc, master, wrapper = self.pause_script_at("spawning")
+        other = self.start("hold", repo="second")
+        self.assertEqual(self.first_line(other.stdout), "held\n")
+        self.resume_script(proc, master)
+        (launches / "release").touch()
+        self.assertEqual(
+            proc.communicate(timeout=5), ("started\nafter\nstatus 0\n", "")
+        )
+        gap = float((launches / wrapper).read_text()) - float(
+            (launches / str(other.pid)).read_text()
+        )
+        self.assertGreaterEqual(gap, 0.9)
+        self.assertEqual(other.communicate("done\n", timeout=3), ("done\n", ""))
+
+    def pause_script_at(self, phase: str) -> tuple[subprocess.Popen[str], int, str]:
+        (self.home / "report-resume").touch()
+        proc, master, group = self.job("sh", "-c", "qrun echo started; echo after")
+        event, wrapper = self.first_line(proc.stdout).split()
+        self.assertEqual(event, phase)
+        self.assertEqual(os.getpgid(int(wrapper)), group)
+        _ = os.write(master, b"\x1a")
+        self.assertEqual(self.first_line(proc.stdout), "stopped job\n")
+        return proc, master, wrapper
+
+    def resume_script(self, proc: subprocess.Popen[str], master: int) -> None:
+        _ = os.write(master, b"fg\n")
+        self.assertEqual(self.first_line(proc.stdout), "resumed job\n")
+
+    def wait_until_stopped(self, deadline: float, *pids: str) -> None:
+        while True:
+            states = subprocess.check_output(
+                ["ps", "-o", "state=", "-p", ",".join(pids)], text=True, timeout=5
+            ).split()
+            if len(states) == len(pids) and all(
+                state.startswith("T") for state in states
+            ):
+                return
+            self.assertLess(time.monotonic(), deadline, f"process states: {states}")
+            time.sleep(0.02)
+
+    def test_ctrl_z_after_spawn_reaches_the_command_once(self) -> None:
+        launches = self.home / "launches"
+        launches.mkdir()
+        (launches / "pause-after").touch()
+        self.check_one_stop("spawned", launches / "release")
+
+    def test_ctrl_z_during_record_write_reaches_the_command_once(self) -> None:
+        (self.home / "pause-record").touch()
+        self.check_one_stop("recording", self.home / "release-record")
+
+    def check_one_stop(self, phase: str, release: Path) -> None:
+        _ = (self.home / "first repo" / "count_stops.py").write_text(COUNT_STOPS)
+        proc, master, group = self.job(
+            "sh", "-c", "qrun python3 -IS count_stops.py; echo after"
+        )
+        events = sorted(self.first_line(proc.stdout) for _ in range(2))
+        self.assertIn("ready\n", events)
+        event, wrapper = next(line for line in events if line != "ready\n").split()
+        self.assertEqual(event, phase)
+        self.assertEqual(os.getpgid(int(wrapper)), group)
+        _ = os.write(master, b"\x1a")
+        self.assertEqual(
+            sorted(self.first_line(proc.stdout) for _ in range(2)),
+            ["command received stop\n", "stopped job\n"],
+        )
+        release.touch()
+        self.wait_until_stopped(time.monotonic() + 5, wrapper)
+
+        _ = os.write(master, b"fg\n")
+        (self.home / "first repo" / "done").touch()
+        self.assertEqual(proc.communicate(timeout=5), ("after\nstatus 0\n", ""))
 
     def test_ctrl_c_also_stops_a_calling_script(self):
         loop = "for i in 1 2; do qrun python3 -IS sleeper.py; echo after-$i; done; echo end"

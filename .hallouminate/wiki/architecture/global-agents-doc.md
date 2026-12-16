@@ -128,7 +128,7 @@ Agents use `qrun` for large commands and `qjust` for top-level Just calls in eve
 
 A `qrun: waiting:` message means the command has not started. The wrapper retries automatically. Never remove locks or retry unwrapped. See the [qrun foreground queue](./qrun.md) for limits, overlapping starts and slot ownership.[^qrun]
 
-[^qrun]: `agents/AGENTS.md:63-65`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py:202`.
+[^qrun]: `agents/AGENTS.md:63-65`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py:244`.
 
 *Source: agent rules and queue implementation · Updated: 2026-12-16 · Supersedes: single-slot rule of 2026-12-14*
 

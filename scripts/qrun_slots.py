@@ -7,6 +7,7 @@ import os
 import re
 import signal
 import stat
+import subprocess
 import sys
 import time
 from collections.abc import Generator
@@ -58,6 +59,21 @@ class _StopAdmission(Exception):
 class AdmissionStop:
     pending: bool = False
     sampling: bool = False
+
+    def __init__(self, native: bool = False) -> None:
+        self.native: bool = native
+
+    @contextmanager
+    def mask(self) -> Generator[None, None, None]:
+        if not self.native:
+            yield
+            return
+        # A native stop must not leave the admission gate locked.
+        previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTSTP})
+        try:
+            yield
+        finally:
+            _ = signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
     def request(self, _signum: int, _frame: object) -> None:
         self.pending = True
@@ -124,17 +140,39 @@ _CONTENDED = "admission lock is busy"
 _UNRECORDED = "another wrapper has not recorded its command yet"
 
 
+def _stopped(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        state = subprocess.check_output(
+            ["/bin/ps", "-o", "state=", "-p", str(pid)],
+            stderr=subprocess.DEVNULL,
+            timeout=0.2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return state.lstrip().startswith(b"T")
+
+
 def _probe_slot(fd: int) -> tuple[int | None, str] | None:
     """Return the survivor PID and start status for an occupied slot."""
     locked = _try_lock(fd)
     pid = _orphan(fd) if locked else None
     if locked and pid is None:
         return None
-    # A command PID write timestamps the start, even after SIGKILL.
+    record = os.pread(fd, 64, 0)
+    # Read the timestamp after the record. A command PID write marks the start.
     info = os.fstat(fd)
     if 0 <= time.time() - info.st_mtime < 1:
         return pid, _STARTING
-    return pid, "" if info.st_size else _UNRECORDED
+    if len(record) == 5 and record.startswith(b"\0"):
+        if not _stopped(int.from_bytes(record[1:], "big")):
+            return pid, _UNRECORDED
+        # The wrapper may have published a command before stopping.
+        info = os.fstat(fd)
+        if info.st_size and 0 <= time.time() - info.st_mtime < 1:
+            return pid, _STARTING
+    return pid, "" if record else _UNRECORDED
 
 
 def _try_reserve(
@@ -180,6 +218,10 @@ def _try_reserve(
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 free = os.dup(fd)
         os.ftruncate(free, 0)
+        if stop.native:
+            # Publish the wrapper PID before unmasking. This marker is shorter
+            # than a command record and does not count as an orphan.
+            _ = os.write(free, b"\0" + os.getpid().to_bytes(4, "big"))
         slot, free = free, None
         return slot, ""
     finally:
@@ -208,7 +250,7 @@ def reserve(directory: Path, stop: AdmissionStop) -> int:
     waiting_since = time.monotonic()
     while True:
         try:
-            with _open_lock(directory / "qrun.admit.lock") as gate:
+            with stop.mask(), _open_lock(directory / "qrun.admit.lock") as gate:
                 reason = _CONTENDED
                 if _try_lock(gate):
                     legacy, legacy_mtime, missing = _refresh_legacy(

@@ -20,6 +20,10 @@ It gives the next caller time to observe the new command's resource use.
 A command that has finished no longer consumes a slot.
 An empty queue does not make sequential commands wait for a timer.[^starts]
 
+A delay before launch is not proof that a script has stopped.
+If a script has held a slot for a second without recording a command, `qrun` checks the wrapper's state with `/bin/ps`.
+Unless it can confirm the wrapper has stopped, it waits for the command record. Otherwise two delayed starts could land together.[^starts]
+
 ## CPU allocation and memory
 
 `qrun` uses the lowest limit it finds.
@@ -60,10 +64,22 @@ A persistent process such as a tmux server can queue again after that wrapper ex
 
 A job leader gives the command its own process group and the terminal.
 Inside a script loop the command stays in the caller's group, so Ctrl-C stops the caller too.
-The wrapper preserves ignored signals and forwards cancellation without duplicating terminal signals.
+The wrapper preserves ignored signals and avoids sending a second Ctrl-C to the foreground group.
 With no foreground terminal, it also forwards an interrupt sent only to the wrapper.
-Ctrl-Z during admission releases the locks. On `fg`, the wrapper checks capacity again.
-If the command itself stops, the wrapper returns the terminal and resumes the command on `fg`.[^terminal]
+Ctrl-Z during admission never leaves the shared admission lock held by a stopped job.
+If a job leader's command stops, the wrapper returns the terminal and resumes the command on `fg`.[^terminal]
+
+## How a stopped script resumes
+
+A stopped script keeps one `qrun` slot. It does not block another job that fits.
+If you press Ctrl-Z before launch, `fg` makes `qrun` recheck capacity and wait for the one-second start gap.
+A different job can start while the script is stopped, so the old check is no longer enough.[^launch]
+
+For a script, launch starts when `qrun` asks the operating system to start the command.
+From then on, `fg` resumes the existing job. It does not start a second copy.
+The terminal sends Ctrl-Z to the whole foreground group. Sending a second stop from `qrun` can leave the script stuck after `fg`.[^terminal]
+
+## If the wrapper exits first
 
 Killing only the wrapper can leave its command running.
 The wrapper records the child's PID, process group and session in the slot.
@@ -71,14 +87,15 @@ Later callers count the surviving command until it exits.
 A kill between launch and recording the PID can still free the slot early.[^survivor]
 
 [^entry]: `bin/qjust:2`, `bin/qrun:3`, `zshenv:72-84`, `chezmoi/dot_config/mise/config.toml:81`, `scripts/qrun_capacity.py:20`.
-[^wait]: `scripts/qrun_slots.py:202`.
-[^starts]: `scripts/qrun_slots.py:135`, `tests/lib/test_qrun.py:403`.
+[^wait]: `scripts/qrun_slots.py:244`.
+[^starts]: `scripts/qrun_slots.py:143-175`, `tests/lib/test_qrun.py:455`, `tests/lib/test_qrun.py:933`.
 [^capacity]: `scripts/qrun_capacity.py:25`, `scripts/qrun_capacity.py:117`.
 [^groups]: `scripts/qrun_capacity.py:94`, `scripts/qrun_capacity.py:153`.
-[^mac]: `scripts/qrun_capacity.py:48`, `tests/lib/test_qrun.py:974`.
-[^slots]: `scripts/qrun_slots.py:127`, `scripts/qrun_slots.py:190`, `scripts/qrun_slots.py:202`, `tests/lib/test_qrun.py:339`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `tests/qrun.bats:17`.
-[^nested]: `bin/qjust:2`, `scripts/qrun.py:130`.
-[^terminal]: `scripts/qrun.py:49`, `tests/lib/test_qrun.py:818`.
-[^survivor]: `scripts/qrun.py:94`, `scripts/qrun_slots.py:19`, `tests/lib/test_qrun.py:500`.
+[^mac]: `scripts/qrun_capacity.py:48`, `tests/lib/test_qrun.py:1200`.
+[^slots]: `scripts/qrun_slots.py:178`, `scripts/qrun_slots.py:232`, `scripts/qrun_slots.py:244`, `tests/lib/test_qrun.py:391`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `tests/qrun.bats:17`.
+[^nested]: `bin/qjust:2`, `scripts/qrun.py:177`.
+[^launch]: `scripts/qrun.py:37-52`, `scripts/qrun.py:103-131`, `scripts/qrun.py:218-240`, `scripts/qrun_slots.py:67-76`, `tests/lib/test_qrun.py:908-1021`.
+[^terminal]: `scripts/qrun.py:142-163`, `tests/lib/test_qrun.py:858-906`, `tests/lib/test_qrun.py:1049-1077`.
+[^survivor]: `scripts/qrun.py:135`, `scripts/qrun_slots.py:20`, `tests/lib/test_qrun.py:552`.
 
-_Source: qrun implementation and cross-repository process tests · Updated: 2026-12-16 · Supersedes: flat numbered slots and unconditional start-spacing wording of 2026-12-16_
+_Source: qrun implementation and cross-repository process tests · Updated: 2026-12-16 · Supersedes: flat numbered slots, unconditional start spacing and manual stop delivery in scripts_
