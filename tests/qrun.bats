@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-@test "qrun and qjust share one foreground slot across repositories" {
+@test "qrun and qjust share bounded foreground slots across repositories" {
     # Resolve mise before the suite switches to disposable home directories.
     local just_bin
     just_bin=$(command -v just)

@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import fcntl
 import os
+import re
 import signal
 import stat
 import sys
 import time
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from pathlib import Path
 
+# -IS excludes both the caller's project and our scripts. Add only our checkout.
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from scripts.qrun_capacity import capacity
+
 CANCEL = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM)
-WAITING = "qrun: waiting for the shared command slot"
 
 
 def terminal() -> int | None:
@@ -33,34 +37,107 @@ def give_terminal(tty: int | None, group: int) -> None:
             _ = signal.signal(signal.SIGTTOU, previous)
 
 
-def wait_for_orphan(lock: int) -> None:
-    """Wait for a command that kept running after a SIGKILL ended its wrapper."""
+def orphan(lock: int) -> int | None:
+    """A command can outlive its wrapper, and still occupies this slot."""
     try:
         pid, group, session = map(int, os.pread(lock, 64, 0).split())
-    except ValueError:
-        return
-    told = False
-    while True:
+        # The group and session reject a process that reuses the ID.
+        if pid <= 0 or os.getpgid(pid) != group:
+            return None
+        with suppress(PermissionError):
+            if os.getsid(pid) != session:
+                return None
+    except (ProcessLookupError, ValueError, OverflowError):
+        return None
+    return pid
+
+
+def open_lock(path: Path, stack: ExitStack) -> int:
+    # Only the wrapper holds these close-on-exec descriptors. A command can
+    # close extra files or leave persistent children without affecting a slot.
+    flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
+    fd = os.open(path, flags, 0o600)
+    _ = stack.callback(os.close, fd)
+    info = os.fstat(fd)
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_nlink != 1
+    ):
+        sys.exit(f"qrun: unsafe lock file: {path}")
+    return fd
+
+
+def try_reserve(directory: Path, stack: ExitStack) -> tuple[int | None, str]:
+    """Count all slots, including those above a newly reduced limit."""
+    paths = [directory / "qrun.lock"]
+    paths.extend(
+        p for p in directory.iterdir() if re.fullmatch(r"qrun\.\d+\.lock", p.name)
+    )
+    active = 0
+    free = None
+    survivor = None
+    starting = False
+    for path in paths:
+        fd = open_lock(path, stack)
         try:
-            # The group and session reject a process that reuses the ID.
-            if os.getpgid(pid) != group:
-                return
-            with suppress(PermissionError):
-                if os.getsid(pid) != session:
-                    return
-        except OSError:
-            return
-        if not told:
-            print(
-                f"qrun: waiting for command {pid}, which outlived its qrun",
-                file=sys.stderr,
-                flush=True,
-            )
-            told = True
-        time.sleep(0.2)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            pass
+        else:
+            pid = orphan(fd)
+            if pid is None:
+                if free is None:
+                    free = fd
+                continue
+            survivor = pid
+        active += 1
+        # Let each job start before admitting another from the same burst.
+        # The command PID write timestamps its slot, including after SIGKILL.
+        info = os.fstat(fd)
+        if 0 <= time.time() - info.st_mtime < 1:
+            starting = True
+        elif not info.st_size:
+            return None, "another wrapper has not recorded its command yet"
+
+    limit, reason = capacity()
+    if active >= limit:
+        if limit:
+            reason = f"{active} running, limit {limit} ({reason})"
+        if survivor is not None:
+            reason += f"; command {survivor} outlived its qrun"
+        return None, reason
+    if starting:
+        return None, ""
+    if free is None:
+        # Grow only on demand. Only the admission lock holder creates slots.
+        number = 2
+        while (path := directory / f"qrun.{number}.lock") in paths:
+            number += 1
+        free = open_lock(path, stack)
+        fcntl.flock(free, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    os.ftruncate(free, 0)
+    return free, ""
 
 
-def run(command: list[str], lock: int, ignored: set[int]) -> int:
+def reserve(directory: Path) -> int:
+    # Serialize the snapshot and claim, never the sleep or the command.
+    previous = ""
+    while True:
+        with ExitStack() as stack:
+            gate = open_lock(directory / "qrun.admit.lock", stack)
+            fcntl.flock(gate, fcntl.LOCK_EX)
+            slot, reason = try_reserve(directory, stack)
+            if slot is not None:
+                # The duplicate keeps just the chosen flock when the stack closes.
+                return os.dup(slot)
+        if reason and reason != previous:
+            print(f"qrun: waiting: {reason}", file=sys.stderr, flush=True)
+            previous = reason
+        time.sleep(0.5)
+
+
+def run(command: list[str], lock: int, ignored: set[signal.Signals]) -> int:
     # A job leader gives the command its own group, so terminal signals reach
     # it only once and a cancellation sent to this PID alone reaches the whole
     # command. Inside another job, such as a script loop or a pipeline, the
@@ -93,13 +170,12 @@ def run(command: list[str], lock: int, ignored: set[int]) -> int:
             _ = signal.signal(sig, forward)
 
     # posix_spawnp sets the group atomically, including on macOS Python 3.9.
-    pid = os.posix_spawnp(
-        command[0],
-        command,
-        os.environ,
-        setpgroup=0 if leader else None,
-        setsigdef=(signal.SIGPIPE, signal.SIGXFSZ),
-    )
+    args = (command[0], command, os.environ)
+    defaults = (signal.SIGPIPE, signal.SIGXFSZ)
+    if leader:
+        pid = os.posix_spawnp(*args, setpgroup=0, setsigdef=defaults)
+    else:
+        pid = os.posix_spawnp(*args, setsigdef=defaults)
     child = pid
     # A SIGKILL can end this wrapper and free the lock while the command runs.
     # This record makes the next holder wait for the command. A SIGKILL between
@@ -176,37 +252,16 @@ def main() -> int:
     ):
         sys.exit(f"qrun: unsafe lock directory: {directory}")
 
-    lock = directory / "qrun.lock"
-    flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
-    fd = os.open(lock, flags, 0o600)
+    # Keep dispositions inherited from a background shell or nohup.
+    ignored = {sig for sig in CANCEL if signal.getsignal(sig) == signal.SIG_IGN}
+    if signal.SIGINT not in ignored:
+        _ = signal.signal(signal.SIGINT, signal.SIG_DFL)
+    slot = reserve(directory)
     try:
-        info = os.fstat(fd)
-        # qrun writes to this file, so a hard link to another file is unsafe.
-        if (
-            not stat.S_ISREG(info.st_mode)
-            or info.st_uid != os.getuid()
-            or info.st_nlink != 1
-        ):
-            sys.exit(f"qrun: unsafe lock file: {lock}")
-
-        # Only this process holds the lock. Python opens fd close-on-exec, so
-        # commands cannot release it early or pass it to persistent descendants.
-        # A shell makes a background command ignore SIGINT and SIGQUIT, and
-        # nohup makes it ignore SIGHUP. Keep that for the command.
-        ignored = {sig for sig in CANCEL if signal.getsignal(sig) == signal.SIG_IGN}
-        if signal.SIGINT not in ignored:
-            _ = signal.signal(signal.SIGINT, signal.SIG_DFL)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print(WAITING, file=sys.stderr, flush=True)
-            fcntl.flock(fd, fcntl.LOCK_EX)
-        wait_for_orphan(fd)
-        os.ftruncate(fd, 0)
         os.environ["QRUN_ACTIVE"] = str(os.getpid())
-        return run(sys.argv[1:], fd, ignored)
+        return run(sys.argv[1:], slot, ignored)
     finally:
-        os.close(fd)
+        os.close(slot)
 
 
 if __name__ == "__main__":

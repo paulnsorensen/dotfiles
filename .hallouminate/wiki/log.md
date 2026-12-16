@@ -176,3 +176,5 @@
 2026-12-14 · e38620b840828bd5 · merged · architecture/global-agents-doc.md · Agents use qjust for top-level Just calls in every repository. A shared process-owned lock serializes them across sandboxes without locking nested Just calls or waiting for persistent descendants.
 
 2026-12-14 · 5ccf87a8364c2742 · merged · architecture/global-agents-doc.md · Use qrun for large commands and qjust for every top-level Just call. The wrapper alone holds one lock because arbitrary commands can close inherited file descriptors or start persistent children.
+
+2026-12-16 · d191f536a595d030 · merged · architecture/global-agents-doc.md · Base qrun and qjust concurrency on CPU allocation and memory headroom. Count surviving jobs and stagger starts so simultaneous callers cannot all spend the same capacity.

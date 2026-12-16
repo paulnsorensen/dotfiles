@@ -9,6 +9,7 @@ on:
       - bin/qrun
       - chezmoi/dot_config/mise/config.toml
       - scripts/qrun.py
+      - scripts/qrun_capacity.py
       - tests/lib/test_qrun.py
       - tests/qrun.bats
       - zshenv
