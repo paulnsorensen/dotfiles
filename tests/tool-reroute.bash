@@ -67,3 +67,41 @@ out_for_safe() {
 
 decision() { jq -r '.hookSpecificOutput.permissionDecision' <<<"$1"; }
 reason()   { jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$1"; }
+
+# Empty stdout from a successful hook means allow. Nonempty stdout must contain
+# exactly one PreToolUse response.
+verdict() (
+    set -o pipefail
+    out_for_safe "$1" | node -e '
+        const raw = require("node:fs").readFileSync(0, "utf8");
+        let verdict = "allow";
+        if (raw !== "") {
+            let response;
+            try {
+                response = JSON.parse(raw)?.hookSpecificOutput;
+            } catch {
+                process.exit(1);
+            }
+            if (response?.hookEventName !== "PreToolUse") process.exit(1);
+            const decision = response.permissionDecision;
+            if (decision === "allow" || decision === "deny") {
+                verdict = decision;
+            } else if (Object.hasOwn(response, "permissionDecision") ||
+                       typeof response.updatedInput?.command !== "string") {
+                process.exit(1);
+            }
+        }
+        console.log(verdict);
+    '
+)
+
+has_verdict() {
+    local actual
+    actual=$(verdict "$2") && [[ "$actual" == "$1" ]]
+}
+
+# pair <verdict> <variable spelling> <literal spelling>
+pair() {
+    has_verdict "$1" "$3" || { echo "literal spelling is not $1: $3" >&2; return 1; }
+    has_verdict "$1" "$2" || { echo "variable spelling is not $1: $2" >&2; return 1; }
+}
