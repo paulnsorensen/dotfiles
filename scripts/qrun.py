@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import fcntl
 import os
 import signal
 import stat
 import sys
-import time
 from contextlib import suppress
 from pathlib import Path
 
+# -IS excludes both the caller's project and our scripts. Add only our checkout.
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from scripts.qrun_slots import AdmissionStop, reserve
+
 CANCEL = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM)
-WAITING = "qrun: waiting for the shared command slot"
 
 
 def terminal() -> int | None:
@@ -33,40 +34,37 @@ def give_terminal(tty: int | None, group: int) -> None:
             _ = signal.signal(signal.SIGTTOU, previous)
 
 
-def wait_for_orphan(lock: int) -> None:
-    """Wait for a command that kept running after a SIGKILL ended its wrapper."""
-    try:
-        pid, group, session = map(int, os.pread(lock, 64, 0).split())
-    except ValueError:
-        return
-    told = False
-    while True:
-        try:
-            # The group and session reject a process that reuses the ID.
-            if os.getpgid(pid) != group:
-                return
-            with suppress(PermissionError):
-                if os.getsid(pid) != session:
-                    return
-        except OSError:
-            return
-        if not told:
-            print(
-                f"qrun: waiting for command {pid}, which outlived its qrun",
-                file=sys.stderr,
-                flush=True,
-            )
-            told = True
-        time.sleep(0.2)
+class ScriptResume:
+    """Invalidate admission when the caller resumes before the command starts."""
+
+    stale: bool = False
+
+    def __init__(self) -> None:
+        self.permits: list[int] = []
+
+    def request(self, _signum: int, _frame: object) -> None:
+        self.stale = True
+        self.close()
+
+    def close(self) -> None:
+        # Take ownership before close so a second SIGCONT cannot close it twice.
+        with suppress(IndexError):
+            os.close(self.permits.pop())
 
 
-def run(command: list[str], lock: int, ignored: set[int]) -> int:
+def run(
+    command: list[str],
+    lock: int,
+    ignored: set[signal.Signals],
+    stop: AdmissionStop,
+    leader: bool,
+    resume: ScriptResume | None,
+) -> int | None:
     # A job leader gives the command its own group, so terminal signals reach
     # it only once and a cancellation sent to this PID alone reaches the whole
     # command. Inside another job, such as a script loop or a pipeline, the
     # command stays in the caller's group, so Ctrl-C also stops the caller.
     # Never take a terminal that belongs to another foreground job.
-    leader = os.getpgrp() == os.getpid()
     tty = terminal() if leader else None
     child = None
     pending = None
@@ -93,25 +91,62 @@ def run(command: list[str], lock: int, ignored: set[int]) -> int:
             _ = signal.signal(sig, forward)
 
     # posix_spawnp sets the group atomically, including on macOS Python 3.9.
-    pid = os.posix_spawnp(
-        command[0],
-        command,
-        os.environ,
-        setpgroup=0 if leader else None,
-        setsigdef=(signal.SIGPIPE, signal.SIGXFSZ),
-    )
+    args = (command[0], command, os.environ)
+    defaults = (signal.SIGPIPE, signal.SIGXFSZ)
+    if leader:
+        pid = os.posix_spawnp(*args, setpgroup=0, setsigdef=defaults)
+    elif resume is None:
+        pid = os.posix_spawnp(*args, setsigdef=defaults)
+    else:
+        from errno import EBADF
+
+        # Require a live permit at spawn, not just at the preceding Python check.
+        # The command inherits neither the permit nor the locked slot.
+        permit = os.dup(lock)
+        resume.permits.append(permit)
+        try:
+            pid = None
+            if not resume.stale:
+                actions = [
+                    (os.POSIX_SPAWN_DUP2, permit, lock),
+                    (os.POSIX_SPAWN_CLOSE, lock),
+                ]
+                try:
+                    pid = os.posix_spawnp(
+                        *args, setsigdef=defaults, file_actions=actions
+                    )
+                except OSError as error:
+                    if not resume.stale or error.errno != EBADF:
+                        raise
+        finally:
+            resume.close()
+        if pid is None:
+            # There is no command to forward to. Restore waiting cancellation.
+            for sig in CANCEL:
+                if sig not in ignored:
+                    _ = signal.signal(sig, signal.SIG_DFL)
+            if pending is not None:
+                os.kill(os.getpid(), pending)
+            return None
     child = pid
     # A SIGKILL can end this wrapper and free the lock while the command runs.
     # This record makes the next holder wait for the command. A SIGKILL between
     # the spawn and this write still frees the slot early.
     _ = os.pwrite(
-        lock, f"{pid} {pid if leader else os.getpgrp()} {os.getsid(0)}\n".encode(), 0
+        lock,
+        f"{pid} {pid if leader else os.getpgrp()} {os.getsid(0)}\n".encode(),
+        0,
     )
+
     try:
         if tty is not None:
             give_terminal(tty, pid)
             # An immediate read before the handoff can stop the group with SIGTTIN.
             send(pid, signal.SIGCONT)
+        if leader and signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN:
+            _ = signal.signal(signal.SIGTSTP, signal.SIG_DFL)
+            if stop.pending:
+                send(pid, signal.SIGTSTP)
         if pending is not None:
             send(pid, pending)
         while True:
@@ -176,37 +211,33 @@ def main() -> int:
     ):
         sys.exit(f"qrun: unsafe lock directory: {directory}")
 
-    lock = directory / "qrun.lock"
-    flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
-    fd = os.open(lock, flags, 0o600)
-    try:
-        info = os.fstat(fd)
-        # qrun writes to this file, so a hard link to another file is unsafe.
-        if (
-            not stat.S_ISREG(info.st_mode)
-            or info.st_uid != os.getuid()
-            or info.st_nlink != 1
-        ):
-            sys.exit(f"qrun: unsafe lock file: {lock}")
-
-        # Only this process holds the lock. Python opens fd close-on-exec, so
-        # commands cannot release it early or pass it to persistent descendants.
-        # A shell makes a background command ignore SIGINT and SIGQUIT, and
-        # nohup makes it ignore SIGHUP. Keep that for the command.
-        ignored = {sig for sig in CANCEL if signal.getsignal(sig) == signal.SIG_IGN}
-        if signal.SIGINT not in ignored:
-            _ = signal.signal(signal.SIGINT, signal.SIG_DFL)
+    # Keep dispositions inherited from a background shell or nohup.
+    ignored = {sig for sig in CANCEL if signal.getsignal(sig) == signal.SIG_IGN}
+    if signal.SIGINT not in ignored:
+        _ = signal.signal(signal.SIGINT, signal.SIG_DFL)
+    leader = os.getpgrp() == os.getpid()
+    stop_enabled = signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN
+    resume = ScriptResume() if stop_enabled and not leader else None
+    stop = AdmissionStop(native=resume is not None)
+    if resume is not None:
+        _ = signal.signal(signal.SIGCONT, resume.request)
+    elif stop_enabled:
+        _ = signal.signal(signal.SIGTSTP, stop.request)
+    os.environ["QRUN_ACTIVE"] = str(os.getpid())
+    while True:
+        if resume is not None:
+            resume.stale = False
+        slot = reserve(directory, stop)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print(WAITING, file=sys.stderr, flush=True)
-            fcntl.flock(fd, fcntl.LOCK_EX)
-        wait_for_orphan(fd)
-        os.ftruncate(fd, 0)
-        os.environ["QRUN_ACTIVE"] = str(os.getpid())
-        return run(sys.argv[1:], fd, ignored)
-    finally:
-        os.close(fd)
+            if resume is not None and resume.stale:
+                continue
+            if not stop.pending:
+                status = run(sys.argv[1:], slot, ignored, stop, leader, resume)
+                if status is not None:
+                    return status
+        finally:
+            os.close(slot)
+        _ = stop.pause_if_pending()
 
 
 if __name__ == "__main__":

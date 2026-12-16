@@ -9,6 +9,8 @@ on:
       - bin/qrun
       - chezmoi/dot_config/mise/config.toml
       - scripts/qrun.py
+      - scripts/qrun_capacity.py
+      - scripts/qrun_slots.py
       - tests/lib/test_qrun.py
       - tests/qrun.bats
       - zshenv
@@ -33,4 +35,6 @@ jobs:
           just-version: "1.59.0"
       - name: Exercise qrun and qjust in noninteractive zsh
         run: |
-          JUST_BIN=$(command -v just) /usr/bin/python3 tests/lib/test_qrun.py -v
+          JUST_BIN=$(command -v just) /usr/bin/python3 tests/lib/test_qrun.py -v QueueTest
+      - name: Check the native macOS memory probe
+        run: /usr/bin/python3 tests/lib/test_qrun.py -v NativeMacTest.test_native_mac_memory

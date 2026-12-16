@@ -180,3 +180,19 @@
 2026-12-16 · c68797d98c67f9ff · merged · architecture/cross-harness-guards.md · Explain why Tilth checks only proven paths, limits saved-result reads and rejects ambiguous dotenv globs.
 
 2026-12-16 · 9ba3aa3999b7ea52 · merged · operations/session-analytics-gotchas.md · Distinguish the historical absolute-path sample from current relative assignments with a known working directory.
+
+2026-12-16 · d191f536a595d030 · merged · architecture/global-agents-doc.md · Base qrun and qjust concurrency on CPU allocation and memory headroom. Count surviving jobs and stagger starts so simultaneous callers cannot all spend the same capacity.
+
+2026-12-16 · e06980f4c0b48436 · merged · architecture/global-agents-doc.md · Release qrun locks before a terminal stop. Explain long waits, keep numbered slots private and honor known pressure even when other readings fail.
+
+2026-12-16 · ab916603db442397 · new-page · architecture/qrun.md · Explain why only overlapping jobs wait between starts and how admission protects shared slots.
+
+2026-12-16 · ab916603db442397 · merged · architecture/global-agents-doc.md · Keep the queue rule here and link to the foreground queue for the resource and lock details.
+
+2026-12-16 · f24faf6df919a0f3 · merged · architecture/qrun.md · Explain why a command that starts after Ctrl-Z needs a stop before its wrapper stops.
+
+2026-12-16 · 200026c32094345c · merged · architecture/qrun.md · Supersede the manual stop above. After admission the terminal stops the script directly. A stopped wrapper uses one slot and leaves spare capacity available.
+
+2026-12-16 · 472d4e31ace14192 · merged · architecture/qrun.md · Recheck capacity and the start gap on fg before native launch. Do not mistake a delayed start for a stopped script.
+
+2026-12-16 · 472d4e31ace14192 · merged · architecture/global-agents-doc.md · Point the queue rule to the updated admission loop.

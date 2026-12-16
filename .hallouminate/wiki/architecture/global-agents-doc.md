@@ -122,19 +122,15 @@ The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stac
 
 [^eatmydata]: `agents/AGENTS.md` (While editing); `agents/instruction-budgets.toml`.
 
-## Queue large commands with qrun and top-level Just calls with qjust (2026-12-14)
+## Queue large commands with qrun and top-level Just calls with qjust (2026-12-16)
 
-Agents use `qrun` for large commands in every repository. For example, `qrun cargo build` and `qjust check` share one foreground slot. `qjust` is shorthand for `qrun just`. Use `VAR=value eatmydata qjust check` for a throwaway gate when available, but omit `eatmydata` for retained writes. Agents run servers and watchers without the queue, because a command that never exits holds the only slot.[^qrun]
+Agents use `qrun` for large commands and `qjust` for top-level Just calls in every repository. For example, `qrun cargo build` and `qjust check` can run together. Use `VAR=value eatmydata qjust check` for a throwaway gate when available. Omit `eatmydata` for retained writes. Keep servers and watchers outside the queue. Use plain `just` inside recipes. These are agent instructions, not a shell guard.[^qrun]
 
-Noninteractive zsh gets both commands from the dotfiles `bin/` directory. They use the Python 3 standard library on Linux and macOS. The lock lives at `~/.cache/codex-tmp/qrun.lock` because agent sandboxes share this writable directory even with different `TMPDIR` values. Never remove the lock file to free the slot or fall back to unqueued work. A waiting caller prints `qrun: waiting for the shared command slot`.[^qrun]
+A `qrun: waiting:` message means the command has not started. The wrapper retries automatically. Never remove locks or retry unwrapped. See the [qrun foreground queue](./qrun.md) for limits, overlapping starts and slot ownership.[^qrun]
 
-Only the wrapper holds the lock. This prevents commands that close extra file descriptors from releasing it early and persistent children from keeping it after the command exits. Recipes still use `just` directly and can run in parallel. Nested wrappers fail instead of waiting for themselves. `QRUN_ACTIVE` holds the wrapper PID, so a persistent process, such as a tmux server, can queue again after its qrun exits. The queue does not promise FIFO order.[^qrun]
+[^qrun]: `agents/AGENTS.md:63-65`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py:244`.
 
-A wrapper that leads its job gives the command its own process group and terminal. A SIGKILL to the caller's group, such as a harness timeout, then ends only the wrapper and frees the lock while the command keeps running. The wrapper therefore writes the command's PID, process group, and session into the lock file, and the next holder waits until that command exits. The orphaned command still runs to completion. The wrapper also passes Ctrl-Z on to its shell, so `fg` resumes the command. Inside another job, such as a script loop, the command stays in the caller's group, so Ctrl-C also stops the caller. The wrapper still forwards a SIGINT or SIGQUIT sent only to its PID when no terminal has the group in the foreground. The command keeps each signal that its caller ignores, so `qrun cmd &` in a script and `nohup qrun cmd` act as they do without qrun.[^qrun]
-
-[^qrun]: `agents/AGENTS.md:63-65`, `zshenv:72-84`, `chezmoi/dot_config/mise/config.toml:81`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun.py:36-209`, `tests/lib/test_qrun.py`, `tests/qrun.bats`.
-
-*Source: qrun implementation and cross-repo tests · Updated: 2026-12-14*
+*Source: agent rules and queue implementation · Updated: 2026-12-16 · Supersedes: single-slot rule of 2026-12-14*
 
 ## Output rules for succinct and clear text (2026-12-06)
 
