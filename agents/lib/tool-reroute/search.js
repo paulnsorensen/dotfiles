@@ -16,9 +16,17 @@
 // existing regular file of at most 16 KiB and the command writes no file. A directory, a missing file, a
 // recursive search with no file operand, an xargs feed, or a shell expansion
 // keeps the deny.
+// Both exemptions see through a variable that the same command assigns at top
+// level to a literal path, to $TMPDIR plus a literal suffix, or to
+// `$(mktemp [-d] [-q] [-t prefix])` (shell.js trackVars): `S=<scratch>; grep -c
+// FAIL $S/log` runs. The substituted path faces the same checks as a literal
+// one. The user's private $TMPDIR directory counts as scratch (exempt.js).
+// A search also runs when every target sits under Claude's persisted tool
+// output, ~/.claude/projects/.../tool-results/. A `cd` to an existing
+// directory sets the cwd for the segments it guards (shell.js commandsWithCwd).
 
 const { commandsWithCwd, commandWord, splitArgs, realFiles, pipedIn, inputFiles } = require('./shell');
-const { allScratch, allSmallFiles, segWritesFile } = require('./exempt');
+const { allScratch, allSmallFiles, segWritesFile, substVars, allToolResults } = require('./exempt');
 
 // Per-binary option grammar: which flags take a value, which flags make the
 // search recursive, which supply the pattern (so every operand is a path), and
@@ -95,8 +103,10 @@ function detect(toolName, input, cwd) {
     const spec = word && Object.hasOwn(BINS, word) && BINS[word];
     if (!spec) continue;
     const hit = searchTargets(seg, spec, args, xargs);
-    if (hit && (allScratch(hit.targets, seg.cwd)
-        || (!segWritesFile(seg, seg.cwd) && allSmallFiles(hit.targets, seg.cwd)))) continue;
+    const targets = hit && hit.targets.map((t) => substVars(t, seg.vars));
+    if (hit && (allScratch(targets, seg.cwd)
+        || (!segWritesFile(seg, seg.cwd)
+            && (allSmallFiles(targets, seg.cwd) || allToolResults(targets, seg.cwd))))) continue;
     if (hit) return { reason: reason(`\`${word}\``, hit.pattern, hit.targets), pattern: hit.pattern, module: 'search' };
   }
   return null;

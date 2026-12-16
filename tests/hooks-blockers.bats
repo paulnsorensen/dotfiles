@@ -187,6 +187,24 @@ setup_worktree() {
     [[ "$output" == "allowed" ]]
 }
 
+# TMPDIR points away from TEST_HOME, so only the worktree root can allow these.
+@test "worktree-guard: symlinked cwd allows the worktree, symlinks out of it are blocked" {
+    setup_worktree
+    ln -s "$TEST_HOME/wt" "$TEST_HOME/wtlink"
+    ln -s /usr "$TEST_HOME/wt/out"
+    ln -s /wt-guard-outside/none.txt "$TEST_HOME/wt/dangle.txt"
+    TMPDIR=/wt-guard-no-tmp run_hook_event "$HOOKS_DIR/worktree-guard.js" Write '{"file_path":"inside.txt","new_string":"ok"}' "$TEST_HOME/wtlink"
+    if [[ "$output" == *"couldn't create cache file"* ]]; then
+        skip "git xcrun permissions (sandbox issue)"
+    fi
+    [ "$status" -eq 0 ]
+    [[ "$output" == "allowed" ]]
+    TMPDIR=/wt-guard-no-tmp run_hook_event "$HOOKS_DIR/worktree-guard.js" Write '{"file_path":"out/x.txt","new_string":"x"}' "$TEST_HOME/wt"
+    [[ "$output" == blocked:* ]]
+    TMPDIR=/wt-guard-no-tmp run_hook_event "$HOOKS_DIR/worktree-guard.js" Write '{"file_path":"dangle.txt","new_string":"x"}' "$TEST_HOME/wt"
+    [[ "$output" == blocked:* ]]
+}
+
 @test "worktree-guard: write to sibling/main path outside worktree is blocked" {
     mkdir -p "$TEST_HOME/main"
     (
@@ -209,6 +227,27 @@ setup_worktree() {
     [[ "$output" == blocked:* ]]
 }
 
+@test "worktree-guard: Claude side-session notes are writable, other app files are not" {
+    mkdir -p "$TEST_HOME/main"
+    (
+        cd "$TEST_HOME/main"
+        GIT_TEMPLATE_DIR="" git init -q 2>/dev/null
+        git config user.email "t@e"
+        git config user.name "t"
+        echo "x" > f.txt && git add f.txt && git commit -qm "x" 2>/dev/null
+    ) 2>/dev/null
+    cd "$TEST_HOME/main"
+    git worktree add ../wt -b wtbranch 2>/dev/null || skip "git worktree unavailable"
+    local app="$HOME/Library/Application Support/Claude"
+    run_hook_event "$HOOKS_DIR/worktree-guard.js" Write "{\"file_path\":\"$app/side-session-notes/local_1/plan.md\",\"new_string\":\"x\"}" "$TEST_HOME/wt"
+    [ "$status" -eq 0 ]
+    if [[ "$output" == *"couldn't create cache file"* ]]; then
+        skip "git xcrun permissions (sandbox issue)"
+    fi
+    [[ "$output" == "allowed" ]]
+    run_hook_event "$HOOKS_DIR/worktree-guard.js" Write "{\"file_path\":\"$app/settings.json\",\"new_string\":\"x\"}" "$TEST_HOME/wt"
+    [[ "$output" == blocked:* ]]
+}
 @test "worktree-guard: write to .cheese path outside worktree is allowed" {
     mkdir -p "$TEST_HOME/main"
     (

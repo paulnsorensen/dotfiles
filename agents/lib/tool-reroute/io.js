@@ -24,11 +24,22 @@
 // at most 16 KiB and the segment writes no file (no file redirect, no sed
 // `w`/`W`/`e` command, no `-i`). A directory, a missing file, an xargs feed,
 // or a shell expansion keeps the deny.
+// Both exemptions see through a variable that the same command assigns at top
+// level to a literal path, to $TMPDIR plus a literal suffix, or to
+// `$(mktemp [-d] [-q] [-t prefix])` (shell.js trackVars): `S=<scratch>; awk
+// '{print $1}' $S/out` runs. The substituted path then faces the same checks as
+// a literal one. A reassigned, looped, grouped, or piped variable keeps the deny.
+// The user's private $TMPDIR directory counts as scratch (exempt.js).
+// A plain read also runs when every target sits under Claude's persisted tool
+// output, ~/.claude/projects/.../tool-results/ (no write, no `-i`).
+// A `cd` to an existing directory sets the cwd for the segments it guards
+// (shell.js commandsWithCwd). A `cd $VAR` resolves through the tracked
+// variables like a literal target.
 
 const os = require('os');
 const path = require('path');
 const { commandsWithCwd, commandWord, splitArgs, realFiles, pipedIn, inputFiles } = require('./shell');
-const { allScratch, allSmallFiles, isFileWrite, segWritesFile } = require('./exempt');
+const { allScratch, allSmallFiles, isFileWrite, segWritesFile, substVars, allToolResults } = require('./exempt');
 
 const WRITE_BINS = new Set(['echo', 'printf', 'cat']);
 
@@ -107,7 +118,7 @@ function teeTarget(segs, k, cwd) {
   const fromHeredoc = seg.inputRedirects.some((r) => r !== '<');
   const fromWriter = pipedIn(seg) && k > 0 && WRITE_BINS.has(commandWord(segs[k - 1].argv).word);
   if (!fromHeredoc && !fromWriter) return null;
-  return splitArgs(args).operands.find((f) => f !== '-' && isFileWrite(f, cwd)) || null;
+  return splitArgs(args).operands.find((f) => f !== '-' && isFileWrite(substVars(f, seg.vars), cwd)) || null;
 }
 
 // `awk -i inplace` loads gawk's in-place library; `-i` takes the library name.
@@ -211,7 +222,7 @@ function detect(toolName, input, cwd, harness) {
     if (!word || !WRITE_BINS.has(word)) continue;
     for (let j = 0; j < seg.redirectFds.length; j++) {
       const fd = seg.redirectFds[j];
-      if ((fd === null || fd === '1') && isFileWrite(seg.redirectTargets[j], seg.cwd)) {
+      if ((fd === null || fd === '1') && isFileWrite(substVars(seg.redirectTargets[j], seg.vars), seg.cwd)) {
         return { reason: writeReason(seg.redirectTargets[j], seg.cwd, harness), module: 'io' };
       }
     }
@@ -228,10 +239,11 @@ function detect(toolName, input, cwd, harness) {
     if (!spec) continue;
     const hit = readTargets(seg, spec, args, xargs);
     if (!hit) continue;
-    if (allScratch(hit.files, seg.cwd)) continue;
+    const files = hit.files.map((f) => substVars(f, seg.vars));
+    if (allScratch(files, seg.cwd)) continue;
     // The small-file exemption covers a plain read only.
     if (!hit.inPlace && !segWritesFile(seg, seg.cwd) && !scriptUnsafe(word, args)
-        && allSmallFiles(hit.files, seg.cwd)) continue;
+        && (allSmallFiles(files, seg.cwd) || allToolResults(files, seg.cwd))) continue;
     const hintCwd = seg.cwd;
     const reason = hit.inPlace ? editReason(word, hit.files, hintCwd) : readReason(word, hit.files, hintCwd);
     return { reason, module: 'io' };

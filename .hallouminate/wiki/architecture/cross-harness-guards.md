@@ -47,7 +47,7 @@ Claude receives `additionalContext`. Codex receives a one-shot block continuatio
 
 It denies each call below and names the Tilth MCP call to make instead:
 
-- The built-in `Read` on a text file. Images, PDFs, and notebooks pass, because `Read` is Claude's only viewer for them.
+- The built-in `Read` on a text file. Images, PDFs, and notebooks pass, because `Read` is Claude's only viewer for them. Claude Code's saved tool output (`~/.claude/projects/<project>/[<session>/]tool-results/`, judged on the real path) and skill or plugin files (a literal path under `~/.claude/skills/` or `~/.claude/plugins/`) also pass for `Read` only, because Claude Code and skills tell the model to `Read` them.
 - `Write`, `Edit`, `MultiEdit`, and the Codex `apply_patch` tool. Claude plan files (`~/.claude/plans/`) and auto-memory (`~/.claude/projects/*/memory/`) pass for `Read`, `Write`, and `Edit`.
 - On Codex only, `tilth_write` targets outside the checkout. See Codex specifics.
 - The `Grep` and `Glob` tools.
@@ -55,10 +55,15 @@ It denies each call below and names the Tilth MCP call to make instead:
 - Shell reads: `cat`, `head`, `tail`, `sed`, `awk`, `nl`, `less`, `bat`, and `tac` with a file operand. `sed -i` names `tilth_write`.
 - Shell write-redirects by `echo`, `printf`, or `cat` to any file, in the tree or outside it. Only stream devices, `/proc`, and `/sys` pass.
 
-Shell routing applies outside the checkout too. Two bounded exemptions reduce friction without making an unresolved path look safe.[^reroute-exemptions]
+Shell routing applies outside the checkout too. Bounded exemptions reduce friction without making an unresolved path look safe.[^reroute-exemptions]
 
-- Claude scratch paths under `/tmp`, `/private/tmp`, or `$TMPDIR`, each followed by `claude-<uid>/`, pass after destination checks.
+- Scratch paths pass after destination checks. Scratch is `<root>/claude-<uid>/` for `/tmp`, `/private/tmp`, and `$TMPDIR`. It is also the real `$TMPDIR` itself when that directory is not `/tmp` or `/private/tmp`, is owned by the current user, and has no group or other permission bits (the per-user macOS temp dir).
 - Plain shell reads and searches pass when every target is a literal regular file of at most 16 KiB.
+- Shell reads and searches pass when every target is a Claude Code tool-results file (real path, no hard link). Writes and `sed -i` there stay denied.
+
+**Same-command variables (2026-12-15).** A target such as `$S/out.txt` is judged as the literal path when the same command assigned `S` earlier. The assignment must be an assignment-only segment (optionally `export`) at top level, after no separator, `;`, a newline, or `&&`. Its value must be a literal path, `$TMPDIR` plus a literal suffix, an earlier tracked variable plus a suffix, or `$(mktemp)` with only `-d`, `-q`, or `-t <prefix>`. The substituted path must still pass the literal check (no expansion, no `..`, no whitespace). A name assigned twice (`+=` counts), rebound by `read`, `for`, `local`, `unset`, and similar words (also after `while`, `if`, `until`, or `!`), or used before its assignment keeps the deny. An assignment after `&&` may not run, so it holds only until the next separator that is not `&&`: `false && S=<scratch>; cat $S/a` denies. `eval`, `source`, groups, subshells, functions, and an assigning `$(...)` body disable variables for the whole command. In 30 days of Claude sessions, 132 reader and search denials named a variable that the same command had set to a scratch path; the literal path already passed.
+
+**A `cd` into an existing directory sets the cwd (2026-12-15).** After `cd X` followed by `&&`, `;`, or a newline, later segments run in X when X is a literal absolute or `./` path, or a tracked variable, and resolves to an existing directory at hook time. `cd X || ...`, a missing directory, and every case that was unknown before stay unknown. A `cd` after `&&` may not run, so its cwd holds only until the next separator that is not `&&`. A wrong guess only lets one shell read run in the wrong directory: tool-reroute routes tool choice, and `sensitive-file-guard` protects secrets separately.[^reroute-path-context]
 
 Scratch checks preserve raw `..` components, resolve symlinks through existing ancestors, reject dangling links, and reject multiply linked files.
 New subdirectories can qualify when their existing ancestors resolve inside scratch.
@@ -134,7 +139,7 @@ Agents that only read files grant `mcp__tilth__tilth_read` instead of `Read`. `r
 
 Beyond the cross-harness git-guard, Claude wires a `PreToolUse` guard (in `claude/hooks/`):
 
-- **`worktree-guard.js`** (Edit/Write/MultiEdit/`tilth_write`) — opt-out: it enforces inside a git worktree by default. `CLAUDE_WORKTREE_GUARD=0` disables; `CLAUDE_WORKTREE_GUARD_ALLOW=/abs,/abs2` extends the allowlist (worktree root, `$TMPDIR`, `/tmp`, `~/.claude/`, and any `.cheese/` dir are always allowed).
+- **`worktree-guard.js`** (Edit/Write/MultiEdit/`tilth_write`) — opt-out: it enforces inside a git worktree by default. `CLAUDE_WORKTREE_GUARD=0` disables; `CLAUDE_WORKTREE_GUARD_ALLOW=/abs,/abs2` extends the allowlist (worktree root, `$TMPDIR`, `/tmp`, `~/.claude/`, any `.cheese/` dir, and the Claude app's `~/Library/Application Support/Claude/side-session-notes/` are always allowed). The guard compares real paths on both sides: git reports the worktree root as a real path (`/private/var/...`), and a symlinked event cwd (`/var/...`) used to block writes inside the worktree itself. A dangling symlink resolves to its target, because a write through it creates the target. Before 2026-12-15, 16 of 16 Claude side sessions in 30 days hit the guard once on their notes file.
 
 ### Sibling worktrees through the request `cwd` (issue #1396)
 
@@ -160,6 +165,8 @@ Decisions:
 - **Fail closed when the scan cannot follow the shell.** An unquoted `#`, `$'...'` or `$"..."` quoting, or an open quote gives no exemption. So does a jq command with `$(` or a backtick, or with `-f`/`--from-file`. A re-review showed that a comment or ANSI-C quote could hide `cat .key` inside the jq segment.
 - **File operands stay targets.** Redirect targets, `--rawfile`/`--slurpfile` files, gh `--input`, and `@file` values are never exempt. A quoted jq binding can contain spaces, so counting whitespace-separated words can select the wrong file. Quote-aware binding analysis only adds file operands. It never selects the command or decides whether jq reads its program from a file.[^jq-paths]
 - **Accepted residual:** a positional jq file operand that looks like a jq path (`jq . .key`) is allowed.
+- **A variable file operand does not hide the query (2026-12-15).** After the query, a word that is one quoted variable plus a literal `/` suffix (`"$D"/out.json`, `"$D/out.json"`) is an input file. A bare `"$F"` stays uncertain, because it can expand to `-f`: jq then reads the query as a program file and prints its lines in compile errors. An unquoted `$D/x` stays uncertain, because it can split into options. It stays a target, so `jq -R . "$HOME/.env"` is still denied, but it no longer makes the query role uncertain. A replay of the 60 sensitive-file denials from 30 days of Claude sessions still blocked 30 before this rule and the template rule below, and 23 after; most of the 23 are real `.env` reads.
+- **Template env files (2026-12-15).** A safe keyword (`example`, `sample`, `template`, `dist`, `defaults`) counts when it is one whole dot-separated part of the name, so `.env.template.development` passes. `.env.template-prod` and `.env.notsample` stay denied. A name whose last part is `local` (`.env.example.local`) is denied, because by dotenv convention a `.local` file holds real values.
 
 Gotcha: a non-jq command must give the same tokens as before. The scan splits only at characters that the tokenizer also splits on. The bats `guard` helper sends the event through an env var, and `guard_cmd` builds a Bash event from a `$'...'` string, so tests can hold single quotes.
 

@@ -26,10 +26,11 @@ const SEARCH_TOOL = 'mcp__tilth__tilth_search';
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'mcp__tilth__tilth_write']);
 
 // Non-secret .env companions — checked-in templates, never hold real values.
-// Anchored to the trailing segment so a real secret file whose name merely
-// contains a safe keyword (`.env.notsample`, `.env.template-prod`) is still
-// guarded.
-const SAFE_ENV = /\.(example|sample|template|dist|defaults)$/i;
+// A safe keyword must be one whole dot-separated part of the name
+// (`.env.example`, `.env.template.development`), so a real secret file whose
+// name merely contains a safe keyword (`.env.notsample`, `.env.template-prod`)
+// is still guarded.
+const SAFE_ENV_PARTS = new Set(['example', 'sample', 'template', 'dist', 'defaults']);
 
 // Credential stores keyed by exact basename.
 const SENSITIVE_BASENAMES = new Set([
@@ -62,7 +63,10 @@ function allowList() {
 function isEnvFile(base) {
   if (base === '.env') return true;
   if (!base.startsWith('.env.')) return false;
-  return !SAFE_ENV.test(base);
+  const parts = base.slice('.env.'.length).toLowerCase().split('.');
+  // By dotenv convention a `.local` file holds real values (`.env.example.local`).
+  if (parts.at(-1) === 'local') return true;
+  return !parts.some((part) => SAFE_ENV_PARTS.has(part));
 }
 
 // True when the basename names secret-bearing material.
@@ -290,6 +294,15 @@ const JQ_FLAGS = new Set([
   '--unbuffered', '--tab', '--args', '--jsonargs', '--raw-output0',
 ]);
 
+// A file operand spelled as one quoted variable plus a literal `/` suffix
+// (`"$D"/out.json`, `"$D/out.json"`, `"${OUT}/x.json"`). After the query it
+// names input files; it stays a target, but it does not make the query role
+// uncertain. A bare `"$F"` can expand to `-f` and turn the query into a
+// program file, and an unquoted `$D/x` can split into options, so both stay
+// uncertain. A quoted value that starts with `-` and holds `/` is not a valid
+// jq option, so jq stops before it reads any file.
+const VARIABLE_OPERAND = /^(?:"\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*)"\/[^$`*?{}[\]'"\\\s]*|"\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*)\/[^$`*?{}[\]'"\\\s]*")$/;
+
 // Decide every argument role before exempting field fragments in the program.
 function jqTargets(segment, words, commandIndex, redirectFiles) {
   const files = [];
@@ -300,7 +313,7 @@ function jqTargets(segment, words, commandIndex, redirectFiles) {
   for (let i = commandIndex + 1; i < words.length; i++) {
     const word = words[i];
     const value = word.value;
-    if (!word.literal) uncertain = true;
+    if (!word.literal && !(query >= 0 && VARIABLE_OPERAND.test(word.raw))) uncertain = true;
     if (!afterOptions && value === '--') {
       if (query < 0) uncertain = true;
       afterOptions = true;

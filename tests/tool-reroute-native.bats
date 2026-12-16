@@ -229,3 +229,54 @@ load tool-reroute-fixture
         [[ "$(decision)" == "deny" ]] || { echo "expected deny: $tool" >&2; return 1; }
     done
 }
+
+# ── Read of Claude's persisted tool output and of skill/plugin files ──────
+
+@test "native: Read passes for persisted tool results and skill or plugin reference files" {
+    local p
+    for p in "$HOME/.claude/projects/-Users-me-repo/sess-1/tool-results/toolu_1.txt" \
+        "$HOME/.claude/projects/-Users-me-repo/tool-results/toolu_1.txt" \
+        "$HOME/.claude/skills/cook/SKILL.md" "$HOME/.claude/skills/cook/references/a.md" \
+        "$HOME/.claude/plugins/cache/x/y/README.md"; do
+        mkdir -p "${p%/*}"; printf 'x\n' > "$p"
+        hook claude Read "$(jq -nc --arg f "$p" '{file_path:$f}')"
+        [[ -z "$output" ]] || { echo "expected pass: $p" >&2; return 1; }
+    done
+}
+
+# shellcheck disable=SC2016,SC2088  # literal unexpanded paths are the case under test
+@test "native: Read still denies settings, repo files, and lookalikes of the new paths" {
+    mkdir -p "$HOME/.claude/projects/p/s" "$HOME/.claude/skills" "$HOME/.claude/plugins" "$HOME/.claude/skills-evil"
+    printf '{}\n' > "$HOME/.claude/settings.json"
+    printf 'x\n' > "$REPO/src.ts"
+    printf 'x\n' > "$HOME/.claude/projects/p/s/transcript.jsonl"
+    printf 'x\n' > "$HOME/.claude/skills-evil/a.md"
+    local p
+    for p in "$HOME/.claude/settings.json" "$REPO/src.ts" "$HOME/.claude/projects/p/s/transcript.jsonl" \
+        "$HOME/.claude/projects/p/tool-results" "$HOME/.claude/skills-evil/a.md" \
+        "$HOME/.claude/skills/../settings.json" "$HOME/.claude/plugins/../settings.json" \
+        "$HOME/.claude/projects/p/s/tool-results/../transcript.jsonl" \
+        '$HOME/.claude/skills/a.md' '~/.claude/skills/a.md' '.claude/skills/a.md'; do
+        hook claude Read "$(jq -nc --arg f "$p" '{file_path:$f}')"
+        [[ "$(decision)" == "deny" ]] || { echo "expected deny: $p" >&2; return 1; }
+    done
+}
+
+@test "native: a tool-results symlink that points outside ~/.claude denies Read" {
+    mkdir -p "$HOME/.claude/projects/p/s/tool-results"
+    printf 'x\n' > "$REPO/secret.txt"
+    ln -s "$REPO/secret.txt" "$HOME/.claude/projects/p/s/tool-results/link.txt"
+    hook claude Read "$(jq -nc --arg f "$HOME/.claude/projects/p/s/tool-results/link.txt" '{file_path:$f}')"
+    [[ "$(decision)" == "deny" ]]
+}
+
+@test "native: Write, Edit, and MultiEdit stay denied under skills, plugins, and tool-results" {
+    local tool p
+    for tool in Write Edit MultiEdit; do
+        for p in "$HOME/.claude/skills/cook/SKILL.md" "$HOME/.claude/plugins/x/README.md" \
+            "$HOME/.claude/projects/p/s/tool-results/t.txt"; do
+            hook claude "$tool" "$(jq -nc --arg f "$p" '{file_path:$f}')"
+            [[ "$(decision)" == "deny" ]] || { echo "expected deny: $tool $p" >&2; return 1; }
+        done
+    done
+}
