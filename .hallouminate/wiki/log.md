@@ -184,3 +184,7 @@
 2026-12-16 · d191f536a595d030 · merged · architecture/global-agents-doc.md · Base qrun and qjust concurrency on CPU allocation and memory headroom. Count surviving jobs and stagger starts so simultaneous callers cannot all spend the same capacity.
 
 2026-12-16 · e06980f4c0b48436 · merged · architecture/global-agents-doc.md · Release qrun locks before a terminal stop. Explain long waits, keep numbered slots private and honor known pressure even when other readings fail.
+
+2026-12-16 · ab916603db442397 · new-page · architecture/qrun.md · Explain why only overlapping jobs wait between starts and how admission protects shared slots.
+
+2026-12-16 · ab916603db442397 · merged · architecture/global-agents-doc.md · Keep the queue rule here and link to the foreground queue for the resource and lock details.

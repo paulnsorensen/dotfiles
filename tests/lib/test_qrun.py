@@ -27,7 +27,7 @@ MAC_NORMAL = "1\n17179869184\n"
 # Feed only kernel inputs to the real wrapper. CI load must not decide whether
 # the process and terminal tests can run. There is no production test switch.
 KERNEL = """#!/usr/bin/python3 -BIS
-import os, runpy, subprocess, sys
+import os, runpy, subprocess, sys, time
 from pathlib import Path
 if len(sys.argv) < 3 or not sys.argv[2].endswith("/scripts/qrun.py"):
     os.execv("/usr/bin/python3", sys.argv)
@@ -45,6 +45,16 @@ Path.read_text = read_metric
 os.cpu_count = lambda: 8
 os.sched_getaffinity = lambda pid: set(range(int(read(home / "affinity"))))
 os.getloadavg = lambda: (float(read(home / "load")), 0, 0)
+launches = home / "launches"
+if launches.is_dir():
+    spawn = os.posix_spawnp
+    def trace_spawn(*args, **kwargs):
+        pid = spawn(*args, **kwargs)
+        # The OS clock is shared across processes on Linux and macOS.
+        stamp = time.clock_gettime(time.CLOCK_MONOTONIC)
+        (launches / str(os.getpid())).write_text(str(stamp))
+        return pid
+    os.posix_spawnp = trace_spawn
 if (home / "mac").exists():
     sys.platform = "darwin"
     def sysctl(command, **kwargs):
@@ -294,15 +304,32 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
         self.assertEqual(job.returncode, 0)
 
-    def test_legacy_numbered_slot_still_counts(self) -> None:
-        legacy = self.home / CACHE
-        legacy.mkdir(parents=True, mode=0o700)
-        with (legacy / "qrun.2.lock").open("x+") as slot:
+    @staticmethod
+    @contextmanager
+    def legacy_slot(directory: Path) -> Generator[None, None, None]:
+        with (directory / "qrun.2.lock").open("x+") as slot:
             os.fchmod(slot.fileno(), 0o600)
             _ = slot.write("0\n")
             slot.flush()
             os.utime(slot.fileno(), (0, 0))
             fcntl.flock(slot, fcntl.LOCK_EX)
+            yield
+
+    def lock_admission_gate(self, gate: IO[str]) -> None:
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            else:
+                return
+
+    def test_legacy_numbered_slot_still_counts(self) -> None:
+        legacy = self.home / CACHE
+        legacy.mkdir(parents=True, mode=0o700)
+        with self.legacy_slot(legacy):
             job = self.start("enter", repo="second")
             self.assertEqual(self.first_line(job.stderr), WAITING)
             self.assertFalse((self.home / "order").exists())
@@ -321,22 +348,9 @@ class QueueTest(unittest.TestCase):
                 self.first_line(job.stderr), "qrun: waiting: memory pressure in host\n"
             )
             with (legacy / "qrun.admit.lock").open("r+") as gate:
-                deadline = time.monotonic() + 5
-                while True:
-                    try:
-                        fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    except BlockingIOError:
-                        self.assertLess(time.monotonic(), deadline)
-                        time.sleep(0.01)
-                    else:
-                        break
+                self.lock_admission_gate(gate)
                 directory = legacy.stat()
-                with (legacy / "qrun.2.lock").open("x+") as slot:
-                    os.fchmod(slot.fileno(), 0o600)
-                    _ = slot.write("0\n")
-                    slot.flush()
-                    os.utime(slot.fileno(), (0, 0))
-                    fcntl.flock(slot, fcntl.LOCK_EX)
+                with self.legacy_slot(legacy):
                     # A filesystem can record both snapshots at the same time.
                     os.utime(legacy, ns=(directory.st_atime_ns, directory.st_mtime_ns))
                     _ = metric.write_text(QUIET)
@@ -355,27 +369,11 @@ class QueueTest(unittest.TestCase):
         self.assertIsNone(holder.poll())
         self.assertEqual(holder.communicate("done\n", timeout=5), ("done\n", ""))
 
-    def test_simultaneous_arrivals_at_the_cpu_quota(self) -> None:
-        # A busy host is not a stalled one. The parent quota allows three jobs.
-        _ = (self.home / "load").write_text("8")
-        _ = (self.home / GROUP / "cpu.max").write_text("350000 100000")
-        # Compare starts against the same clock, even on macOS Python before 3.10.
-        jobs = [
-            self.start(
-                "python3",
-                "-IS",
-                "-c",
-                """import time
-print(time.clock_gettime(time.CLOCK_MONOTONIC), flush=True)
-print(input())
-""",
-                command="qrun",
-                repo="second",
-            )
-            for _ in range(5)
-        ]
+    def collect_arrivals(
+        self, jobs: list[subprocess.Popen[str]]
+    ) -> tuple[list[subprocess.Popen[str]], list[subprocess.Popen[str]]]:
         waiting = {job.stdout: job for job in jobs if job.stdout is not None}
-        running: dict[subprocess.Popen[str], float] = {}
+        running: list[subprocess.Popen[str]] = []
         deadline = time.monotonic() + 5
         while len(running) < 3:
             readable = select.select(
@@ -383,29 +381,60 @@ print(input())
             )[0]
             self.assertTrue(readable)
             for stream in readable:
-                running[waiting.pop(stream)] = float(self.first_line(stream))
+                self.assertEqual(self.first_line(stream), "ready\n")
+                running.append(waiting.pop(stream))
         self.assertEqual(len(running), 3)
-        first, second, third = sorted(running.values())
-        self.assertGreaterEqual(second - first, 0.9)
-        self.assertGreaterEqual(third - second, 0.9)
-        for job in waiting.values():
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
-                reason = self.first_line(job.stderr, deadline)
-                if "3 running, limit 3 (CPU quota" in reason:
-                    break
-                self.assertTrue(
-                    "starting" in reason or "admission lock" in reason, reason
-                )
-            else:
-                self.fail("waiter did not report the quota")
-            assert job.stdout is not None
-            self.assertFalse(select.select([job.stdout], [], [], 0)[0])
-            job.terminate()
-            self.assertEqual(job.wait(timeout=5), -signal.SIGTERM)
+        return running, list(waiting.values())
+
+    def cancel_quota_waiter(self, job: subprocess.Popen[str]) -> None:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            reason = self.first_line(job.stderr, deadline)
+            if "3 running, limit 3 (CPU quota" in reason:
+                break
+            self.assertTrue("starting" in reason or "admission lock" in reason, reason)
+        else:
+            self.fail("waiter did not report the quota")
+        assert job.stdout is not None
+        self.assertFalse(select.select([job.stdout], [], [], 0)[0])
+        job.terminate()
+        self.assertEqual(job.wait(timeout=5), -signal.SIGTERM)
+
+    def test_simultaneous_arrivals_at_the_cpu_quota(self) -> None:
+        # A busy host is not a stalled one. The parent quota allows three jobs.
+        _ = (self.home / "load").write_text("8")
+        _ = (self.home / GROUP / "cpu.max").write_text("350000 100000")
+        launches = self.home / "launches"
+        launches.mkdir()
+        jobs = [
+            self.start(
+                "python3",
+                "-IS",
+                "-c",
+                'print("ready", flush=True); print(input())',
+                command="qrun",
+                repo="second",
+            )
+            for _ in range(5)
+        ]
+        running, waiting = self.collect_arrivals(jobs)
+        self.assertEqual(len(waiting), 2)
+        for job in waiting:
+            self.cancel_quota_waiter(job)
         for job in running:
             self.assertEqual(job.communicate("done\n", timeout=5)[0], "done\n")
             self.assertEqual(job.returncode, 0)
+
+        # Read after the wrappers exit, so even an instant child cannot race the trace.
+        self.assertEqual(
+            {path.name for path in launches.iterdir()},
+            {str(job.pid) for job in running},
+        )
+        first, second, third = sorted(
+            float((launches / str(job.pid)).read_text()) for job in running
+        )
+        self.assertGreaterEqual(second - first, 0.9)
+        self.assertGreaterEqual(third - second, 0.9)
 
     def test_shrinking_capacity_counts_the_higher_live_slot(self) -> None:
         _ = (self.home / "load").write_text("1")
@@ -420,6 +449,11 @@ print(input())
         self.assertEqual(second.communicate("done\n", timeout=5), ("done\n", ""))
         self.assertEqual(waiter.communicate(timeout=5), ("entered\n", ""))
         self.assertEqual(self.order(), ["released", "released", "entered"])
+
+    def clear_entry(self, job: subprocess.Popen[str] | None) -> None:
+        if job is not None:
+            self.stop(job)
+        (self.home / "order").unlink(missing_ok=True)
 
     def test_recover_capacity_without_waiting_for_the_first_job_to_exit(self):
         _ = (self.home / "load").write_text("1")
@@ -442,9 +476,7 @@ print(input())
                     self.assertEqual(other.communicate(timeout=5), ("entered\n", ""))
                     self.assertIsNone(holder.poll())
                 finally:
-                    if other is not None:
-                        self.stop(other)
-                    (self.home / "order").unlink(missing_ok=True)
+                    self.clear_entry(other)
         self.assertEqual(holder.communicate("done\n", timeout=5), ("done\n", ""))
 
     def test_idle_file_cache_leaves_room_for_one_more_job_not_a_burst(self):
@@ -504,8 +536,7 @@ print(input())
                         self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
                         self.assertEqual(job.returncode, 0)
                     finally:
-                        self.stop(job)
-                        order.unlink(missing_ok=True)
+                        self.clear_entry(job)
 
     def test_memory_limits_share_one_usage_sample(self) -> None:
         group = self.home / GROUP
@@ -898,6 +929,18 @@ for _ in range(3):
         self.assertIn("qrun:", err)
         self.assertEqual(out, "")
 
+    @staticmethod
+    def make_invalid_lock(lock: Path, kind: str, target: Path) -> None:
+        if kind == "symlink":
+            lock.symlink_to(target)
+        elif kind == "fifo":
+            os.mkfifo(lock)
+        elif kind == "hard link":
+            os.link(target, lock)
+        else:
+            lock.touch()
+            lock.chmod(0o644)
+
     def test_unusable_lock_file_never_runs_just(self):
         directory = self.home / CACHE
         queue = directory / "qrun"
@@ -914,15 +957,7 @@ for _ in range(3):
             lock.unlink(missing_ok=True)
             for kind in ("symlink", "fifo", "hard link", "permissive"):
                 with self.subTest(name=lock.name, kind=kind):
-                    if kind == "symlink":
-                        lock.symlink_to(target)
-                    elif kind == "fifo":
-                        os.mkfifo(lock)
-                    elif kind == "hard link":
-                        os.link(target, lock)
-                    else:
-                        lock.touch()
-                        lock.chmod(0o644)
+                    self.make_invalid_lock(lock, kind, target)
                     try:
                         proc = self.start("enter")
                         out, err = proc.communicate(timeout=5)

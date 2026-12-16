@@ -115,6 +115,11 @@ def _pressure(path: Path, scope: str, *, optional: bool = False) -> Iterator[Lim
 
 
 def _linux_limits() -> Iterator[Limit]:
+    yield from _host_limits()
+    yield from _cgroup_limits()
+
+
+def _host_limits() -> Iterator[Limit]:
     try:
         yield len(os.sched_getaffinity(0)), "CPU affinity"
     except (AttributeError, OSError):
@@ -128,6 +133,8 @@ def _linux_limits() -> Iterator[Limit]:
         yield UNKNOWN
     yield from _pressure(Path("/proc/pressure/memory"), "host")
 
+
+def _cgroup_limits() -> Iterator[Limit]:
     # A leaf can be unlimited while an ancestor such as user-1000.slice is
     # nearly full. Inspect each group's own usage against its own limits.
     match = re.search(r"^0::/(.*)$", _read(Path("/proc/self/cgroup")), re.MULTILINE)
@@ -137,39 +144,39 @@ def _linux_limits() -> Iterator[Limit]:
     root = Path("/sys/fs/cgroup")
     group = leaf = root / match[1].lstrip("/")
     while True:
-        high = _read(group / "memory.high")
-        maximum = _read(group / "memory.max")
-        cpu = _read(group / "cpu.max")
-        # The host root has no limits. A namespace root can still report stalls.
-        no_root_limits = (
-            group == root and group != leaf and not (high or maximum or cpu)
-        )
-        yield from _pressure(
-            group / "memory.pressure", group.name, optional=no_root_limits
-        )
-        if no_root_limits:
-            return
-        yield from _pressure(group / "cpu.pressure", group.name)
-        quota = re.fullmatch(r"(max|[0-9]+) ([1-9][0-9]*)", cpu)
-        if not quota:
-            yield UNKNOWN
-        elif quota[1] != "max":
-            yield max(1, int(quota[1]) // int(quota[2])), f"CPU quota in {group.name}"
-        used = None
-        if high.isdecimal() or maximum.isdecimal():
-            current = _read(group / "memory.current")
-            if current.isdecimal():
-                usage = int(current)
-                # Credit only half of the inactive file cache, never active pages.
-                inactive = _field(_read(group / "memory.stat"), "inactive_file") or 0
-                used = usage - min(inactive, usage) // 2
-        for limit in (high, maximum):
-            if limit == "max":
-                continue
-            if not limit.isdecimal() or used is None:
-                yield UNKNOWN
-                continue
-            yield _memory(int(limit) - used, int(limit), group.name)
+        yield from _group_limits(group, host_root=group == root and group != leaf)
         if group == root:
             break
         group = group.parent
+
+
+def _group_limits(group: Path, *, host_root: bool) -> Iterator[Limit]:
+    high = _read(group / "memory.high")
+    maximum = _read(group / "memory.max")
+    cpu = _read(group / "cpu.max")
+    # The host root has no limits. A namespace root can still report stalls.
+    no_root_limits = host_root and not (high or maximum or cpu)
+    yield from _pressure(group / "memory.pressure", group.name, optional=no_root_limits)
+    if no_root_limits:
+        return
+    yield from _pressure(group / "cpu.pressure", group.name)
+    quota = re.fullmatch(r"(max|[0-9]+) ([1-9][0-9]*)", cpu)
+    if not quota:
+        yield UNKNOWN
+    elif quota[1] != "max":
+        yield max(1, int(quota[1]) // int(quota[2])), f"CPU quota in {group.name}"
+    used = None
+    if high.isdecimal() or maximum.isdecimal():
+        current = _read(group / "memory.current")
+        if current.isdecimal():
+            usage = int(current)
+            # Credit only half of the inactive file cache, never active pages.
+            inactive = _field(_read(group / "memory.stat"), "inactive_file") or 0
+            used = usage - min(inactive, usage) // 2
+    for limit in (high, maximum):
+        if limit == "max":
+            continue
+        if not limit.isdecimal() or used is None:
+            yield UNKNOWN
+            continue
+        yield _memory(int(limit) - used, int(limit), group.name)
