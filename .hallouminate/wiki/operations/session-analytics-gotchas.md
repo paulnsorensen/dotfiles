@@ -58,6 +58,10 @@ A 14-day analysis found 205 `tool-reroute/io` write-redirect blocks in 134 sessi
 
 **Superseded 2026-10-03.** The write-redirect deny now applies to every file target outside `/dev`, so the variable resolution above was removed. A variable target denies, and the hint shows `<absolute path>` instead of the raw expansion. See [[../architecture/cross-harness-guards]].
 
+**Historical sample (2026-12-09).** The resolver then handled only `$NAME` or `${NAME}` assigned a literal absolute path. In two 7-day windows, 89 of 111 and 38 of 62 denied variable-target reads and searches had such an assignment.
+
+The [current guard](../architecture/cross-harness-guards.md) also accepts a relative path when it knows the working directory. Without that directory, it cannot prove which file the command will use. Resolution can lift a denial but cannot add one.[^relative-binding]
+
 The same pass added `tilth_write` rules to `agents/preamble.md`. Top `tilth_write` failures in 14 days were:
 
 - A TAG reused for lines its read never displayed: 138.
@@ -68,6 +72,10 @@ The same pass added `tilth_write` rules to `agents/preamble.md`. Top `tilth_writ
 The preamble budget rose to 575 tokens for these rules.
 
 `tool-reroute/search.js` still names the retired `cheez-search` skill in its deny text.
+
+[^relative-binding]: `tests/tool-reroute-context.bats:24` and `agents/lib/tool-reroute/shell.js:346`.
+
+_Source: PR #1856 guard tests · Updated: 2026-12-16 · Supersedes: the absolute-only rule of 2026-12-09_
 
 ## Codex token rows and sub-agent sessions (2026-10-09)
 

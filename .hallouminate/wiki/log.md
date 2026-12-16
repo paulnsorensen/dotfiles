@@ -176,3 +176,7 @@
 2026-12-14 · e38620b840828bd5 · merged · architecture/global-agents-doc.md · Agents use qjust for top-level Just calls in every repository. A shared process-owned lock serializes them across sandboxes without locking nested Just calls or waiting for persistent descendants.
 
 2026-12-14 · 5ccf87a8364c2742 · merged · architecture/global-agents-doc.md · Use qrun for large commands and qjust for every top-level Just call. The wrapper alone holds one lock because arbitrary commands can close inherited file descriptors or start persistent children.
+
+2026-12-16 · c68797d98c67f9ff · merged · architecture/cross-harness-guards.md · Explain why Tilth checks only proven paths, limits saved-result reads and rejects ambiguous dotenv globs.
+
+2026-12-16 · 9ba3aa3999b7ea52 · merged · operations/session-analytics-gotchas.md · Distinguish the historical absolute-path sample from current relative assignments with a known working directory.

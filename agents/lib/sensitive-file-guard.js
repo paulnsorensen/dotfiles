@@ -26,10 +26,11 @@ const SEARCH_TOOL = 'mcp__tilth__tilth_search';
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'mcp__tilth__tilth_write']);
 
 // Non-secret .env companions — checked-in templates, never hold real values.
-// Anchored to the trailing segment so a real secret file whose name merely
-// contains a safe keyword (`.env.notsample`, `.env.template-prod`) is still
-// guarded.
-const SAFE_ENV = /\.(example|sample|template|dist|defaults)$/i;
+// A safe keyword must be one whole dot-separated part of the name
+// (`.env.example`, `.env.template.development`), so a real secret file whose
+// name merely contains a safe keyword (`.env.notsample`, `.env.template-prod`)
+// is still guarded.
+const SAFE_ENV_PARTS = new Set(['example', 'sample', 'template', 'dist', 'defaults']);
 
 // Credential stores keyed by exact basename.
 const SENSITIVE_BASENAMES = new Set([
@@ -62,7 +63,10 @@ function allowList() {
 function isEnvFile(base) {
   if (base === '.env') return true;
   if (!base.startsWith('.env.')) return false;
-  return !SAFE_ENV.test(base);
+  const parts = base.slice('.env.'.length).toLowerCase().split('.');
+  // By dotenv convention a `.local` file holds real values (`.env.example.local`).
+  if (parts.at(-1) === 'local') return true;
+  return !parts.some((part) => SAFE_ENV_PARTS.has(part));
 }
 
 // True when the basename names secret-bearing material.
@@ -88,12 +92,14 @@ function sensitiveDir(p) {
   return false;
 }
 
-function isSensitive(rawPath) {
+function isSensitive(rawPath, checkGlob = false) {
   if (!rawPath) return false;
   const p = String(rawPath).trim();
   if (!p) return false;
   if (allowList().some((a) => p.includes(a))) return false;
   const base = p.slice(p.lastIndexOf('/') + 1);
+  // A dotenv glob can match a secret even when it contains a template keyword.
+  if (checkGlob && /^\.env(?:\..*)?[*?{}[\]\\]/s.test(base)) return true;
   return sensitiveBasename(base) || sensitiveDir(p);
 }
 
@@ -290,6 +296,15 @@ const JQ_FLAGS = new Set([
   '--unbuffered', '--tab', '--args', '--jsonargs', '--raw-output0',
 ]);
 
+// A file operand spelled as one quoted variable plus a literal `/` suffix
+// (`"$D"/out.json`, `"$D/out.json"`, `"${OUT}/x.json"`). After the query it
+// names input files; it stays a target, but it does not make the query role
+// uncertain. A bare `"$F"` can expand to `-f` and turn the query into a
+// program file, and an unquoted `$D/x` can split into options, so both stay
+// uncertain. A quoted value that starts with `-` and holds `/` is not a valid
+// jq option, so jq stops before it reads any file.
+const VARIABLE_OPERAND = /^(?:"\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*)"\/[^$`*?{}[\]'"\\\s]*|"\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*)\/[^$`*?{}[\]'"\\\s]*")$/;
+
 // Decide every argument role before exempting field fragments in the program.
 function jqTargets(segment, words, commandIndex, redirectFiles) {
   const files = [];
@@ -300,7 +315,7 @@ function jqTargets(segment, words, commandIndex, redirectFiles) {
   for (let i = commandIndex + 1; i < words.length; i++) {
     const word = words[i];
     const value = word.value;
-    if (!word.literal) uncertain = true;
+    if (!word.literal && !(query >= 0 && VARIABLE_OPERAND.test(word.raw))) uncertain = true;
     if (!afterOptions && value === '--') {
       if (query < 0) uncertain = true;
       afterOptions = true;
@@ -447,8 +462,8 @@ function editTargets(input) {
   return targets;
 }
 
-// tilth_search targets: every query glob, plus the scope. A glob is also
-// tried with its wildcards stripped, because a wildcard can match nothing:
+// Check each query's glob or its top-level default, plus the literal scope.
+// Try each glob with its wildcards stripped. A wildcard can match nothing:
 // `.env*` and `*.env` both match `.env`. The stripped `*.pem` is `.pem`,
 // which the key-extension rule catches.
 // A scope that is a credential directory itself (`~/.aws`, `.ssh`) is
@@ -461,21 +476,26 @@ function globCandidates(glob) {
   const lead = glob.replace(/(^|\/)\*+(?=[^/*])/g, '$1'); // leading `*` of a path segment
   const bare = lead.replace(/\*+$/, ''); // trailing `*`
   if (lead !== glob && SOURCE_EXT.test(bare)) return [glob];
-  return [glob, bare];
+  return [...new Set([glob, lead, bare])];
 }
 
-function tilthSearchTargets(input) {
+function tilthSearchTargets(input, match = () => true) {
   const out = [];
   if (Array.isArray(input.queries)) {
     for (const q of input.queries) {
-      if (!q || typeof q.glob !== 'string' || !q.glob) continue;
-      out.push(...globCandidates(q.glob));
+      if (!q) continue;
+      const glob = typeof q.glob === 'string' && q.glob ? q.glob : input.glob;
+      if (typeof glob !== 'string' || !glob) continue;
+      out.push(...globCandidates(glob).filter((candidate) => match(candidate, true)));
     }
   }
   if (typeof input.scope === 'string' && input.scope) {
     const scope = resolveEditPath(input.scope, input.cwd);
-    out.push(scope);
-    if (/(^|\/)\.(aws|ssh|gnupg)\/?$/.test(scope)) out.push(scope.replace(/\/?$/, '/') + 'credentials');
+    if (match(scope)) out.push(scope);
+    if (/(^|\/)\.(aws|ssh|gnupg)\/?$/.test(scope)) {
+      const target = scope.replace(/\/?$/, '/') + 'credentials';
+      if (match(target)) out.push(target);
+    }
   }
   return out;
 }
@@ -508,7 +528,8 @@ function extractTargets(toolName, input) {
 }
 
 function blockedTargets(toolName, input) {
-  return extractTargets(toolName, input).filter(isSensitive);
+  if (toolName === SEARCH_TOOL && input) return tilthSearchTargets(input, isSensitive);
+  return extractTargets(toolName, input).filter((target) => isSensitive(target, toolName === 'Bash'));
 }
 
 function denyReason(toolName, hit) {

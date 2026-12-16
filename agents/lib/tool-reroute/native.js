@@ -14,6 +14,9 @@
 // Claude's session scratch directory (<tmp>/claude-<uid>/, see exempt.js) is
 // harness-owned too, so the same four tools pass there. A `..` segment or a
 // shell expansion in the path never qualifies.
+// Read alone also passes for saved result files and Markdown references
+// inside ~/.claude/skills/ and ~/.claude/plugins/. Use Tilth to read linked
+// references outside those directories.
 // Claude removes Grep/Glob through permissions.deny; this deny is the second
 // layer. MultiEdit stays in the set for older Claude builds.
 // Codex approves tilth_write without a prompt and tilth_write accepts absolute
@@ -27,7 +30,7 @@
 
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { isScratchPath, isHarnessOwnedPath, canonicalize } = require('./exempt');
+const { isScratchPath, isHarnessOwnedPath, isClaudeReadablePath, canonicalize } = require('./exempt');
 
 const MEDIA_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.pdf', '.ipynb']);
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'apply_patch']);
@@ -159,7 +162,11 @@ function detect(toolName, input, cwd, harness) {
   if (toolName === 'Read') {
     const file = input && typeof input.file_path === 'string' ? input.file_path : '';
     if (MEDIA_EXT.has(path.extname(file).toLowerCase())) return null;
-    if (file && (isHarnessOwnedPath(toolFilePath(input, eventCwd), home()) || isScratchPath(file, eventCwd))) return null;
+    if (file) {
+      const resolved = toolFilePath(input, eventCwd);
+      if (isHarnessOwnedPath(resolved, home()) || isScratchPath(file, eventCwd)
+          || isClaudeReadablePath(file, eventCwd, home())) return null;
+    }
     return { reason: readReason(file), module: 'native' };
   }
   if (WRITE_TOOLS.has(toolName)) {

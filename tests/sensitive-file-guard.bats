@@ -87,6 +87,28 @@ guard_cmd() {
     [[ "$(guard Read '{"file_path":".env.template-prod"}')" == "deny" ]]
 }
 
+@test "Read .env.template.<variant> is allowed (safe keyword is a whole part)" {
+    [[ "$(guard Read '{"file_path":"apps/web/.env.template.development"}')" == "allow" ]]
+    [[ "$(guard_cmd 'git log -- .env.template.proddata')" == "allow" ]]
+    [[ "$(guard Read '{"file_path":".env.local.example"}')" == "allow" ]]
+}
+
+@test "Read .env.<name> with a safe keyword only inside a part is denied" {
+    [[ "$(guard Read '{"file_path":".env.templates"}')" == "deny" ]]
+    [[ "$(guard Read '{"file_path":".env.prod-template"}')" == "deny" ]]
+}
+
+@test "Read .env.<safe>.local is denied (dotenv .local holds real values)" {
+    [[ "$(guard Read '{"file_path":".env.example.local"}')" == "deny" ]]
+    [[ "$(guard Read '{"file_path":".env.dist.local"}')" == "deny" ]]
+}
+
+@test "Bash denies dotenv template wildcards and their protected matches" {
+    [[ "$(guard_cmd 'git log -- config/.env.example')" == "allow" ]]
+    [[ "$(guard_cmd 'git log -- config/.env.example.local')" == "deny" ]]
+    [[ "$(guard_cmd 'git log -- config/.env.example.*')" == "deny" ]]
+}
+
 @test "Read dotenv.js source file is allowed (not an env file)" {
     [[ "$(guard Read '{"file_path":"src/dotenv.js"}')" == "allow" ]]
 }
@@ -294,6 +316,41 @@ guard_cmd() {
     [[ "$(guard_cmd 'if jq -e .key d.json; then echo y; fi')" == "allow" ]]
     [[ "$(guard_cmd 'if true; then jq .key d.json; else jq .pem d.json; fi')" == "allow" ]]
     [[ "$(guard_cmd '! jq -e .key d.json')" == "allow" ]]
+}
+
+# A file operand spelled as one quoted variable plus a literal `/` suffix names
+# input files; it must not hide the query role. Each allow case has a deny twin.
+@test "Bash jq with a variable file operand keeps the query exempt" {
+    # shellcheck disable=SC2016  # literal command text is the payload, not for expansion
+    [[ "$(guard_cmd 'jq -r ".[] | .key" "$D"/out.json')" == "allow" ]]
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'jq -c "select(.key==1)" "$dir/package.json"')" == "allow" ]]
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'jq -r .key "${OUT}/x.json"')" == "allow" ]]
+}
+
+@test "Bash jq with a variable operand still guards secrets and unknown queries" {
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'jq -R . "$HOME/.env"')" == "deny" ]]
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'jq -R . "$D"/server.key')" == "deny" ]]
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'jq "$Q" .key')" == "deny" ]]
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'jq .key "$F$G" .pem')" == "deny" ]]
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'cat "$D"/.key')" == "deny" ]]
+}
+
+# A bare variable can expand to `-f`, which makes jq read the query as a
+# program file and echo its lines in errors. An unquoted one can split.
+@test "Bash jq with a bare or unquoted variable operand keeps the query a target" {
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'X=-f; jq .server.pem "$X"')" == "deny" ]]
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'jq .tls.key "${X}"')" == "deny" ]]
+    # shellcheck disable=SC2016
+    [[ "$(guard_cmd 'jq .tls.key $D/x.json')" == "deny" ]]
 }
 
 assert_query_marker_cases() {
@@ -861,4 +918,41 @@ JS
 
 @test "tilth_search for .env.example is allowed" {
     [[ "$(guard mcp__tilth__tilth_search '{"queries":[{"query":"KEY","glob":".env.example"}]}')" == "allow" ]]
+}
+
+@test "tilth_search denies dotenv template globs that can match local files" {
+    local glob input
+    for glob in '.env.example.*' '**/*.env.example.*' 'config/.env.example.?ocal' \
+                '.env.example.[l]ocal' '.env.example.{development,local}'; do
+        input=$(jq -nc --arg g "$glob" '{cwd:"/project",queries:[{query:"KEY",glob:$g}]}')
+        [[ "$(guard mcp__tilth__tilth_search "$input")" == "deny" ]] || { echo "expected deny: $glob" >&2; return 1; }
+    done
+}
+
+@test "tilth_search guards the top-level dotenv glob" {
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":"**/.env.example.*","queries":[{"query":"SAFE","glob":"*.md"},{"query":"KEY"}]}')" == "deny" ]]
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":".env.example.local","queries":[{"query":"KEY"}]}')" == "deny" ]]
+}
+
+@test "tilth_search denies glob metacharacters immediately after .env in a query" {
+    local glob input
+    for glob in '.env*.local' 'config/.env?local' '.env[.]local' '.env{.local,.example}'; do
+        input=$(jq -nc --arg g "$glob" '{cwd:"/project",queries:[{query:"KEY",glob:$g}]}')
+        [[ "$(guard mcp__tilth__tilth_search "$input")" == "deny" ]] || { echo "expected deny: $glob" >&2; return 1; }
+    done
+}
+
+@test "tilth_search denies glob metacharacters immediately after .env in the effective top-level glob" {
+    local glob input
+    for glob in '.env*.local' 'config/.env?local' '.env[.]local' '.env{.local,.example}'; do
+        input=$(jq -nc --arg g "$glob" '{cwd:"/project",glob:$g,queries:[{query:"SAFE",glob:"*.md"},{query:"KEY"}]}')
+        [[ "$(guard mcp__tilth__tilth_search "$input")" == "deny" ]] || { echo "expected deny: $glob" >&2; return 1; }
+    done
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":".env*.local","queries":[{"query":"SAFE","glob":".envrc.md"}]}')" == "allow" ]]
+}
+
+@test "tilth_search allows literal dotenv templates" {
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":".env.example","queries":[{"query":"KEY"}]}')" == "allow" ]]
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","queries":[{"query":"KEY","glob":"apps/web/.env.template.development"}]}')" == "allow" ]]
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/project","glob":".env.example.*","queries":[{"query":"KEY","glob":".env.example"}]}')" == "allow" ]]
 }

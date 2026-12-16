@@ -16,19 +16,17 @@
 // inside a quoted string is not a redirect (the lexer resolves quotes).
 // `cmd | tee log` captures command output, like `cmd > log`, and runs.
 //
-// Two exemptions let a command run unchanged. First, Claude's session scratch
-// directory (<tmp>/claude-<uid>/, see exempt.js): every write, tee, read, and
-// in-place edit there runs, because the harness owns it and it is not part of
-// the tree. A `..` segment or a shell expansion never counts as scratch.
-// Second, a plain read runs when every target is an existing regular file of
+// Scratch paths allow reads and writes. A plain read also runs for saved tool
+// results, or when every target is an existing regular file of
 // at most 16 KiB and the segment writes no file (no file redirect, no sed
 // `w`/`W`/`e` command, no `-i`). A directory, a missing file, an xargs feed,
-// or a shell expansion keeps the deny.
+// or a shell expansion keeps the deny. A variable that the same command sets
+// to a literal absolute path counts as that path (shell.js, resolveAssigned).
 
 const os = require('os');
 const path = require('path');
-const { commandsWithCwd, commandWord, splitArgs, realFiles, pipedIn, inputFiles } = require('./shell');
-const { allScratch, allSmallFiles, isFileWrite, segWritesFile } = require('./exempt');
+const { detectResolved, commandWord, splitArgs, realFiles, pipedIn, inputFiles } = require('./shell');
+const { allScratch, allSmallFiles, allToolResults, isFileWrite, segWritesFile } = require('./exempt');
 
 const WRITE_BINS = new Set(['echo', 'printf', 'cat']);
 
@@ -188,20 +186,13 @@ function readTargets(seg, spec, args, xargs) {
   const scriptGiven = (spec.script || []).some((f) => flags.has(f));
   if (spec.inPlace && inPlace && !scriptGiven && operands[0] === '') operands = operands.slice(1); // macOS `sed -i ''`
   let files = spec.script && !scriptGiven ? operands.slice(1) : operands;
-  if (spec.script) files = files.filter((f) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(f)); // awk var=value
+  if (spec === READERS.awk) files = files.filter((f) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(f)); // awk var=value
   files = [...realFiles(files), ...inputFiles(seg)];
-  if (!files.length) {
-    if (!xargs) return null;
-    files = ['(files from xargs)'];
-  }
+  if (!files.length && !xargs) return null;
   return { files, inPlace };
 }
 
-function detect(toolName, input, cwd, harness) {
-  if (toolName !== 'Bash') return null;
-  cwd = cwd || process.cwd();
-  const segs = commandsWithCwd((input && input.command) || '', cwd);
-
+function detectSegs(segs, harness) {
   // write-redirect: a stdout content write (`>`/`>>`, bare or `1>`) by a write
   // bin. An fd redirect (`2>`, `N>`, `2>&1`) writes no file content, so it must
   // NOT deny a command like `make 2>/dev/null`. `&>` and `>|` write stdout.
@@ -211,7 +202,8 @@ function detect(toolName, input, cwd, harness) {
     if (!word || !WRITE_BINS.has(word)) continue;
     for (let j = 0; j < seg.redirectFds.length; j++) {
       const fd = seg.redirectFds[j];
-      if ((fd === null || fd === '1') && isFileWrite(seg.redirectTargets[j], seg.cwd)) {
+      if ((fd === null || fd === '1') && seg.redirectTargets[j] !== seg.freshScratch
+          && isFileWrite(seg.redirectTargets[j], seg.cwd)) {
         return { reason: writeReason(seg.redirectTargets[j], seg.cwd, harness), module: 'io' };
       }
     }
@@ -228,15 +220,22 @@ function detect(toolName, input, cwd, harness) {
     if (!spec) continue;
     const hit = readTargets(seg, spec, args, xargs);
     if (!hit) continue;
-    if (allScratch(hit.files, seg.cwd)) continue;
-    // The small-file exemption covers a plain read only.
-    if (!hit.inPlace && !segWritesFile(seg, seg.cwd) && !scriptUnsafe(word, args)
-        && allSmallFiles(hit.files, seg.cwd)) continue;
-    const hintCwd = seg.cwd;
-    const reason = hit.inPlace ? editReason(word, hit.files, hintCwd) : readReason(word, hit.files, hintCwd);
+    if (!xargs) {
+      if ((hit.files.length === 1 && hit.files[0] === seg.freshScratch) || allScratch(hit.files, seg.cwd)) continue;
+      // The other exemptions cover a plain read only.
+      if (!hit.inPlace && !segWritesFile(seg, seg.cwd) && !scriptUnsafe(word, args)
+          && (allSmallFiles(hit.files, seg.cwd) || allToolResults(hit.files, seg.cwd))) continue;
+    }
+    const files = xargs ? [...hit.files, '(files from xargs)'] : hit.files;
+    const reason = hit.inPlace ? editReason(word, files, seg.cwd) : readReason(word, files, seg.cwd);
     return { reason, module: 'io' };
   }
   return null;
+}
+
+function detect(toolName, input, cwd, harness) {
+  if (toolName !== 'Bash') return null;
+  return detectResolved((input && input.command) || '', cwd || process.cwd(), (segs) => detectSegs(segs, harness));
 }
 
 module.exports = { detect };

@@ -3,10 +3,15 @@
 // deploys this file next to shell.js):
 //   isScratchPath       a path inside Claude's per-session scratch root
 //                       <root>/claude-<uid>/, where root is /tmp, /private/tmp,
-//                       or $TMPDIR. The harness owns that directory.
-//   isHarnessOwnedPath  a plan file or auto-memory file under ~/.claude.
+//                       or $TMPDIR. The harness owns that directory. The user's
+//                       private $TMPDIR itself counts too: an absolute directory
+//                       that is not /tmp or /private/tmp, owned by this uid,
+//                       with no group or other permission bits.
+//   isHarnessOwnedPath  a plan file or an auto-memory file under ~/.claude.
 //   allSmallFiles       every target is a plain path to an existing regular file
 //                       of at most 16 KiB.
+//   allToolResults      shell reads and searches only: every target is a file
+//                       under ~/.claude/projects/.../tool-results/.
 //   segWritesFile       a segment redirects output into a real file.
 // All checks fail closed (false) on any doubt. A stat error never throws.
 // A relative path needs a known cwd (`cwd === null` means unknown); an
@@ -58,13 +63,28 @@ function canonicalize(p, strict) {
   }
 }
 
+// The user's private $TMPDIR itself: an absolute directory that is not
+// /tmp or /private/tmp, is owned by this uid, and has no group/other bits.
+function tmpdirRoot() {
+  const t = (process.env.TMPDIR || '').replace(/\/+$/, '');
+  if (!isLiteralPath(t) || !path.isAbsolute(t)) return null;
+  try {
+    const real = fs.realpathSync(t);
+    if (real === '/' || real === '/tmp' || real === '/private/tmp') return null;
+    const st = fs.statSync(real);
+    if (!st.isDirectory() || st.uid !== process.getuid() || (st.mode & 0o077) !== 0) return null;
+    return real + '/';
+  } catch { return null; }
+}
+
 function scratchRoots() {
   const uid = typeof process.getuid === 'function' ? process.getuid() : null;
   if (uid === null) return [];
   const roots = ['/tmp', '/private/tmp'];
   const tmpdir = (process.env.TMPDIR || '').replace(/\/+$/, '');
   if (tmpdir && path.isAbsolute(tmpdir)) roots.push(tmpdir);
-  return roots.map((r) => `${r}/claude-${uid}/`);
+  const own = tmpdirRoot();
+  return [...roots.map((r) => `${r}/claude-${uid}/`), ...(own ? [own] : [])];
 }
 
 function isScratchPath(p, cwd) {
@@ -101,6 +121,38 @@ function isHarnessOwnedPath(resolved, home) {
   return rest.length >= 3 && rest[0] !== '' && rest[1] === 'memory';
 }
 
+// Saved results and reference files must exist and must not share an inode.
+function singleLinkFilePath(file, cwd) {
+  if (!isLiteralPath(file) || (cwd === null && !path.isAbsolute(file))) return null;
+  try {
+    const target = path.isAbsolute(file) ? file : `${cwd || process.cwd()}/${file}`;
+    const real = fs.realpathSync.native(target);
+    const st = fs.lstatSync(real);
+    return st.isFile() && st.nlink === 1 ? real : null;
+  } catch {
+    return null;
+  }
+}
+
+function isToolResult(real, claude) {
+  const projects = path.join(claude, 'projects') + '/';
+  if (!real || !real.startsWith(projects)) return false;
+  const rest = real.slice(projects.length).split('/');
+  if (rest[1] === 'tool-results') return rest.length === 3;
+  return rest.length === 4 && rest[2] === 'tool-results';
+}
+
+function isClaudeReadablePath(file, cwd, home) {
+  const claude = path.join(canonicalize(home, false), '.claude');
+  const real = singleLinkFilePath(file, cwd);
+  if (isToolResult(real, claude)) return true;
+  if (!real || !path.isAbsolute(file) || path.extname(file) !== '.md' || path.extname(real) !== '.md') return false;
+  const literal = path.normalize(file);
+  return ['skills', 'plugins'].some((d) =>
+    literal.startsWith(path.join(home, '.claude', d) + '/') &&
+    real.startsWith(path.join(claude, d) + '/'));
+}
+
 function isSmallFile(p, cwd) {
   if (!isPlainPath(p) || (cwd === null && !path.isAbsolute(p))) return false;
   try {
@@ -119,6 +171,13 @@ function allScratch(files, cwd) {
 
 function allSmallFiles(files, cwd) {
   return files.length > 0 && files.every((f) => isSmallFile(f, cwd));
+}
+
+// The shell grants saved-result reads but not skill or plugin reads.
+function allToolResults(files, cwd) {
+  const home = process.env.HOME || require('os').homedir();
+  const claude = path.join(canonicalize(home, false), '.claude');
+  return files.length > 0 && files.every((f) => isToolResult(singleLinkFilePath(f, cwd), claude));
 }
 
 // A write-redirect writes a file unless its target is a stream device or a
@@ -141,6 +200,6 @@ function segWritesFile(seg, cwd) {
 }
 
 module.exports = {
-  isLiteralPath, canonicalize, isScratchPath, isHarnessOwnedPath,
-  allScratch, allSmallFiles, isFileWrite, segWritesFile,
+  isLiteralPath, canonicalize, isScratchPath, isHarnessOwnedPath, isClaudeReadablePath, tmpdirRoot,
+  allScratch, allSmallFiles, allToolResults, isFileWrite, segWritesFile,
 };
