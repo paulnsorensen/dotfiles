@@ -9,7 +9,8 @@ import signal
 import stat
 import sys
 import time
-from contextlib import ExitStack, suppress
+from collections.abc import Generator
+from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 
 # -IS excludes both the caller's project and our scripts. Add only our checkout.
@@ -52,20 +53,23 @@ def orphan(lock: int) -> int | None:
     return pid
 
 
-def open_lock(path: Path, stack: ExitStack) -> int:
+@contextmanager
+def open_lock(path: Path) -> Generator[int, None, None]:
     # Only the wrapper holds these close-on-exec descriptors. A command can
     # close extra files or leave persistent children without affecting a slot.
     flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
     fd = os.open(path, flags, 0o600)
-    _ = stack.callback(os.close, fd)
-    info = os.fstat(fd)
-    if (
-        not stat.S_ISREG(info.st_mode)
-        or info.st_uid != os.getuid()
-        or info.st_nlink != 1
-    ):
-        sys.exit(f"qrun: unsafe lock file: {path}")
-    return fd
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_nlink != 1
+        ):
+            sys.exit(f"qrun: unsafe lock file: {path}")
+        yield fd
+    finally:
+        os.close(fd)
 
 
 def try_reserve(directory: Path, stack: ExitStack) -> tuple[int | None, str]:
@@ -79,7 +83,7 @@ def try_reserve(directory: Path, stack: ExitStack) -> tuple[int | None, str]:
     survivor = None
     starting = False
     for path in paths:
-        fd = open_lock(path, stack)
+        fd = stack.enter_context(open_lock(path))
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -114,7 +118,7 @@ def try_reserve(directory: Path, stack: ExitStack) -> tuple[int | None, str]:
         number = 2
         while (path := directory / f"qrun.{number}.lock") in paths:
             number += 1
-        free = open_lock(path, stack)
+        free = stack.enter_context(open_lock(path))
         fcntl.flock(free, fcntl.LOCK_EX | fcntl.LOCK_NB)
     os.ftruncate(free, 0)
     return free, ""
@@ -124,8 +128,7 @@ def reserve(directory: Path) -> int:
     # Serialize the snapshot and claim, never the sleep or the command.
     previous = ""
     while True:
-        with ExitStack() as stack:
-            gate = open_lock(directory / "qrun.admit.lock", stack)
+        with open_lock(directory / "qrun.admit.lock") as gate, ExitStack() as stack:
             fcntl.flock(gate, fcntl.LOCK_EX)
             slot, reason = try_reserve(directory, stack)
             if slot is not None:
