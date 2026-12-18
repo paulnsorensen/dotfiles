@@ -22,7 +22,9 @@ A round runs the first step that applies: stop check, field gate due, analyze, p
 
 **A version line is major.minor (2026-12-09).** The gate first compared exact releases. Claude ran 8 patch releases (2.1.310 to 2.1.337) in the 14 days of round 1 of thread `harness`, so no release had 20 sessions in both windows, and the verdict was `version-changed`. With lines, the same data gives Claude `keep` (blocked shell share 0.065 to 0.049, 2.2 SE). The cost: a patch release that changes behavior inside the windows is not caught. Codex uses the same major.minor rule: releases `0.166.0` and `0.166.1` share line `0.166`.
 
-**A run continues after a field verdict (2026-12-09).** A run that recorded a verdict used to end. The schedule runs twice a week, so a run spent on one ledger line delayed the next proposal by days. Now only a `revert` verdict or a `STOP` from `ledger stop-check` ends the run.
+**A run continues after a field verdict (2026-12-09).** A run that recorded a verdict used to end. The schedule runs twice a week, so a run spent on one ledger line delayed the next proposal by days. Only a `revert` verdict or a `STOP` from `ledger stop-check` ends the field checks.
+
+**Pause proposals without blocking field checks (2026-12-18).** Three consecutive dotfiles rounds with no eligible proposal (`n/a` or `rejected`) do not count as failed field measurements. They used to leave the schedule trying the same blocked work. `ledger stop-check` now reports `no-eligible-proposal` before analysis. It does not write `STOP`, because that would also hide a pending regression. Only numbered ledger outcomes count, not retries or timeouts. After review, the owner can run `ledger resume --round <last paused round>`. Its marker resets the proposal count, not the field history.[^proposal-pause]
 
 **Threaded commands write audit lines (2026-12-09).** `<state>/<thread>/runs.log` gets one line per threaded subcommand from `main` (`hc_runlog`), with the exit code and the decision keys of its JSON. `ledger tail` and threadless `soak-check` write no line. `log --step --note` writes the closing line unless `STOP` exists. The ledger records rounds only, and three of five scheduled runs changed it in a way that did not explain the run. A failed automatic audit write reports on stderr and exits nonzero; the command may already have changed state, so inspect state before replay. An existing `STOP` suppresses the log on the stopped path.
 
@@ -76,6 +78,7 @@ The skill lives in `skills/harness-climb/` and Claude selects it through `claude
 
 The package owns schema and ingestion so `harness-climb` reads one published contract. Its own SQL, statistical rules, and database-error split stay local. Consumer fixtures set an isolated `HOME` because the package discovers OMP and Pi logs below it; configured Claude, Codex, and Cursor roots alone do not prevent personal-log reads.[^package-boundary]
 
-_Source: PR #1224 review and cure; C3/C4 package consumer migration · Updated: 2026-10-11_
+_Source: PR #1224 review and cure; C3/C4 package consumer migration; proposal pause · Updated: 2026-12-18 · Supersedes: unconditional continuation after field checks_
 
 [^package-boundary]: `skills/harness-climb/scripts/hc_db.py`; `tests/harness_climb/test_package_integration.py`; `tests/lib/session-analytics-package.bash`.
+[^proposal-pause]: `skills/harness-climb/scripts/hc_ledger.py:144`; `skills/harness-climb/scripts/harness_climb.py:320`; `tests/harness_climb/test_ledger.py:424`.

@@ -244,7 +244,7 @@ def _add_field_gate(sub: Any) -> None:
 
 def _add_ledger(sub: Any) -> None:
     p = _subcommand(sub, "ledger", hc_ledger.cmd_ledger)
-    actions = ("append", "tail", "pending", "stop-check")
+    actions = ("append", "tail", "pending", "stop-check", "resume")
     p.add_argument("action", choices=(*actions, "comparison", "comparison-check"))
     p.add_argument("--last", type=int, default=5)
     p.add_argument(
@@ -317,8 +317,16 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         # A STOP file halts every subcommand before it writes, the run log too.
-        if hasattr(args, "thread") and stopped(args, repo_root(args.repo)):
-            return 0
+        if hasattr(args, "thread"):
+            repo = repo_root(args.repo)
+            if stopped(args, repo):
+                return 0
+            if args.command in ("analyze", "critic", "freeze"):
+                rows = hc_ledger.read_ledger(state_root(args, repo), args.thread)
+                pause = hc_ledger.proposal_pause(rows, args.target)
+                if pause:
+                    emit(pause)
+                    return _record(args, 1)
         if args.command == "freeze":
             # The parser takes the components of every target, so check this target.
             components = hc_policy.TARGETS[args.target].components

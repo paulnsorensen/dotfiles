@@ -198,3 +198,5 @@
 2026-12-16 · 472d4e31ace14192 · merged · architecture/global-agents-doc.md · Point the queue rule to the updated admission loop.
 
 2026-12-18 · 75e7a27ea690a7bc · merged · architecture/global-agents-doc.md · Explain why Claude needs full Tilth names in the shared instructions and in Explore and Plan.
+
+2026-12-18 · d666536c2db4736e · merged · architecture/harness-climb.md · Pause new dotfiles proposals after three rounds without an eligible change, but keep checks on merged changes available.

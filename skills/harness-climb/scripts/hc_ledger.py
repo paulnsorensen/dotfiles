@@ -81,6 +81,10 @@ def ledger_append(
     if fields["candidate"] in (hc_stats.KEEP, hc_stats.KEEP_CHEAPER):
         verify_merge_tree(repo, str(fields["merge"]), thread, int(fields["round"]))
     line = " | ".join(f"{k}={_clean(fields[k])}" for k in LEDGER_KEYS)
+    return _append_line(root, thread, line)
+
+
+def _append_line(root: Path, thread: str, line: str) -> dict[str, Any]:
     path = ledger_path(root, thread)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as fh:
@@ -128,17 +132,48 @@ def resolve_merge(repo: Path, main_ref: str, thread: str, rnd: int) -> str | Non
     return added[0] if added else None
 
 
-def stop_if_diminishing(root: Path, thread: str) -> dict[str, Any]:
-    """Write `STOP` when the last three field verdicts of the thread hold no keep."""
-    latest: dict[int, str] = {}
-    for fields in read_ledger(root, thread):
-        if fields.get("round", "").isdigit():
-            latest[int(fields["round"])] = fields.get("candidate", "")
+def _candidates(rows: list[dict[str, str]]) -> dict[int, str]:
+    """Only the last line for each numbered round decides its outcome."""
+    return {
+        int(row["round"]): row.get("candidate", "")
+        for row in rows
+        if row.get("round", "").isdigit()
+    }
+
+
+def proposal_pause(rows: list[dict[str, str]], target: str) -> dict[str, Any] | None:
+    """Pause proposals, not field checks, after three consecutive unshipped rounds."""
+    if target != hc_policy.DOTFILES.name:
+        return None
+    latest = _candidates(rows)
+    last = max(latest, default=0)
+    first = last - STOP_STREAK + 1
+    rounds = range(first, last + 1)
+    if not all(latest.get(n) in ("n/a", "rejected") for n in rounds):
+        return None
+    if any(
+        int(row["resume_after"]) >= first
+        for row in rows
+        if row.get("resume_after", "").isdigit()
+    ):
+        return None
+    return {
+        "status": "needs-human",
+        "reason": "no-eligible-proposal",
+        "rounds": [{"round": n, "candidate": latest[n]} for n in rounds],
+    }
+
+
+def stop_check(root: Path, thread: str, target: str) -> dict[str, Any]:
+    """Only three field verdicts without a keep can write STOP."""
+    rows = read_ledger(root, thread)
+    latest = _candidates(rows)
     verdicts = [v for _, v in sorted(latest.items()) if v in hc_stats.VERDICTS]
     recent = verdicts[-STOP_STREAK:]
     keeps = (hc_stats.KEEP, hc_stats.KEEP_CHEAPER)
     if len(recent) < STOP_STREAK or any(v in keeps for v in recent):
-        return {"status": "ok", "stop": False}
+        pause = proposal_pause(rows, target)
+        return {"stop": False, **(pause or {"status": "ok"})}
     stop = root / thread / "STOP"
     stop.parent.mkdir(parents=True, exist_ok=True)
     stop.write_text(f"{STOP_REASON}\n")
@@ -168,11 +203,7 @@ def comparison_append(
             f"comparison --commit {commit} is not a commit of this repository"
         )
     line = f"comparison={verdict} | commit={probe.stdout.strip()}"
-    path = ledger_path(root, thread)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as fh:
-        fh.write(line + "\n")
-    return {"status": "appended", "ledger": str(path), "line": line}
+    return _append_line(root, thread, line)
 
 
 def comparison_status(
@@ -240,14 +271,21 @@ def cmd_ledger(args: argparse.Namespace) -> int:
         emit(_pending_payload(repo, root, args))
         return 0
     if args.action == "stop-check":
-        emit(stop_if_diminishing(root, args.thread))
-        return 0
+        status = stop_check(root, args.thread, args.target)
+        emit(status)
+        return 1 if status["status"] == "needs-human" else 0
     if args.action == "comparison-check":
         every = hc_policy.TARGETS[args.target].comparison_every
         status = comparison_status(repo, root, args.main_ref, every)
         emit(status)
         return 1 if status["due"] else 0
     try:
+        if args.action == "resume":
+            pause = proposal_pause(read_ledger(root, args.thread), args.target)
+            if not pause or args.round != str(pause["rounds"][-1]["round"]):
+                raise InputError("resume needs --round matching the last paused round")
+            emit(_append_line(root, args.thread, f"resume_after={args.round}"))
+            return 0
         if args.action == "comparison":
             emit(comparison_append(repo, root, args.thread, args.verdict, args.commit))
             return 0

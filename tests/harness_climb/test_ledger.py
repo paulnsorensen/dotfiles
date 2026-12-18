@@ -421,6 +421,120 @@ class StopCheckTests(LedgerCase):
         self.assertFalse(out["stop"], out)
 
 
+class ProposalPauseTests(LedgerCase):
+    def blocked(self, rnd: int, candidate: str = "n/a") -> None:
+        rc, out = self.ledger(
+            "append",
+            **self.fields(
+                round=rnd,
+                change="private reason",
+                pr="none",
+                lab="n/a",
+                claude="n/a",
+                codex="n/a",
+                candidate=candidate,
+                merge="none",
+            ),
+        )
+        self.assertEqual(rc, 0, out)
+
+    def cli(self, *args: str) -> tuple[int, dict[str, Any]]:
+        proc = run_cli(
+            *args,
+            "--repo", str(self.repo),
+            "--state-dir", str(self.state),
+            "--thread", "t1",
+        )  # fmt: skip
+        return proc.returncode, self.out(proc)
+
+    def test_three_rounds_pause_proposals_but_allow_a_merged_field_check(self) -> None:
+        merge = self.merge_branch(
+            {"harness-climb/gates/t1-r1.json": json.dumps(gate_json())}
+        )
+        self.ledger("append", **self.fields(round=1, candidate="pending", merge="none"))
+        self.blocked(2)
+        self.blocked(3)
+        self.blocked(4, "rejected")
+        rc, out = self.cli("ledger", "stop-check")
+        self.assertEqual((rc, out["status"], out["stop"]), (1, "needs-human", False))
+        self.assertEqual(out["reason"], "no-eligible-proposal")
+        self.assertEqual(
+            out["rounds"],
+            [
+                {"round": 2, "candidate": "n/a"},
+                {"round": 3, "candidate": "n/a"},
+                {"round": 4, "candidate": "rejected"},
+            ],
+        )
+        self.assertNotIn("private reason", json.dumps(out))
+        self.assertFalse((self.state / "t1" / "STOP").exists())
+        original = self.ledger_file().read_text()
+        for command in (
+            ["analyze", "--findings", "missing"],
+            ["critic", "--round", "5"],
+            ["freeze", "--round", "5", "--component", "skill", "--targeted-query", "SELECT 1"],
+        ):  # fmt: skip
+            with self.subTest(command=command[0]):
+                rc, result = self.cli(*command)
+                self.assertEqual((rc, result["reason"]), (1, out["reason"]))
+        self.assertEqual(self.ledger_file().read_text(), original)
+        self.assertFalse((self.state / "t1" / "rounds").exists())
+        rc, pending = self.ledger("pending")
+        self.assertEqual((rc, pending["pending"][0]["merge"]), (0, merge))
+        rc, field = self.cli(
+            "field-gate", "--round", "1", "--merge", merge,
+            "--history", str(self.dir / "no-sync"), "--now", "9999999999",
+        )  # fmt: skip
+        self.assertEqual((rc, field["candidate"]), (0, "inconclusive"))
+        rc, _ = self.ledger(
+            "append",
+            **self.fields(
+                claude="inconclusive",
+                codex="inconclusive",
+                candidate="inconclusive",
+                merge=merge,
+            ),
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.ledger("stop-check")[1], out)
+        log = (self.state / "t1" / "runs.log").read_text()
+        self.assertIn("reason=no-eligible-proposal", log)
+
+    def test_only_consecutive_latest_outcomes_count(self) -> None:
+        self.blocked(1)
+        self.blocked(1, "rejected")
+        self.blocked(3)
+        self.blocked(4)
+        self.cli("log", "--step", "3", "--note", "incomplete")
+        self.assertEqual(
+            self.ledger("stop-check"), (0, {"status": "ok", "stop": False})
+        )
+        self.blocked(2)
+        self.ledger("append", **self.fields(round=3, candidate="pending", merge="none"))
+        self.assertEqual(self.ledger("stop-check")[0], 0)
+        self.blocked(5)
+        self.assertEqual(self.ledger("stop-check")[0], 0)
+        self.blocked(6)
+        self.assertEqual(self.ledger("stop-check")[0], 1)
+        self.assertEqual(self.ledger("stop-check", target="tilth")[0], 0)
+
+    def test_resume_requires_the_last_round_and_preserves_history(self) -> None:
+        for rnd in (1, 2, 3):
+            self.blocked(rnd)
+        before = self.ledger_file().read_text()
+        for args in ({}, {"round": 2}, {"round": 4}):
+            self.assertEqual(self.ledger("resume", **args)[0], 1)
+        self.assertEqual(self.ledger_file().read_text(), before)
+        self.assertEqual(self.ledger("resume", round=3)[0], 0)
+        self.assertEqual(self.ledger_file().read_text(), before + "resume_after=3\n")
+        self.assertEqual(self.ledger("resume", round=3)[0], 1)
+        for rnd in (4, 5):
+            self.blocked(rnd)
+            self.assertEqual(self.ledger("stop-check")[0], 0)
+        self.blocked(6)
+        self.assertEqual(self.ledger("stop-check")[0], 1)
+
+
 class ThreadNameTests(LedgerCase):
     def tail(self, thread: str) -> Any:
         return run_cli(
