@@ -20,7 +20,8 @@ from scripts.qrun_capacity import capacity
 def _orphan(lock: int) -> int | None:
     """A command can outlive its wrapper, and still occupies this slot."""
     try:
-        pid, group, session = map(int, os.pread(lock, 64, 0).split())
+        # Newer records append a weight, a start time and a state.
+        pid, group, session = map(int, os.pread(lock, 64, 0).split()[:3])
         # The group and session reject a process that reuses the ID.
         if pid <= 0 or os.getpgid(pid) != group:
             return None
@@ -114,7 +115,7 @@ def _next_slot(directory: Path, numbered: set[Path]) -> Path:
     return path
 
 
-def _private_queue(directory: Path) -> Path:
+def private_queue(directory: Path) -> Path:
     queue = directory / "qrun"
     queue.mkdir(mode=0o700, exist_ok=True)
     info = queue.lstat()
@@ -154,29 +155,38 @@ def _stopped(pid: int) -> bool:
     return state.lstrip().startswith(b"T")
 
 
-def _probe_slot(fd: int) -> tuple[int | None, str] | None:
-    """Return the survivor PID and start status for an occupied slot."""
+def record_weight(record: bytes) -> int:
+    """Return the slot count in a command record. Older records count as one."""
+    fields = record.split()
+    if len(fields) >= 4 and fields[3].isdigit():
+        return max(1, int(fields[3]))
+    return 1
+
+
+def _probe_slot(fd: int) -> tuple[int | None, str, int] | None:
+    """Return the survivor PID, start status and weight for an occupied slot."""
     locked = _try_lock(fd)
     pid = _orphan(fd) if locked else None
     if locked and pid is None:
         return None
     record = os.pread(fd, 64, 0)
+    weight = record_weight(record)
     # Read the timestamp after the record. A command PID write marks the start.
     info = os.fstat(fd)
     if 0 <= time.time() - info.st_mtime < 1:
-        return pid, _STARTING
+        return pid, _STARTING, weight
     if len(record) == 5 and record.startswith(b"\0"):
         if not _stopped(int.from_bytes(record[1:], "big")):
-            return pid, _UNRECORDED
+            return pid, _UNRECORDED, weight
         # The wrapper may have published a command before stopping.
         info = os.fstat(fd)
         if info.st_size and 0 <= time.time() - info.st_mtime < 1:
-            return pid, _STARTING
-    return pid, "" if record else _UNRECORDED
+            return pid, _STARTING, weight
+    return pid, "" if record else _UNRECORDED, weight
 
 
 def _try_reserve(
-    directory: Path, queue: Path, legacy: set[Path], stop: AdmissionStop
+    directory: Path, queue: Path, legacy: set[Path], stop: AdmissionStop, weight: int
 ) -> tuple[int | None, str]:
     """Count all slots, including those above a newly reduced limit."""
     numbered = _numbered_slots(queue)
@@ -193,10 +203,10 @@ def _try_reserve(
                         if free is None and path not in legacy:
                             free = os.dup(fd)
                         continue
-                    pid, reason = occupied
+                    pid, reason, used = occupied
                     if pid is not None:
                         survivor = pid
-                    active += 1
+                    active += used
                     if reason == _UNRECORDED:
                         return None, reason
                     starting |= reason == _STARTING
@@ -207,9 +217,12 @@ def _try_reserve(
         if starting:
             return None, _STARTING
         limit, reason = stop.sample()
-        if active >= limit:
+        # A heavy command can start alone even above the limit, or it would
+        # never start. A zero limit still stops every new command.
+        if limit == 0 or (active and active + weight > limit):
             if limit:
-                reason = f"{active} running, limit {limit} ({reason})"
+                need = f", needs {weight}" if weight != 1 else ""
+                reason = f"{active} running{need}, limit {limit} ({reason})"
             if survivor is not None:
                 reason += f"; command {survivor} outlived its qrun"
             return None, reason
@@ -229,6 +242,24 @@ def _try_reserve(
             os.close(free)
 
 
+def slot_records(directory: Path) -> list[bytes]:
+    """Read every command record without taking a lock."""
+    queue = directory / "qrun"
+    paths = [directory / "qrun.lock"]
+    for parent in (queue, directory):
+        with suppress(OSError):
+            paths.extend(sorted(_numbered_slots(parent)))
+    records = []
+    for path in paths:
+        with suppress(OSError):
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                records.append(os.pread(fd, 64, 0))
+            finally:
+                os.close(fd)
+    return records
+
+
 def _refresh_legacy(
     directory: Path, legacy: set[Path], mtime: int | None, missing: Path
 ) -> tuple[set[Path], int, Path]:
@@ -241,12 +272,19 @@ def _refresh_legacy(
     return legacy, current, missing
 
 
-def reserve(directory: Path, stop: AdmissionStop) -> int:
+class QueueTimeout(Exception):
+    """The command waited longer than its limit and did not start."""
+
+
+def reserve(
+    directory: Path, stop: AdmissionStop, weight: int = 1, max_wait: float = 0
+) -> int:
     # Serialize the snapshot and claim, never the sleep or the command.
     legacy: set[Path] = set()
     legacy_mtime = None
     missing = _next_slot(directory, legacy)
     previous = ""
+    last = ""
     waiting_since = time.monotonic()
     while True:
         try:
@@ -257,16 +295,20 @@ def reserve(directory: Path, stop: AdmissionStop) -> int:
                         directory, legacy, legacy_mtime, missing
                     )
                     slot, reason = _try_reserve(
-                        directory, _private_queue(directory), legacy, stop
+                        directory, private_queue(directory), legacy, stop, weight
                     )
                     if slot is not None:
                         return slot
         except _StopAdmission:
             reason = ""
         if stop.pause_if_pending():
+            # Time spent stopped does not count against the wait limit.
             previous = ""
             waiting_since = time.monotonic()
             continue
+        last = reason or last
+        if max_wait and time.monotonic() - waiting_since >= max_wait:
+            raise QueueTimeout(last)
         if reason in (_CONTENDED, _STARTING) and time.monotonic() - waiting_since < 1.5:
             reason = ""
         if reason and reason != previous:

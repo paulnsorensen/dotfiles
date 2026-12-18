@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import json
 import os
 import resource
 import select
@@ -255,11 +256,18 @@ class QueueTest(unittest.TestCase):
         repo: str = "first repo",
         command: str = "qjust",
         tty: int | None = None,
+        extra: dict[str, str] | None = None,
     ):
         cwd = self.home / repo
         env = dict(os.environ, HOME=str(self.home), TMPDIR=str(cwd), VALUE="x y")
         for key in ("DOTFILES_DIR", "ZDOTDIR", "XDG_DATA_HOME", "QRUN_ACTIVE"):
             _ = env.pop(key, None)
+        for key in ("QRUN_MAX_WAIT", "QRUN_SUSPEND"):
+            _ = env.pop(key, None)
+        # Learned weights would let a repeated probe skip the queue. Tests of
+        # the queue itself use one slot per command unless they opt in.
+        env["QRUN_HISTORY"] = "0"
+        env.update(extra or {})
         env["PATH"] = "/usr/bin:/bin"
         env["XDG_CACHE_HOME"] = str(cwd)
         proc = subprocess.Popen(
@@ -344,6 +352,130 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(
             list(self.home.rglob("qrun.lock")), [self.home / CACHE / "qrun.lock"]
         )
+
+    def seed_history(self, repo: str, argv: list[str], peak: int) -> None:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.qrun_monitor import History
+        finally:
+            _ = sys.path.pop(0)
+        queue = self.home / CACHE / "qrun"
+        queue.mkdir(parents=True, mode=0o700, exist_ok=True)
+        History(queue, str(self.home / repo), argv).record(peak, 60.0)
+
+    def command_states(self, wrapper: int) -> tuple[str, str]:
+        """Return the process states of a wrapper and of its command."""
+        table = subprocess.check_output(
+            ["/bin/ps", "-A", "-o", "pid=,ppid=,state=,comm="], text=True
+        )
+        states = {}
+        children = []
+        for line in table.splitlines():
+            pid, parent, state, name = line.split(None, 3)
+            states[int(pid)] = state
+            # The wrapper also starts short ps samples, which can linger as
+            # zombies named (ps). Skip those.
+            sample = Path(name.strip("()")).name == "ps" or state.startswith("Z")
+            if int(parent) == wrapper and not sample:
+                children.append(int(pid))
+        self.assertEqual(len(children), 1, table)
+        return states[wrapper], states[children[0]]
+
+    def wait_for_state(self, wrapper: int, stopped: bool) -> None:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            outer, inner = self.command_states(wrapper)
+            self.assertFalse(outer.startswith("T"), "the wrapper stopped itself")
+            if inner.startswith("T") == stopped:
+                return
+            time.sleep(0.1)
+        self.fail(f"command of {wrapper} did not reach stopped={stopped}")
+
+    def test_max_wait_gives_up_with_the_last_reason(self) -> None:
+        holder = self.hold()
+        job = self.start("enter", repo="second", extra={"QRUN_MAX_WAIT": "2"})
+        self.assertEqual(self.first_line(job.stderr), WAITING)
+        out, err = job.communicate(timeout=5)
+        self.assertEqual(out, "")
+        self.assertEqual(
+            err, "qrun: gave up after 2s waiting: 1 running, limit 1 (system load)\n"
+        )
+        self.assertEqual(job.returncode, 75)
+        self.assertEqual(holder.communicate("done\n", timeout=5), ("done\n", ""))
+        self.assertEqual(self.order(), ["released"])
+
+    def test_history_records_the_peak_of_the_whole_command_tree(self) -> None:
+        grow = """import subprocess, sys, time
+size = int(sys.argv[1])
+block = bytearray(size)
+block[::4096] = b"x" * len(block[::4096])
+if len(sys.argv) > 2:
+    subprocess.run([sys.executable, "-IS", sys.argv[0], sys.argv[2]], check=True)
+else:
+    time.sleep(2)
+"""
+        _ = (self.home / "first repo" / "grow.py").write_text(grow)
+        mib = 1024 * 1024
+        argv = ["python3", "-IS", "grow.py", str(100 * mib), str(300 * mib)]
+        job = self.start(*argv, command="qrun", extra={"QRUN_HISTORY": "1"})
+        self.assertEqual(job.communicate(timeout=15), ("", ""))
+        self.assertEqual(job.returncode, 0)
+        records = list((self.home / CACHE / "qrun" / "history").glob("*.json"))
+        self.assertEqual(len(records), 1)
+        data = json.loads(records[0].read_text())
+        self.assertEqual(data["argv"], argv)
+        ((peak, duration),) = data["runs"]
+        # The child alone holds 300 MiB. A largest-child figure would miss
+        # the parent's 100 MiB.
+        self.assertGreater(peak, 380 * 1024 * 1024)
+        self.assertGreaterEqual(duration, 2)
+
+    def test_a_small_known_command_skips_the_queue(self) -> None:
+        learn = {"QRUN_HISTORY": "1"}
+        for _ in range(2):
+            job = self.start("enter", repo="second", extra=learn)
+            self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+        holder = self.hold()
+        job = self.start("enter", repo="second", extra=learn)
+        # The holder fills the only slot, yet the learned probe starts at once.
+        self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+        self.assertEqual(holder.communicate("done\n", timeout=5), ("done\n", ""))
+        self.assertEqual(self.order(), ["entered", "entered", "entered", "released"])
+
+    def test_a_heavy_command_takes_one_slot_per_3_gib(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        learn = {"QRUN_HISTORY": "1"}
+        # About 9.5 GiB above the reserve admits four 3 GiB slots.
+        self.seed_history("second", ["just", "enter"], 10 * 1024**3)
+        holder = self.hold()
+        job = self.start("enter", repo="second", extra=learn)
+        self.assertEqual(
+            self.first_line(job.stderr),
+            "qrun: waiting: 1 running, needs 4, limit 4 (memory headroom in host)\n",
+        )
+        self.assertEqual(holder.communicate("done\n", timeout=5), ("done\n", ""))
+        self.assertEqual(job.communicate(timeout=5)[0], "entered\n")
+
+        # Alone, a command above the whole limit still starts.
+        self.seed_history("first repo", ["just", "enter"], 13 * 1024**3)
+        job = self.start("enter", extra=learn)
+        self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+
+    def test_critical_pressure_pauses_the_newest_command_only(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        pause = {"QRUN_SUSPEND": "1"}
+        first = self.start("hold", extra=pause)
+        self.assertEqual(self.first_line(first.stdout), "held\n")
+        second = self.start("hold", repo="second", extra=pause)
+        self.assertEqual(self.first_line(second.stdout), "held\n")
+        pressure = QUIET.replace("0.00", "12.00", 1)
+        with self.metric("proc/pressure/memory", pressure):
+            self.wait_for_state(second.pid, stopped=True)
+            self.wait_for_state(first.pid, stopped=False)
+        self.wait_for_state(second.pid, stopped=False)
+        self.assertEqual(first.communicate("one\n", timeout=5), ("one\n", ""))
+        self.assertEqual(second.communicate("two\n", timeout=5), ("two\n", ""))
+        self.assertEqual(second.returncode, 0)
 
     def test_many_idle_slots_fit_a_low_file_limit(self) -> None:
         legacy = self.home / CACHE

@@ -122,15 +122,15 @@ The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stac
 
 [^eatmydata]: `agents/AGENTS.md` (While editing); `agents/instruction-budgets.toml`.
 
-## Queue large commands with qrun and top-level Just calls with qjust (2026-12-16)
+## Queue heavy commands with qrun and top-level Just calls with qjust (2026-12-17)
 
-Agents use `qrun` for large commands and `qjust` for top-level Just calls in every repository. For example, `qrun cargo build` and `qjust check` can run together. Use `VAR=value eatmydata qjust check` for a throwaway gate when available. Omit `eatmydata` for retained writes. Keep servers and watchers outside the queue. Use plain `just` inside recipes. These are agent instructions, not a shell guard.[^qrun]
+Agents use `qrun` for builds, full test suites, benchmarks and installs, and `qjust` for every top-level Just call in every repository. They run Git, lint, format and single tests directly, because the rule used to say only "large" and each agent guessed. For example, `qrun cargo build` and `qjust check` can run together. Use `VAR=value eatmydata qjust check` for a throwaway gate when available. Omit `eatmydata` for retained writes. Keep servers and watchers outside the queue. Use plain `just` inside recipes. These are agent instructions, not a shell guard.[^qrun]
 
-A `qrun: waiting:` message means the command has not started. The wrapper retries automatically. Never remove locks or retry unwrapped. See the [qrun foreground queue](./qrun.md) for limits, overlapping starts and slot ownership.[^qrun]
+A `qrun: waiting:` message means the command has not started. The wrapper retries automatically. After ten minutes it gives up with exit 75 and the last reason. Never remove locks or retry unwrapped. `qrun` learns each command's memory use, so a light `qjust lint` starts at once. See the [qrun foreground queue](./qrun.md) for limits, learned cost, overlapping starts and slot ownership.[^qrun]
 
-[^qrun]: `agents/AGENTS.md:63-65`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py:244`.
+[^qrun]: `agents/AGENTS.md:63-65`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py:279`, `scripts/qrun_monitor.py:28`.
 
-*Source: agent rules and queue implementation · Updated: 2026-12-16 · Supersedes: single-slot rule of 2026-12-14*
+*Source: agent rules and queue implementation · Updated: 2026-12-17 · Supersedes: the undefined "large commands" rule of 2026-12-16*
 
 ## Output rules for succinct and clear text (2026-12-06)
 

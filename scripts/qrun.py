@@ -11,9 +11,13 @@ from pathlib import Path
 
 # -IS excludes both the caller's project and our scripts. Add only our checkout.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from scripts.qrun_slots import AdmissionStop, reserve
+from scripts.qrun_monitor import History, Monitor
+from scripts.qrun_slots import AdmissionStop, QueueTimeout, private_queue, reserve
 
 CANCEL = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM)
+# Exit like flock -w and sem with a negative timeout: the command did not run.
+TIMEOUT_STATUS = 75
+DEFAULT_MAX_WAIT = 600.0
 
 
 def terminal() -> int | None:
@@ -54,11 +58,12 @@ class ScriptResume:
 
 def run(
     command: list[str],
-    lock: int,
+    lock: int | None,
     ignored: set[signal.Signals],
     stop: AdmissionStop,
     leader: bool,
     resume: ScriptResume | None,
+    monitor: Monitor,
 ) -> int | None:
     # A job leader gives the command its own group, so terminal signals reach
     # it only once and a cancellation sent to this PID alone reaches the whole
@@ -95,7 +100,7 @@ def run(
     defaults = (signal.SIGPIPE, signal.SIGXFSZ)
     if leader:
         pid = os.posix_spawnp(*args, setpgroup=0, setsigdef=defaults)
-    elif resume is None:
+    elif resume is None or lock is None:
         pid = os.posix_spawnp(*args, setsigdef=defaults)
     else:
         from errno import EBADF
@@ -132,12 +137,9 @@ def run(
     # A SIGKILL can end this wrapper and free the lock while the command runs.
     # This record makes the next holder wait for the command. A SIGKILL between
     # the spawn and this write still frees the slot early.
-    _ = os.pwrite(
-        lock,
-        f"{pid} {pid if leader else os.getpgrp()} {os.getsid(0)}\n".encode(),
-        0,
-    )
+    monitor.attach(pid, pid if leader else os.getpgrp(), lock, leader)
 
+    completed = False
     try:
         if tty is not None:
             give_terminal(tty, pid)
@@ -153,6 +155,9 @@ def run(
             _, result = os.waitpid(pid, os.WUNTRACED if leader else 0)
             if not os.WIFSTOPPED(result):
                 break
+            if monitor.suspended:
+                # The monitor paused the command for memory and will resume it.
+                continue
             # Ctrl-Z or a background terminal read stopped the command. Stop this
             # wrapper too, so the shell sees the job stop and takes the terminal.
             give_terminal(tty, os.getpgrp())
@@ -161,8 +166,11 @@ def run(
             tty = terminal()
             give_terminal(tty, pid)
             send(pid, signal.SIGCONT)
-        os.ftruncate(lock, 0)
+        completed = True
     finally:
+        monitor.finish(completed)
+        if lock is not None and completed:
+            os.ftruncate(lock, 0)
         child = None
         give_terminal(tty, os.getpgrp())
     status = os.waitstatus_to_exitcode(result)
@@ -188,6 +196,15 @@ def nested() -> bool:
     return False
 
 
+def seconds(value: str | None, default: float) -> float:
+    """Parse a wait limit. Zero means no limit; a bad value keeps the default."""
+    try:
+        parsed = float(value) if value else default
+    except ValueError:
+        return default
+    return parsed if parsed >= 0 and parsed == parsed else default
+
+
 def main() -> int:
     if len(sys.argv) == 1:
         sys.exit("usage: qrun COMMAND [ARG ...]")
@@ -211,6 +228,15 @@ def main() -> int:
     ):
         sys.exit(f"qrun: unsafe lock directory: {directory}")
 
+    command = sys.argv[1:]
+    history = None
+    if os.environ.get("QRUN_HISTORY", "1") != "0":
+        with suppress(OSError):
+            history = History(private_queue(directory), os.getcwd(), command)
+    weight = history.weight() if history is not None else 1
+    max_wait = seconds(os.environ.get("QRUN_MAX_WAIT"), DEFAULT_MAX_WAIT)
+    suspend = os.environ.get("QRUN_SUSPEND") == "1"
+
     # Keep dispositions inherited from a background shell or nohup.
     ignored = {sig for sig in CANCEL if signal.getsignal(sig) == signal.SIG_IGN}
     if signal.SIGINT not in ignored:
@@ -224,15 +250,30 @@ def main() -> int:
     elif stop_enabled:
         _ = signal.signal(signal.SIGTSTP, stop.request)
     os.environ["QRUN_ACTIVE"] = str(os.getpid())
+    if weight == 0:
+        # Recent runs stayed small and short. Run at once without a slot.
+        monitor = Monitor(directory, history, 0, suspend=False)
+        status = run(command, None, ignored, stop, leader, None, monitor)
+        return 0 if status is None else status
     while True:
         if resume is not None:
             resume.stale = False
-        slot = reserve(directory, stop)
+        try:
+            slot = reserve(directory, stop, weight, max_wait)
+        except QueueTimeout as error:
+            reason = str(error) or "no free slot"
+            print(
+                f"qrun: gave up after {max_wait:g}s waiting: {reason}",
+                file=sys.stderr,
+                flush=True,
+            )
+            return TIMEOUT_STATUS
         try:
             if resume is not None and resume.stale:
                 continue
             if not stop.pending:
-                status = run(sys.argv[1:], slot, ignored, stop, leader, resume)
+                monitor = Monitor(directory, history, weight, suspend)
+                status = run(command, slot, ignored, stop, leader, resume, monitor)
                 if status is not None:
                     return status
         finally:
