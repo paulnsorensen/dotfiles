@@ -205,6 +205,7 @@ def _add_freeze(sub: Any) -> None:
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--targeted-query")
     group.add_argument("--targeted-query-file")
+    group.add_argument("--targeted-metric", choices=(hc_gate.LONE_READ_ID,))
     p.add_argument(
         "--direction", choices=hc_gate.DIRECTIONS, default=defaults["direction"]
     )
@@ -308,7 +309,14 @@ def build_parser() -> argparse.ArgumentParser:
 def _resolve_refs(args: argparse.Namespace) -> None:
     """Fall back to the local `main` when `origin/main` does not exist."""
     if args.command in ("critic", "freeze"):
-        args.base = hc_git.resolve_main(repo_root(args.repo), args.base)
+        base = hc_git.resolve_main(repo_root(args.repo), args.base)
+        if (
+            args.command == "freeze"
+            and args.targeted_metric
+            and args.base not in ("origin/main", base)
+        ):
+            raise InputError("explicit --base not found for reviewed metric")
+        args.base = base
     elif args.command == "ledger" and args.action in ("pending", "comparison-check"):
         args.main_ref = hc_git.resolve_main(repo_root(args.repo), args.main_ref)
 

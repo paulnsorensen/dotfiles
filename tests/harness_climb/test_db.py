@@ -265,10 +265,8 @@ class LoadRowsTests(RepoCase):
     def test_load_rows_computes_per_session_values_from_the_ingest_schema(self) -> None:
         t = AFTER + 100
         db = self.build_session_db(t)
-        gate = gate_json(
-            targeted_query="SELECT harness, sessionId, entry_count * 2.5 AS value FROM sessions"
-        )
-        rows = hc_db.load_rows(db, gate, AFTER, AFTER + 7 * DAY)
+        query = "SELECT harness, sessionId, entry_count * 2.5 AS value FROM sessions"
+        rows = hc_db.load_rows(db, query, AFTER, AFTER + 7 * DAY)
         by = {r["session"]: r for r in rows}
         self.assertEqual(sorted(by), ["s1", "s2"])
         s1 = by["s1"]
@@ -337,7 +335,7 @@ class LoadRowsTests(RepoCase):
             ),
         )
         gate = json.loads((ROOT / "harness-climb/gates/harness-r1.json").read_text())
-        rows = hc_db.load_rows(db, gate, AFTER, AFTER + DAY)
+        rows = hc_db.load_rows(db, gate["targeted_query"], AFTER, AFTER + DAY)
         values = {(row["harness"], row["session"]): row["target"] for row in rows}
         self.assertEqual(
             values,
@@ -351,7 +349,9 @@ class LoadRowsTests(RepoCase):
 
     def test_sub_agent_sessions_are_excluded(self) -> None:
         db = self.build_session_db(AFTER + 100)
-        rows = hc_db.load_rows(db, gate_json(), AFTER, AFTER + 7 * DAY)
+        rows = hc_db.load_rows(
+            db, gate_json()["targeted_query"], AFTER, AFTER + 7 * DAY
+        )
         self.assertNotIn("sub1", {r["session"] for r in rows})
 
     def test_database_without_the_new_columns_names_the_reingest(self) -> None:
@@ -361,7 +361,7 @@ class LoadRowsTests(RepoCase):
             hc_db.SchemaOutdated,
             re.escape("run uvx agent-session-analytics==0.2.1 ingest --force"),
         ):
-            hc_db.load_rows(db, gate_json(), AFTER, AFTER + DAY)
+            hc_db.load_rows(db, gate_json()["targeted_query"], AFTER, AFTER + DAY)
 
     def test_duck_accepts_sql_that_starts_with_a_comment(self) -> None:
         db = self.build()
@@ -463,7 +463,7 @@ class LoadRowsTests(RepoCase):
             {v["reason"] for v in got["harnesses"].values()}, {"version-unavailable"}
         )
         with self.assertRaises(hc_db.VersionUnavailable):
-            hc_db.load_rows(db, gate_json(), AFTER, AFTER + DAY)
+            hc_db.load_rows(db, gate_json()["targeted_query"], AFTER, AFTER + DAY)
 
 
 if __name__ == "__main__":

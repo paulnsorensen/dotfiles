@@ -8,14 +8,18 @@ It reads every setting from the gate file in the merge commit. A working-tree ed
 `freeze` writes `harness-climb/gates/<thread>-r<n>.json` and commits it with the change:
 
 - `thread`, `round`, `component` — identity of the round.
-- `targeted_query` — SQL on the session database. It returns the columns `harness`, `sessionId`, and `value`. The gate averages `value` per session.
+- Exactly one measurement: `targeted_query` (SQL) or `targeted_metric` (the reviewed dotfiles reference below). Both return `harness`, `sessionId`, and `value`. The gate averages `value` per session.
 - `direction` — `lower` or `higher`. It says which way `value` must move for a gain.
 - `guard_composite_version` — the guard set that applies. An unknown version gives `inconclusive`.
 - `min_sessions`, `soak_days`, `sync_grace_days`, `token_per_gain` — gate thresholds.
 - `intervention` — optional full commit SHA. Use it when an earlier PR merged the measured change. It must be an ancestor of the merge commit. The windows and the grace then use this commit instead of the merge commit.
 - `target` and `lab` — only in the gate file of another repository. `target` names the repository. `lab` holds the lab verdict, the exit code of each check, the replay command, and each overridden check. A dotfiles gate file has neither key.
 
-Scope the targeted query to `harness IN ('claude','codex')`.
+For a new query, use `--targeted-query` or `--targeted-query-file`. Scope it to `harness IN ('claude','codex')`. Both options always run the leakage check, even for a copy of the reviewed SQL.
+
+On dotfiles, `--targeted-metric lone-read-turns` measures Claude tool turns only. The gate stores `targeted_metric` with exactly two fields: `id` is `lone-read-turns` and `blob` is `b5c7c85000f9948d255a56f74348aee1ae416bdf`. It stores no SQL, path, or command.
+
+Freeze requires this blob at `skills/harness-climb/metrics/lone-read-turns.sql` with mode `100644` on both the base commit and `HEAD`. It dry-runs the verified Git bytes. The field gate checks the same path, mode, and blob at the merge commit and runs those bytes against the session database. Neither step reads the working copy. Do not supply commands or `--rows`. If verification fails, stop. Do not fall back to inline SQL.
 
 ## Windows
 

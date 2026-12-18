@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +23,10 @@ GATE_DEFAULTS: dict[str, Any] = {
     "direction": "lower",
 }
 DIRECTIONS = ("lower", "higher")
-GATE_REQUIRED = ("thread", "round", "component", "targeted_query")
+GATE_REQUIRED = ("thread", "round", "component")
+LONE_READ_ID = "lone-read-turns"
+_LONE_READ_PATH = "skills/harness-climb/metrics/lone-read-turns.sql"
+_LONE_READ_BLOB = "b5c7c85000f9948d255a56f74348aee1ae416bdf"
 _GATE_PATH = re.compile(rf"^{re.escape(GATE_DIR)}/(.+)-r(\d+)\.json$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 
@@ -36,10 +41,48 @@ def parse_gate_path(path: str) -> tuple[str, int] | None:
     return (match.group(1), int(match.group(2))) if match else None
 
 
+def lone_read_reference() -> dict[str, str]:
+    return {"id": LONE_READ_ID, "blob": _LONE_READ_BLOB}
+
+
+def lone_read_sql(repo: Path, rev: str, *other_revs: str) -> str:
+    """Only the reviewed regular file qualifies. Never read the checkout or a supplied path."""
+    expected = f"100644 blob {_LONE_READ_BLOB}\t{_LONE_READ_PATH}\n"
+    for commit in (rev, *other_revs):
+        entry = hc_git.git(
+            repo, "--no-replace-objects", "ls-tree", "--full-tree", "--end-of-options",
+            f"{commit}^{{commit}}", "--", _LONE_READ_PATH, check=False,
+        )  # fmt: skip
+        if entry.returncode or entry.stdout != expected:
+            raise ValueError("reviewed metric missing or changed in Git")
+
+    # Hash the raw bytes before decoding: a replacement blob or newline conversion
+    # must not turn a different query into the one we dry-run and evaluate.
+    blob = subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "blob", _LONE_READ_BLOB],
+        capture_output=True,
+        check=False,
+    )
+    header = f"blob {len(blob.stdout)}\0".encode()
+    if (
+        blob.returncode
+        or hashlib.sha1(header + blob.stdout).hexdigest() != _LONE_READ_BLOB
+    ):
+        raise ValueError("cannot verify reviewed metric bytes")
+    return blob.stdout.decode("utf-8")
+
+
 def normalize_gate(raw: dict[str, Any]) -> dict[str, Any]:
     missing = [k for k in GATE_REQUIRED if k not in raw]
     if missing:
         raise ValueError(f"gate file lacks {', '.join(missing)}")
+    if "targeted_metric" in raw:
+        # Dotfiles gates have neither target nor lab. No inline SQL or overrides.
+        allowed = {*GATE_REQUIRED, *GATE_DEFAULTS, "targeted_metric", "intervention"}
+        if raw.keys() - allowed or raw["targeted_metric"] != lone_read_reference():
+            raise ValueError("invalid reviewed metric gate")
+    elif not isinstance(raw.get("targeted_query"), str):
+        raise ValueError("gate file lacks targeted_query or targeted_metric")
     gate = {**GATE_DEFAULTS, **raw}
     if gate["direction"] not in DIRECTIONS:
         raise ValueError("gate direction must be lower or higher")
@@ -69,13 +112,28 @@ def normalize_gate(raw: dict[str, Any]) -> dict[str, Any]:
     return gate
 
 
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Do not let JSON silently replace a gate or metric field with a later one."""
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise hc_git.GitError("duplicate gate or metric field")
+    return fields
+
+
 def read_gate_at(repo: str | Path, rev: str, path: str) -> dict[str, Any]:
     """Read a gate file from a commit tree, never from the working tree."""
-    proc = hc_git.git(repo, "show", f"{rev}:{path}", check=False)
+    proc = hc_git.git(
+        repo,
+        "--no-replace-objects",
+        "show",
+        "--end-of-options",
+        f"{rev}:{path}",
+        check=False,
+    )
     if proc.returncode != 0:
         raise hc_git.GitError(f"gate file {path} not found in {rev}")
     try:
-        data = json.loads(proc.stdout)
+        data = json.loads(proc.stdout, object_pairs_hook=_unique_fields)
     except json.JSONDecodeError as exc:
         raise hc_git.GitError(f"gate file {path} in {rev} is not JSON: {exc}") from exc
     if not isinstance(data, dict):

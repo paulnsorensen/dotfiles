@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from unittest import TestCase, main, mock, skipUnless
 
-from .support import DAY, HAVE_DUCKDB, ROOT, T0, RepoCase, gate_json, hc_db, make_db
+from .support import DAY, HAVE_DUCKDB, ROOT, T0, RepoCase, hc_db, make_db
 from .test_db import OTHER_DDL, SESSIONS_DDL, iso, q, session_row
 
 # support puts the scripts directory on sys.path, so import these after it.
@@ -135,8 +135,7 @@ class MetricTests(RepoCase):
 
     def test_gate_averages_lone_reads_after_reads_per_session(self) -> None:
         db = self.build()
-        gate = gate_json(targeted_query=SQL_FILE.read_text())
-        rows = hc_db.load_rows(db, gate, AFTER, AFTER + DAY)
+        rows = hc_db.load_rows(db, SQL_FILE.read_text(), AFTER, AFTER + DAY)
         values = {(r["harness"], r["session"]): r["target"] for r in rows}
         # s1: only m2 scores among eight tool turns. The gate SQL keeps the
         # benchmark session s2, as the harness-r1 gate does.
@@ -208,8 +207,7 @@ class BranchAndDepthTests(RepoCase):
             *(session_row("claude", s, t, t + 60, "1", 10) for s in ("s1", "s3", "s4")),
             raw_rows(t, BRANCH_ENTRIES),
         )
-        gate = gate_json(targeted_query=SQL_FILE.read_text())
-        rows = hc_db.load_rows(db, gate, AFTER, AFTER + DAY)
+        rows = hc_db.load_rows(db, SQL_FILE.read_text(), AFTER, AFTER + DAY)
         values = {r["session"]: round(r["target"], 4) for r in rows}
         self.assertEqual(values, {"s1": 0.5, "s3": 0.6667, "s4": 0.5})
 

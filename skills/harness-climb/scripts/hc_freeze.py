@@ -128,6 +128,10 @@ def _refusal(
 
     A target with its own lab gets an empty lab here; `_target_lab` runs it later.
     """
+    if args.targeted_metric is not None and (
+        target != hc_policy.DOTFILES or args.replay_cmd is not None or args.lab_cmd
+    ):
+        return "the reviewed metric requires dotfiles and accepts no commands", {}
     state = read_json(round_dir(root, args.thread, args.round) / "critic.json", {})
     if not state.get("passed") or state.get("head") != hc_git.git_out(
         repo, "rev-parse", "HEAD"
@@ -199,14 +203,36 @@ def _target_lab(
     return lab
 
 
+def _measurement(
+    args: argparse.Namespace, repo: Path
+) -> tuple[dict[str, Any], str | None]:
+    """Return only public gate fields and a refusal reason, never the resolved metric SQL."""
+    if args.targeted_metric is not None:
+        try:
+            query = hc_gate.lone_read_sql(repo, args.base, "HEAD")
+        except ValueError as exc:
+            return {}, str(exc)
+        return {"targeted_metric": hc_gate.lone_read_reference()}, query_problem(query)
+
+    query = (
+        Path(args.targeted_query_file).read_text()
+        if args.targeted_query_file
+        else args.targeted_query
+    ).strip()
+    if not query:
+        raise InputError("freeze needs a targeted query")
+    problem = leakage_problem(query, repo) or query_problem(query)
+    return {"targeted_query": query}, problem
+
+
 def _gate_from_args(
-    args: argparse.Namespace, query: str, lab: dict[str, Any]
+    args: argparse.Namespace, measurement: dict[str, Any], lab: dict[str, Any]
 ) -> dict[str, Any]:
     gate = {
         "thread": args.thread,
         "round": args.round,
         "component": args.component,
-        "targeted_query": query,
+        **measurement,
         "direction": args.direction,
         "guard_composite_version": hc_stats.GUARD_COMPOSITE_VERSION,
         "min_sessions": args.min_sessions,
@@ -233,17 +259,9 @@ def cmd_freeze(args: argparse.Namespace) -> int:
     root = state_root(args, repo)
     target = hc_policy.TARGETS[args.target]
     refusal, lab = _refusal(args, repo, root, target)
-    query = ""
+    measurement: dict[str, Any] = {}
     if not refusal:
-        query = (
-            Path(args.targeted_query_file).read_text()
-            if args.targeted_query_file
-            else args.targeted_query
-        )
-        query = query.strip()
-        if not query:
-            raise InputError("freeze needs a targeted query")
-        refusal = leakage_problem(query, repo) or query_problem(query)
+        measurement, refusal = _measurement(args, repo)
     if not refusal and _replays(args, target):
         # The gate file shows the replay command, so it gets the same leakage check.
         refusal = leakage_problem(args.replay_cmd, repo, "replay command")
@@ -260,7 +278,7 @@ def cmd_freeze(args: argparse.Namespace) -> int:
             out["lab"] = lab
         emit(out)
         return 1
-    gate = _gate_from_args(args, query, lab)
+    gate = _gate_from_args(args, measurement, lab)
     rel = hc_gate.write_gate(repo, gate)
     hc_git.git(repo, "add", "--", rel)
     message = f"chore(harness-climb): freeze gate {args.thread}-r{args.round}"
