@@ -40,6 +40,15 @@ Other surfaces refer to that block; do not copy it into agent bodies or skills.
 Explore and Plan set `omitClaudeMd: true`, so their bodies keep their own tilth lines.
 The block names Claude and Codex because Pi and OpenCode use native file tools.[^subagent-tools]
 
+Claude sub-agents need the full Tilth tool names in the instructions they load.
+For example, the server lists `tilth_read`, but Claude calls `mcp__tilth__tilth_read`.
+The bare name can fail even when the server is connected.
+Keep the names and array arguments in the shared Tools section and in the two agents that skip it.[^tilth-names]
+
+[^tilth-names]: `agents/AGENTS.md:68-73`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
+
+*Source: Claude Tilth registration and agent instructions · Updated: 2026-12-18*
+
 [^subagent-tools]: `agents/AGENTS.md` `## Tools`; `claude/agents/Explore.md:5`; `chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md:5`; a 10-day hallouminate session review found hook blocks on 57 of 86 Read calls, 13 of 17 Write calls, and 304 of 1751 Bash calls, `jq` "Cannot iterate over null" failures, and 6 of 11 corpus-less `backlinks` failures.
 
 ### Worktree session ownership
