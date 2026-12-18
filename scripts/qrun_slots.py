@@ -16,21 +16,28 @@ from pathlib import Path
 
 from scripts.qrun_capacity import capacity
 
+RECORD_PREFIX = 64
+RECORD_SIZE = 128
+
+
+def live_pid(fields: list[bytes]) -> int | None:
+    """Reject a reused PID unless it still has the recorded group and session."""
+    try:
+        pid, group, session = map(int, fields[:3])
+        if min(pid, group, session) <= 0 or os.getpgid(pid) != group:
+            return None
+        try:
+            return pid if os.getsid(pid) == session else None
+        except PermissionError:
+            # macOS can deny a different session. The live group still matches.
+            return pid
+    except (ProcessLookupError, PermissionError, ValueError, OverflowError):
+        return None
+
 
 def _orphan(lock: int) -> int | None:
     """A command can outlive its wrapper, and still occupies this slot."""
-    try:
-        # Newer records append a weight, a start time and a state.
-        pid, group, session = map(int, os.pread(lock, 64, 0).split()[:3])
-        # The group and session reject a process that reuses the ID.
-        if pid <= 0 or os.getpgid(pid) != group:
-            return None
-        with suppress(PermissionError):
-            if os.getsid(pid) != session:
-                return None
-    except (ProcessLookupError, ValueError, OverflowError):
-        return None
-    return pid
+    return live_pid(os.pread(lock, RECORD_PREFIX, 0).split())
 
 
 @contextmanager
@@ -60,23 +67,30 @@ class _StopAdmission(Exception):
 class AdmissionStop:
     pending: bool = False
     sampling: bool = False
+    pending_since: float = 0.0
 
     def __init__(self, native: bool = False) -> None:
         self.native: bool = native
 
     @contextmanager
-    def mask(self) -> Generator[None, None, None]:
+    def mask(self, budget: WaitBudget) -> Generator[None, None, None]:
         if not self.native:
             yield
             return
-        # A native stop must not leave the admission gate locked.
-        previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTSTP})
+        # Charge active time before a native stop or resume can change the clock.
+        previous = signal.pthread_sigmask(
+            signal.SIG_BLOCK, {signal.SIGTSTP, signal.SIGCONT}
+        )
         try:
             yield
         finally:
+            # A pending SIGTSTP can stop us as soon as the mask is restored.
+            budget.charge(time.monotonic())
             _ = signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
     def request(self, _signum: int, _frame: object) -> None:
+        if not self.pending:
+            self.pending_since = time.monotonic()
         self.pending = True
         if self.sampling:
             raise _StopAdmission
@@ -90,13 +104,15 @@ class AdmissionStop:
         finally:
             self.sampling = False
 
-    def pause_if_pending(self) -> bool:
+    def pause_if_pending(self, budget: WaitBudget) -> bool:
         if not self.pending:
             return False
+        budget.charge(self.pending_since)
         self.pending = False
         _ = signal.signal(signal.SIGTSTP, signal.SIG_DFL)
         os.kill(os.getpid(), signal.SIGTSTP)
         _ = signal.signal(signal.SIGTSTP, self.request)
+        budget.reset_clock()
         return True
 
 
@@ -163,13 +179,29 @@ def record_weight(record: bytes) -> int:
     return 1
 
 
+def peer_record(record: bytes) -> tuple[float, int, int, bytes] | None:
+    """Return the start time, PID, weight and state of a running command."""
+    fields = record.split()
+    if len(fields) != 6 or fields[5] not in (b"r", b"s"):
+        return None
+    try:
+        weight = int(fields[3])
+        start = float(fields[4])
+    except ValueError:
+        return None
+    if weight < 1 or not 0 < start <= time.time():
+        return None
+    pid = live_pid(fields)
+    return (start, pid, weight, fields[5]) if pid is not None else None
+
+
 def _probe_slot(fd: int) -> tuple[int | None, str, int] | None:
     """Return the survivor PID, start status and weight for an occupied slot."""
     locked = _try_lock(fd)
     pid = _orphan(fd) if locked else None
     if locked and pid is None:
         return None
-    record = os.pread(fd, 64, 0)
+    record = os.pread(fd, RECORD_SIZE, 0)
     weight = record_weight(record)
     # Read the timestamp after the record. A command PID write marks the start.
     info = os.fstat(fd)
@@ -249,12 +281,12 @@ def slot_records(directory: Path) -> list[bytes]:
     for parent in (queue, directory):
         with suppress(OSError):
             paths.extend(sorted(_numbered_slots(parent)))
-    records = []
+    records: list[bytes] = []
     for path in paths:
         with suppress(OSError):
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             try:
-                records.append(os.pread(fd, 64, 0))
+                records.append(os.pread(fd, RECORD_SIZE, 0))
             finally:
                 os.close(fd)
     return records
@@ -276,20 +308,52 @@ class QueueTimeout(Exception):
     """The command waited longer than its limit and did not start."""
 
 
+class WaitBudget:
+    """Count active waiting across admission and spawn retries."""
+
+    def __init__(self, max_wait: float) -> None:
+        self.max_wait: float = max_wait
+        self.charged: float = 0.0
+        self.mark: float = time.monotonic()
+        self.resumed: float = self.mark
+        self.reason: str = ""
+
+    def charge(self, now: float) -> None:
+        self.charged += max(0.0, now - max(self.mark, self.resumed))
+        self.mark = now
+
+    def reset_clock(self) -> None:
+        # Keep the resume mark separate because SIGCONT can interrupt charge().
+        self.resumed = time.monotonic()
+
+    def check(self, reason: str = "") -> None:
+        self.reason = reason or self.reason
+        self.charge(time.monotonic())
+        if self.max_wait and self.charged >= self.max_wait:
+            raise QueueTimeout(self.reason)
+
+    def sleep(self) -> None:
+        self.check()
+        delay = min(0.5, self.max_wait - self.charged) if self.max_wait else 0.5
+        time.sleep(max(0.0, delay))
+
+
 def reserve(
-    directory: Path, stop: AdmissionStop, weight: int = 1, max_wait: float = 0
+    directory: Path, stop: AdmissionStop, weight: int, budget: WaitBudget
 ) -> int:
     # Serialize the snapshot and claim, never the sleep or the command.
     legacy: set[Path] = set()
     legacy_mtime = None
     missing = _next_slot(directory, legacy)
     previous = ""
-    last = ""
-    waiting_since = time.monotonic()
     while True:
+        if stop.pause_if_pending(budget):
+            previous = ""
+        budget.check()
+        slot = None
+        reason = _CONTENDED
         try:
-            with stop.mask(), _open_lock(directory / "qrun.admit.lock") as gate:
-                reason = _CONTENDED
+            with stop.mask(budget), _open_lock(directory / "qrun.admit.lock") as gate:
                 if _try_lock(gate):
                     legacy, legacy_mtime, missing = _refresh_legacy(
                         directory, legacy, legacy_mtime, missing
@@ -297,21 +361,22 @@ def reserve(
                     slot, reason = _try_reserve(
                         directory, private_queue(directory), legacy, stop, weight
                     )
-                    if slot is not None:
-                        return slot
+            if stop.pending:
+                previous = ""
+                continue
+            budget.check(reason)
+            if slot is not None:
+                claimed, slot = slot, None
+                return claimed
         except _StopAdmission:
-            reason = ""
-        if stop.pause_if_pending():
-            # Time spent stopped does not count against the wait limit.
-            previous = ""
-            waiting_since = time.monotonic()
             continue
-        last = reason or last
-        if max_wait and time.monotonic() - waiting_since >= max_wait:
-            raise QueueTimeout(last)
-        if reason in (_CONTENDED, _STARTING) and time.monotonic() - waiting_since < 1.5:
+        finally:
+            if slot is not None:
+                os.close(slot)
+        if reason in (_CONTENDED, _STARTING) and budget.charged < 1.5:
             reason = ""
         if reason and reason != previous:
             print(f"qrun: waiting: {reason}", file=sys.stderr, flush=True)
             previous = reason
-        time.sleep(0.5)
+        with stop.mask(budget):
+            budget.sleep()

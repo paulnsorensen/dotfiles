@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+import math
 import os
 import signal
 import stat
@@ -12,7 +14,13 @@ from pathlib import Path
 # -IS excludes both the caller's project and our scripts. Add only our checkout.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from scripts.qrun_monitor import History, Monitor
-from scripts.qrun_slots import AdmissionStop, QueueTimeout, private_queue, reserve
+from scripts.qrun_slots import (
+    AdmissionStop,
+    QueueTimeout,
+    WaitBudget,
+    private_queue,
+    reserve,
+)
 
 CANCEL = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM)
 # Exit like flock -w and sem with a negative timeout: the command did not run.
@@ -43,11 +51,14 @@ class ScriptResume:
 
     stale: bool = False
 
-    def __init__(self) -> None:
+    def __init__(self, budget: WaitBudget) -> None:
         self.permits: list[int] = []
+        self.budget: WaitBudget = budget
 
     def request(self, _signum: int, _frame: object) -> None:
         self.stale = True
+        # Only this interrupted interval may contain native stopped time.
+        self.budget.reset_clock()
         self.close()
 
     def close(self) -> None:
@@ -64,6 +75,7 @@ def run(
     leader: bool,
     resume: ScriptResume | None,
     monitor: Monitor,
+    budget: WaitBudget,
 ) -> int | None:
     # A job leader gives the command its own group, so terminal signals reach
     # it only once and a cancellation sent to this PID alone reaches the whole
@@ -87,6 +99,7 @@ def run(
             pending = signum
         elif leader or signum in (signal.SIGHUP, signal.SIGTERM) or terminal() is None:
             send(child, signum)
+        monitor.cancelled = True
         # A terminal sends Ctrl-C and Ctrl-\ to its whole foreground group, so
         # the command in this group already has the signal.
 
@@ -99,29 +112,31 @@ def run(
     args = (command[0], command, os.environ)
     defaults = (signal.SIGPIPE, signal.SIGXFSZ)
     if leader:
+        budget.check()
         pid = os.posix_spawnp(*args, setpgroup=0, setsigdef=defaults)
     elif resume is None or lock is None:
+        budget.check()
         pid = os.posix_spawnp(*args, setsigdef=defaults)
     else:
-        from errno import EBADF
-
         # Require a live permit at spawn, not just at the preceding Python check.
         # The command inherits neither the permit nor the locked slot.
-        permit = os.dup(lock)
-        resume.permits.append(permit)
+        pid = None
         try:
-            pid = None
-            if not resume.stale:
+            with stop.mask(budget):
+                permit = os.dup(lock)
+                resume.permits.append(permit)
                 actions = [
                     (os.POSIX_SPAWN_DUP2, permit, lock),
                     (os.POSIX_SPAWN_CLOSE, lock),
                 ]
+            if not resume.stale:
                 try:
+                    budget.check()
                     pid = os.posix_spawnp(
                         *args, setsigdef=defaults, file_actions=actions
                     )
                 except OSError as error:
-                    if not resume.stale or error.errno != EBADF:
+                    if not resume.stale or error.errno != errno.EBADF:
                         raise
         finally:
             resume.close()
@@ -139,24 +154,40 @@ def run(
     # the spawn and this write still frees the slot early.
     monitor.attach(pid, pid if leader else os.getpgrp(), lock, leader)
 
+    def foreground() -> int | None:
+        if tty is None:
+            return None
+        try:
+            give_terminal(tty, pid)
+            # An immediate read can stop the group with SIGTTIN before handoff.
+            send(pid, signal.SIGCONT)
+        except OSError as error:
+            if error.errno not in (errno.EPERM, errno.ESRCH):
+                raise
+            exited, status = os.waitpid(pid, os.WNOHANG)
+            if not exited:
+                raise
+            return status
+        return None
+
     completed = False
     try:
-        if tty is not None:
-            give_terminal(tty, pid)
-            # An immediate read before the handoff can stop the group with SIGTTIN.
-            send(pid, signal.SIGCONT)
-        if leader and signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN:
-            _ = signal.signal(signal.SIGTSTP, signal.SIG_DFL)
-            if stop.pending:
-                send(pid, signal.SIGTSTP)
-        if pending is not None:
-            send(pid, pending)
-        while True:
+        result = foreground()
+        if result is None:
+            # The initial terminal handoff must not undo a monitor stop.
+            monitor.start_watching()
+            if leader and signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN:
+                _ = signal.signal(signal.SIGTSTP, signal.SIG_DFL)
+                if stop.pending:
+                    send(pid, signal.SIGTSTP)
+            if pending is not None:
+                send(pid, pending)
+        while result is None:
             _, result = os.waitpid(pid, os.WUNTRACED if leader else 0)
             if not os.WIFSTOPPED(result):
                 break
-            if monitor.suspended:
-                # The monitor paused the command for memory and will resume it.
+            if monitor.consume_stop(os.WSTOPSIG(result)):
+                result = None
                 continue
             # Ctrl-Z or a background terminal read stopped the command. Stop this
             # wrapper too, so the shell sees the job stop and takes the terminal.
@@ -164,16 +195,21 @@ def run(
             os.kill(os.getpid(), signal.SIGTSTP)
             # The shell continued the job. Resume the command in the same place.
             tty = terminal()
-            give_terminal(tty, pid)
-            send(pid, signal.SIGCONT)
+            result = foreground()
+            if tty is None:
+                send(pid, signal.SIGCONT)
         completed = True
     finally:
-        monitor.finish(completed)
+        monitor.finish()
         if lock is not None and completed:
             os.ftruncate(lock, 0)
         child = None
         give_terminal(tty, os.getpgrp())
-    status = os.waitstatus_to_exitcode(result)
+    return os.waitstatus_to_exitcode(result)
+
+
+def exit_status(status: int, monitor: Monitor) -> int:
+    monitor.record()
     if status < 0:
         sig = -status
         if sig != signal.SIGKILL:
@@ -202,7 +238,7 @@ def seconds(value: str | None, default: float) -> float:
         parsed = float(value) if value else default
     except ValueError:
         return default
-    return parsed if parsed >= 0 and parsed == parsed else default
+    return parsed if parsed >= 0 and math.isfinite(parsed) else default
 
 
 def main() -> int:
@@ -235,6 +271,7 @@ def main() -> int:
             history = History(private_queue(directory), os.getcwd(), command)
     weight = history.weight() if history is not None else 1
     max_wait = seconds(os.environ.get("QRUN_MAX_WAIT"), DEFAULT_MAX_WAIT)
+    budget = WaitBudget(0 if weight == 0 else max_wait)
     suspend = os.environ.get("QRUN_SUSPEND") == "1"
 
     # Keep dispositions inherited from a background shell or nohup.
@@ -243,7 +280,7 @@ def main() -> int:
         _ = signal.signal(signal.SIGINT, signal.SIG_DFL)
     leader = os.getpgrp() == os.getpid()
     stop_enabled = signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN
-    resume = ScriptResume() if stop_enabled and not leader else None
+    resume = ScriptResume(budget) if stop_enabled and not leader else None
     stop = AdmissionStop(native=resume is not None)
     if resume is not None:
         _ = signal.signal(signal.SIGCONT, resume.request)
@@ -253,32 +290,36 @@ def main() -> int:
     if weight == 0:
         # Recent runs stayed small and short. Run at once without a slot.
         monitor = Monitor(directory, history, 0, suspend=False)
-        status = run(command, None, ignored, stop, leader, None, monitor)
-        return 0 if status is None else status
-    while True:
-        if resume is not None:
-            resume.stale = False
-        try:
-            slot = reserve(directory, stop, weight, max_wait)
-        except QueueTimeout as error:
-            reason = str(error) or "no free slot"
-            print(
-                f"qrun: gave up after {max_wait:g}s waiting: {reason}",
-                file=sys.stderr,
-                flush=True,
-            )
-            return TIMEOUT_STATUS
-        try:
-            if resume is not None and resume.stale:
-                continue
-            if not stop.pending:
-                monitor = Monitor(directory, history, weight, suspend)
-                status = run(command, slot, ignored, stop, leader, resume, monitor)
-                if status is not None:
-                    return status
-        finally:
-            os.close(slot)
-        _ = stop.pause_if_pending()
+        status = run(command, None, ignored, stop, leader, None, monitor, budget)
+        assert status is not None
+        return exit_status(status, monitor)
+    try:
+        while True:
+            if resume is not None:
+                resume.stale = False
+            slot = reserve(directory, stop, weight, budget)
+            try:
+                if resume is not None and resume.stale:
+                    continue
+                if not stop.pending:
+                    monitor = Monitor(directory, history, weight, suspend)
+                    status = run(
+                        command, slot, ignored, stop, leader, resume, monitor, budget
+                    )
+                    if status is not None:
+                        break
+            finally:
+                os.close(slot)
+            _ = stop.pause_if_pending(budget)
+        return exit_status(status, monitor)
+    except QueueTimeout as error:
+        reason = str(error) or "no free slot"
+        print(
+            f"qrun: gave up after {max_wait:g}s waiting: {reason}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return TIMEOUT_STATUS
 
 
 if __name__ == "__main__":

@@ -84,7 +84,7 @@ The terminal sends Ctrl-Z to the whole foreground group. Sending a second stop f
 ## If the wrapper exits first
 
 Killing only the wrapper can leave its command running.
-The wrapper records the child's PID, process group and session in the slot.
+The first 64 bytes of a slot still contain only the child's PID, process group and session. Older wrappers read exactly three numbers. The weight, start time and state follow that prefix.
 Later callers count the surviving command until it exits.
 A kill between launch and recording the PID can still free the slot early.[^survivor]
 
@@ -93,8 +93,10 @@ A kill between launch and recording the PID can still free the slot early.[^surv
 No build tool we checked learns a command's cost. Bazel, ninja and task-spooler use declared weights, and GNU parallel uses fixed thresholds. `qrun` measures instead, because agents run arbitrary commands that nobody annotates.[^research]
 
 - A background thread sums the resident memory of the command, its descendants and its process group with `/bin/ps` every half second. `getrusage` reports only the largest child, so it misses parallel workers.[^cost]
-- History keeps the peak and run time of the last five runs per working directory and command line, under `~/.cache/codex-tmp/qrun/history/`. A run with a failed sample is not recorded, so a missing `ps` cannot make every command look small.
-- A command that stayed under 512 MiB and 15 seconds in at least two runs starts at once and takes no slot.
+- History keeps the last five peaks and run times under `~/.cache/codex-tmp/qrun/history/`. It stores a hash of the working directory and command line, not the arguments, which can contain credentials.
+- A short hash prefix limits the number of files to 4,096. A different full hash means a cache miss. Writers take turns so a simultaneous light run cannot erase a heavy one. A finished command releases the terminal and its slot before waiting for the history lock. Otherwise a busy writer can make the next command time out.
+- Invalid history gives the command one slot. A failed sample teaches nothing, so a missing `ps` cannot make every command look small. A command that exits before the first sample still counts as a short run, even if it exits during terminal handoff.
+- If the history contains at least two runs and all recorded runs stayed under 512 MiB and 15 seconds, the command starts at once without a slot.
 - Any other known command counts one slot per 3 GiB of its largest recent peak. An unknown command counts one slot.
 - A command can start alone even above the limit, or it would never start. A zero limit still blocks it.[^cost]
 
@@ -103,31 +105,31 @@ No build tool we checked learns a command's cost. Bazel, ninja and task-spooler 
 ## Wait limit
 
 A command gives up after `QRUN_MAX_WAIT` seconds, 600 by default, and exits 75 with its last waiting reason. `0` waits forever.
-Time spent stopped with Ctrl-Z does not count.
+Invalid limits, including infinity, use the default. Retries share one wait limit. Ctrl-Z pauses the clock, but does not give the command a new budget. A late resource check cannot start the command.
 The command has not run, so a caller can report the reason or retry later. A hang in an agent tool call hides the reason.[^timeout]
 
 ## Pausing at critical memory pressure
 
 With `QRUN_SUSPEND=1`, a job leader's wrapper pauses its command group with SIGSTOP when the limit falls to zero.
 Like Buck2, it never pauses the oldest running command, so one command always finishes.
-The oldest paused command resumes first, once it fits under the limit again.
-The wrapper ignores the stop that it caused, so the shell does not see a Ctrl-Z.
+The oldest paused command resumes when it fits, or when no other command is running. This lets admitted jobs finish even at zero capacity. New jobs that need a slot still wait.
+The wrapper ignores its own pressure stop, so the shell does not see a Ctrl-Z. On cancellation or shutdown, the wrapper releases only a group it paused. Otherwise a stopped command cannot act on a termination signal.
 It is opt-in because timers in tests and agent tool calls keep running while a command is paused.[^suspend]
 
 [^entry]: `bin/qjust:2`, `bin/qrun:3`, `zshenv:72-84`, `chezmoi/dot_config/mise/config.toml:81`, `scripts/qrun_capacity.py:20`.
-[^wait]: `scripts/qrun_slots.py:279`.
-[^starts]: `scripts/qrun_slots.py:144-186`, `tests/lib/test_qrun.py:593`, `tests/lib/test_qrun.py:1105`.
-[^capacity]: `scripts/qrun_capacity.py:25`, `scripts/qrun_capacity.py:134`.
-[^groups]: `scripts/qrun_capacity.py:111`, `scripts/qrun_capacity.py:170`.
-[^mac]: `scripts/qrun_capacity.py:48`, `tests/lib/test_qrun.py:773-839`, `tests/lib/test_qrun.py:1372`.
-[^slots]: `scripts/qrun_slots.py:188`, `scripts/qrun_slots.py:263`, `scripts/qrun_slots.py:279`, `tests/lib/test_qrun.py:529`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `tests/qrun.bats:17`.
-[^nested]: `bin/qjust:2`, `scripts/qrun.py:185`.
-[^launch]: `scripts/qrun.py:41-56`, `scripts/qrun.py:103-135`, `scripts/qrun.py:258-281`, `scripts/qrun_slots.py:68-77`, `tests/lib/test_qrun.py:1080-1193`.
-[^terminal]: `scripts/qrun.py:143-168`, `tests/lib/test_qrun.py:1030-1078`, `tests/lib/test_qrun.py:1221-1249`.
-[^survivor]: `scripts/qrun.py:140`, `scripts/qrun_monitor.py:157`, `scripts/qrun_slots.py:20`, `tests/lib/test_qrun.py:690`.
+[^wait]: `scripts/qrun_slots.py:341`.
+[^starts]: `scripts/qrun_slots.py:198`, `scripts/qrun_slots.py:220`, `tests/lib/test_qrun.py:1767`.
+[^capacity]: `scripts/qrun_capacity.py:25`, `scripts/qrun_capacity.py:137`.
+[^groups]: `scripts/qrun_capacity.py:114`, `scripts/qrun_capacity.py:173`.
+[^mac]: `scripts/qrun_capacity.py:48`, `tests/lib/test_qrun.py:1344`, `tests/lib/test_qrun.py:1392`, `tests/lib/test_qrun.py:1963`.
+[^slots]: `scripts/qrun_slots.py:220`, `scripts/qrun_slots.py:295`, `scripts/qrun_slots.py:341`, `tests/lib/test_qrun.py:1090`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `tests/qrun.bats:17`.
+[^nested]: `bin/qjust:2`, `scripts/qrun.py:221`.
+[^launch]: `scripts/qrun.py:49`, `scripts/qrun.py:70`, `scripts/qrun.py:244`, `scripts/qrun_slots.py:76`, `tests/lib/test_qrun.py:1751`.
+[^terminal]: `scripts/qrun.py:157`, `tests/lib/test_qrun.py:1633`, `tests/lib/test_qrun.py:782`, `tests/lib/test_qrun.py:1812`.
+[^survivor]: `scripts/qrun_monitor.py:262`, `scripts/qrun_slots.py:38`, `tests/lib/test_qrun.py:1576`, `tests/lib/test_qrun.py:1564`.
 [^research]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/resource-aware-command-queue-prior-art/resource-aware-command-queue-prior-art.md`.
-[^cost]: `scripts/qrun_monitor.py:28-104`, `scripts/qrun_slots.py:188-242`, `scripts/qrun.py:233-257`, `tests/lib/test_qrun.py:405-462`.
-[^timeout]: `scripts/qrun_slots.py:279-317`, `scripts/qrun.py:261-270`, `tests/lib/test_qrun.py:394`.
-[^suspend]: `scripts/qrun_monitor.py:175-199`, `scripts/qrun.py:154-160`, `tests/lib/test_qrun.py:464`.
+[^cost]: `tests/lib/test_qrun.py:736`, `scripts/qrun_monitor.py:58`, `scripts/qrun_monitor.py:178`, `scripts/qrun_slots.py:220`, `scripts/qrun.py:244`, `tests/lib/test_qrun.py:913`, `tests/lib/test_qrun.py:959`.
+[^timeout]: `scripts/qrun_slots.py:311`, `scripts/qrun_slots.py:341`, `scripts/qrun.py:235`, `tests/lib/test_qrun.py:498`, `tests/lib/test_qrun.py:532`.
+[^suspend]: `scripts/qrun_monitor.py:298`, `scripts/qrun_monitor.py:331`, `scripts/qrun.py:96`, `tests/lib/test_qrun.py:978`, `tests/lib/test_qrun.py:1018`.
 
-_Source: qrun implementation, cross-repository process tests and the prior-art research of 2026-12-17 · Updated: 2026-12-17 · Supersedes: one slot per command, unbounded waits, flat numbered slots, unconditional start spacing, manual stop delivery in scripts and the macOS warning stop_
+_Source: qrun implementation, cross-repository process tests and the prior-art research of 2026-12-17 · Updated: 2026-12-18 · Supersedes: one slot per command, unbounded waits, flat numbered slots, unconditional start spacing, manual stop delivery in scripts and the macOS warning stop_

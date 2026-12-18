@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import math
 import os
+import secrets
 import signal
+import stat
 import subprocess
 import threading
 import time
-from contextlib import suppress
+from collections.abc import Generator
+from contextlib import contextmanager, suppress
 from pathlib import Path
+from typing import cast
 
 from scripts.qrun_capacity import capacity
-from scripts.qrun_slots import record_weight, slot_records
+from scripts.qrun_slots import RECORD_PREFIX, peer_record, slot_records
 
 # One slot stands for the 3 GiB that admission budgets for each command.
 SLOT_BYTES = 3 * 1024**3
@@ -23,30 +28,103 @@ SMALL_BYTES = 512 * 1024**2
 SMALL_SECONDS = 15.0
 RUNS = 5
 INTERVAL = 0.5
+HISTORY_BYTES = 4096
+HISTORY_LOCK_WAIT = 1.0
+MAX_SAMPLE = 2**63 - 1
+
+
+def _sample(peak: object, seconds: object) -> tuple[int, float] | None:
+    if (
+        type(peak) is int
+        and 0 <= peak <= MAX_SAMPLE
+        and type(seconds) in (int, float)
+        and 0 <= cast(float, seconds) <= MAX_SAMPLE
+    ):
+        return peak, float(cast(float, seconds))
+    return None
+
+
+def _private_file(fd: int) -> None:
+    info = os.fstat(fd)
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_nlink != 1
+        or stat.S_IMODE(info.st_mode) != 0o600
+    ):
+        raise OSError("unsafe history file")
 
 
 class History:
     """Keep the peak memory and run time of recent runs of one command."""
 
     def __init__(self, queue: Path, cwd: str, argv: list[str]) -> None:
-        digest = hashlib.sha256(json.dumps([cwd, argv]).encode()).hexdigest()
+        self.key: str = hashlib.sha256(json.dumps([cwd, argv]).encode()).hexdigest()
         self.folder: Path = queue / "history"
-        self.path: Path = self.folder / f"{digest[:32]}.json"
-        self.cwd: str = cwd
-        self.argv: list[str] = argv
+        # Bound the directory to 4096 buckets. A different key is a cache miss.
+        self.name: str = f"{self.key[:3]}.json"
+        self.usable: bool = True
 
-    def runs(self) -> list[tuple[int, float]]:
+    @contextmanager
+    def _directory(self) -> Generator[int, None, None]:
+        self.folder.mkdir(mode=0o700, exist_ok=True)
+        fd = os.open(self.folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            data = json.loads(self.path.read_text())
-            return [(int(peak), float(seconds)) for peak, seconds in data["runs"]][
-                -RUNS:
-            ]
-        except (OSError, ValueError, KeyError, TypeError):
+            info = os.fstat(fd)
+            if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+                raise OSError("unsafe history directory")
+            yield fd
+        finally:
+            os.close(fd)
+
+    def _runs(self, directory: int) -> list[tuple[int, float]]:
+        try:
+            fd = os.open(
+                self.name,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY,
+                dir_fd=directory,
+            )
+        except FileNotFoundError:
             return []
+        try:
+            _private_file(fd)
+            encoded = os.read(fd, HISTORY_BYTES + 1)
+        finally:
+            os.close(fd)
+        if len(encoded) > HISTORY_BYTES:
+            return []
+        try:
+            data = cast(object, json.loads(encoded))
+        except (ValueError, RecursionError):
+            return []
+        if not isinstance(data, dict):
+            return []
+        fields = cast(dict[object, object], data)
+        entries = fields.get("runs")
+        if (
+            fields.get("key") != self.key
+            or not isinstance(entries, list)
+            or len(cast(list[object], entries)) > RUNS
+        ):
+            return []
+        runs: list[tuple[int, float]] = []
+        for entry in cast(list[object], entries):
+            if not isinstance(entry, list) or len(cast(list[object], entry)) != 2:
+                return []
+            sample = _sample(*cast(list[object], entry))
+            if sample is None:
+                return []
+            runs.append(sample)
+        return runs
 
     def weight(self) -> int:
         """Return 0 for a known small command, else one slot per 3 GiB of peak."""
-        runs = self.runs()
+        try:
+            with self._directory() as directory:
+                runs = self._runs(directory)
+        except OSError:
+            self.usable = False
+            return 1
         if not runs:
             return 1
         peak = max(peak for peak, _ in runs)
@@ -57,17 +135,44 @@ class History:
         return max(1, math.ceil(peak / SLOT_BYTES))
 
     def record(self, peak: int, seconds: float) -> None:
-        runs = [*self.runs(), (peak, round(seconds, 2))][-RUNS:]
-        data = json.dumps({"cwd": self.cwd, "argv": self.argv, "runs": runs})
+        if _sample(peak, seconds) is None:
+            return
         # History is advice. A failed write must not fail the command.
-        with suppress(OSError):
-            self.folder.mkdir(mode=0o700, exist_ok=True)
-            temporary = self.folder / f".{self.path.stem}.{os.getpid()}"
-            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
-            fd = os.open(temporary, flags, 0o600)
+        with suppress(OSError), self._directory() as directory:
+            flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
+            lock = os.open(".lock", flags, 0o600, dir_fd=directory)
+            try:
+                _private_file(lock)
+                deadline = time.monotonic() + HISTORY_LOCK_WAIT
+                while True:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            return
+                        time.sleep(min(0.05, remaining))
+                        if time.monotonic() >= deadline:
+                            return
+                    else:
+                        self._record(directory, peak, seconds)
+                        return
+            finally:
+                os.close(lock)
+
+    def _record(self, directory: int, peak: int, seconds: float) -> None:
+        runs = [*self._runs(directory), (peak, round(seconds, 2))][-RUNS:]
+        data = json.dumps({"key": self.key, "runs": runs})
+        temporary = f".{secrets.token_hex(16)}"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        fd = os.open(temporary, flags, 0o600, dir_fd=directory)
+        try:
             with os.fdopen(fd, "w") as stream:
                 _ = stream.write(data)
-            os.replace(temporary, self.path)
+            os.replace(temporary, self.name, src_dir_fd=directory, dst_dir_fd=directory)
+        finally:
+            with suppress(FileNotFoundError):
+                os.unlink(temporary, dir_fd=directory)
 
 
 def tree_memory(pid: int, group: int | None) -> int | None:
@@ -90,6 +195,8 @@ def tree_memory(pid: int, group: int | None) -> int | None:
             process, parent, process_group, size = map(int, line.split())
         except ValueError:
             continue
+        if process <= 0 or size < 0:
+            continue
         sizes[process] = size
         children.setdefault(parent, []).append(process)
         if process_group == group:
@@ -102,29 +209,16 @@ def tree_memory(pid: int, group: int | None) -> int | None:
         seen.add(process)
         pending.extend(children.get(process, ()))
     # ps reports resident memory in KiB on Linux and macOS.
-    return sum(sizes[process] for process in seen) * 1024
-
-
-def _parse(record: bytes) -> tuple[float, int, int, bytes] | None:
-    """Return the start time, PID, weight and state of a running command."""
-    fields = record.split()
-    if len(fields) < 6:
-        return None
-    try:
-        pid = int(fields[0])
-        start = float(fields[4])
-        os.kill(pid, 0)
-    except (ValueError, OverflowError, ProcessLookupError):
-        return None
-    except PermissionError:
-        pass
-    return start, pid, record_weight(record), fields[5]
+    return sum(sizes[process] for process in seen) * 1024 if seen else None
 
 
 class Monitor:
     """Sample one command's memory and, if enabled, pause it at critical pressure."""
 
     suspended: bool = False
+    cancelled: bool = False
+    # Wait for the wrapper to consume this stop before resuming the command.
+    stop_pending: bool = False
     # A failed sample makes the peak unknown, so the run teaches nothing.
     blind: bool = False
 
@@ -141,6 +235,7 @@ class Monitor:
         self.lock: int | None = None
         self.start: float = 0.0
         self.started: float = 0.0
+        self.elapsed: float = 0.0
         self.done: threading.Event = threading.Event()
         self.thread: threading.Thread | None = None
 
@@ -150,59 +245,99 @@ class Monitor:
         self.group = group if leader else None
         self.start, self.started = time.time(), time.monotonic()
         self.publish(group, b"r")
+        self.suspend = self.suspend and lock is not None and leader
+
+    def start_watching(self) -> None:
+        if self.history is not None and not self.history.usable:
+            self.history = None
         if self.history is not None or self.suspend:
-            self.thread = threading.Thread(target=self.watch, daemon=True)
-            self.thread.start()
+            thread = threading.Thread(target=self.watch, daemon=True)
+            try:
+                thread.start()
+            except RuntimeError:
+                self.blind = True
+                return
+            self.thread = thread
 
     def publish(self, group: int, state: bytes) -> None:
         if self.lock is None:
             return
-        record = f"{self.pid} {group} {os.getsid(0)} {self.weight} {self.start:.3f} "
-        _ = os.pwrite(self.lock, record.encode() + state + b"\n", 0)
+        prefix = f"{self.pid} {group} {os.getsid(0)}".encode()
+        metadata = f"{self.weight} {self.start} ".encode() + state + b"\n"
+        _ = os.pwrite(self.lock, prefix.ljust(RECORD_PREFIX) + metadata, 0)
 
     def watch(self) -> None:
         delay = 0.1
         while not self.done.wait(delay):
             delay = INTERVAL
-            size = tree_memory(self.pid, self.group)
-            if size is None:
-                self.blind = True
-            else:
-                self.peak = max(self.peak, size)
-            if self.suspend and self.lock is not None and self.group is not None:
-                self.balance(self.group)
+            if self.suspend and self.group is not None:
+                if self.cancelled:
+                    self._continue(self.group)
+                else:
+                    self.balance(self.group)
+            if self.history is not None and not self.blind:
+                size = tree_memory(self.pid, self.group)
+                if size is None:
+                    self.blind = True
+                else:
+                    self.peak = max(self.peak, size)
 
-    def balance(self, group: int) -> None:
-        # Like Buck2, never pause the oldest running command, so one always
-        # finishes. Resume the oldest paused command first, when it fits again.
-        limit, _ = capacity()
-        me = (self.start, self.pid)
-        others = [
-            parsed
-            for parsed in map(_parse, slot_records(self.directory))
-            if parsed is not None and parsed[1] != self.pid
-        ]
-        running = [other for other in others if other[3] == b"r"]
-        if not self.suspended:
-            if limit == 0 and any(other[:2] < me for other in running):
-                self.suspended = True
-                self.publish(group, b"s")
-                with suppress(ProcessLookupError):
-                    os.killpg(group, signal.SIGSTOP)
-            return
-        older = any(other[3] == b"s" and other[:2] < me for other in others)
-        load = sum(other[2] for other in running)
-        if limit and not older and (not load or load + self.weight <= limit):
+    def consume_stop(self, signum: int) -> bool:
+        if signum != signal.SIGSTOP or not self.stop_pending:
+            return False
+        self.stop_pending = False
+        return True
+
+    def _continue(self, group: int) -> None:
+        if self.suspended and not self.stop_pending:
             with suppress(ProcessLookupError):
                 os.killpg(group, signal.SIGCONT)
             self.publish(group, b"r")
             self.suspended = False
 
-    def finish(self, completed: bool) -> None:
-        if self.thread is None:
+    def balance(self, group: int) -> None:
+        # Like Buck2, never pause the oldest running command, so one always
+        # finishes. Resume the oldest paused command first, when it fits again.
+        limit, _ = capacity()
+        if self.done.is_set() or self.cancelled or (limit and not self.suspended):
             return
-        self.done.set()
-        self.thread.join()
-        self.thread = None
-        if completed and self.history is not None and not self.blind:
-            self.history.record(self.peak, time.monotonic() - self.started)
+        me = (self.start, self.pid)
+        others = [
+            parsed
+            for parsed in map(peer_record, slot_records(self.directory))
+            if parsed is not None and parsed[1] != self.pid
+        ]
+        running = [other for other in others if other[3] == b"r"]
+        if self.done.is_set() or self.cancelled:
+            return
+        if not self.suspended:
+            if any(other[:2] < me for other in running):
+                self.suspended = True
+                self.publish(group, b"s")
+                self.stop_pending = True
+                try:
+                    os.killpg(group, signal.SIGSTOP)
+                except ProcessLookupError:
+                    self.stop_pending = False
+                # Cancellation can arrive between the flag check and SIGSTOP.
+                if self.cancelled:
+                    self._continue(group)
+            return
+        older = any(other[3] == b"s" and other[:2] < me for other in others)
+        load = sum(other[2] for other in running)
+        if not older and (not load or load + self.weight <= limit):
+            self._continue(group)
+
+    def finish(self) -> None:
+        self.elapsed = time.monotonic() - self.started
+        if self.thread is not None:
+            self.done.set()
+            self.thread.join()
+            self.thread = None
+            self.stop_pending = False
+            if self.group is not None:
+                self._continue(self.group)
+
+    def record(self) -> None:
+        if self.history is not None and self.history.usable and not self.blind:
+            self.history.record(self.peak, self.elapsed)
