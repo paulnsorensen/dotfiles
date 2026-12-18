@@ -32,7 +32,7 @@ process from starting, so the flag and tool name must move together.
 
 The preamble replaces only the parent's system prompt.
 Sub-agents load their definition body and the agents doc, but not the preamble.
-Thus the agents doc owns one short `## Tools` block for sub-agents.
+Thus the agents doc owns one short `## Tools (including subagents)` block for sub-agents.
 The block covers tilth file routing, an explicit hallouminate `corpus`, and `jq` null guards.
 Two grounding rules join it: pass `repo:<name>:wiki` in a repository with its own wiki, and stop grounding after `hallouminate: not configured for this repo`.
 The agents-doc instruction budget rose to 1000 tokens to hold them.
@@ -45,11 +45,10 @@ For example, the server lists `tilth_read`, but Claude calls `mcp__tilth__tilth_
 The bare name can fail even when the server is connected.
 Keep the names and array arguments in the shared Tools section and in the two agents that skip it.[^tilth-names]
 
+[^subagent-tools]: `agents/AGENTS.md` `## Tools (including subagents)`; `claude/agents/Explore.md:5`; `chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md:5`; a 10-day hallouminate session review found hook blocks on 57 of 86 Read calls, 13 of 17 Write calls, and 304 of 1751 Bash calls, `jq` "Cannot iterate over null" failures, and 6 of 11 corpus-less `backlinks` failures.
 [^tilth-names]: `agents/AGENTS.md:68-73`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
 
 *Source: Claude Tilth registration and agent instructions · Updated: 2026-12-18*
-
-[^subagent-tools]: `agents/AGENTS.md` `## Tools`; `claude/agents/Explore.md:5`; `chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md:5`; a 10-day hallouminate session review found hook blocks on 57 of 86 Read calls, 13 of 17 Write calls, and 304 of 1751 Bash calls, `jq` "Cannot iterate over null" failures, and 6 of 11 corpus-less `backlinks` failures.
 
 ### Worktree session ownership
 
