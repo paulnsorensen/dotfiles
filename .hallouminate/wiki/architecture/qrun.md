@@ -41,8 +41,10 @@ Credit half of the inactive file cache, not active pages.[^groups]
 - Above the reserve, allow one job plus one more for every 3 GiB of headroom. Current usage already includes running jobs.
 - Pause when memory stalls reach 5% over ten seconds. Check pressure even at a namespace root with no visible limits.[^groups]
 
-macOS budgets one slot per 4 GiB of physical memory, at least one.
-A warning or critical pressure pauses starts even if the size lookup fails.
+macOS applies the same reserve and 3 GiB budget to the kernel's free-memory percentage, `kern.memorystatus_level`.
+That percentage counts free and reclaimable pages, as `memory_pressure` reports it.
+A pressure warning allows one job but no overlap. macOS can hold a warning for long periods while a third of memory is free. A full stop on a warning blocked even `echo`.
+A critical pressure level pauses starts, even if the other lookups fail.
 These estimates cannot guarantee that an arbitrary command will fit.[^mac]
 
 ## Slot ownership
@@ -88,14 +90,14 @@ A kill between launch and recording the PID can still free the slot early.[^surv
 
 [^entry]: `bin/qjust:2`, `bin/qrun:3`, `zshenv:72-84`, `chezmoi/dot_config/mise/config.toml:81`, `scripts/qrun_capacity.py:20`.
 [^wait]: `scripts/qrun_slots.py:244`.
-[^starts]: `scripts/qrun_slots.py:143-175`, `tests/lib/test_qrun.py:455`, `tests/lib/test_qrun.py:933`.
-[^capacity]: `scripts/qrun_capacity.py:25`, `scripts/qrun_capacity.py:117`.
-[^groups]: `scripts/qrun_capacity.py:94`, `scripts/qrun_capacity.py:153`.
-[^mac]: `scripts/qrun_capacity.py:48`, `tests/lib/test_qrun.py:1200`.
-[^slots]: `scripts/qrun_slots.py:178`, `scripts/qrun_slots.py:232`, `scripts/qrun_slots.py:244`, `tests/lib/test_qrun.py:391`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `tests/qrun.bats:17`.
+[^starts]: `scripts/qrun_slots.py:143-175`, `tests/lib/test_qrun.py:461`, `tests/lib/test_qrun.py:973`.
+[^capacity]: `scripts/qrun_capacity.py:25`, `scripts/qrun_capacity.py:134`.
+[^groups]: `scripts/qrun_capacity.py:111`, `scripts/qrun_capacity.py:170`.
+[^mac]: `scripts/qrun_capacity.py:48`, `tests/lib/test_qrun.py:641-707`, `tests/lib/test_qrun.py:1240`.
+[^slots]: `scripts/qrun_slots.py:178`, `scripts/qrun_slots.py:232`, `scripts/qrun_slots.py:244`, `tests/lib/test_qrun.py:397`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `tests/qrun.bats:17`.
 [^nested]: `bin/qjust:2`, `scripts/qrun.py:177`.
-[^launch]: `scripts/qrun.py:37-52`, `scripts/qrun.py:103-131`, `scripts/qrun.py:218-240`, `scripts/qrun_slots.py:67-76`, `tests/lib/test_qrun.py:908-1021`.
-[^terminal]: `scripts/qrun.py:142-163`, `tests/lib/test_qrun.py:858-906`, `tests/lib/test_qrun.py:1049-1077`.
-[^survivor]: `scripts/qrun.py:135`, `scripts/qrun_slots.py:20`, `tests/lib/test_qrun.py:552`.
+[^launch]: `scripts/qrun.py:37-52`, `scripts/qrun.py:103-131`, `scripts/qrun.py:218-240`, `scripts/qrun_slots.py:67-76`, `tests/lib/test_qrun.py:948-1061`.
+[^terminal]: `scripts/qrun.py:142-163`, `tests/lib/test_qrun.py:898-946`, `tests/lib/test_qrun.py:1089-1117`.
+[^survivor]: `scripts/qrun.py:135`, `scripts/qrun_slots.py:20`, `tests/lib/test_qrun.py:558`.
 
-_Source: qrun implementation and cross-repository process tests · Updated: 2026-12-16 · Supersedes: flat numbered slots, unconditional start spacing and manual stop delivery in scripts_
+_Source: qrun implementation and cross-repository process tests · Updated: 2026-12-17 · Supersedes: flat numbered slots, unconditional start spacing, manual stop delivery in scripts and the macOS warning stop_

@@ -54,6 +54,7 @@ def _mac_memory() -> Limit:
                 "/usr/sbin/sysctl",
                 "-n",
                 "kern.memorystatus_vm_pressure_level",
+                "kern.memorystatus_level",
                 "hw.memsize",
             ],
             text=True,
@@ -71,12 +72,28 @@ def _mac_memory() -> Limit:
     if not isinstance(output, str):
         return UNKNOWN
     fields = output.split()
-    # The sysctl reports dispatch flags: normal, warning, critical.
-    if fields and fields[0] in ("2", "4"):
-        return 0, "macOS memory pressure"
-    if failed or len(fields) != 2 or fields[0] != "1" or not fields[1].isdecimal():
-        return UNKNOWN
-    return max(1, int(fields[1]) // (4 * GIB)), "physical memory"
+    # The pressure level uses dispatch flags: 1 normal, 2 warning, 4 critical.
+    # macOS can hold a warning for long periods while a third of memory is free.
+    # A warning therefore forbids overlap only. A critical level blocks starts.
+    level = fields[0] if fields else ""
+    if level == "4":
+        return 0, "critical macOS memory pressure"
+    warning = (1, "macOS memory warning") if level == "2" else None
+    if (
+        failed
+        or len(fields) != 3
+        or level not in ("1", "2")
+        or not fields[1].isdecimal()
+        or int(fields[1]) > 100
+        or not fields[2].isdecimal()
+        or int(fields[2]) == 0
+    ):
+        return warning or UNKNOWN
+    # The free percentage counts free and reclaimable pages, as memory_pressure
+    # reports it. Apply the same reserve and per-command budget as Linux.
+    total = int(fields[2])
+    limit = _memory(total * int(fields[1]) // 100, total, "macOS")
+    return min(warning, limit, key=lambda item: item[0]) if warning else limit
 
 
 def _read(path: Path) -> str:

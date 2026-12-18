@@ -23,7 +23,7 @@ from typing import IO
 ROOT = Path(__file__).resolve().parents[2]
 WAITING = "qrun: waiting: 1 running, limit 1 (system load)\n"
 CACHE = Path(".cache/codex-tmp")
-MAC_NORMAL = "1\n17179869184\n"
+MAC_NORMAL = "1\n50\n17179869184\n"
 # Feed only kernel inputs to the real wrapper. CI load must not decide whether
 # the process and terminal tests can run. There is no production test switch.
 KERNEL = """#!/usr/bin/python3 -BIS
@@ -94,7 +94,13 @@ if (home / "pause-claim").exists():
 if (home / "mac").exists():
     sys.platform = "darwin"
     def sysctl(command, **kwargs):
-        assert command == ["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level", "hw.memsize"]
+        assert command == [
+            "/usr/sbin/sysctl",
+            "-n",
+            "kern.memorystatus_vm_pressure_level",
+            "kern.memorystatus_level",
+            "hw.memsize",
+        ]
         output = read(home / "mac")
         if (home / "reads").exists():
             with (home / "reads").open("a") as trace:
@@ -632,14 +638,15 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(other.communicate(timeout=5), ("entered\n", ""))
         self.assertEqual(self.order(), ["released", "entered"])
 
-    def test_mac_pressure_survives_partial_and_failed_probes(self) -> None:
+    def test_mac_critical_or_low_memory_blocks_despite_failed_probes(self) -> None:
         cases = [
-            ("2\n17179869184\n", 0),
-            ("4\n17179869184\n", 0),
-            ("2\n", 0),
-            ("4\n", 1),
+            ("4\n50\n17179869184\n", 0, "critical macOS memory pressure"),
+            ("4\n", 0, "critical macOS memory pressure"),
+            ("4\n", 1, "critical macOS memory pressure"),
+            ("1\n10\n17179869184\n", 0, "low memory in macOS"),
+            ("2\n10\n17179869184\n", 0, "low memory in macOS"),
         ]
-        for response, status in cases:
+        for response, status, reason in cases:
             with (
                 self.subTest(response=response, status=status),
                 self.metric("mac", response),
@@ -649,7 +656,7 @@ class QueueTest(unittest.TestCase):
                 order = self.home / "order"
                 job = self.start("enter")
                 try:
-                    self.assertIn("macOS memory pressure", self.first_line(job.stderr))
+                    self.assertIn(reason, self.first_line(job.stderr))
                     self.assertFalse(order.exists())
                     _ = (self.home / "mac").write_text(MAC_NORMAL)
                     (self.home / "mac-status").unlink(missing_ok=True)
@@ -660,14 +667,47 @@ class QueueTest(unittest.TestCase):
                     order.unlink(missing_ok=True)
                     (self.home / "mac-status").unlink(missing_ok=True)
 
-    def test_mac_physical_memory_limits_overlap(self) -> None:
+    def test_mac_memory_warning_permits_one_command(self) -> None:
+        # macOS can hold a warning for long periods while a third of memory is free.
         _ = (self.home / "load").write_text("1")
-        _ = (self.home / "mac").write_text("1\n8589934592\n")
+        for response, status in [
+            ("2\n50\n17179869184\n", 0),
+            ("2\n", 0),
+            ("2\n", 1),
+        ]:
+            with (
+                self.subTest(response=response, status=status),
+                self.metric("mac", response),
+            ):
+                if status:
+                    _ = (self.home / "mac-status").write_text(str(status))
+                first = self.hold()
+                job = self.start("enter", repo="second")
+                try:
+                    self.assertIn(
+                        "1 running, limit 1 (macOS memory warning)",
+                        self.first_line(job.stderr),
+                    )
+                    self.assertEqual(
+                        first.communicate("done\n", timeout=5), ("done\n", "")
+                    )
+                    self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+                finally:
+                    self.stop(first)
+                    self.stop(job)
+                    (self.home / "order").unlink(missing_ok=True)
+                    (self.home / "mac-status").unlink(missing_ok=True)
+
+    def test_mac_free_memory_limits_overlap(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        # 4 GiB free of 8 GiB, less a 1 GiB reserve, admits two commands.
+        _ = (self.home / "mac").write_text("1\n50\n8589934592\n")
         first = self.hold()
         second = self.hold()
         job = self.start("enter", repo="second")
         self.assertIn(
-            "2 running, limit 2 (physical memory)", self.first_line(job.stderr)
+            "2 running, limit 2 (memory headroom in macOS)",
+            self.first_line(job.stderr),
         )
         self.assertEqual(first.communicate("done\n", timeout=5), ("done\n", ""))
         self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
@@ -689,7 +729,7 @@ class QueueTest(unittest.TestCase):
 
     def test_mac_waiter_samples_again_after_a_prolonged_start(self) -> None:
         _ = (self.home / "load").write_text("1")
-        _ = (self.home / "mac").write_text("4\n8589934592\n")
+        _ = (self.home / "mac").write_text("4\n50\n8589934592\n")
         trace = self.home / "reads"
         trace.touch()
         directory = self.home / CACHE
@@ -1212,7 +1252,8 @@ class NativeMacTest(unittest.TestCase):
         )
         self.assertRegex(
             result.stdout,
-            r"\A(?:0 macOS memory pressure|[1-9][0-9]* physical memory)\n\Z",
+            r"\A(?:0 critical macOS memory pressure|0 low memory in macOS"
+            r"|1 macOS memory warning|[1-9][0-9]* memory headroom in macOS)\n\Z",
         )
 
 
