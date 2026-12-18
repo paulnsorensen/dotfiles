@@ -30,7 +30,7 @@ Unless it can confirm the wrapper has stopped, it waits for the command record. 
 A one-minute load equal to the logical CPU count still permits overlap.
 Excess load reduces the limit but never blocks the first command by itself.
 Linux also checks CPU affinity, cgroup quotas and sustained CPU stalls.
-Missing readings allow at most one job. A known memory warning still blocks new starts.[^capacity]
+Missing readings allow at most one job. They never override a known reason to block starts.[^capacity]
 
 Linux checks host memory and each cgroup v2 ancestor, including the user slice.
 A leaf can be unlimited while its parent is nearly full.

@@ -79,12 +79,15 @@ def _mac_memory() -> Limit:
     if level == "4":
         return 0, "critical macOS memory pressure"
     warning = (1, "macOS memory warning") if level == "2" else None
+    if level not in ("1", "2") or len(fields) < 2 or not fields[1].isdecimal():
+        return warning or UNKNOWN
+    free_percent = int(fields[1])
+    if free_percent == 0:
+        return 0, "low memory in macOS"
     if (
         failed
         or len(fields) != 3
-        or level not in ("1", "2")
-        or not fields[1].isdecimal()
-        or int(fields[1]) > 100
+        or free_percent > 100
         or not fields[2].isdecimal()
         or int(fields[2]) == 0
     ):
@@ -92,7 +95,7 @@ def _mac_memory() -> Limit:
     # The free percentage counts free and reclaimable pages, as memory_pressure
     # reports it. Apply the same reserve and per-command budget as Linux.
     total = int(fields[2])
-    limit = _memory(total * int(fields[1]) // 100, total, "macOS")
+    limit = _memory(total * free_percent // 100, total, "macOS")
     return min(warning, limit, key=lambda item: item[0]) if warning else limit
 
 
