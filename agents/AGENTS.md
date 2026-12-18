@@ -65,16 +65,16 @@ If available, use `eatmydata` for throwaway tests, gates, and builds: `VAR=value
 Never use it for durability or crash recovery tests or retained writes (installs, databases, real Git operations, backups, deploys).
 Stay within the authorized live-call budget; ask before you exceed it.
 
-## Tools
+## Tools (including subagents)
 
-These rules also bind sub-agents.
 Batch independent reads and searches per turn.
-Claude and Codex: use `tilth_read`, `tilth_search`, and `tilth_write` for files, including saved output, skills and other worktrees.
-Filter in the pipe. For skipped skills, request `SKILL.md#1-40`.
-Pass hallouminate `corpus` explicitly; get the name from `list_corpora`.
-In a repository with its own wiki, pass `repo:<name>:wiki`; flat corpora miss worktree pages.
-After `hallouminate: not configured for this repo`, stop grounding there. Do not retry.
-Guard shell `jq` iteration with `.[]?` or `// []`.
+Claude and Codex: use Tilth for files, including saved output, skills and other worktrees.
+Claude: use full names mcp__tilth__tilth_read, mcp__tilth__tilth_search, mcp__tilth__tilth_write.
+Pass absolute checkout cwd and arrays (paths, queries, edits), not JSON strings.
+Filter in pipes. Skipped skills: `SKILL.md#1-40`.
+Pass hallouminate corpus from list_corpora (repo wikis: `repo:<name>:wiki`).
+Stop grounding there on `not configured for this repo`.
+Guard jq iteration: `.[]?` or `// []`.
 
 ## Evidence
 
