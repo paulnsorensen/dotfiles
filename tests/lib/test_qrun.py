@@ -76,9 +76,17 @@ if launches.is_dir():
         (launches / str(os.getpid())).write_text(str(stamp))
         return pid
     os.posix_spawnp = trace_spawn
-if (home / "pause-record").exists():
+if (home / "short-record").exists():
+    pwrite = os.pwrite
+    def short_record(fd, record, offset):
+        return pwrite(fd, record[:64], offset)
+    os.pwrite = short_record
+if (home / "pause-record").exists() or (home / "delay-record").exists():
     pwrite = os.pwrite
     def trace_record(*args):
+        if (home / "delay-record").exists():
+            time.sleep(0.5)
+            return pwrite(*args)
         print("recording", os.getpid(), flush=True)
         deadline = time.monotonic() + 5
         while not (home / "release-record").exists():
@@ -86,6 +94,25 @@ if (home / "pause-record").exists():
             time.sleep(0.02)
         return pwrite(*args)
     os.pwrite = trace_record
+if (home / "hold-stop-event").exists():
+    waitpid = os.waitpid
+    def hold_stop_event(pid, options):
+        marker = home / "hold-stop-event"
+        if options & os.WUNTRACED and marker.exists():
+            event = os.waitid(os.P_PID, pid, os.WSTOPPED | os.WNOWAIT)
+            assert event.si_code == os.CLD_STOPPED and event.si_status == signal.SIGSTOP
+            marker.unlink()
+            (home / "stop-event-held").touch()
+            deadline = time.monotonic() + 5
+            while not (home / "release-stop-event").exists():
+                assert time.monotonic() < deadline, "test did not release waitpid"
+                if os.waitid(
+                    os.P_PID, pid, os.WCONTINUED | os.WNOHANG | os.WNOWAIT
+                ) is not None:
+                    (home / "continue-event-held").touch()
+                time.sleep(0.02)
+        return waitpid(pid, options)
+    os.waitpid = hold_stop_event
 if (home / "pause-history-lock").exists():
     import fcntl
     flock = fcntl.flock
@@ -247,6 +274,19 @@ if (home / "mac").exists():
     subprocess.check_output = sysctl
 else:
     sys.platform = "linux"
+if (home / "slow-admission-probe").exists():
+    check_output = subprocess.check_output
+    def slow_probe(command, *args, **kwargs):
+        if command[0] in ("/usr/sbin/sysctl", "/bin/ps"):
+            try:
+                return subprocess.run(
+                    ["/bin/sleep", "3"], *args, stdout=subprocess.PIPE, check=True, **kwargs
+                ).stdout
+            except subprocess.TimeoutExpired as error:
+                (home / "probe-timeout").write_text(str(error.timeout))
+                raise
+        return check_output(command, *args, **kwargs)
+    subprocess.check_output = slow_probe
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
 QUIET = "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
@@ -530,6 +570,50 @@ class QueueTest(unittest.TestCase):
             time.sleep(0.1)
         self.fail(f"command of {wrapper} did not reach stopped={stopped}")
 
+    def test_short_slot_record_blocks_overlap_until_release(self) -> None:
+        _ = (self.home / "load").write_text("14")
+        argv = ["sh", "-c", 'echo "$$"; read -r line; echo "$line"']
+        self.seed_history("first repo", argv, 7 * 1024**3)
+        with self.metric("short-record", ""):
+            first = self.start(*argv, command="qrun", extra={"QRUN_HISTORY": "1"})
+            child = int(self.first_line(first.stdout))
+            self.addCleanup(self.kill_group, child)
+            slot = self.home / CACHE / "qrun.lock"
+            deadline = time.monotonic() + 5
+            while slot.stat().st_size != 64:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.02)
+        time.sleep(1.1)  # The start gap alone must not block the contender.
+        other = self.start("enter", repo="second", extra={"QRUN_MAX_WAIT": ".2"})
+        out, err = other.communicate(timeout=5)
+        self.assertEqual(out, "")
+        self.assertIn("has not recorded its command", err)
+        self.assertEqual(other.returncode, 75)
+        self.assertEqual(
+            first.communicate("done\n", timeout=5),
+            ("done\n", "qrun: could not publish command slot\n"),
+        )
+        self.assertEqual(first.returncode, 0)
+        self.assertEqual(self.start("enter").communicate(timeout=5), ("entered\n", ""))
+
+    def test_admission_counts_weight_with_future_start(self) -> None:
+        _ = (self.home / "load").write_text("14")
+        first = self.hold()
+        slot = self.home / CACHE / "qrun.lock"
+        deadline = time.monotonic() + 5
+        while not (record := slot.read_bytes()).endswith(b" r\n"):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.02)
+        now = time.time()
+        _ = slot.write_bytes(record[:64] + f"2 {now + 60} r\n".encode())
+        os.utime(slot, (now - 2, now - 2))
+        other = self.start("enter", repo="second", extra={"QRUN_MAX_WAIT": ".2"})
+        out, err = other.communicate(timeout=5)
+        self.assertEqual(out, "")
+        self.assertIn("2 running, limit 2", err)
+        self.assertEqual(other.returncode, 75)
+        self.assertEqual(first.communicate("done\n", timeout=5), ("done\n", ""))
+
     def test_max_wait_gives_up_with_the_last_reason(self) -> None:
         holder = self.hold()
         job = self.start("enter", repo="second", extra={"QRUN_MAX_WAIT": "2"})
@@ -593,6 +677,34 @@ class QueueTest(unittest.TestCase):
         metric.unlink()
         _ = metric.write_text(QUIET)
         self.assertEqual(self.start("enter").communicate(timeout=5), ("entered\n", ""))
+
+    def test_subprocess_probes_use_remaining_admission_budget(self) -> None:
+        _ = (self.home / "slow-admission-probe").touch()
+        trace = self.home / "probe-timeout"
+        for probe in ("sysctl", "ps"):
+            with self.subTest(probe=probe):
+                if probe == "sysctl":
+                    _ = (self.home / "mac").write_text(MAC_NORMAL)
+                else:
+                    (self.home / "mac").unlink()
+                path = self.home / CACHE / "qrun.lock"
+                path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+                path.touch(mode=0o600, exist_ok=True)
+                with path.open("r+b") as slot:
+                    if probe == "ps":
+                        fcntl.flock(slot, fcntl.LOCK_EX)
+                        _ = os.pwrite(
+                            slot.fileno(), b"\x00" + os.getpid().to_bytes(4, "big"), 0
+                        )
+                        old = time.time() - 2
+                        os.utime(path, (old, old))
+                    job = self.start("enter", extra={"QRUN_MAX_WAIT": ".1"})
+                    out, err = job.communicate(timeout=5)
+                    self.assertEqual(out, "")
+                    self.assertIn("gave up after 0.1s waiting", err)
+                    self.assertEqual(job.returncode, 75)
+                self.assertLess(float(trace.read_text()), 0.1)
+                trace.unlink()
 
     def test_stopped_time_does_not_reset_or_consume_wait(self) -> None:
         pressure = QUIET.replace("0.00", "12.00", 1)
@@ -925,25 +1037,31 @@ class QueueTest(unittest.TestCase):
     def test_pressure_rejects_stale_and_malformed_peers(self) -> None:
         sys.path.insert(0, str(ROOT))
         try:
-            from scripts.qrun_slots import peer_record
+            from scripts.qrun_slots import RECORD_PREFIX, peer_record
         finally:
             _ = sys.path.pop(0)
         pid, group, session = os.getpid(), os.getpgrp(), os.getsid(0)
         start = time.time() - 1
-        self.assertEqual(
-            peer_record(f"{pid} {group} {session} 1 {start} r".encode()),
-            (start, pid, 1, b"r"),
-        )
+
+        def record(group: int, session: int, metadata: str) -> bytes:
+            prefix = f"{pid} {group} {session}".encode().ljust(RECORD_PREFIX)
+            return prefix + metadata.encode() + b"\n"
+
+        valid = record(group, session, f"1 {start} r")
+        self.assertEqual(peer_record(valid), (start, pid, 1, b"r"))
         records = (
-            f"{pid} {group + 1} {session} 1 {start} r",
-            f"{pid} {group} {session + 1} 1 {start} r",
-            f"{pid} {group} {session} 0 {start} r",
-            f"{pid} {group} {session} 1 nan r",
-            f"{pid} {group} {session} 1 -1 r",
-            f"{pid} {group} {session} 1 {start} bad",
+            record(group + 1, session, f"1 {start} r"),
+            record(group, session + 1, f"1 {start} r"),
+            record(group, session, f"0 {start} r"),
+            record(group, session, "1 nan r"),
+            record(group, session, "1 -1 r"),
+            record(group, session, f"1 {time.time() + 60} r"),
+            record(group, session, "1 inf r"),
+            record(group, session, f"1 {start} bad"),
+            valid[:-1],
         )
-        for record in records:
-            self.assertIsNone(peer_record(record.encode()), record)
+        for invalid in records:
+            self.assertIsNone(peer_record(invalid), invalid)
 
     def test_history_checks_the_last_scan_after_the_command_exits(self) -> None:
         grow = """import os
@@ -1088,6 +1206,61 @@ else:
         self.assertEqual(proc.communicate(timeout=5), ("two\nstatus 0\n", ""))
         self.assertEqual(first.communicate("done\n", timeout=5), ("done\n", ""))
 
+    @unittest.skipUnless(sys.platform == "linux", "waitid stop observation needs Linux")
+    def test_user_stop_after_uncollected_pressure_stop_stops_wrapper(self) -> None:
+        self.check_user_stop_after_uncollected_pressure_stop(stop_before_wait=False)
+
+    @unittest.skipUnless(sys.platform == "linux", "waitid stop observation needs Linux")
+    def test_user_stop_overwrites_uncollected_continue(self) -> None:
+        self.check_user_stop_after_uncollected_pressure_stop(stop_before_wait=True)
+
+    def check_user_stop_after_uncollected_pressure_stop(
+        self, *, stop_before_wait: bool
+    ) -> None:
+        _ = (self.home / "load").write_text("1")
+        first = self.hold()
+        _ = (self.home / "hold-stop-event").touch()
+        proc, master, wrapper = self.job(
+            "env",
+            "QRUN_SUSPEND=1",
+            "qrun",
+            "sh",
+            "-c",
+            'echo "$$"; read -r line; echo "$line"; read -r line; echo "$line"',
+        )
+        child = int(self.first_line(proc.stdout))
+        self.addCleanup(self.kill_group, child)
+        (slot,) = (self.home / CACHE / "qrun").glob("qrun.*.lock")
+        deadline = time.monotonic() + 5
+        with self.metric("proc/pressure/memory", QUIET.replace("0.00", "12.00", 1)):
+            while not (self.home / "stop-event-held").exists():
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.02)
+            self.assertTrue(slot.read_bytes().endswith(b" s\n"))
+        os.killpg(child, signal.SIGCONT)
+        _ = os.write(master, b"one\n")
+        self.assertEqual(self.first_line(proc.stdout), "one\n")
+        if stop_before_wait:
+            deadline = time.monotonic() + 3
+            while not (self.home / "continue-event-held").exists():
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.02)
+            os.kill(child, signal.SIGSTOP)
+            self.wait_for_state(wrapper, stopped=True)
+        _ = (self.home / "release-stop-event").touch()
+        if not stop_before_wait:
+            deadline = time.monotonic() + 3
+            while not slot.read_bytes().endswith(b" r\n"):
+                self.assertLess(
+                    time.monotonic(), deadline, "pressure stop remained published"
+                )
+                time.sleep(0.02)
+            os.kill(child, signal.SIGSTOP)
+        self.assertEqual(self.first_line(proc.stdout), "stopped job\n")
+        _ = os.write(master, b"fg\ntwo\n")
+        self.assertEqual(proc.communicate(timeout=5), ("two\nstatus 0\n", ""))
+        self.assertEqual(first.communicate("done\n", timeout=5), ("done\n", ""))
+
     def test_cancelling_paused_command_delivers_term(self) -> None:
         _ = (self.home / "load").write_text("1")
         pause = {"QRUN_SUSPEND": "1"}
@@ -1143,11 +1316,14 @@ else:
     def legacy_slot(directory: Path) -> Generator[None, None, None]:
         with (directory / "qrun.2.lock").open("x+") as slot:
             os.fchmod(slot.fileno(), 0o600)
-            _ = slot.write("0\n")
+            _ = slot.write(f"{os.getpid()} {os.getpgrp()} {os.getsid(0)}\n")
             slot.flush()
             os.utime(slot.fileno(), (0, 0))
             fcntl.flock(slot, fcntl.LOCK_EX)
-            yield
+            try:
+                yield
+            finally:
+                _ = slot.truncate(0)
 
     def lock_admission_gate(self, gate: IO[str]) -> None:
         deadline = time.monotonic() + 5
@@ -1635,11 +1811,18 @@ with open(os.path.join(os.environ["HOME"], "order"), "a") as order:
         self.assertEqual(self.order(), ["released", "entered"])
 
     def test_legacy_reader_can_read_the_live_slot(self) -> None:
+        _ = (self.home / "delay-record").touch()
         job = self.hold()
         path = self.home / CACHE / "qrun.lock"
         fd = os.open(path, os.O_RDONLY)
         try:
-            pid, group, session = map(int, os.pread(fd, 64, 0).split())
+            deadline = time.monotonic() + 5
+            while not (prefix := os.pread(fd, 64, 0)):
+                self.assertLess(
+                    time.monotonic(), deadline, "slot prefix was not published"
+                )
+                time.sleep(0.02)
+            pid, group, session = map(int, prefix.split())
         finally:
             os.close(fd)
         self.assertEqual(os.getpgid(pid), group)

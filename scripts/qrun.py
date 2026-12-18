@@ -103,6 +103,9 @@ def run(
         # A terminal sends Ctrl-C and Ctrl-\ to its whole foreground group, so
         # the command in this group already has the signal.
 
+    def child_changed(_signum: int, _frame: object) -> None:
+        monitor.observe_continue()
+
     # A signal that the caller ignores stays ignored, so the command inherits it.
     for sig in CANCEL:
         if sig not in ignored:
@@ -171,9 +174,12 @@ def run(
         return None
 
     completed = False
+    previous_child_handler = None
     try:
         result = foreground()
         if result is None:
+            if monitor.suspend and hasattr(os, "waitid"):
+                previous_child_handler = signal.signal(signal.SIGCHLD, child_changed)
             # The initial terminal handoff must not undo a monitor stop.
             monitor.start_watching()
             if leader and signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN:
@@ -182,8 +188,13 @@ def run(
                     send(pid, signal.SIGTSTP)
             if pending is not None:
                 send(pid, pending)
+        wait_options = os.WUNTRACED | os.WCONTINUED if leader else 0
         while result is None:
-            _, result = os.waitpid(pid, os.WUNTRACED if leader else 0)
+            _, result = os.waitpid(pid, wait_options)
+            if leader and os.WIFCONTINUED(result):
+                monitor.consume_continue()
+                result = None
+                continue
             if not os.WIFSTOPPED(result):
                 break
             if monitor.consume_stop(os.WSTOPSIG(result)):
@@ -201,6 +212,8 @@ def run(
         completed = True
     finally:
         monitor.finish()
+        if previous_child_handler is not None:
+            _ = signal.signal(signal.SIGCHLD, previous_child_handler)
         if lock is not None and completed:
             os.ftruncate(lock, 0)
         child = None

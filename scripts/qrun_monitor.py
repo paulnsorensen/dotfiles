@@ -13,6 +13,7 @@ import stat
 import subprocess
 import threading
 import time
+from _thread import LockType
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
 from pathlib import Path
@@ -248,6 +249,10 @@ class Monitor:
         self.elapsed: float = 0.0
         self.done: threading.Event = threading.Event()
         self.thread: threading.Thread | None = None
+        self.state_lock: LockType = threading.Lock()
+        self.continuing: bool = False
+        self.continued: bool = False
+        self.user_stopped: bool = False
 
     def attach(self, pid: int, group: int, lock: int | None, leader: bool) -> None:
         self.pid, self.lock = pid, lock
@@ -274,7 +279,15 @@ class Monitor:
             return
         prefix = f"{self.pid} {group} {os.getsid(0)}".encode()
         metadata = f"{self.weight} {self.start} ".encode() + state + b"\n"
-        _ = os.pwrite(self.lock, prefix.ljust(RECORD_PREFIX) + metadata, 0)
+        record = prefix.ljust(RECORD_PREFIX) + metadata
+        try:
+            if os.pwrite(self.lock, record, 0) == len(record):
+                return
+        except OSError:
+            pass
+        # Keep any PID prefix that reached disk, and keep supervising the command.
+        with suppress(OSError):
+            _ = os.write(2, b"qrun: could not publish command slot\n")
 
     def watch(self) -> None:
         delay = 0.1
@@ -301,18 +314,58 @@ class Monitor:
                         pass
                 self.blind = True
 
-    def consume_stop(self, signum: int) -> bool:
-        if signum != signal.SIGSTOP or not self.stop_pending:
-            return False
+    def _child_event_pending(self, options: int) -> bool:
+        if hasattr(os, "waitid"):
+            with suppress(OSError):
+                return (
+                    os.waitid(os.P_PID, self.pid, options | os.WNOHANG | os.WNOWAIT)
+                    is not None
+                )
+        return False
+
+    def observe_continue(self) -> None:
+        # A later stop can replace the continue event before waitpid sees it.
+        # This signal handler only saves evidence. The supervisor updates state.
+        if self.suspended and self._child_event_pending(os.WCONTINUED):
+            self.continued = True
+
+    def _clear_pressure_stop(self) -> None:
+        self.continued = False
         self.stop_pending = False
-        return True
+        self.continuing = False
+        if self.suspended and self.group is not None:
+            self.publish(self.group, b"r")
+            self.suspended = False
+
+    def consume_stop(self, signum: int) -> bool:
+        with self.state_lock:
+            if self.continued:
+                self._clear_pressure_stop()
+            elif signum == signal.SIGSTOP and self.stop_pending:
+                self.stop_pending = False
+                return True
+            self.user_stopped = True
+            return False
+
+    def consume_continue(self) -> None:
+        with self.state_lock:
+            self.user_stopped = False
+            self._clear_pressure_stop()
 
     def _continue(self, group: int) -> None:
-        if self.suspended and not self.stop_pending:
-            with suppress(ProcessLookupError):
-                os.killpg(group, signal.SIGCONT)
-            self.publish(group, b"r")
-            self.suspended = False
+        with self.state_lock:
+            if (
+                self.suspended
+                and not (self.stop_pending or self.continuing or self.user_stopped)
+                and not self.continued
+                and not (
+                    hasattr(os, "waitid")
+                    and self._child_event_pending(os.WSTOPPED | os.WCONTINUED)
+                )
+            ):
+                self.continuing = True
+                with suppress(ProcessLookupError):
+                    os.killpg(group, signal.SIGCONT)
 
     def balance(self, group: int) -> None:
         # Like Buck2, never pause the oldest running command, so one always
@@ -329,8 +382,13 @@ class Monitor:
         running = [other for other in others if other[3] == b"r"]
         if self.done.is_set() or self.cancelled:
             return
-        if not self.suspended:
-            if any(other[:2] < me for other in running):
+        with self.state_lock:
+            suspended = self.suspended
+            if (
+                not suspended
+                and not self.user_stopped
+                and any(other[:2] < me for other in running)
+            ):
                 self.suspended = True
                 self.publish(group, b"s")
                 self.stop_pending = True
@@ -338,9 +396,10 @@ class Monitor:
                     os.killpg(group, signal.SIGSTOP)
                 except ProcessLookupError:
                     self.stop_pending = False
-                # Cancellation can arrive between the flag check and SIGSTOP.
-                if self.cancelled:
-                    self._continue(group)
+        if not suspended:
+            # Cancellation can arrive between the flag check and SIGSTOP.
+            if self.cancelled:
+                self._continue(group)
             return
         older = any(other[3] == b"s" and other[:2] < me for other in others)
         load = sum(other[2] for other in running)

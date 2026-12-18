@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import math
 import os
 import re
 import signal
@@ -95,12 +96,12 @@ class AdmissionStop:
         if self.sampling:
             raise _StopAdmission
 
-    def sample(self) -> tuple[int, str]:
+    def sample(self, budget: WaitBudget) -> tuple[int, str]:
         try:
             self.sampling = True
             if self.pending:
                 raise _StopAdmission
-            return capacity()
+            return capacity(budget.cap_timeout)
         finally:
             self.sampling = False
 
@@ -157,68 +158,90 @@ _CONTENDED = "admission lock is busy"
 _UNRECORDED = "another wrapper has not recorded its command yet"
 
 
-def _stopped(pid: int) -> bool:
+def _stopped(pid: int, budget: WaitBudget) -> bool:
     if pid <= 0:
         return False
     try:
         state = subprocess.check_output(
             ["/bin/ps", "-o", "state=", "-p", str(pid)],
             stderr=subprocess.DEVNULL,
-            timeout=0.2,
+            timeout=budget.cap_timeout(0.2),
         )
     except (OSError, subprocess.SubprocessError):
         return False
     return state.lstrip().startswith(b"T")
 
 
-def record_weight(record: bytes) -> int:
-    """Return the slot count in a command record. Older records count as one."""
-    fields = record.split()
-    if len(fields) >= 4 and fields[3].isdigit():
-        return max(1, int(fields[3]))
-    return 1
+def _record_metadata(record: bytes) -> tuple[int, float, bytes] | None:
+    if len(record) <= RECORD_PREFIX or not record.endswith(b"\n"):
+        return None
+    prefix = record[:RECORD_PREFIX].split()
+    fields = record[RECORD_PREFIX:].split()
+    if len(prefix) != 3 or not all(field.isdigit() for field in prefix):
+        return None
+    if len(fields) != 3 or fields[2] not in (b"r", b"s"):
+        return None
+    try:
+        weight, start = int(fields[0]), float(fields[1])
+    except ValueError:
+        return None
+    if weight < 1 or not math.isfinite(start) or start <= 0:
+        return None
+    return weight, start, fields[2]
 
 
 def peer_record(record: bytes) -> tuple[float, int, int, bytes] | None:
     """Return the start time, PID, weight and state of a running command."""
-    fields = record.split()
-    if len(fields) != 6 or fields[5] not in (b"r", b"s"):
+    metadata = _record_metadata(record)
+    if metadata is None:
         return None
-    try:
-        weight = int(fields[3])
-        start = float(fields[4])
-    except ValueError:
+    weight, start, state = metadata
+    if start > time.time():
         return None
-    if weight < 1 or not 0 < start <= time.time():
-        return None
-    pid = live_pid(fields)
-    return (start, pid, weight, fields[5]) if pid is not None else None
+    pid = live_pid(record[:RECORD_PREFIX].split())
+    return (start, pid, weight, state) if pid is not None else None
 
 
-def _probe_slot(fd: int) -> tuple[int | None, str, int] | None:
+def _probe_slot(fd: int, budget: WaitBudget) -> tuple[int | None, str, int] | None:
     """Return the survivor PID, start status and weight for an occupied slot."""
     locked = _try_lock(fd)
+    record = os.pread(fd, RECORD_SIZE, 0)
     pid = _orphan(fd) if locked else None
     if locked and pid is None:
         return None
-    record = os.pread(fd, RECORD_SIZE, 0)
-    weight = record_weight(record)
     # Read the timestamp after the record. A command PID write marks the start.
     info = os.fstat(fd)
     if 0 <= time.time() - info.st_mtime < 1:
-        return pid, _STARTING, weight
+        return pid, _STARTING, 1
     if len(record) == 5 and record.startswith(b"\0"):
-        if not _stopped(int.from_bytes(record[1:], "big")):
-            return pid, _UNRECORDED, weight
+        if not _stopped(int.from_bytes(record[1:], "big"), budget):
+            return pid, _UNRECORDED, 1
         # The wrapper may have published a command before stopping.
         info = os.fstat(fd)
         if info.st_size and 0 <= time.time() - info.st_mtime < 1:
-            return pid, _STARTING, weight
-    return pid, "" if record else _UNRECORDED, weight
+            return pid, _STARTING, 1
+        return pid, "", 1
+    metadata = _record_metadata(record)
+    if metadata is not None:
+        return pid, "", metadata[0]
+    fields = record.split()
+    if (
+        len(record) < RECORD_PREFIX
+        and record.endswith(b"\n")
+        and len(fields) == 3
+        and all(field.isdigit() for field in fields)
+    ):
+        return pid, "", 1
+    return pid, _UNRECORDED, 1
 
 
 def _try_reserve(
-    directory: Path, queue: Path, legacy: set[Path], stop: AdmissionStop, weight: int
+    directory: Path,
+    queue: Path,
+    legacy: set[Path],
+    stop: AdmissionStop,
+    weight: int,
+    budget: WaitBudget,
 ) -> tuple[int | None, str]:
     """Count all slots, including those above a newly reduced limit."""
     numbered = _numbered_slots(queue)
@@ -230,7 +253,7 @@ def _try_reserve(
         for path in (directory / "qrun.lock", *numbered, *legacy):
             try:
                 with _open_lock(path, create=path not in legacy) as fd:
-                    occupied = _probe_slot(fd)
+                    occupied = _probe_slot(fd, budget)
                     if occupied is None:
                         if free is None and path not in legacy:
                             free = os.dup(fd)
@@ -248,7 +271,7 @@ def _try_reserve(
 
         if starting:
             return None, _STARTING
-        limit, reason = stop.sample()
+        limit, reason = stop.sample(budget)
         # A heavy command can start alone even above the limit, or it would
         # never start. A zero limit still stops every new command.
         if limit == 0 or (active and active + weight > limit):
@@ -332,6 +355,12 @@ class WaitBudget:
         if self.max_wait and self.charged >= self.max_wait:
             raise QueueTimeout(self.reason)
 
+    def cap_timeout(self, default: float) -> float:
+        self.check()
+        if not self.max_wait:
+            return default
+        return min(default, self.max_wait - self.charged)
+
     def sleep(self) -> None:
         self.check()
         delay = min(0.5, self.max_wait - self.charged) if self.max_wait else 0.5
@@ -359,7 +388,12 @@ def reserve(
                         directory, legacy, legacy_mtime, missing
                     )
                     slot, reason = _try_reserve(
-                        directory, private_queue(directory), legacy, stop, weight
+                        directory,
+                        private_queue(directory),
+                        legacy,
+                        stop,
+                        weight,
+                        budget,
                     )
             if stop.pending:
                 previous = ""
