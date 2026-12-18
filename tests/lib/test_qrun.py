@@ -777,6 +777,10 @@ else:
             ("4\n", 1, "critical macOS memory pressure"),
             ("1\n10\n17179869184\n", 0, "low memory in macOS"),
             ("2\n10\n17179869184\n", 0, "low memory in macOS"),
+            ("1\n0\n", 0, "low memory in macOS"),
+            ("1\n0\n", 1, "low memory in macOS"),
+            ("2\n0\n", 0, "low memory in macOS"),
+            ("2\n0\n", 1, "low memory in macOS"),
         ]
         for response, status, reason in cases:
             with (
@@ -799,6 +803,21 @@ else:
                     order.unlink(missing_ok=True)
                     (self.home / "mac-status").unlink(missing_ok=True)
 
+    def _assert_mac_one_command_limit(self, reason: str, status: int) -> None:
+        if status:
+            _ = (self.home / "mac-status").write_text(str(status))
+        first = self.hold()
+        job = self.start("enter", repo="second")
+        try:
+            self.assertIn(f"1 running, limit 1 ({reason})", self.first_line(job.stderr))
+            self.assertEqual(first.communicate("done\n", timeout=5), ("done\n", ""))
+            self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+        finally:
+            self.stop(first)
+            self.stop(job)
+            (self.home / "order").unlink(missing_ok=True)
+            (self.home / "mac-status").unlink(missing_ok=True)
+
     def test_mac_memory_warning_permits_one_command(self) -> None:
         # macOS can hold a warning for long periods while a third of memory is free.
         _ = (self.home / "load").write_text("1")
@@ -811,24 +830,7 @@ else:
                 self.subTest(response=response, status=status),
                 self.metric("mac", response),
             ):
-                if status:
-                    _ = (self.home / "mac-status").write_text(str(status))
-                first = self.hold()
-                job = self.start("enter", repo="second")
-                try:
-                    self.assertIn(
-                        "1 running, limit 1 (macOS memory warning)",
-                        self.first_line(job.stderr),
-                    )
-                    self.assertEqual(
-                        first.communicate("done\n", timeout=5), ("done\n", "")
-                    )
-                    self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
-                finally:
-                    self.stop(first)
-                    self.stop(job)
-                    (self.home / "order").unlink(missing_ok=True)
-                    (self.home / "mac-status").unlink(missing_ok=True)
+                self._assert_mac_one_command_limit("macOS memory warning", status)
 
     def test_mac_free_memory_limits_overlap(self) -> None:
         _ = (self.home / "load").write_text("1")
@@ -846,18 +848,24 @@ else:
         self.assertIsNone(second.poll())
         self.assertEqual(second.communicate("done\n", timeout=5), ("done\n", ""))
 
-    def test_mac_failed_probe_permits_only_one_command(self) -> None:
+    def test_mac_unavailable_metrics_permit_only_one_command(self) -> None:
         _ = (self.home / "load").write_text("1")
-        _ = (self.home / "mac").write_text("")
-        _ = (self.home / "mac-status").write_text("1")
-        first = self.hold()
-        job = self.start("enter", repo="second")
-        self.assertIn(
-            "1 running, limit 1 (resource metrics unavailable)",
-            self.first_line(job.stderr),
-        )
-        self.assertEqual(first.communicate("done\n", timeout=5), ("done\n", ""))
-        self.assertEqual(job.communicate(timeout=5), ("entered\n", ""))
+        for response, status in [
+            ("", 1),
+            ("1\n50\n", 1),
+            ("invalid\n50\n17179869184\n", 0),
+            ("1\ninvalid\n17179869184\n", 0),
+            ("1\n50\ninvalid\n", 0),
+            ("1\n101\n17179869184\n", 0),
+            ("1\n50\n0\n", 0),
+        ]:
+            with (
+                self.subTest(response=response, status=status),
+                self.metric("mac", response),
+            ):
+                self._assert_mac_one_command_limit(
+                    "resource metrics unavailable", status
+                )
 
     def test_mac_waiter_samples_again_after_a_prolonged_start(self) -> None:
         _ = (self.home / "load").write_text("1")
@@ -1385,7 +1393,7 @@ class NativeMacTest(unittest.TestCase):
         self.assertRegex(
             result.stdout,
             r"\A(?:0 critical macOS memory pressure|0 low memory in macOS"
-            r"|1 macOS memory warning|[1-9][0-9]* memory headroom in macOS)\n\Z",
+            + r"|1 macOS memory warning|[1-9][0-9]* memory headroom in macOS)\n\Z",
         )
 
 
