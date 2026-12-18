@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import cast
 
@@ -17,12 +17,12 @@ UNKNOWN = (1, "resource metrics unavailable")
 GIB = 1024**3
 
 
-def capacity() -> Limit:
+def capacity(cap_timeout: Callable[[float], float] | None = None) -> Limit:
     """Return the tightest limit. Do not stop or resize jobs already running."""
-    return min(_limits(), key=lambda limit: limit[0])
+    return min(_limits(cap_timeout), key=lambda limit: limit[0])
 
 
-def _limits() -> Iterator[Limit]:
+def _limits(cap_timeout: Callable[[float], float] | None) -> Iterator[Limit]:
     try:
         load = os.getloadavg()[0]
         cpus = os.cpu_count()
@@ -40,12 +40,12 @@ def _limits() -> Iterator[Limit]:
     if sys.platform == "linux":
         yield from _linux_limits()
     elif sys.platform == "darwin":
-        yield _mac_memory()
+        yield _mac_memory(cap_timeout)
     else:
         yield UNKNOWN
 
 
-def _mac_memory() -> Limit:
+def _mac_memory(cap_timeout: Callable[[float], float] | None = None) -> Limit:
     failed = False
     output: object
     try:
@@ -60,7 +60,7 @@ def _mac_memory() -> Limit:
             text=True,
             stdin=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=1,
+            timeout=cap_timeout(1) if cap_timeout is not None else 1,
         )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         failed = True
