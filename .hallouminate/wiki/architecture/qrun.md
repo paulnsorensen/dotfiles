@@ -95,7 +95,7 @@ No build tool we checked learns a command's cost. Bazel, ninja and task-spooler 
 - A background thread sums the resident memory of the command, its descendants and its process group with `/bin/ps` every half second. `getrusage` reports only the largest child, so it misses parallel workers.[^cost]
 - History keeps the last five peaks and run times under `~/.cache/codex-tmp/qrun/history/`. It stores a hash of the working directory and command line, not the arguments, which can contain credentials.
 - A short hash prefix limits the number of files to 4,096. A different full hash means a cache miss. Writers take turns so a simultaneous light run cannot erase a heavy one. A finished command releases the terminal and its slot before waiting for the history lock. Otherwise a busy writer can make the next command time out.
-- Invalid history gives the command one slot. A failed sample teaches nothing, so a missing `ps` cannot make every command look small. A command that exits before the first sample still counts as a short run, even if it exits during terminal handoff.
+- Invalid history gives the command one slot. A failed sample teaches nothing, so a missing `ps` cannot make every command look small. A command that exits before the first sample still counts as a short run, even if it exits during terminal handoff. A final process scan can finish after the command exits. If the process table is valid but the job is gone, earlier peaks still count.
 - If the history contains at least two runs and all recorded runs stayed under 512 MiB and 15 seconds, the command starts at once without a slot.
 - Any other known command counts one slot per 3 GiB of its largest recent peak. An unknown command counts one slot.
 - A command can start alone even above the limit, or it would never start. A zero limit still blocks it.[^cost]
@@ -118,18 +118,18 @@ It is opt-in because timers in tests and agent tool calls keep running while a c
 
 [^entry]: `bin/qjust:2`, `bin/qrun:3`, `zshenv:72-84`, `chezmoi/dot_config/mise/config.toml:81`, `scripts/qrun_capacity.py:20`.
 [^wait]: `scripts/qrun_slots.py:341`.
-[^starts]: `scripts/qrun_slots.py:198`, `scripts/qrun_slots.py:220`, `tests/lib/test_qrun.py:1767`.
+[^starts]: `scripts/qrun_slots.py:198`, `scripts/qrun_slots.py:220`, `tests/lib/test_qrun.py:1840`.
 [^capacity]: `scripts/qrun_capacity.py:25`, `scripts/qrun_capacity.py:137`.
 [^groups]: `scripts/qrun_capacity.py:114`, `scripts/qrun_capacity.py:173`.
-[^mac]: `scripts/qrun_capacity.py:48`, `tests/lib/test_qrun.py:1344`, `tests/lib/test_qrun.py:1392`, `tests/lib/test_qrun.py:1963`.
-[^slots]: `scripts/qrun_slots.py:220`, `scripts/qrun_slots.py:295`, `scripts/qrun_slots.py:341`, `tests/lib/test_qrun.py:1090`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `tests/qrun.bats:17`.
+[^mac]: `scripts/qrun_capacity.py:48`, `tests/lib/test_qrun.py:1417`, `tests/lib/test_qrun.py:1465`, `tests/lib/test_qrun.py:2036`.
+[^slots]: `scripts/qrun_slots.py:220`, `scripts/qrun_slots.py:295`, `scripts/qrun_slots.py:341`, `tests/lib/test_qrun.py:1163`, `chezmoi/.chezmoidata/codex.yaml:41-55`, `tests/qrun.bats:17`.
 [^nested]: `bin/qjust:2`, `scripts/qrun.py:221`.
-[^launch]: `scripts/qrun.py:49`, `scripts/qrun.py:70`, `scripts/qrun.py:244`, `scripts/qrun_slots.py:76`, `tests/lib/test_qrun.py:1751`.
-[^terminal]: `scripts/qrun.py:157`, `tests/lib/test_qrun.py:1633`, `tests/lib/test_qrun.py:782`, `tests/lib/test_qrun.py:1812`.
-[^survivor]: `scripts/qrun_monitor.py:262`, `scripts/qrun_slots.py:38`, `tests/lib/test_qrun.py:1576`, `tests/lib/test_qrun.py:1564`.
+[^launch]: `scripts/qrun.py:49`, `scripts/qrun.py:70`, `scripts/qrun.py:244`, `scripts/qrun_slots.py:76`, `tests/lib/test_qrun.py:1824`.
+[^terminal]: `scripts/qrun.py:157`, `tests/lib/test_qrun.py:1706`, `tests/lib/test_qrun.py:817`, `tests/lib/test_qrun.py:1885`.
+[^survivor]: `scripts/qrun_monitor.py:272`, `scripts/qrun_slots.py:38`, `tests/lib/test_qrun.py:1649`, `tests/lib/test_qrun.py:1637`.
 [^research]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/resource-aware-command-queue-prior-art/resource-aware-command-queue-prior-art.md`.
-[^cost]: `tests/lib/test_qrun.py:736`, `scripts/qrun_monitor.py:58`, `scripts/qrun_monitor.py:178`, `scripts/qrun_slots.py:220`, `scripts/qrun.py:244`, `tests/lib/test_qrun.py:913`, `tests/lib/test_qrun.py:959`.
-[^timeout]: `scripts/qrun_slots.py:311`, `scripts/qrun_slots.py:341`, `scripts/qrun.py:235`, `tests/lib/test_qrun.py:498`, `tests/lib/test_qrun.py:532`.
-[^suspend]: `scripts/qrun_monitor.py:298`, `scripts/qrun_monitor.py:331`, `scripts/qrun.py:96`, `tests/lib/test_qrun.py:978`, `tests/lib/test_qrun.py:1018`.
+[^cost]: `tests/lib/test_qrun.py:948`, `tests/lib/test_qrun.py:771`, `scripts/qrun_monitor.py:58`, `scripts/qrun_monitor.py:178`, `scripts/qrun_slots.py:220`, `scripts/qrun.py:244`, `tests/lib/test_qrun.py:986`, `tests/lib/test_qrun.py:1032`.
+[^timeout]: `scripts/qrun_slots.py:311`, `scripts/qrun_slots.py:341`, `scripts/qrun.py:235`, `tests/lib/test_qrun.py:533`, `tests/lib/test_qrun.py:567`.
+[^suspend]: `scripts/qrun_monitor.py:317`, `scripts/qrun_monitor.py:350`, `scripts/qrun.py:96`, `tests/lib/test_qrun.py:1051`, `tests/lib/test_qrun.py:1091`.
 
 _Source: qrun implementation, cross-repository process tests and the prior-art research of 2026-12-17 · Updated: 2026-12-18 · Supersedes: one slot per command, unbounded waits, flat numbered slots, unconditional start spacing, manual stop delivery in scripts and the macOS warning stop_

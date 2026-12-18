@@ -175,8 +175,8 @@ class History:
                 os.unlink(temporary, dir_fd=directory)
 
 
-def tree_memory(pid: int, group: int | None) -> int | None:
-    """Sum the resident memory of a command, its descendants and its group."""
+def tree_memory(pid: int, group: int | None) -> tuple[int | None, bool]:
+    """Return tree RSS and whether the process table was usable."""
     # getrusage reports only the largest child, so sample the whole tree.
     try:
         output = subprocess.check_output(
@@ -186,16 +186,24 @@ def tree_memory(pid: int, group: int | None) -> int | None:
             timeout=2,
         )
     except (OSError, subprocess.SubprocessError):
-        return None
+        return None, False
     children: dict[int, list[int]] = {}
     sizes: dict[int, int] = {}
     pending = [pid]
+    malformed = False
     for line in output.splitlines():
-        try:
-            process, parent, process_group, size = map(int, line.split())
-        except ValueError:
+        fields = line.split()
+        if not fields:
             continue
-        if process <= 0 or size < 0:
+        try:
+            process, parent, process_group, size = map(int, fields)
+        except ValueError:
+            malformed = True
+            continue
+        if process < 0 or size < 0:
+            malformed = True
+            continue
+        if process == 0:
             continue
         sizes[process] = size
         children.setdefault(parent, []).append(process)
@@ -208,8 +216,10 @@ def tree_memory(pid: int, group: int | None) -> int | None:
             continue
         seen.add(process)
         pending.extend(children.get(process, ()))
+    if not seen:
+        return None, bool(sizes) and not malformed
     # ps reports resident memory in KiB on Linux and macOS.
-    return sum(sizes[process] for process in seen) * 1024 if seen else None
+    return sum(sizes[process] for process in seen) * 1024, True
 
 
 class Monitor:
@@ -276,11 +286,20 @@ class Monitor:
                 else:
                     self.balance(self.group)
             if self.history is not None and not self.blind:
-                size = tree_memory(self.pid, self.group)
-                if size is None:
-                    self.blind = True
-                else:
+                size, table_usable = tree_memory(self.pid, self.group)
+                if size is not None:
                     self.peak = max(self.peak, size)
+                    continue
+                if table_usable and self.peak:
+                    # The supervisor may have reaped the child during ps.
+                    try:
+                        os.kill(self.pid, 0)
+                    except ProcessLookupError:
+                        return
+                    except OSError:
+                        # Other errors do not prove the child was reaped, so do not learn from this run.
+                        pass
+                self.blind = True
 
     def consume_stop(self, signum: int) -> bool:
         if signum != signal.SIGSTOP or not self.stop_pending:

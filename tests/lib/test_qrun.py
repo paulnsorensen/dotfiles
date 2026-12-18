@@ -191,6 +191,41 @@ if (home / "trace-sampling").exists():
             (home / "scanned-peers").touch()
         return original_open(path, flags, *args, **kwargs)
     os.open = trace_slot
+if (home / "late-snapshot").exists():
+    check_output = subprocess.check_output
+    scans = 0
+    def late_ps(command, *args, **kwargs):
+        global scans
+        if command[0] != "/bin/ps":
+            return check_output(command, *args, **kwargs)
+        scans += 1
+        pid_file = home / "sample-pid"
+        deadline = time.monotonic() + 5
+        if scans == 1:
+            while not pid_file.exists():
+                assert time.monotonic() < deadline, "command did not allocate memory"
+                time.sleep(0.02)
+        elif scans == 2:
+            print("final scan", flush=True)
+            pid = int(read(pid_file))
+            while True:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                assert time.monotonic() < deadline, "command was not reaped"
+                time.sleep(0.02)
+            result = read(home / "late-snapshot")
+            if result == "broken":
+                raise subprocess.CalledProcessError(1, command)
+            if result == "empty":
+                return b""
+            if result == "malformed":
+                return b"not a process table"
+            if result == "mixed":
+                return b"1 0 1 1024\\nnot a process table\\n"
+        return check_output(command, *args, **kwargs)
+    subprocess.check_output = late_ps
 if (home / "mac").exists():
     sys.platform = "darwin"
     def sysctl(command, **kwargs):
@@ -909,6 +944,44 @@ class QueueTest(unittest.TestCase):
         )
         for record in records:
             self.assertIsNone(peer_record(record.encode()), record)
+
+    def test_history_checks_the_last_scan_after_the_command_exits(self) -> None:
+        grow = """import os
+from pathlib import Path
+
+block = bytearray(32 * 1024**2)
+block[::4096] = b"x" * len(block[::4096])
+pid = Path.home() / "sample-pid.tmp"
+pid.write_text(str(os.getpid()))
+pid.rename(Path.home() / "sample-pid")
+input()
+"""
+        for result in ("broken", "empty", "malformed", "mixed", "real"):
+            with self.subTest(result=result):
+                (self.home / "sample-pid").unlink(missing_ok=True)
+                _ = (self.home / "late-snapshot").write_text(result)
+                job = self.start(
+                    "python3",
+                    "-IS",
+                    "-c",
+                    grow,
+                    command="qrun",
+                    extra={"QRUN_HISTORY": "1"},
+                )
+                self.assertEqual(self.first_line(job.stdout), "final scan\n")
+                self.assertEqual(job.communicate("end\n", timeout=8), ("", ""))
+                self.assertEqual(job.returncode, 0)
+                records = list((self.home / CACHE / "qrun" / "history").glob("*.json"))
+                if result == "real":
+                    self.assertEqual(len(records), 1)
+                    data = cast(
+                        dict[str, list[tuple[int, float]]],
+                        json.loads(records[0].read_text()),
+                    )
+                    ((peak, _),) = data["runs"]
+                    self.assertGreaterEqual(peak, 32 * 1024**2)
+                else:
+                    self.assertEqual(records, [])
 
     def test_history_records_the_peak_of_the_whole_command_tree(self) -> None:
         grow = """import subprocess, sys, time
