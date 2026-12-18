@@ -23,6 +23,7 @@ packages:
   - ffmpeg                                    # audio/video encoder; VHS (mise pin) records TUI demos through it
   - graphviz                                  # `dot` graph renderer
   - socat                                     # socket relay; Claude Code sandbox proxies network through it on Linux
+  - rjyo/moshi/moshi-hook                     # Moshi phone bridge; the tap ships macOS and Linux builds
 
   # Remote access (Tailscale mesh VPN → SSH bootstrap → mosh)
   - mosh                                      # resilient mobile shell (UDP 60000-61000); survives roaming/sleep
@@ -42,7 +43,6 @@ packages:
   - alt-tab: { source: cask, platform: mac }  # AltTab — window switcher (prefs restored by alttab/.sync)
   - alfred: { source: cask, platform: mac }   # Alfred — launcher (sync folder wired by alfred/.sync)
   - rectangle-pro: { source: cask, platform: mac } # Rectangle Pro — window snapping
-  - rjyo/moshi/moshi-hook: { platform: mac }  # Moshi phone bridge; Linux uses Moshi's own installer
   - mas: { platform: mac }                    # Mac App Store CLI (was mise-pinned; aqua build is darwin-only)
 
   # Linux-only

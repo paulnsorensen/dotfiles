@@ -18,6 +18,7 @@ mtmux <host> [session]   # = mosh --predict=adaptive <host> -- tmux new -A -s <s
   - Sets a UTF-8 `LANG` default (`export LANG="${LANG:-en_US.UTF-8}"`) — **mosh refuses to start without a UTF-8 locale**, and a non-interactive inbound session often has none.
   - Prepends `/opt/homebrew/bin` to `PATH` on Apple Silicon only — an inbound SSH/mosh session must find `mosh-server`, which isn't on macOS `path_helper`'s default PATH.
 - **`tmux.conf`** already supports `tmux new -A -s` — no tmux change needed.
+- **Moshi agent bridge (`moshi-hook`)** — the `rjyo/moshi/moshi-hook` brew tap entry installs it on macOS and Linux (2026-12-18). The tap ships Linux builds; before that date the entry was macOS-only, and Linux machines had the Claude hooks but no binary. The hooks are bare `moshi-hook claude-hook` (Claude, in `chezmoi/.chezmoidata/claude.yaml`) and `moshi-hook codex-hook` (Codex, rendered from `agents/hooks/registry.yaml`). They follow `moshi-hook install`, with three differences: no absolute paths (issue #263), no synchronous `PermissionRequest` approval hook (commit 1bf2f88), and none of the generated Claude plugin or OMP, Pi, and OpenCode extensions. `moshi-hook install` would write live configs that `dots sync` owns, so run it only with a scratch `HOME` to see a new wire format. The daemon (`moshi-hook service install` or `serve`) and pairing (`moshi-hook host setup`) stay manual.
 
 ## Tailscale is NOT auto-installed — and why
 

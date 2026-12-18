@@ -90,20 +90,20 @@ teardown() {
     for name in moshi-session-start moshi-user-prompt-submit moshi-stop; do
         entry=$(yq -o=json ".hooks.\"$name\"" "$REGISTRY_FILE")
         [[ "$(jq -r '.command' <<<"$entry")" == "moshi-hook claude-hook" ]]
-        [[ "$(jq -r '.harnesses | length' <<<"$entry")" == "1" ]]
-        [[ "$(jq -r '.harnesses[0]' <<<"$entry")" == "claude" ]]
+        [[ "$(jq -r '.harnesses | join(",")' <<<"$entry")" == "claude" ]]
+        entry=$(yq -o=json ".hooks.\"codex-$name\"" "$REGISTRY_FILE")
+        [[ "$(jq -r '.command' <<<"$entry")" == "moshi-hook codex-hook" ]]
+        [[ "$(jq -r '.harnesses | join(",")' <<<"$entry")" == "codex" ]]
     done
 }
 
-@test "macOS gets the moshi-hook binary via packages.yaml" {
+@test "every platform gets the moshi-hook binary via packages.yaml" {
     # Issue #263, second half: a portable command still fails if the binary
-    # is never provisioned. The registry's moshi hooks rely on the brew
-    # package on the Mac (linux uses Moshi's own installer to ~/.local/bin).
-    local entry
-    entry=$(yq -o=json '.packages[] | select(kind == "map") | to_entries[0] | select(.key == "rjyo/moshi/moshi-hook")' \
-        "$REAL_DOTFILES_DIR/packages/packages.yaml")
-    [[ -n "$entry" ]]
-    [[ "$(jq -r '.value.platform' <<<"$entry")" == "mac" ]]
+    # is never provisioned. The registry's moshi hooks rely on the brew tap
+    # package, which ships macOS and Linux builds, so it has no platform limit.
+    run yq -e '.packages[] | select(. == "rjyo/moshi/moshi-hook")' \
+        "$REAL_DOTFILES_DIR/packages/packages.yaml"
+    [[ "$status" -eq 0 ]]
 }
 
 # ── chezmoi installer ──────────────────────────────────────────────────
@@ -162,7 +162,7 @@ SH
     [[ "$(jq -r '.["turn-budget-guard-pre"].shared_assets[0]' <<<"$reg")" == "agents/lib/turn-budget-guard.js" ]]
 }
 
-@test "Codex renders the shared guards and session hook but not Claude-only hooks" {
+@test "Codex renders the shared guards, session hook and Moshi bridge but not Claude-only hooks" {
     # shellcheck source=../.sync-lib.sh
     source "$REAL_DOTFILES_DIR/.sync-lib.sh"
     local rendered
@@ -176,7 +176,16 @@ SH
             .matcher == "startup|resume" and any(.hooks[];
                 .timeout == 5 and (.command | endswith("/session-start-cheese-flair.sh"))))
     ' <<<"$rendered" >/dev/null
-    [[ "$rendered" != *turn-budget-guard* && "$rendered" != *moshi-hook* ]]
+    [[ "$rendered" != *turn-budget-guard* && "$rendered" != *claude-hook* ]]
+    # Command entries render verbatim, with no script prefix.
+    local event
+    for event in SessionStart UserPromptSubmit Stop; do
+        jq -e --arg e "$event" '
+            any(.hooks[$e][]; any(.hooks[]; .command == "moshi-hook codex-hook" and .timeout == 10))
+        ' <<<"$rendered" >/dev/null
+    done
+    # The synchronous phone-approval hook stays off (commit 1bf2f88).
+    jq -e '.hooks | has("PermissionRequest") | not' <<<"$rendered" >/dev/null
 }
 
 # ── hardening: installer argument errors ───────────────────────────────

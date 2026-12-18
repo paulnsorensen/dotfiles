@@ -275,17 +275,20 @@ EOF
     run _cz_codex_hooks_json "$REAL_DOTFILES_DIR/agents/hooks/registry.yaml" "/h/.codex/hooks"
     [ "$status" -eq 0 ]
     # Codex runs hook commands from the session cwd, so a relative path never
-    # resolves — every command must carry an absolute `bash /…` path. The
-    # `env DOTFILES_HARNESS=codex` prefix precedes it, so match the absolute
-    # bash path anywhere in the command, not just at the start.
+    # resolves — every script command must carry an absolute `bash /…` path.
+    # The `env DOTFILES_HARNESS=codex` prefix precedes it, so match the
+    # absolute bash path anywhere in the command, not just at the start.
+    # Registry `command:` entries (external binaries on PATH) render verbatim.
+    local literal
+    literal=$(yq -o=json '[.hooks[] | select(has("command")) | .command]' "$REAL_DOTFILES_DIR/agents/hooks/registry.yaml")
     local relatives
-    relatives=$(printf '%s' "$output" | jq -r '[.hooks[][].hooks[].command | select(test("bash /") | not)] | length')
+    relatives=$(printf '%s' "$output" | jq -r --argjson lit "$literal" '[.hooks[][].hooks[].command | select(. as $c | $lit | index($c) | not) | select(test("bash /") | not)] | length')
     [ "$relatives" -eq 0 ]
-    # Every codex hook command carries the harness-identity prefix so a script
-    # whose output differs per harness (e.g. commit-hallouminate-reminder) knows
-    # it is running under codex.
+    # Every codex script command carries the harness-identity prefix so a
+    # script whose output differs per harness (e.g. commit-hallouminate-reminder)
+    # knows it is running under codex.
     local unprefixed
-    unprefixed=$(printf '%s' "$output" | jq -r '[.hooks[][].hooks[].command | select(startswith("env DOTFILES_HARNESS=codex bash /") | not)] | length')
+    unprefixed=$(printf '%s' "$output" | jq -r --argjson lit "$literal" '[.hooks[][].hooks[].command | select(. as $c | $lit | index($c) | not) | select(startswith("env DOTFILES_HARNESS=codex bash /") | not)] | length')
     [ "$unprefixed" -eq 0 ]
     # tool-reroute routes Codex file reads, writes, and searches to tilth.
     # It is a codex hook and runs after git-guard and sensitive-file-guard.

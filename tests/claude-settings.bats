@@ -762,8 +762,8 @@ write_devbox_hooks() {
     run bash -c "CHEZMOI_SOURCE_DIR='$CZ_SRC' sh '$SCRIPT' </dev/null >'$OUT'"
     [ "$status" -eq 0 ]
     ! grep -q -e 'keep_alive' -e 'keepalive' "$OUT"
-    # Image-only events do not appear.
-    jq -e '.hooks | has("SessionEnd") or has("PostToolUseFailure") | not' "$OUT" >/dev/null
+    # Image-only events do not appear. (SessionEnd carries the Moshi bridge.)
+    jq -e '.hooks | has("PostToolUseFailure") | not' "$OUT" >/dev/null
 }
 
 @test "modify_settings: devbox hook groups follow the registry groups on every event" {
