@@ -284,8 +284,8 @@ class Monitor:
             if os.pwrite(self.lock, record, 0) == len(record):
                 return
         except OSError:
+            # Report this like a short write and keep supervising the child.
             pass
-        # Keep any PID prefix that reached disk, and keep supervising the command.
         with suppress(OSError):
             _ = os.write(2, b"qrun: could not publish command slot\n")
 
