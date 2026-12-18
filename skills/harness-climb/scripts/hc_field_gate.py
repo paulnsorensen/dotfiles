@@ -124,6 +124,7 @@ def _deploy_verdict(
 def _judge_rows(
     out: dict[str, Any],
     gate: dict[str, Any],
+    query: str,
     rows: list[dict[str, Any]] | None,
     db: Callable[[], Path],
     after_start: float,
@@ -137,7 +138,7 @@ def _judge_rows(
             return {**out, "status": "no-db"}
         soak = gate["soak_days"] * hc_stats.DAY
         try:
-            rows = load_rows(path, gate, after_start - 2 * soak, after_start + soak)
+            rows = load_rows(path, query, after_start - 2 * soak, after_start + soak)
         except VersionUnavailable:
             return {**out, **_both("version-unavailable")}
         except SchemaOutdated:
@@ -173,9 +174,11 @@ def field_gate(
     rnd: int,
     merge: str,
     history_text: str,
-    rows: list[dict[str, Any]] | None,
+    rows: list[dict[str, Any]] | Path | None,
     now: float,
     db: Callable[[], Path] = resolve_db,
+    *,
+    target_name: str = hc_policy.DOTFILES.name,
 ) -> dict[str, Any]:
     """Verdict dict. Reads settings from the merge commit and mutates nothing.
 
@@ -184,6 +187,18 @@ def field_gate(
     gate = hc_gate.normalize_gate(
         hc_gate.read_gate_at(repo, merge, hc_gate.gate_path(thread, rnd))
     )
+    if "targeted_metric" in gate:
+        if (
+            target_name != hc_policy.DOTFILES.name
+            or gate["component"] not in hc_policy.DOTFILES.components
+            or rows is not None
+        ):
+            raise ValueError("reviewed metric requires dotfiles and database rows")
+        query = hc_gate.lone_read_sql(repo, merge)
+    else:
+        query = gate["targeted_query"].strip().rstrip(";")
+        if isinstance(rows, Path):
+            rows = json.loads(rows.read_text())
     out: dict[str, Any] = {
         "status": "ok",
         "thread": thread,
@@ -210,7 +225,7 @@ def field_gate(
         )
         if settled is not None:
             return settled
-        return _judge_rows(out, gate, rows, db, after_start)
+        return _judge_rows(out, gate, query, rows, db, after_start)
     history = hc_git.parse_sync_history(history_text)
     sync = hc_git.first_sync_containing(repo, anchor, history)
     if sync is not None:
@@ -226,7 +241,7 @@ def field_gate(
         repo, anchor, history, after_start, after_start + soak
     ):
         return {**out, **_both("sync-regressed")}
-    return _judge_rows(out, gate, rows, db, after_start)
+    return _judge_rows(out, gate, query, rows, db, after_start)
 
 
 def _history_path(repo: Path, args: argparse.Namespace) -> Path:
@@ -245,7 +260,7 @@ def cmd_field_gate(args: argparse.Namespace) -> int:
     repo = repo_root(args.repo)
     history = _history_path(repo, args)
     history_text = history.read_text() if history.is_file() else ""
-    rows = json.loads(Path(args.rows).read_text()) if args.rows else None
+    rows = Path(args.rows) if args.rows is not None else None
     now = args.now if args.now is not None else time.time()
     result = field_gate(
         repo,
@@ -256,6 +271,7 @@ def cmd_field_gate(args: argparse.Namespace) -> int:
         rows,
         now,
         resolve_db,
+        target_name=args.target,
     )
     emit(result)
     return 0 if result["status"] in ("ok", "not-due") else 1

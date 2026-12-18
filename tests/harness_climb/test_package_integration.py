@@ -276,9 +276,7 @@ class PackageBuiltConsumerTests(RepoCase):
     ) -> None:
         rows = hc_db.load_rows(
             self.db,
-            gate_json(
-                targeted_query="SELECT harness, sessionId, entry_count AS value FROM sessions"
-            ),
+            "SELECT harness, sessionId, entry_count AS value FROM sessions",
             AFTER - 7 * DAY,
             AFTER + 7 * DAY,
         )

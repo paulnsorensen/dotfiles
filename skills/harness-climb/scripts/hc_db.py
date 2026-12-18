@@ -88,9 +88,7 @@ def duck(db: Path, sql: str) -> list[dict[str, Any]]:
     return rows
 
 
-def load_rows(
-    db: Path, gate: dict[str, Any], start: float, end: float
-) -> list[dict[str, Any]]:
+def load_rows(db: Path, query: str, start: float, end: float) -> list[dict[str, Any]]:
     """Per-session rows for claude and codex between `start` and `end`."""
     has_version = duck(
         db,
@@ -107,7 +105,6 @@ def load_rows(
             f"session database predates parent_session_id/context_tokens; run {' '.join(PACKAGE)} ingest --force"
         )
     version = "arg_max(version, last_seen) FILTER (WHERE version IS NOT NULL)"
-    query = gate["targeted_query"].strip().rstrip(";")
     sql = f"""
     WITH s AS (
         SELECT harness, sessionId, epoch(CAST(min(first_seen) AS TIMESTAMPTZ)) AS start, {version} AS version

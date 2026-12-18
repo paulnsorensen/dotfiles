@@ -198,3 +198,5 @@
 2026-12-16 · 472d4e31ace14192 · merged · architecture/global-agents-doc.md · Point the queue rule to the updated admission loop.
 
 2026-12-18 · 75e7a27ea690a7bc · merged · architecture/global-agents-doc.md · Explain why Claude needs full Tilth names in the shared instructions and in Explore and Plan.
+
+2026-12-18 · 2d07c451bedff95e · merged · architecture/harness-climb.md · Explain why only the reviewed lone-read metric freezes by Git reference and how the field gate verifies it.
