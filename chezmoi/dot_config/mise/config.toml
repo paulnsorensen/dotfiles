@@ -84,7 +84,7 @@
 "aqua:chmln/sd" = "v1.1.0"
 "aqua:charmbracelet/vhs" = "v2.0.1"
 "aqua:sharkdp/hyperfine" = "v2.0.0"
-"aqua:jdx/usage" = "v7.6.0"
+"aqua:jdx/usage" = "v7.6.1"
 
 "aqua:mozilla/sccache" = "v0.21.0"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.154"
