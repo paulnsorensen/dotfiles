@@ -341,6 +341,13 @@ claude:
       - "Read(**/*.secret)"
       - "Read(**/.aws/credentials)"
       - "Read(**/.env)"
+      # The guard hook covers every .env variant. A deny rule covers only the
+      # exact name, so the common variants need their own lines. With the
+      # Bash sandbox on, the operating system enforces these rules too.
+      - "Read(**/.env.development)"
+      - "Read(**/.env.local)"
+      - "Read(**/.env.production)"
+      - "Read(**/.env.staging)"
       - "Read(**/.git-credentials)"
       - "Read(**/.netrc)"
       - "Read(**/.npmrc)"
@@ -352,7 +359,21 @@ claude:
       - "Read(**/id_rsa)"
       - "Read(**/secrets.*)"
       - "Read(.env)"
+      # Token stores in the home directory. The cat, head, and tail allow
+      # rules skip the auto mode classifier, and a Read deny rule also covers
+      # those commands when they name the file. sensitive-file-guard blocks
+      # the token files in these places for every tool and for Codex.
+      - "Read(~/.aws/**)"
+      - "Read(~/.claude/.credentials.json)"
+      - "Read(~/.codex/auth.json)"
+      - "Read(~/.config/gcloud/**)"
+      - "Read(~/.config/gh/hosts.yml)"
     ask:
+      # `Bash(git commit:*)` skips the auto mode classifier, so it also lets
+      # `--no-verify` through. Ask wins over allow: the user decides each
+      # hook bypass. The short form `-n` is not matched.
+      - "Bash(git commit *--no-verify*)"
+      - "Bash(git push *--no-verify*)"
       - "Bash(rm -rf *..*)"
       - "Bash(rm -rf /Users/*)"
       - "Bash(rm -rf /home/*)"

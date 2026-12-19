@@ -165,6 +165,18 @@ Test gotcha: the guard always allows `/tmp` and `$TMPDIR`, and `TEST_HOME` lives
 
 The **secret-protection guard** (`sensitive-file-guard`) is the other cross-harness guard, declared in the `agents/hooks/` registry rather than here — it blocks `.env`/keys/credentials, is fail-open, and honors `CLAUDE_SENSITIVE_GUARD` / `CLAUDE_SENSITIVE_GUARD_ALLOW`. See [[agents-dir]] for the hook-registry mechanics.
 
+### CLI token stores (2026-12-19)
+
+`sensitive-file-guard` also blocks the token stores of the command-line tools that agents drive. An audit against [[sources/rethinking-claude-code-best-practices]] found that no rule or guard covered them, while the `cat`, `head`, and `tail` allow rules let a read run without classifier review.
+
+- Blocked paths: `.config/gh/hosts.yml`, `.codex/auth.json`, `.claude/.credentials.json`, `.aws/sso/cache/` and `.aws/cli/cache/`, and everything under `.config/gcloud/`.
+- The non-secret neighbors stay readable: `gh` `config.yml`, Codex `config.toml`, Claude `settings.json`, and `.aws/config`.
+- A `tilth_search` whose scope is the `gcloud` directory is blocked, like a scope of `.aws`, `.ssh`, or `.gnupg`.
+- Claude has a second layer. `chezmoi/.chezmoidata/claude.yaml` adds `Read` deny rules for the same stores, and for the whole of `~/.aws` and `~/.config/gcloud`. With the Bash sandbox on, the operating system enforces those rules for child processes too.
+- Codex has no `Read` deny rule outside its beta permission profiles. The hook is its only layer for these paths.
+- `~/.claude.json` is not blocked. Agents read it to check MCP state, and the managed MCP entries hold no credential. See [[mcp-secret-handling]].
+- The permission lists for OpenCode, Antigravity, and Pi are separate files and do not have these paths yet.
+
 ### jq field paths in Bash (PR #1669)
 
 The Bash tokenizer splits on `|`, `(`, `=`, and other shell characters. So the jq filter `to_entries[] | .key` gives a bare `.key` token, which the key-extension rule matched. In 14 days of Claude sessions, all 38 `.key` blocks came from jq programs.[^jq-paths]
