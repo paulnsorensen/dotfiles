@@ -58,7 +58,7 @@ Before coding, commit to a clear interaction model:
 - **Interaction model**: Keyboard-first with optional mouse. Vim-style navigation for lists/panels, emacs-style for text inputs. Every action discoverable via status bar hints and `?` help.
 - **Language**: Rust (ratatui + crossterm) for performance-critical, long-running, or systems-level TUIs. Python (Textual) for rapid prototyping, data exploration tools, or when CSS-like styling accelerates development. Go (bubbletea + lipgloss) for single-binary CLI tools that need a light interactive layer.
 
-**CRITICAL**: The terminal is not a web browser. You have a fixed character grid, no fonts, no subpixel rendering, limited color in some environments, and keybinding conflicts with terminal emulators and multiplexers. Design within these constraints — don't fight them.
+The terminal is not a web browser. You have a fixed character grid, no fonts, no subpixel rendering, limited color in some environments, and keybinding conflicts with terminal emulators and multiplexers. Design within these constraints — don't fight them.
 
 Then implement working code that is:
 
@@ -76,7 +76,7 @@ Then implement working code that is:
 - **Hierarchy**: Top-left = most important context, bottom = status/keybindings, center = primary workspace. Right-align numbers, left-align text. Truncate with ellipsis, never wrap in tables.
 - **Status bar**: Bottom 1-2 lines. Structure: `[MODE] | context | metadata | position | keybinding hints`. Temporary messages overwrite 3-5 seconds, then restore. Use the CVD-safe palette above — always with text prefix (`[OK]`, `[ERR]`, `[WARN]`).
 
-NEVER hard-code colors assuming dark background. NEVER rely on color alone. NEVER mix border styles. NEVER skip the status bar.
+Do not hard-code colors that assume a dark background, because the user may run a light theme. Do not rely on color alone, because some users cannot tell the colors apart. Do not mix border styles, because one style makes the panels read as one app. Do not skip the status bar, because it is where the user finds the keybindings.
 
 ---
 

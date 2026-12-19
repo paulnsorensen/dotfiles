@@ -29,8 +29,6 @@ When work establishes a durable decision or gotcha, record its *why* with `add_m
 | T3 Code launch args, permission mode, connectors | [[architecture/t3-code-launch]] |
 | T3 server settings, favorites, memory protection | [[architecture/t3-server-settings]] |
 
-**Layout:** `bin/` (live CLI), `agents/` (registries and definitions), harness directories, `skills/`, `harness-climb/` (frozen gate files), `.agents/skills/` (repo-local skills), `chezmoi/`, `packages/`, `zsh/`, `tests/`, and `.hallouminate/wiki/`.
-
 ## Source of truth
 
 Never edit a rendered target. Edit the source, then deploy.
@@ -81,4 +79,5 @@ Keep each managed T3 Code favorite on the latest available model in its family. 
 - `bin/` runs live from the clone; its edits need no chezmoi apply.
 - New `zsh/` files need an ordered `zshrc` source entry.
 - Reference docs belong in gitignored `reference/`.
+- `harness-climb/gates/` holds frozen gate files; see [[architecture/harness-climb]].
 - `git commit --no-verify` is only for rare temporary prek overrides.
