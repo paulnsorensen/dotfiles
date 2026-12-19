@@ -17,6 +17,12 @@ LEDGER_KEYS = ("round", "change", "pr", "lab", "claude", "codex", "candidate", "
 LEDGER_VERDICTS = (*hc_stats.VERDICTS, "pending", "rejected", "n/a")
 STOP_STREAK = 3
 STOP_REASON = "diminishing-returns"
+# Older freeze records have a reason but no completion flag.
+_INCOMPLETE_FREEZES = (
+    "freeze refused: session database unavailable:",
+    "freeze refused: session database query failed; leakage denylist unavailable",
+    "freeze refused: leakage denylist unavailable",
+)
 # The outcomes of the decision rule of a powered comparison. `blocked` is its accuracy guard.
 COMPARISON_VERDICTS = ("costs-less", "parity", "costs-more", "inconclusive", "blocked")
 
@@ -61,7 +67,12 @@ def verify_merge_tree(repo: Path, merge: str, thread: str, rnd: int) -> None:
 
 
 def ledger_append(
-    repo: Path, root: Path, thread: str, fields: dict[str, Any]
+    repo: Path,
+    root: Path,
+    thread: str,
+    fields: dict[str, Any],
+    *,
+    evidence: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     missing = [k for k in LEDGER_KEYS if fields.get(k) in (None, "")]
     if missing:
@@ -81,6 +92,8 @@ def ledger_append(
     if fields["candidate"] in (hc_stats.KEEP, hc_stats.KEEP_CHEAPER):
         verify_merge_tree(repo, str(fields["merge"]), thread, int(fields["round"]))
     line = " | ".join(f"{k}={_clean(fields[k])}" for k in LEDGER_KEYS)
+    for key, value in (evidence or {}).items():
+        line += f" | {key}={_clean(value)}"
     return _append_line(root, thread, line)
 
 
@@ -93,23 +106,29 @@ def _append_line(root: Path, thread: str, line: str) -> dict[str, Any]:
 
 
 def append_note(
-    repo: Path, root: Path, thread: str, rnd: int, change: str, candidate: str
+    repo: Path,
+    root: Path,
+    thread: str,
+    rnd: int,
+    change: str,
+    candidate: str,
+    *,
+    evidence: dict[str, str] | None = None,
 ) -> None:
     """Record a round that never reached the field gate."""
     fields = dict.fromkeys(("lab", "claude", "codex"), "n/a")
     fields.update(pr="none", merge="none", change=change, candidate=candidate)
-    ledger_append(repo, root, thread, {**fields, "round": rnd})
+    if candidate == "n/a" and change.startswith(_INCOMPLETE_FREEZES):
+        evidence = {"complete": "false"}
+    ledger_append(repo, root, thread, {**fields, "round": rnd}, evidence=evidence)
 
 
 def pending_rounds(root: Path, thread: str) -> list[dict[str, str]]:
     """Rounds whose latest ledger line is `pending`. The ledger is append-only: the last line wins."""
-    latest: dict[str, dict[str, str]] = {}
-    for fields in read_ledger(root, thread):
-        if fields.get("round", "").isdigit():
-            latest[fields["round"]] = fields
+    latest = latest_rounds(read_ledger(root, thread))
     return [
         fields
-        for _, fields in sorted(latest.items(), key=lambda item: int(item[0]))
+        for _, fields in sorted(latest.items())
         if fields.get("candidate") == "pending"
     ]
 
@@ -132,13 +151,23 @@ def resolve_merge(repo: Path, main_ref: str, thread: str, rnd: int) -> str | Non
     return added[0] if added else None
 
 
+def latest_rounds(rows: list[dict[str, str]]) -> dict[int, dict[str, str]]:
+    """A transient freeze refusal is an audit record, not a completed round."""
+    latest = {}
+    for row in rows:
+        if not row.get("round", "").isdigit():
+            continue
+        if row.get("candidate") == "n/a" and (
+            row.get("complete") == "false"
+            or row.get("change", "").startswith(_INCOMPLETE_FREEZES)
+        ):
+            continue
+        latest[int(row["round"])] = row
+    return latest
+
+
 def _candidates(rows: list[dict[str, str]]) -> dict[int, str]:
-    """Only the last line for each numbered round decides its outcome."""
-    return {
-        int(row["round"]): row.get("candidate", "")
-        for row in rows
-        if row.get("round", "").isdigit()
-    }
+    return {rnd: row.get("candidate", "") for rnd, row in latest_rounds(rows).items()}
 
 
 def proposal_pause(rows: list[dict[str, str]], target: str) -> dict[str, Any] | None:
@@ -164,9 +193,23 @@ def proposal_pause(rows: list[dict[str, str]], target: str) -> dict[str, Any] | 
     }
 
 
-def stop_check(root: Path, thread: str, target: str) -> dict[str, Any]:
+def resume(
+    root: Path,
+    thread: str,
+    after: int,
+    cleared: int | None = None,
+    reason: str | None = None,
+) -> dict[str, Any]:
+    line = f"resume_after={after}"
+    if cleared is not None:
+        line += f" | round_cleared={cleared} | reason={reason}"
+    return _append_line(root, thread, line)
+
+
+def stop_check(
+    root: Path, thread: str, target: str, rows: list[dict[str, str]]
+) -> dict[str, Any]:
     """Only three field verdicts without a keep can write STOP."""
-    rows = read_ledger(root, thread)
     latest = _candidates(rows)
     verdicts = [v for _, v in sorted(latest.items()) if v in hc_stats.VERDICTS]
     recent = verdicts[-STOP_STREAK:]
@@ -271,7 +314,9 @@ def cmd_ledger(args: argparse.Namespace) -> int:
         emit(_pending_payload(repo, root, args))
         return 0
     if args.action == "stop-check":
-        status = stop_check(root, args.thread, args.target)
+        status = stop_check(
+            root, args.thread, args.target, read_ledger(root, args.thread)
+        )
         emit(status)
         return 1 if status["status"] == "needs-human" else 0
     if args.action == "comparison-check":
@@ -284,7 +329,7 @@ def cmd_ledger(args: argparse.Namespace) -> int:
             pause = proposal_pause(read_ledger(root, args.thread), args.target)
             if not pause or args.round != str(pause["rounds"][-1]["round"]):
                 raise InputError("resume needs --round matching the last paused round")
-            emit(_append_line(root, args.thread, f"resume_after={args.round}"))
+            emit(resume(root, args.thread, int(args.round)))
             return 0
         if args.action == "comparison":
             emit(comparison_append(repo, root, args.thread, args.verdict, args.commit))
