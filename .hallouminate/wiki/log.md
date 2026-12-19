@@ -200,3 +200,7 @@
 2026-12-18 · 75e7a27ea690a7bc · merged · architecture/global-agents-doc.md · Explain why Claude needs full Tilth names in the shared instructions and in Explore and Plan.
 
 2026-12-18 · 2d07c451bedff95e · merged · architecture/harness-climb.md · Explain why only the reviewed lone-read metric freezes by Git reference and how the field gate verifies it.
+
+2026-12-18 · d666536c2db4736e · merged · architecture/harness-climb.md · Pause new dotfiles proposals after three rounds without an eligible change, but keep checks on merged changes available.
+
+2026-12-19 · 8c979e5e7798b21d · merged · architecture/harness-climb.md · Resume Harness Climb proposals only after the recorded scope or merged field blocker clears. Audit incomplete database attempts without counting them as rounds.

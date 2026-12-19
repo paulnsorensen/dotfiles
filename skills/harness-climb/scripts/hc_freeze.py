@@ -100,9 +100,9 @@ def in_flight(
     repo: Path, root: Path, base: str, component: str, thread: str, rnd: int
 ) -> list[str]:
     """Merged gate files of this component that have no field verdict yet."""
-    names = hc_git.git(
-        repo, "ls-tree", "-r", "--name-only", base, "--", hc_gate.GATE_DIR, check=False
-    ).stdout.split()
+    names = hc_git.git_out(
+        repo, "ls-tree", "-r", "--name-only", base, "--", hc_gate.GATE_DIR
+    ).splitlines()
     measured: dict[str, set[str]] = {}
     pending = []
     for name in names:
@@ -124,7 +124,7 @@ def in_flight(
 def _refusal(
     args: argparse.Namespace, repo: Path, root: Path, target: hc_policy.Target
 ) -> tuple[str | None, dict[str, str]]:
-    """Why the freeze must refuse, or None, with the lab result when it may go on.
+    """Return a refusal and its evidence, or None and the lab result.
 
     A target with its own lab gets an empty lab here; `_target_lab` runs it later.
     """
@@ -146,7 +146,11 @@ def _refusal(
     if pending:
         return (
             f"component {args.component} has a merged unmeasured candidate: {', '.join(pending)}",
-            {},
+            {
+                "blocker": "in-flight",
+                "component": args.component,
+                "gates": ",".join(pending),
+            },
         )
     due = comparison_status(repo, root, args.base, target.comparison_every)
     if due["due"]:
@@ -258,7 +262,9 @@ def cmd_freeze(args: argparse.Namespace) -> int:
     repo = repo_root(args.repo)
     root = state_root(args, repo)
     target = hc_policy.TARGETS[args.target]
-    refusal, lab = _refusal(args, repo, root, target)
+    refusal, details = _refusal(args, repo, root, target)
+    lab = {} if refusal else details
+    evidence = details if refusal else None
     measurement: dict[str, Any] = {}
     if not refusal:
         measurement, refusal = _measurement(args, repo)
@@ -271,7 +277,13 @@ def cmd_freeze(args: argparse.Namespace) -> int:
             refusal = hc_lab.failure(lab)
     if refusal:
         append_note(
-            repo, root, args.thread, args.round, f"freeze refused: {refusal}", "n/a"
+            repo,
+            root,
+            args.thread,
+            args.round,
+            f"freeze refused: {refusal}",
+            "n/a",
+            evidence=evidence,
         )
         out: dict[str, Any] = {"status": "refused", "reason": refusal}
         if target.lab and lab:
