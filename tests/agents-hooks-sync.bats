@@ -85,25 +85,12 @@ teardown() {
     fi
 }
 
-@test "moshi registry entries are portable, claude-only, and complete" {
-    local entry name
-    for name in moshi-session-start moshi-user-prompt-submit moshi-stop; do
-        entry=$(yq -o=json ".hooks.\"$name\"" "$REGISTRY_FILE")
-        [[ "$(jq -r '.command' <<<"$entry")" == "moshi-hook claude-hook" ]]
-        [[ "$(jq -r '.harnesses | length' <<<"$entry")" == "1" ]]
-        [[ "$(jq -r '.harnesses[0]' <<<"$entry")" == "claude" ]]
+@test "no hook source runs the retired moshi-hook bridge" {
+    local file
+    for file in agents/hooks/registry.yaml chezmoi/.chezmoidata/claude.yaml packages/packages.yaml; do
+        run grep -n 'moshi-hook' "$REAL_DOTFILES_DIR/$file"
+        [ "$status" -eq 1 ]
     done
-}
-
-@test "macOS gets the moshi-hook binary via packages.yaml" {
-    # Issue #263, second half: a portable command still fails if the binary
-    # is never provisioned. The registry's moshi hooks rely on the brew
-    # package on the Mac (linux uses Moshi's own installer to ~/.local/bin).
-    local entry
-    entry=$(yq -o=json '.packages[] | select(kind == "map") | to_entries[0] | select(.key == "rjyo/moshi/moshi-hook")' \
-        "$REAL_DOTFILES_DIR/packages/packages.yaml")
-    [[ -n "$entry" ]]
-    [[ "$(jq -r '.value.platform' <<<"$entry")" == "mac" ]]
 }
 
 # ── chezmoi installer ──────────────────────────────────────────────────
