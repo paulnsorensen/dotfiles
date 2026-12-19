@@ -1,0 +1,32 @@
+# Managed by chezmoi from the dotfiles repo.
+# Source: chezmoi/private_dot_codex/rules/dotfiles.rules. Do not edit ~/.codex/rules/dotfiles.rules.
+#
+# This file mirrors the Claude Code deny rules for sudo and for the commands
+# that can read the vault master credential. Codex also loads default.rules,
+# which the TUI writes. The strictest decision wins: forbidden, then prompt,
+# then allow. So these rules hold when default.rules gains a broad allow rule.
+#
+# Limits:
+# - A rule matches the start of the argument list only. A command inside
+#   `bash -lc '...'` with redirects or substitutions is not matched. These rules
+#   add friction. The secret broker is the boundary.
+# - Do not add an allow rule here. Codex runs an allowed command outside the
+#   sandbox. tests/codex-rules.bats rejects an allow rule in this file.
+
+# The operator runs privileged commands.
+prefix_rule(
+    pattern = ["sudo"],
+    decision = "forbidden",
+    justification = "sudo is denied in every harness. Ask the operator to run the command.",
+    match = ["sudo apt install jq"],
+    not_match = ["git status"],
+)
+
+# bws reads the vault. security reads the macOS Keychain, which holds the vault token.
+prefix_rule(
+    pattern = [["bws", "security"]],
+    decision = "forbidden",
+    justification = "This command can read the vault master credential. Ask the operator to run it.",
+    match = ["bws secret list", "security find-generic-password -s x"],
+    not_match = ["gh auth status"],
+)
