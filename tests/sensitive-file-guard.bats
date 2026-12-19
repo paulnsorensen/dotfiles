@@ -139,6 +139,64 @@ guard_cmd() {
     [[ "$(guard Read '{"file_path":"/home/u/.aws/credentials"}')" == "deny" ]]
 }
 
+# ── CLI token stores ──────────────────────────────────────────────────
+
+@test "Read gh hosts.yml token store is denied" {
+    [[ "$(guard Read '{"file_path":"/home/u/.config/gh/hosts.yml"}')" == "deny" ]]
+}
+
+@test "Read gh config.yml companion is allowed" {
+    [[ "$(guard Read '{"file_path":"/home/u/.config/gh/config.yml"}')" == "allow" ]]
+}
+
+@test "Read Codex auth.json is denied" {
+    [[ "$(guard Read '{"file_path":"/home/u/.codex/auth.json"}')" == "deny" ]]
+}
+
+@test "Read Codex config.toml is allowed" {
+    [[ "$(guard Read '{"file_path":"/home/u/.codex/config.toml"}')" == "allow" ]]
+}
+
+@test "Read Claude .credentials.json is denied" {
+    [[ "$(guard Read '{"file_path":"/home/u/.claude/.credentials.json"}')" == "deny" ]]
+}
+
+@test "Read Claude settings.json is allowed" {
+    [[ "$(guard Read '{"file_path":"/home/u/.claude/settings.json"}')" == "allow" ]]
+}
+
+@test "Read AWS SSO token cache is denied" {
+    [[ "$(guard Read '{"file_path":"/home/u/.aws/sso/cache/0f1e.json"}')" == "deny" ]]
+}
+
+@test "Read AWS config is allowed" {
+    [[ "$(guard Read '{"file_path":"/home/u/.aws/config"}')" == "allow" ]]
+}
+
+@test "Read gcloud credential store is denied" {
+    [[ "$(guard Read '{"file_path":"/home/u/.config/gcloud/application_default_credentials.json"}')" == "deny" ]]
+}
+
+@test "Bash cat of the gh token store is denied" {
+    [[ "$(guard_cmd 'cat ~/.config/gh/hosts.yml')" == "deny" ]]
+}
+
+@test "Bash cat of the Codex token store is denied" {
+    [[ "$(guard_cmd 'head -c 40 /home/u/.codex/auth.json')" == "deny" ]]
+}
+
+@test "Bash gh auth status is allowed" {
+    [[ "$(guard_cmd 'gh auth status')" == "allow" ]]
+}
+
+@test "apply_patch on Codex auth.json is denied" {
+    [[ "$(guard apply_patch "$(jq -nc --arg c $'*** Begin Patch\n*** Update File: /home/u/.codex/auth.json\n@@\n-a\n+b\n*** End Patch' '{command:$c}')")" == "deny" ]]
+}
+
+@test "tilth_search scoped to the gcloud directory is denied" {
+    [[ "$(guard mcp__tilth__tilth_search '{"cwd":"/home/u","scope":"/home/u/.config/gcloud","queries":[{"query":"token"}]}')" == "deny" ]]
+}
+
 # ── tilth MCP reader / writer ─────────────────────────────────────────
 
 @test "tilth_read secrets.yaml is denied" {
