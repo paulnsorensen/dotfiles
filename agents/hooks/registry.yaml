@@ -198,17 +198,21 @@ hooks:
     description: Delete the sub-agent's turn-budget counter dir on SubagentStop
 
   # ─── Moshi (rjyo/moshi-hook) ────────────────────────────────────────
-  # Bridge between Claude Code and the Moshi iOS terminal app — sends
-  # session-start, prompt, turn-end, and approval events to the phone
-  # so the user can babysit the agent remotely.
+  # Bridge between Claude Code or Codex and the Moshi iOS terminal app. It
+  # sends session, prompt, and turn-end events to the phone so the user can
+  # babysit the agent remotely. The Codex entries sit at the end of this file
+  # so they append after existing Codex hooks.
   #
-  # Bare `moshi-hook`, resolved from PATH at hook time. The binary lives at
-  # ~/.local/bin (Moshi's own installer, linux) or /opt/homebrew/bin (brew
-  # via packages.yaml, macOS). Never hardcode a machine-specific absolute
-  # path here — the original wire format captured from `moshi-hook install`
-  # on linux broke every Claude session on macOS (issue #263).
-  # claude-only: codex bridge ships via ~/.codex/hooks.json (different
-  # surface), out of scope here.
+  # Bare `moshi-hook`, resolved from PATH at hook time. The brew tap
+  # (packages.yaml) installs it on macOS and Linux. Never hardcode a
+  # machine-specific absolute path here — the original wire format captured
+  # from `moshi-hook install` on linux broke every Claude session on macOS
+  # (issue #263).
+  # Claude's extra async Moshi events (SessionEnd, Notification, and
+  # AskUserQuestion/ExitPlanMode tool events) live only in
+  # chezmoi/.chezmoidata/claude.yaml; this registry has no such events.
+  # No PermissionRequest hook for either harness: it blocks each tool call
+  # for up to 5 minutes while it waits for phone approval (commit 1bf2f88).
   moshi-session-start:
     event: SessionStart
     command: "moshi-hook claude-hook"
@@ -278,3 +282,26 @@ hooks:
     harnesses: [claude, codex]
     timeout: 5
     description: After a commit omits knowledge changes, remind the agent to include wiki and corpus files
+
+  # Moshi bridge for Codex. See the Moshi section above. Codex hooks are
+  # synchronous, so a timeout bounds a slow daemon.
+  codex-moshi-session-start:
+    event: SessionStart
+    command: "moshi-hook codex-hook"
+    harnesses: [codex]
+    timeout: 10
+    description: Moshi bridge — Codex session-start notification to phone
+
+  codex-moshi-user-prompt-submit:
+    event: UserPromptSubmit
+    command: "moshi-hook codex-hook"
+    harnesses: [codex]
+    timeout: 10
+    description: Moshi bridge — Codex prompt-submit notification to phone
+
+  codex-moshi-stop:
+    event: Stop
+    command: "moshi-hook codex-hook"
+    harnesses: [codex]
+    timeout: 10
+    description: Moshi bridge — Codex turn-end notification to phone

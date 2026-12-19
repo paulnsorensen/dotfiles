@@ -915,8 +915,9 @@ _cz_opencode_agents_json() {
 # registry. Codex requires a JSON OBJECT with a top-level `hooks` map (event →
 # matcher groups → command handlers); a flat array parses as JSON but Codex
 # rejects it (see .hallouminate/wiki/harnesses/codex-hooks-schema.md).
-# Commands are absolute: Codex runs hook commands from the session working
-# directory, not from ~/.codex, so a relative path would never resolve.
+# Script commands are absolute: Codex runs hook commands from the session
+# working directory, not from ~/.codex, so a relative path would never resolve.
+# A `command:` entry (an external binary on PATH) renders verbatim.
 #   _cz_codex_hooks_json <hook_registry_yaml> <deployed_hooks_dir>
 _cz_codex_hooks_json() {
     local registry="$1" hooks_dir="$2"
@@ -924,11 +925,13 @@ _cz_codex_hooks_json() {
         to_entries
         | map(select([((.value.harnesses // ["claude","codex"])[]) == "codex"] | any))
         | map(.value)
-        | map(select(.script != null))
+        | map(select(.script != null or .command != null))
         | group_by(.event)
         | map({ (.[0].event): [ .[] | {
                 hooks: [ { type: "command",
-                           command: ("env DOTFILES_HARNESS=codex bash " + $dir + "/" + (.script | split("/") | last)) }
+                           command: (if .script != null
+                                     then "env DOTFILES_HARNESS=codex bash " + $dir + "/" + (.script | split("/") | last)
+                                     else .command end) }
                          + (if .timeout then { timeout: .timeout } else {} end) ] }
               + (if .matcher then { matcher: .matcher } else {} end) ] })
         | add

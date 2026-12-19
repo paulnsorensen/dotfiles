@@ -93,12 +93,27 @@ claude:
           - type: command
             command: '"$HOME/.claude/hooks/turn-budget-guard.sh"'
             timeout: 5
+      # Moshi phone bridge (see agents/hooks/registry.yaml). Async, so it
+      # never blocks the tool call.
+      - matcher: "AskUserQuestion|ExitPlanMode"
+        hooks:
+          - type: command
+            command: moshi-hook claude-hook
+            async: true
     Notification:
       - matcher: "permission_prompt"
         hooks:
           - type: command
             command: 'if [ -x "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" ]; then "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" waiting; fi'
             timeout: 5
+          - type: command
+            command: moshi-hook claude-hook
+            async: true
+    SessionEnd:
+      - hooks:
+          - type: command
+            command: moshi-hook claude-hook
+            async: true
     SessionStart:
       - hooks:
           - type: command
@@ -141,6 +156,11 @@ claude:
           - type: command
             command: '"$HOME/.claude/hooks/turn-budget-guard.sh"'
             timeout: 5
+      - matcher: "AskUserQuestion|ExitPlanMode"
+        hooks:
+          - type: command
+            command: moshi-hook claude-hook
+            async: true
     SubagentStop:
       - hooks:
           - type: command
