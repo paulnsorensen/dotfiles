@@ -47,6 +47,12 @@ these, 25% pull from the wider bank.
 - Captain Camembert
 - Brie-zus
 - The Fromage Sage
+- The Geriatric Slice of Arrakis
+- The Kwisatz Cheddarach
+- Lisan al-Gouda
+- Duncan Idahavarti
+- Muad'Brie
+- Shai-Halloumi
 
 ## Generator pools
 
