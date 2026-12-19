@@ -34,6 +34,7 @@
 ## Safe uv cache cleanup
 
 `bin-doctor clean` uses the installed global mise pin for uv, not a repository pin or an older binary on `PATH`.
+mise creates `.mise-bins` only for a tool with `symlink_bins`. Without it, the aqua archive keeps `uv` and `uvx` in one top-level directory of the pin, such as `uv-aarch64-apple-darwin/`. The resolver accepts that directory only when it is the only candidate and is not a link. Until 2026-12-16 the resolver required `.mise-bins`, so every sync reported `Missing or unsafe mise binary: uv` and skipped the prune.
 It prunes the existing ordinary and agent caches separately. A busy cache does not prevent work on the other.
 An explicit `UV_CACHE_DIR` selects only that directory. A nondefault `XDG_CACHE_HOME` selects only its `uv` directory. Invalid overrides never select a fallback.
 An empty or relative `XDG_CACHE_HOME` counts as unset, as it does for uv, so the two default caches apply.[^uv-prune]
@@ -43,8 +44,8 @@ Reject projects (including `uv.lock` or `setup.py`), linked paths and any top-le
 Such a custom root may hold only entries that uv creates: `.lock`, `CACHEDIR.TAG`, `.gitignore`, `.tmp*` entries and owned versioned bucket directories. Any other top-level entry makes `bin-doctor` skip the root, because prune would delete it.
 `bd_run_step` fails on any `uv cache` step that `run_steps` does not route to `bd_uv_cache_prune`, so a changed step text cannot run an unchecked prune. Other uv steps, such as the `outdated` report, run as usual.[^uv-prune]
 
-[^uv-prune]: `bin/lib/bin-doctor.sh:395-530`; `bin/lib/managed-uv.sh:1-47`; `tests/bin-doctor.bats:443-800`.
+[^uv-prune]: `bin/lib/bin-doctor.sh:395-530`; `bin/lib/managed-uv.sh:1-64`; `tests/bin-doctor.bats:443-800`.
 
 Related: [[operations/brew-machine-prune]] (the macOS prune and the accepted-unmanaged list the allowlist copies), [[operations/mise-manifest-precedence]].
 
-_Source: bin-doctor cleanup tests · Updated: 2026-12-14 · Supersedes: the sync-only lock timeout_
+_Source: bin-doctor cleanup tests · Updated: 2026-12-16 · Supersedes: the sync-only lock timeout and the `.mise-bins`-only resolver_
