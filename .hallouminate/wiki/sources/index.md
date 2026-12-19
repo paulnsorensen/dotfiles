@@ -9,4 +9,5 @@
 - [bitwarden-secrets](./bitwarden-secrets.md) — Secrets
 - [bws-2-1-0-output-rendering](./bws-2-1-0-output-rendering.md) — BWS 2.1.0 Output Rendering
 - [how-we-made-claude-ai-faster](./how-we-made-claude-ai-faster.md) — How We Made Claude.ai 3x Faster
+- [rethinking-claude-code-best-practices](./rethinking-claude-code-best-practices.md) — Rethinking Claude Code best practices
 <!-- HALLOUMINATE:INDEX-END -->

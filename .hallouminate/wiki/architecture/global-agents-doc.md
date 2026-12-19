@@ -247,6 +247,24 @@ OMP Bash has eight such groups, with ten additional flagged failures.
 These counts support checking evidence before repeating a failed call; they do not identify every repeat as waste.
 Canonical delegation tables do not measure all harnesses equally, so they do not justify compulsory delegation.
 
+## What to remove from CLAUDE.md for newer models
+
+Anthropic's post "Rethinking Claude Code best practices" says that instruction text written for older models can work against a newer model. The post lists what to remove from `CLAUDE.md` and when a hard rule becomes a deny rule, a hook, or a CI check. The source page is [[sources/rethinking-claude-code-best-practices]].
+
+- Remove descriptions of the code such as a folder tour, "think hard" nudges, all-caps `IMPORTANT` and `MUST`, step-by-step procedures, fixes for an old model's mistake, and anything a tool can check.
+- Keep what the model cannot see in the code, and give each kept rule its reason. The reason also tells the model where the rule does not apply.
+- A "never" or "always" in an instruction file is still up to the model. A rule that must not be broken becomes a deny rule, a hook, or a CI check. One plain sentence stays in the instruction file, because auto mode and Project threads read it.
+- `/doctor prompt-audit` checks instruction files and skills against the running model. It is interactive, so the operator runs it after each model change.
+
+Audit of this repo on 2026-12-19:
+
+- `AGENTS.md`, `CLAUDE.md`, `agents/AGENTS.md`, and `agents/preamble.md` contain no all-caps emphasis and no "think hard" nudge.
+- The root `AGENTS.md` carried one folder tour, the `Layout` line.
+- All-caps emphasis remained in `agents/agent_definitions/whey-drainer.md`, `agents/agent_definitions/worktree-content-digest.md`, and `skills/tui-design/SKILL.md`.
+- Hooks and deny rules already enforce the tilth routing rule and the secret-file rule. `tests/agent-instruction-budget.bats` enforces the size ceilings.
+
+*Source: [[sources/rethinking-claude-code-best-practices]] · Updated: 2026-12-19 · Supersedes: none*
+
 ## Historical budget hypothesis
 
 No checked vendor source defines a universal optimum for the aggregate always-on global instruction stack. Anthropic instead advises keeping each `CLAUDE.md` below 200 lines because longer files consume context and reduce adherence; imports still load into context, while path-scoped rules and skills avoid unconditional loading.[^4] OpenAI documents a configurable 32 KiB combined budget for the project `AGENTS.md` chain, but current Codex source assembles global user instructions separately; the 32 KiB value is a truncation limit, not an adherence target.[^5][^6]
