@@ -661,6 +661,21 @@ rather than weaken the script.
 See [[agent-profile]] for the `ap` render/install model and [[../harnesses/claude]]
 for where each Claude config surface lives.
 
+## Known drift pattern: Darwin realpath accepts a trailing slash after a file (2026-12-20)
+
+**Symptom**: `qjust check` fails locally on macOS, and CI passes.
+`tests/tool-reroute-results.bats` and `tests/tool-reroute-native.bats` expect
+a deny for `.../tool-results/t.txt/`, but the hook allows it.
+
+**Why it happens**: Darwin `realpath(3)` resolves `t.txt/` after a regular
+file and returns the path without the slash. `stat` on the same path gives
+`ENOTDIR`, and so does glibc `realpath`. The saved-result exemption resolved
+the path first and checked only the result, so it lost the slash on macOS.
+The CI test shards run on Linux, so CI never saw it.
+
+**Fix**: `singleLinkFilePath` in `agents/lib/tool-reroute/exempt.js` stats the
+literal path before it resolves it. The extra `stat` changes nothing on Linux.
+
 ## Known drift pattern: cloud-devbox keep-alive hooks in `settings.json`
 
 **Symptom:** On a cloud devbox, `dots sync` removes the image's keep-alive hooks from `~/.claude/settings.json`. The workstation then idle-times-out while Claude works. Before the preserve-and-warn gate, the apply halted on `hooks.SessionEnd`, `hooks.SubagentStart`, `hooks.TaskCreated`, and several `*.matcher` paths.
