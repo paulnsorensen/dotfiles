@@ -1546,6 +1546,12 @@ YAML
     local omp_path="$TEST_HOME/.local/bin/omp" ready="$BATS_TEST_TMPDIR/holder-ready"
     mkdir -p "$TEST_HOME/.local/bin"
     cp "$(command -v bash)" "$omp_path"
+    # macOS kills a copied arm64e platform binary (/bin/bash) at exec, so give
+    # the copy its own ad-hoc signature first.
+    # PATH carries a mock codesign here, so call the system one by path.
+    if [[ -x /usr/bin/codesign ]]; then
+        /usr/bin/codesign -f -s - "$omp_path" >/dev/null 2>&1
+    fi
     write_test_yaml
 
     # The redirect creates an empty file before exec. Wait for the running
