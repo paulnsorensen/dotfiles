@@ -20,8 +20,10 @@ EOF
     git -C "$FIXTURE" add .
     git -C "$FIXTURE" -c user.name=t -c user.email=t@t commit -qm fixture
     export STUB_LOG="$FIXTURE/just.log" PATH="$FIXTURE/stub:$PATH"
-    # The stub log is untracked, so keep it out of the change set.
-    printf 'just.log\n' > "$FIXTURE/.git/info/exclude"
+    # Keep the leg log out of the real home directory.
+    export CHECK_LEG_LOG="$FIXTURE/legs.tsv"
+    # The stub and leg logs are untracked, so keep them out of the change set.
+    printf 'just.log\nlegs.tsv\n' > "$FIXTURE/.git/info/exclude"
 }
 
 teardown() {
@@ -101,4 +103,29 @@ teardown() {
     run "$FIXTURE/tests/check-affected.sh" --base HEAD
     [ "$status" -eq 0 ]
     [ "$(sort "$STUB_LOG")" = "$(printf '%s\n' lint-js lint-markdown lint-python lint-shell smoke test)" ]
+}
+
+@test "check appends one leg-log row per leg and run" {
+    printf '# Guide v2\n' > "$FIXTURE/docs/guide.md"
+    run "$FIXTURE/tests/check-affected.sh" --base HEAD
+    [ "$status" -eq 0 ]
+    run "$FIXTURE/tests/check-affected.sh" --base HEAD
+    [ "$status" -eq 0 ]
+    [ "$(wc -l < "$CHECK_LEG_LOG")" -eq 2 ]
+    # Run start, then the joblog row: Seq Host Starttime JobRuntime Send
+    # Receive Exitval Signal Command.
+    run awk -F'\t' 'NF != 10 || $1 !~ /^[0-9]+$/ || $8 != 0 || $10 != "just lint-markdown docs/guide.md"' "$CHECK_LEG_LOG"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "an unwritable leg log does not change the check result" {
+    printf '# Guide v2\n' > "$FIXTURE/docs/guide.md"
+    CHECK_LEG_LOG="$FIXTURE/missing/legs.tsv" run "$FIXTURE/tests/check-affected.sh" --base HEAD
+    [ "$status" -eq 0 ]
+    [[ "$output" != *missing* ]]
+    STUB_FAIL=lint-markdown CHECK_LEG_LOG="$FIXTURE/missing/legs.tsv" run "$FIXTURE/tests/check-affected.sh" --base HEAD
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"lint-markdown"*"FAIL"* ]]
+    [ ! -e "$FIXTURE/missing" ]
 }

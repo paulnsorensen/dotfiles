@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import os
+import resource
 import secrets
 import signal
 import stat
@@ -45,7 +46,7 @@ def _sample(peak: object, seconds: object) -> tuple[int, float] | None:
     return None
 
 
-def _private_file(fd: int) -> None:
+def private_file(fd: int) -> None:
     info = os.fstat(fd)
     if (
         not stat.S_ISREG(info.st_mode)
@@ -88,7 +89,7 @@ class History:
         except FileNotFoundError:
             return []
         try:
-            _private_file(fd)
+            private_file(fd)
             encoded = os.read(fd, HISTORY_BYTES + 1)
         finally:
             os.close(fd)
@@ -143,7 +144,7 @@ class History:
             flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
             lock = os.open(".lock", flags, 0o600, dir_fd=directory)
             try:
-                _private_file(lock)
+                private_file(lock)
                 deadline = time.monotonic() + HISTORY_LOCK_WAIT
                 while True:
                     try:
@@ -253,6 +254,13 @@ class Monitor:
         self.continuing: bool = False
         self.continued: bool = False
         self.user_stopped: bool = False
+        # Cost and effect of supervision, for the event log.
+        self.samples: int = 0
+        self.sample_seconds: float = 0.0
+        self.suspensions: int = 0
+        self.suspended_seconds: float = 0.0
+        self.suspended_since: float = 0.0
+        self.usage: resource.struct_rusage | None = None
 
     def attach(self, pid: int, group: int, lock: int | None, leader: bool) -> None:
         self.pid, self.lock = pid, lock
@@ -299,7 +307,10 @@ class Monitor:
                 else:
                     self.balance(self.group)
             if self.history is not None and not self.blind:
+                began = time.monotonic()
                 size, table_usable = tree_memory(self.pid, self.group)
+                self.samples += 1
+                self.sample_seconds += time.monotonic() - began
                 if size is not None:
                     self.peak = max(self.peak, size)
                     continue
@@ -336,6 +347,7 @@ class Monitor:
         if self.suspended and self.group is not None:
             self.publish(self.group, b"r")
             self.suspended = False
+            self.suspended_seconds += time.monotonic() - self.suspended_since
 
     def consume_stop(self, signum: int) -> bool:
         with self.state_lock:
@@ -390,6 +402,8 @@ class Monitor:
                 and any(other[:2] < me for other in running)
             ):
                 self.suspended = True
+                self.suspensions += 1
+                self.suspended_since = time.monotonic()
                 self.publish(group, b"s")
                 self.stop_pending = True
                 try:
@@ -407,7 +421,8 @@ class Monitor:
             self._continue(group)
 
     def finish(self) -> None:
-        self.elapsed = time.monotonic() - self.started
+        ended = time.monotonic()
+        self.elapsed = ended - self.started
         if self.thread is not None:
             self.done.set()
             self.thread.join()
@@ -415,6 +430,9 @@ class Monitor:
             self.stop_pending = False
             if self.group is not None:
                 self._continue(self.group)
+        if self.suspended:
+            # The command ended while paused, or before its resume was seen.
+            self.suspended_seconds += max(0.0, ended - self.suspended_since)
 
     def record(self) -> None:
         if self.history is not None and self.history.usable and not self.blind:

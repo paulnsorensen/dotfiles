@@ -14,11 +14,24 @@ import time
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
 from pathlib import Path
+from typing import NamedTuple
 
 from scripts.qrun_capacity import capacity
 
 RECORD_PREFIX = 64
 RECORD_SIZE = 128
+# Waiting that no named reason causes: probing, claiming and starting.
+ADMISSION = "admission checks"
+
+
+class Admission(NamedTuple):
+    """A claimed slot and the load that admission compared with its limit."""
+
+    slot: int
+    limit: int
+    active: int
+    # The resource that set the limit, such as "memory headroom in host".
+    reason: str
 
 
 def live_pid(fields: list[bytes]) -> int | None:
@@ -242,8 +255,11 @@ def _try_reserve(
     stop: AdmissionStop,
     weight: int,
     budget: WaitBudget,
-) -> tuple[int | None, str]:
-    """Count all slots, including those above a newly reduced limit."""
+) -> tuple[Admission | None, str, str]:
+    """Count all slots, including those above a newly reduced limit.
+
+    Return the admission, or the reason to wait and its cause without counts.
+    """
     numbered = _numbered_slots(queue)
     active = 0
     free = None
@@ -263,24 +279,26 @@ def _try_reserve(
                         survivor = pid
                     active += used
                     if reason == _UNRECORDED:
-                        return None, reason
+                        return None, reason, reason
                     starting |= reason == _STARTING
             except FileNotFoundError:
                 if path not in legacy:
                     raise
 
         if starting:
-            return None, _STARTING
+            return None, _STARTING, _STARTING
         limit, reason = stop.sample(budget)
         # A heavy command can start alone even above the limit, or it would
         # never start. A zero limit still stops every new command.
         if limit == 0 or (active and active + weight > limit):
+            # Drop the scope, such as "in host", so causes add up across groups.
+            cause = reason.split(" in ", 1)[0]
             if limit:
                 need = f", needs {weight}" if weight != 1 else ""
                 reason = f"{active} running{need}, limit {limit} ({reason})"
             if survivor is not None:
                 reason += f"; command {survivor} outlived its qrun"
-            return None, reason
+            return None, reason, cause
         if free is None:
             with _open_lock(_next_slot(queue, numbered)) as fd:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -291,7 +309,7 @@ def _try_reserve(
             # than a command record and does not count as an orphan.
             _ = os.write(free, b"\0" + os.getpid().to_bytes(4, "big"))
         slot, free = free, None
-        return slot, ""
+        return Admission(slot, limit, active, reason), "", ""
     finally:
         if free is not None:
             os.close(free)
@@ -332,7 +350,7 @@ class QueueTimeout(Exception):
 
 
 class WaitBudget:
-    """Count active waiting across admission and spawn retries."""
+    """Count active waiting across admission and spawn retries, by cause."""
 
     def __init__(self, max_wait: float) -> None:
         self.max_wait: float = max_wait
@@ -340,18 +358,25 @@ class WaitBudget:
         self.mark: float = time.monotonic()
         self.resumed: float = self.mark
         self.reason: str = ""
+        self.cause: str = ADMISSION
+        self.causes: dict[str, float] = {}
 
     def charge(self, now: float) -> None:
-        self.charged += max(0.0, now - max(self.mark, self.resumed))
+        spent = max(0.0, now - max(self.mark, self.resumed))
+        self.charged += spent
+        self.causes[self.cause] = self.causes.get(self.cause, 0.0) + spent
         self.mark = now
 
     def reset_clock(self) -> None:
         # Keep the resume mark separate because SIGCONT can interrupt charge().
         self.resumed = time.monotonic()
 
-    def check(self, reason: str = "") -> None:
+    def check(self, reason: str = "", cause: str | None = None) -> None:
         self.reason = reason or self.reason
         self.charge(time.monotonic())
+        # Charge the time until the next check to this cause.
+        if cause is not None:
+            self.cause = cause or ADMISSION
         if self.max_wait and self.charged >= self.max_wait:
             raise QueueTimeout(self.reason)
 
@@ -369,7 +394,7 @@ class WaitBudget:
 
 def reserve(
     directory: Path, stop: AdmissionStop, weight: int, budget: WaitBudget
-) -> int:
+) -> Admission:
     # Serialize the snapshot and claim, never the sleep or the command.
     legacy: set[Path] = set()
     legacy_mtime = None
@@ -379,15 +404,15 @@ def reserve(
         if stop.pause_if_pending(budget):
             previous = ""
         budget.check()
-        slot = None
-        reason = _CONTENDED
+        admission = None
+        reason = cause = _CONTENDED
         try:
             with stop.mask(budget), _open_lock(directory / "qrun.admit.lock") as gate:
                 if _try_lock(gate):
                     legacy, legacy_mtime, missing = _refresh_legacy(
                         directory, legacy, legacy_mtime, missing
                     )
-                    slot, reason = _try_reserve(
+                    admission, reason, cause = _try_reserve(
                         directory,
                         private_queue(directory),
                         legacy,
@@ -398,15 +423,15 @@ def reserve(
             if stop.pending:
                 previous = ""
                 continue
-            budget.check(reason)
-            if slot is not None:
-                claimed, slot = slot, None
+            budget.check(reason, cause)
+            if admission is not None:
+                claimed, admission = admission, None
                 return claimed
         except _StopAdmission:
             continue
         finally:
-            if slot is not None:
-                os.close(slot)
+            if admission is not None:
+                os.close(admission.slot)
         if reason in (_CONTENDED, _STARTING) and budget.charged < 1.5:
             reason = ""
         if reason and reason != previous:
