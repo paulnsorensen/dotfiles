@@ -605,7 +605,35 @@ resolved version and fail the apply on a mismatch.[^nightly-pin]
 This check is separate from the second-prefix prune. One protects the active
 npm prefix from a moving-tag race. The other removes stale competing prefixes.
 
-[^nightly-pin]: `chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl:31-48`, `chezmoi/.chezmoiscripts/run_after_install-hallouminate.sh.tmpl:37-54`, and `tests/chezmoi-wiring.bats`.
+[^nightly-pin]: `chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl:36-52`, `chezmoi/.chezmoiscripts/run_after_install-hallouminate.sh.tmpl:37-54`, and `tests/chezmoi-wiring.bats`.
+
+## Known drift pattern: a current npm version can hide a stale tilth binary
+
+**Symptom**: `dots sync` reports tilth "already latest", but `tilth --version`
+shows an older commit than the nightly release. On 2026-12-18, Tilth's nightly
+run refreshed the GitHub release for `bb209676` but skipped `publish-npm`. npm
+stayed at `0.0.0-experimental.271.1` (`e5698152`), and this machine kept the
+`e569815` binary until a manual reinstall.
+
+**Why it happens**: the npm package holds no binary. Its postinstall
+(`install.js`) downloads whatever the rolling `nightly` release holds at install
+time. So the npm version and the binary can disagree, and a version-only check
+cannot see the binary.
+
+**Decision**: after the npm version check, the tilth installer compares the
+binary's commit (`tilth 0.0.0-experimental+<short sha>`) with the release's
+`target_commitish` from the public releases API. On drift it runs the package's
+own `install.js`, which always replaces the binary. A reinstall of the same npm
+version may skip the postinstall. After the refresh, the binary must report the
+release commit, or the apply fails. Offline, an unreadable release, or a release
+without this platform's archive keeps the installed binary with a
+warning.[^tilth-binary-rev] The 2026-12-18 release also had no macOS archives,
+so that case is real.
+
+The hallouminate installer still uses a version-only check. It has the same gap
+if its nightly release can move without an npm publish.
+
+[^tilth-binary-rev]: `bin/lib/tilth-nightly.sh`, `chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl:54-68`, and the "tilth installer" tests in `tests/chezmoi-wiring.bats`.
 
 ## Known drift pattern: Claude CLI SGR residue corrupts pasted setting values
 
