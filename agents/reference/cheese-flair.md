@@ -165,6 +165,8 @@ replaced by a Cheese) into a fresh title each call.
 - "Strange women lying in vats distributing cheese is no basis for a system of government."
 - "Your mother was a hamster and your father smelt of Limburger."
 - "We want… a Wensleydale!"
+- "To seek the Holey Grail."
+- "It turned blue!" "…It got better."
 
 ### The Princess Bride
 
@@ -178,3 +180,71 @@ replaced by a Cheese) into a fresh title each call.
 - "My precious… cheese."
 - "Not all those who wander are aged."
 - "All we have to decide is what cheese to eat with the time that is given us."
+
+### Monty Python's Life of Brian
+
+- "Blessed are the cheesemakers."
+- "Obviously it's not meant to be taken literally. It refers to any manufacturer of dairy products."
+- "All right, but apart from the roads, the aqueducts and the Pecorino Romano, what have the Romans ever done for us?"
+
+### Monty Python's Flying Circus
+
+- "It's not moldy, it's ripening."
+- "This curd is no more! It has ceased to be! It's a cheese now!"
+- "Amongst our ingredients are such diverse elements as milk, rennet, salt, an almost fanatical devotion to the cave, and nice red wax."
+- "Well, it's certainly uncontaminated by cheese."
+
+### James Bond
+
+- "Nobody does it feta."
+- "Ricotta: you only cook twice."
+- "Do you expect me to melt?" "No, Mr. Halloumi, I expect you to grill!"
+- "Emmental: for your eyes only."
+- "Blue. Danish Blue."
+- "Moonraker: Wiltshire smugglers swore they were raking the pond for a cheese."
+- "I've been expecting you, Mr. Bond. For eighteen months."
+
+### Jaws
+
+- "You're gonna need a bigger board."
+
+### Jurassic Park
+
+- "Mold, uh, finds a way."
+
+### Terminator 2: Judgment Day
+
+- "Come with me if you want live cultures."
+- "Hasta la vista, Babybel."
+
+### Taken
+
+- "What I do have is a very particular set of cultures."
+
+### Predator
+
+- "If it curdles, we can cut it."
+
+### Indiana Jones and the Last Crusade
+
+- "It belongs in a cave!"
+
+### Sudden Impact
+
+- "Go ahead, make my whey."
+
+### 300
+
+- "This is Parma!"
+
+### RoboCop
+
+- "Raw or pasteurized, you're coming with me."
+
+### Mission: Impossible
+
+- "This Camembert will self-destruct in five days."
+
+### Back to the Future
+
+- "Rennet? Where we're going, we don't need rennet."
