@@ -204,3 +204,15 @@
 2026-12-18 · d666536c2db4736e · merged · architecture/harness-climb.md · Pause new dotfiles proposals after three rounds without an eligible change, but keep checks on merged changes available.
 
 2026-12-19 · 8c979e5e7798b21d · merged · architecture/harness-climb.md · Resume Harness Climb proposals only after the recorded scope or merged field blocker clears. Audit incomplete database attempts without counting them as rounds.
+
+2026-12-20 · eb797daf40aa4c2e · new-page · sources/claude-code-dynamic-workflows.md · Record the Claude Code dynamic workflows page: ultracode opt-ins, token cost, runtime limits, and resume rules.
+
+2026-12-20 · eb797daf40aa4c2e · new-page · sources/t3-code-workflows.md · Record the T3 Code Workflows page: pre-defined `.ts` definitions, checkpoints, triggers, and agent-step failure handling.
+
+2026-12-20 · eb797daf40aa4c2e · new-page · architecture/workflow-runtime-choice.md · Compare ultracode, saved Claude workflows, and T3 Workflows with local step and token counts, and record how T3 definitions are pre-defined here.
+
+2026-12-20 · eb797daf40aa4c2e · merged · architecture/index.md · Link the workflow runtime choice page from the routing doctrine list.
+
+2026-12-20 · eb797daf40aa4c2e · ingested · — · 7 claims
+
+2026-12-20 · — · findability-measure · — · 9/10
