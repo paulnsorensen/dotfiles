@@ -9,12 +9,13 @@
 import * as ageFanout from './age-fanout.mjs'
 import * as brieGround from './brie-ground.mjs'
 import * as deepResearch from './deep-research.mjs'
+import * as harnessClimb from './harness-climb.mjs'
 import * as hillClimbThreads from './hill-climb-threads.mjs'
 import * as moveMyCheese from './move-my-cheese.mjs'
 import * as triageSweep from './triage-sweep.mjs'
 import { registerAll } from './runtime.mjs'
 
-export const MODULES = [ageFanout, brieGround, deepResearch, hillClimbThreads, moveMyCheese, triageSweep]
+export const MODULES = [ageFanout, brieGround, deepResearch, harnessClimb, hillClimbThreads, moveMyCheese, triageSweep]
 
 export function register(apis) {
   return registerAll(apis, MODULES)

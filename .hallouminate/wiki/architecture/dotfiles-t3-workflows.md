@@ -6,7 +6,7 @@ Since 2026-12-20, the six saved Claude workflows run as T3 Code workflows: move-
 
 - The source is `chezmoi/dot_t3/workflows/dotfiles.ts` and `chezmoi/dot_t3/workflows/dotfiles/*.mjs`. `dots sync` applies them to `~/.t3/workflows/`.
 - The target directory is not an `exact_` directory, because the routines installer keeps its own versioned files there ([[architecture/workflow-runtime-choice]]).
-- T3 loads only the top-level `.ts` files and ignores subfolders. So `dotfiles.ts` imports `dotfiles/register.mjs`, and that file registers all six workflows.
+- T3 loads only the top-level `.ts` files and ignores subfolders. So `dotfiles.ts` imports `dotfiles/register.mjs`, and that file registers every dotfiles workflow.
 - `dotfiles/runtime.mjs` maps the old Claude workflow API (`agent`, `parallel`, `pipeline`, `workflow`, `phase`, `log`) onto T3 primitives. Each workflow module exports `meta`, `version`, and a generator `body(rt)`.
 - Start a run with `t3 workflow start <name> --input '{"project":"<checkout>","args":<args>}' --key <unique-key>`. `project` is an absolute path to a git checkout, either a main checkout or one of its linked worktrees. `base` is optional; the runtime reads `origin/HEAD` when it is absent.
 - `claude/workflows/deep-research.js` stays as a stub. Claude Code drops a bundled workflow when a user workflow has the same name, so the stub keeps the bundled deep-research workflow (about 97 agents) off. It returns the T3 start command.
@@ -32,6 +32,10 @@ Since 2026-12-20, the six saved Claude workflows run as T3 Code workflows: move-
 ## move-my-cheese asks in the run
 
 A Claude run returned `needs-approval` or `needs-input`, and the user started a new run with `{ prs, plan, approve }`. On T3, the module's `next()` asks the user with T3 questions (kinds `approval` and `input`) and starts another pass in the same run. A later pass reuses each agent result that an earlier pass got with the same prompt and options, as a resumed Claude workflow replayed its cache. `auto: true` still skips the gate.
+
+## Workflows added on T3
+
+`harness-climb` (2026-12-20) had no saved Claude workflow. It drives rounds of one `/harness-climb` thread, one agent step per round, and stops on the ledger checks. [[architecture/harness-climb]] records its rules.
 
 ## Tests
 
