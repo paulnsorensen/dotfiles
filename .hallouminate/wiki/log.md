@@ -216,3 +216,13 @@
 2026-12-20 · eb797daf40aa4c2e · ingested · — · 7 claims
 
 2026-12-20 · — · findability-measure · — · 9/10
+
+2026-12-20 · 6d421b1038840498 · new-page · sources/swe-ci-continuous-integration-benchmark.md · SWE-CI (arXiv 2603.03823): most of 20 models regress across long multi-round CI loops; no one-pass arm.
+2026-12-20 · 6d421b1038840498 · new-page · sources/anthropic-building-effective-agents.md · Evaluator-optimizer loops need clear criteria, environment ground truth, and stopping conditions; URL now redirects to /research/.
+2026-12-20 · 6d421b1038840498 · merged · architecture/hill-climb-ratchet.md · Added "Acceptance first, then optimization" and "Hard checks are not traded for the metric" decisions with SWE-CI evidence.
+2026-12-20 · 6d421b1038840498 · merged · architecture/global-agents-doc.md · Recorded why the PR #1328 acceptance-check rules exist and the behavioral research that supports them.
+2026-12-20 · 6d421b1038840498 · merged · architecture/saved-workflows.md · Workflow harness answers agent() from fixtures, so offline tests prove orchestration only, not live agent actions.
+2026-12-20 · 6d421b1038840498 · retrieval-warning · architecture/hill-climb-ratchet.md · Probe "Do agent loops regress tests across iterations?" ranked 4; top 3 were sources/swe-ci-continuous-integration-benchmark.md, sources/anthropic-building-effective-agents.md, operations/test-suite-performance.md.
+2026-12-20 · 6d421b1038840498 · ingested · — · 4 claims and 2 source pages from the behavioral acceptance refresh report (original report bacd6d5e7dce22d1).
+
+2026-12-20 · — · findability-measure · — · 11/12
