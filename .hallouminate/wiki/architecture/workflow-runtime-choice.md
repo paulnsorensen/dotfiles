@@ -1,6 +1,6 @@
 # Workflow runtime choice: ultracode, saved Claude workflows, or T3 Workflows
 
-Ultracode is not the token-efficient option. It buys wall-clock speed with parallel agents, and it costs more tokens than working in conversation. T3 Workflows do not cost less per agent. The T3 routines are cheap because almost all of their steps are plain code. Choose the runtime by the job: T3 Workflows for scheduled, unattended work with approval gates; saved Claude workflows, started by name, for interactive fan-outs; and the `ultracode` keyword only for a large one-off task. Keep `/effort ultracode` off as a session default. The evidence comes from a research run on 2026-12-20 that read both vendor pages and the local run records.
+Ultracode is not the token-efficient option. It buys wall-clock speed with parallel agents, and it costs more tokens than working in conversation. T3 Workflows do not cost less per agent. The T3 routines are cheap because almost all of their steps are plain code. Choose the runtime by the job: T3 Workflows for saved multi-agent jobs, scheduled or interactive, and the `ultracode` keyword only for a large one-off task. Keep `/effort ultracode` off as a session default. The evidence comes from a research run on 2026-12-20 that read both vendor pages and the local run records. On the same day, the user moved the six saved Claude workflows to T3 ([[architecture/dotfiles-t3-workflows]]).
 
 ## What ultracode does in Claude Code
 
@@ -42,19 +42,19 @@ Two limits apply to these numbers. T3 stores only per-turn context snapshots, no
 The evidence supports this split.
 
 1. **Scheduled, unattended work.** Use T3 Workflows. The routines repo moved its scheduled work from Claude Workflow scripts to nine native T3 workflows on crabbot. The main token lever is to move more decisions into code steps.
-2. **Interactive multi-agent jobs.** Keep the saved Claude workflows in `claude/workflows/` (age-fanout, move-my-cheese, brie-ground) and start them by name. Their strength is many parallel agents inside a live session.
+2. **Saved multi-agent jobs that a person starts.** Use T3 Workflows too. The research run first kept the saved Claude workflows for these jobs. The user then moved all six (move-my-cheese, age-fanout, brie-ground, deep-research, triage-sweep, hill-climb-threads) to T3 on 2026-12-20. A T3 run asks for approval in the run and survives a restart, and move-my-cheese had lost most of its runs to approval round trips. The cost is a full Claude thread per agent step. [[architecture/dotfiles-t3-workflows]] records the port.
 3. **Everyday sessions.** Keep `/effort ultracode` off. Use the keyword only for a large one-off task that benefits from fan-out.
 
-Open questions: should move-my-cheese move to T3, because a background Claude run cannot pause for its approval gate? Should frequent T3 agent steps use Codex to spread usage across two subscriptions?
+Open question: should frequent T3 agent steps use Codex to spread usage across two subscriptions?
 
 ## Pre-defined T3 workflows in this setup
 
 T3 workflows are pre-defined by design. The server loads `.ts` definitions from `~/.t3/workflows/` and hot-reloads edits, and a run starts by name, schedule, webhook, issue, or pull request.[^t3]
 
 - Dotfiles turns the feature on for Linux: `chezmoi/.chezmoidata/t3.yaml:122` sets `workflowsEnabled: true`, and `chezmoi/.chezmoidata/t3.yaml:128` leaves macOS unset.
-- No dotfiles source manages `~/.t3/workflows/`. A search for `t3/workflows` in this checkout on 2026-12-20 found no match.
+- Dotfiles manages `~/.t3/workflows/dotfiles.ts` and `~/.t3/workflows/dotfiles/` from `chezmoi/dot_t3/workflows/`. These hold the six moved Claude workflows ([[architecture/dotfiles-t3-workflows]]).
 - The routines installer writes small versioned files, such as `~/.t3/workflows/local-routines-v8.ts:2`, that import a pinned release under `~/.local/share/routines/releases/`.
-- The T3 docs require older versions to stay defined while they have unfinished runs.[^t3] An `exact_` chezmoi target deletes files that its source does not list, so it would remove those versions.
+- The T3 docs require older versions to stay defined while they have unfinished runs.[^t3] An `exact_` chezmoi target deletes files that its source does not list, so it would remove those versions. So `chezmoi/dot_t3/workflows/` is a plain directory, not an `exact_` one.
 
 [^claude]: [[sources/claude-code-dynamic-workflows]]; <https://code.claude.com/docs/en/workflows>, fetched 2026-12-20.
 [^t3]: [[sources/t3-code-workflows]]; <https://t3.codes/docs/workflows>, fetched 2026-12-20.

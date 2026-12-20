@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
 import test from 'node:test'
 
-import { createRuntime, loadWorkflow, validate } from './harness.mjs'
+import { createRuntime, loadWorkflow, validate, workflowPath } from './t3-harness.mjs'
 
-// Fixes from the claude-workflows review of age-fanout.js. Each test fails on the pre-fix script.
-const path = resolve(import.meta.dirname, '../../claude/workflows/age-fanout.js')
+// Fixes from the claude-workflows review of age-fanout. Each test fails on the pre-fix script.
+const path = workflowPath('age-fanout')
 const BASE_ARGS = { worktree_path: '/tmp/worktrees/parent', range: 'origin/main...HEAD', slug: 'parent' }
 const ROUTE_ARGS = { ...BASE_ARGS, route_curds: [{ slug: 'alpha', branch: 'curd/alpha' }] }
 const DIMS = ['correctness', 'security']
@@ -25,9 +24,9 @@ function respond(overrides = {}) {
   }
 }
 
-async function run(args, overrides, runtime = {}) {
+async function run(args, overrides) {
   const workflow = await loadWorkflow(path)
-  const { globals, trace } = createRuntime({ respond: respond(overrides), ...runtime })
+  const { globals, trace } = createRuntime({ respond: respond(overrides) })
   const result = await workflow.run({ ...globals, args })
   return { result, trace, labels: trace.agents.map((c) => c.opts.label) }
 }
@@ -122,20 +121,12 @@ test('a review finding without severity or file fails the schema in plain mode',
   }
 })
 
-test('a low budget blocks before the review wave with zero reviewers', async () => {
-  const { result, labels } = await run(BASE_ARGS, {}, { budgetTotal: 100000, budgetSpent: 80000 })
-
-  assert.equal(result.status, 'blocked')
-  assert.match(result.error, /budget/)
-  assert.deepEqual(labels, ['packet'])
-})
-
 test('an argument error returns the exact call shape', async () => {
   for (const args of [{ range: 'origin/main...HEAD' }, 'not json']) {
     const { result, labels } = await run(args)
 
     assert.equal(result.status, 'blocked')
-    assert.match(result.usage, /workflow\('age-fanout', \{ worktree_path: /)
+    assert.match(result.usage, /t3 workflow start age-fanout .*"worktree_path":/)
     assert.ok(result.error.includes(result.usage))
     assert.deepEqual(labels, [])
   }

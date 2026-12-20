@@ -89,8 +89,8 @@ test('an error during land still returns a report', async () => {
     ['tensions', noTensions],
     ['review:1:status', ready(1)],
     ['land:1:status', ready(1)],
-    ['merge:1', () => { throw new Error('budget spent') }],
+    ['merge:1', () => { throw new Error('agent step failed') }],
   ])
   assert.equal(result.status, 'partial')
-  assert.match(result.note, /land stopped by an error: budget spent/)
+  assert.match(result.note, /land stopped by an error: agent step failed/)
 })

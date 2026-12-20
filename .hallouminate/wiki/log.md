@@ -213,6 +213,9 @@
 
 2026-12-20 · eb797daf40aa4c2e · merged · architecture/index.md · Link the workflow runtime choice page from the routing doctrine list.
 
+2026-12-20 · eb797daf40aa4c2e · new-page · architecture/dotfiles-t3-workflows.md · Record the move of the six saved Claude workflows to T3 Code: layout, runtime mapping, start command, and gotchas.
+
+2026-12-20 · eb797daf40aa4c2e · merged · architecture/workflow-runtime-choice.md, architecture/saved-workflows.md, architecture/index.md, sources/claude-code-dynamic-workflows.md, sources/t3-code-workflows.md · Change the runtime decision: saved multi-agent jobs now run on T3, and dotfiles manages `~/.t3/workflows/dotfiles.ts`.
 2026-12-20 · eb797daf40aa4c2e · ingested · — · 7 claims
 
 2026-12-20 · — · findability-measure · — · 9/10

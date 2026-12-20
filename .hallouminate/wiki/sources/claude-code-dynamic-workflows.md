@@ -32,6 +32,6 @@ A resumed run replays saved results until the first agent whose prompt changed. 
 
 ## Project relevance
 
-This repo keeps saved workflow scripts in `claude/workflows/`; see [[architecture/saved-workflows]]. The comparison with T3 Workflows is in [[architecture/workflow-runtime-choice]].
+This repo kept saved workflow scripts in `claude/workflows/` until 2026-12-20; see [[architecture/saved-workflows]]. They now run as T3 Workflows ([[architecture/dotfiles-t3-workflows]]). The comparison with T3 Workflows is in [[architecture/workflow-runtime-choice]].
 
 _Source: <https://code.claude.com/docs/en/workflows> · Updated: 2026-12-20_

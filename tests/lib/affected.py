@@ -66,7 +66,14 @@ BATS_ALL = frozenset(
     }
 )
 # Shared smoke infrastructure that every workflow test imports.
-SMOKE_ALL = frozenset({"tests/workflows/harness.mjs", "tests/workflows-test.sh"})
+SMOKE_ALL = frozenset(
+    {
+        "tests/workflows/harness.mjs",
+        "tests/workflows/t3-harness.mjs",
+        "tests/workflows-test.sh",
+        "chezmoi/dot_t3/workflows/dotfiles/runtime.mjs",
+    }
+)
 # Pinned Node linter versions (markdownlint-cli2, eslint).
 LINT_DEPS_PREFIX = ".github/lint-deps/"
 MARKDOWNLINT_CONFIG = ".markdownlint-cli2.yaml"

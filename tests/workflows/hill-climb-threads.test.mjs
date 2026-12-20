@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
 import test from 'node:test'
 
-import { createRuntime as baseRuntime, loadWorkflow } from './harness.mjs'
+import { createRuntime as baseRuntime, loadWorkflow, workflowPath } from './t3-harness.mjs'
 
-const path = resolve(import.meta.dirname, '../../claude/workflows/hill-climb-threads.js')
+const path = workflowPath('hill-climb-threads')
+// A T3 worktree path: <T3 home>/worktrees/<project>/<name>.
+const wt = (name) => `/home/u/.t3/worktrees/repo/${name}`
 
 const ADOPTED = { status: 'already-gated', branch: '', note: 'CI runs the ratchet' }
 const createRuntime = ({ respond = () => { throw new Error('agent fixture missing') }, ...rest } = {}) =>
@@ -14,7 +15,7 @@ const sha = (c) => c.repeat(40)
 const thread = (slug, extra = {}) => ({ slug, journey: `${slug} journey`, metric: `${slug}.count`, direction: 'lower', benchmark: '', ...extra })
 const climb = (status, extra = {}) => ({
   status,
-  worktree_path: '/tmp/wt/a',
+  worktree_path: wt('a'),
   head: sha('a'),
   change: `${status} change`,
   commit: '',
@@ -37,7 +38,7 @@ test('a bare string goal runs Survey, climbs each thread, and verifies only clai
       if (opts.label === 'climb:sidebar#1') return climb('improved', { before: 10, after: 8, commit: 'aaa0001' })
       if (opts.label === 'verify:sidebar#1') return { confirmed: true, note: 'ok' }
       if (opts.label === 'climb:sidebar#2') return climb('stopped', { stop_reason: 'needs-human' })
-      if (opts.label === 'climb:composer#1') return climb('blocked', { worktree_path: '/tmp/wt/b' })
+      if (opts.label === 'climb:composer#1') return climb('blocked', { worktree_path: wt('b') })
       throw new Error(`unexpected agent ${opts.label}`)
     },
   })
@@ -51,7 +52,7 @@ test('a bare string goal runs Survey, climbs each thread, and verifies only clai
   assert.equal(sidebar.gains, 1)
   assert.equal(sidebar.outcome, 'stopped: needs-human')
   assert.equal(result.threads.find((t) => t.slug === 'composer').outcome, 'blocked')
-  // An unset model inherits the parent model, so every worker names sonnet; survey gets its model from the explorer type.
+  // An unset model uses the opus default, so every worker names sonnet; survey gets its model from the explorer type.
   assert.deepEqual(trace.agents.filter(({ opts }) => !opts.agentType && opts.model !== 'sonnet').map(({ opts }) => opts.label), [])
 })
 
@@ -60,7 +61,7 @@ test('every round runs a coder in a fresh worktree that starts at the head code 
   const { globals, trace } = createRuntime({
     respond: ({ opts }) => {
       const round = opts.label.split('#')[1]
-      if (opts.label.startsWith('climb:')) return climb('no-gain', { worktree_path: `/tmp/wt/sidebar-${round}`, head: sha(round) })
+      if (opts.label.startsWith('climb:')) return climb('no-gain', { worktree_path: wt(`sidebar-${round}`), head: sha(round) })
       throw new Error(`unexpected agent ${opts.label}`)
     },
   })
@@ -84,7 +85,7 @@ test('every round runs a coder in a fresh worktree that starts at the head code 
   assert.match(climbs[2].prompt, new RegExp(`rev-parse refs/heads/hill-climb/sidebar\` prints ${sha('2')}`))
   assert.equal(result.threads[0].outcome, 'diminishing-returns')
   assert.equal(result.threads[0].head, sha('3'))
-  assert.equal(result.threads[0].worktree, '/tmp/wt/sidebar-3')
+  assert.equal(result.threads[0].worktree, wt('sidebar-3'))
   assert.ok(!labels(trace).includes('survey'), 'explicit threads skip Survey')
 })
 
@@ -186,16 +187,6 @@ test('dryLimit 1 stops after the first dry round', async () => {
   assert.equal(result.threads[0].outcome, 'diminishing-returns')
 })
 
-test('low budget stops a thread before its first round', async () => {
-  const workflow = await loadWorkflow(path)
-  const { globals, trace } = createRuntime({ budgetTotal: 10_000, budgetSpent: 0 })
-
-  const result = await workflow.run({ ...globals, args: { threads: [thread('s')] } })
-
-  assert.equal(labels(trace).length, 0)
-  assert.equal(result.threads[0].outcome, 'budget')
-})
-
 test('Adopt runs once before Climb as a coder in its own worktree and the climb prompt scopes CI out', async () => {
   const workflow = await loadWorkflow(path)
   const { globals, trace } = createRuntime({ respond: () => climb('no-gain') })
@@ -231,7 +222,7 @@ test('a returned benchmark reaches the verifier, which checks the exact head in 
   const workflow = await loadWorkflow(path)
   const { globals, trace } = createRuntime({
     respond: ({ opts }) => {
-      if (opts.label === 'climb:s#1') return climb('improved', { worktree_path: '/tmp/wt/s', head: sha('c'), commit: 'c100001', benchmark: 'node bench.js' })
+      if (opts.label === 'climb:s#1') return climb('improved', { worktree_path: wt('s'), head: sha('c'), commit: 'c100001', benchmark: 'node bench.js' })
       if (opts.label === 'verify:s#1') return { confirmed: true, note: 'ok' }
       throw new Error(`unexpected agent ${opts.label}`)
     },
@@ -241,8 +232,8 @@ test('a returned benchmark reaches the verifier, which checks the exact head in 
 
   const prompt = agentFor(trace, 'verify:s#1').prompt
   assert.match(prompt, /Benchmark: node bench\.js/)
-  assert.match(prompt, /Worktree: \/tmp\/wt\/s\./)
-  assert.match(prompt, new RegExp(`git -C /tmp/wt/s rev-parse HEAD\` prints ${sha('c')}`))
+  assert.match(prompt, /Worktree: \/home\/u\/\.t3\/worktrees\/repo\/s\./)
+  assert.match(prompt, new RegExp(`git -C ${wt('s')} rev-parse HEAD\` prints ${sha('c')}`))
   assert.match(prompt, /python3 ~\/\.claude\/skills\/hill-climb\/scripts\/ratchet\.py check --file/)
 })
 
@@ -341,10 +332,10 @@ test('publish=true batches every thread with a verified gain into one publish ag
   const workflow = await loadWorkflow(path)
   const { globals, trace } = createRuntime({
     respond: ({ opts }) => {
-      if (opts.label === 'climb:good#1') return climb('improved', { worktree_path: '/tmp/wt/good', before: 5, after: 4, commit: 'a000001' })
-      if (opts.label === 'climb:also#1') return climb('improved', { worktree_path: '/tmp/wt/also', before: 9, after: 7, commit: 'a000002', head: sha('f') })
+      if (opts.label === 'climb:good#1') return climb('improved', { worktree_path: wt('good'), before: 5, after: 4, commit: 'a000001' })
+      if (opts.label === 'climb:also#1') return climb('improved', { worktree_path: wt('also'), before: 9, after: 7, commit: 'a000002', head: sha('f') })
       if (opts.label.startsWith('verify:')) return { confirmed: true, note: 'ok' }
-      if (opts.label === 'climb:flat#1') return climb('no-gain', { worktree_path: '/tmp/wt/flat' })
+      if (opts.label === 'climb:flat#1') return climb('no-gain', { worktree_path: wt('flat') })
       if (opts.label === 'publish') return published(['good', 'stray'])
       throw new Error(`unexpected agent ${opts.label}`)
     },
@@ -385,6 +376,15 @@ test('unsafe slugs, unsafe ratchet dirs, and invalid worktree paths are rejected
   assert.equal(result.threads.length, 1)
   assert.equal(result.threads[0].outcome, 'blocked: invalid worktree path')
   assert.equal(result.ratchetDir, 'perf/ratchet')
+})
+
+test('a worktree path outside the T3 worktrees directory blocks the thread', async () => {
+  const workflow = await loadWorkflow(path)
+  const { globals } = createRuntime({ respond: () => climb('no-gain', { worktree_path: '/tmp/wt/a' }) })
+
+  const result = await workflow.run({ ...globals, args: { threads: [thread('s')], rounds: 2 } })
+
+  assert.equal(result.threads[0].outcome, 'blocked: invalid worktree path')
 })
 
 test('an absolute ratchetDir falls back to the default', async () => {

@@ -214,7 +214,7 @@ test('a judge checks at most 8 criteria, and a missing verdict gets a typed redo
 test('an advisor stop on the plan returns a usage line that says how to resume', async () => {
   const { result } = await run({ prs: [1, 2] }, planRoutes([['advise:plan:0', { verdict: 'stop', chosen: 'P-1', concerns: ['unsafe'], guidance: '' }]]))
   assert.equal(result.status, 'stopped')
-  assert.match(result.usage, /re-run with \{ prs \} for a new plan/)
+  assert.match(result.usage, /start a run with args \{ prs \} for a new plan: t3 workflow start move-my-cheese/)
   assert.doesNotMatch(result.usage, /landing/)
   assert.equal(result.landing, undefined)
 })

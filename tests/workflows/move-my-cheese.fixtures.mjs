@@ -1,9 +1,7 @@
 // Shared fixtures for the move-my-cheese workflow tests. Each builder matches its stage schema.
-import { resolve } from 'node:path'
+import { createRuntime, loadWorkflow, workflowPath } from './t3-harness.mjs'
 
-import { createRuntime, loadWorkflow } from './harness.mjs'
-
-const path = resolve(import.meta.dirname, '../../claude/workflows/move-my-cheese.js')
+const path = workflowPath('move-my-cheese')
 export const BASE_SHA = 'b'.repeat(40)
 
 // Workflow-realm values carry foreign prototypes; clone them before deepEqual.
@@ -45,8 +43,8 @@ export const published = (target, number, head) => ({ results: [{ target, pr_num
 export const merged = { result: 'merged', note: '' }
 export const stateMerged = { state: 'MERGED' }
 export const finalized = { marker_updated: true }
-// Isolated worktrees live under <main>/.claude/worktrees/<id>.
-export const wt = (name) => `/repo/.claude/worktrees/wf_test-${name}`
+// Isolated worktrees live under <T3 home>/worktrees/<project>/<name>.
+export const wt = (name) => `/home/u/.t3/worktrees/repo/wt-${name}`
 
 const AC_1 = { id: 'AC-1', statement: 'the helper exists once', check_kind: 'command', check: 'node --test --test-name-pattern helper tests/helper.test.mjs' }
 
@@ -179,12 +177,13 @@ export const grounded = (overrides = {}) => ({ decisions: [], prior_research: []
 // with stamp and cleanup agents, and the done advisor approves unless a test routes it first.
 const DEFAULT_ROUTES = [['ground', grounded()], ['stamp', { results: [] }], ['cleanup', { removed: [], note: '' }], ['advise:done', approveDone]]
 
-// A test may pass its own budget object; the harness default has no total, so the floor never applies.
 // child stands in for workflow(): brie-ground research and the age-fanout child.
-export async function run(args, routes, budget = null, child = null) {
+// ask answers the T3 questions of later passes; with ask, the run covers every pass.
+export async function run(args, routes, child = null, ask = null) {
   const workflow = await loadWorkflow(path)
   const { globals, trace } = createRuntime({ respond: router([...routes, ...DEFAULT_ROUTES]) })
-  const result = await workflow.run({ ...globals, ...(budget ? { budget } : {}), ...(child ? { workflow: child } : {}), args })
+  const overrides = { ...globals, ...(child ? { workflow: child } : {}), args }
+  const result = ask ? (await workflow.runAll({ ...overrides, ask })).result : await workflow.run(overrides)
   const labels = trace.agents.map(({ opts }) => opts.label)
   const call = (label) => trace.agents.find(({ opts }) => opts.label === label)
   return { result, trace, labels, call }
