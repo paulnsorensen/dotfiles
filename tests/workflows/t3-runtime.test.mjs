@@ -293,6 +293,29 @@ test('registerAll registers every module with one payload, its version, and its 
   assert.throws(() => decode(payload, { args: 'q' }), SchemaError)
 })
 
+test('exec runs a command as a named code step and returns its stdout', async () => {
+  const seen = []
+  const rt = makeRuntime({ Effect, Schema }, {
+    ...ctx,
+    exec: (name, file, args, opts) => fromPromise(async () => { seen.push({ name, file, args, opts }); return 'out' }),
+  })
+  assert.equal(await runEffect(rt.exec('step:a', '~/bin/tool', ['x'], { timeout: 5 })), 'out')
+  assert.equal(await runEffect(rt.exec('step:a', 'tool')), 'out')
+  assert.deepEqual(seen.map((s) => s.name), ['step:a', 'step:a~2'])
+  assert.deepEqual(seen[0], { name: 'step:a', file: '~/bin/tool', args: ['x'], opts: { timeout: 5 } })
+  assert.throws(() => rt.exec('', 'tool'), /needs a label/)
+})
+
+test('the T3 exec step runs the command in the checkout and fails with its error text', async () => {
+  const { T3, calls } = createFakeT3()
+  const { t3Exec } = await import('../../chezmoi/dot_t3/workflows/dotfiles/runtime.mjs')
+  const send = t3Exec({ T3, Effect, Schema }, { ...ctx, root: repo })
+  assert.equal((await runEffect(send('where', 'pwd', [], {}))).trim(), repo)
+  assert.equal(await runEffect(send('echo', 'node', ['-e', 'process.stdout.write("hi")'], {})), 'hi')
+  await assert.rejects(runEffect(send('bad', 'node', ['-e', 'process.stderr.write("boom"); process.exit(3)'], {})), /failed: .*boom/)
+  assert.ok(calls.steps.length >= 3)
+})
+
 test('resolveProject finds the checkout root, its registered project, and the origin default branch', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 't3-project-'))
   t.after(() => rm(dir, { recursive: true, force: true }))

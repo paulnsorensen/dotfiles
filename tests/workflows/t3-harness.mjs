@@ -256,6 +256,8 @@ function contextFor(mod, overrides) {
   const missingAgent = () => { throw new Error('agent fixture missing') }
   const missingWorkflow = () => { throw new Error('workflow() is not supported in the offline harness') }
   const missingAsk = () => { throw new Error('ask fixture missing') }
+  const missingExec = () => { throw new Error('exec fixture missing') }
+  const exec = overrides.exec ?? missingExec
   const agent = overrides.agent ?? missingAgent
   const workflow = overrides.workflow ?? missingWorkflow
   const ask = overrides.ask ?? missingAsk
@@ -267,6 +269,7 @@ function contextFor(mod, overrides) {
     handles: {},
     transport: (name, prompt, opts) => fromPromise(() => agent(prompt, opts, name)),
     invoke: (name, args) => fromPromise(() => workflow(name, args)),
+    exec: (name, file, args, opts) => fromPromise(() => exec(file, args, opts, name)),
     ask: (name, opts) => fromPromise(() => ask(name, opts)),
     phase: overrides.phase,
     log: overrides.log,
