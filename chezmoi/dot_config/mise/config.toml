@@ -88,7 +88,7 @@
 
 "aqua:mozilla/sccache" = "v0.21.0"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.154"
-"aqua:protocolbuffers/protobuf/protoc" = "v37.0"
+"aqua:protocolbuffers/protobuf/protoc" = "v37.1"
 "aqua:astral-sh/uv" = "0.14.0"
 "aqua:rust-lang/rust-analyzer" = "2026-12-14"
 "aqua:taiki-e/cargo-llvm-cov" = "v0.9.4"
@@ -100,7 +100,7 @@
 "aqua:google-antigravity/antigravity-cli" = "1.6.1"
 
 node = "26.15.1"
-bun = "1.4.5"
+bun = "1.5.0"
 
 "npm:t3" = "0.1.17"
 "npm:bash-language-server" = "5.8.1"
