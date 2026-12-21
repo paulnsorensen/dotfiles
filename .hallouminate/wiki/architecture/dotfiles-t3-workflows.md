@@ -1,6 +1,6 @@
-# Dotfiles T3 workflows: the moved Claude workflows
+# Dotfiles T3 workflows
 
-Since 2026-12-20, the six saved Claude workflows run as T3 Code workflows: move-my-cheese, age-fanout, brie-ground, deep-research, triage-sweep, and hill-climb-threads. The user moved them because a T3 run checkpoints each step, survives a server restart, and can ask the user a question in the middle of a run. A saved Claude workflow stops with its session, and move-my-cheese needed a new run for each approval. The prompts, schemas, and stage logic stayed the same. Only the control flow changed, from async functions to generators.
+Since 2026-12-20, the six saved Claude workflows run as T3 Code workflows: move-my-cheese, age-fanout, brie-ground, deep-research, triage-sweep, and hill-climb-threads. The user moved them because a T3 run checkpoints each step, survives a server restart, and can ask the user a question in the middle of a run. A saved Claude workflow stops with its session, and move-my-cheese needed a new run for each approval. The prompts, schemas, and stage logic stayed the same. Only the control flow changed, from async functions to generators. Two more workflows started on T3: session-report and harness-climb.
 
 ## Layout and deploy
 
@@ -35,18 +35,20 @@ A Claude run returned `needs-approval` or `needs-input`, and the user started a 
 
 ## Workflows added on T3
 
-`harness-climb` (2026-12-20) had no saved Claude workflow. It drives rounds of one `/harness-climb` thread, one agent step per round, and stops on the ledger checks. [[architecture/harness-climb]] records its rules.
+Two workflows had no saved Claude workflow: `session-report` and `harness-climb`. Both arrived on 2026-12-20. A new workflow module needs no `version` bump, but a change to the body of a live one does.
 
-## session-report: a workflow with code steps
+### session-report: a workflow with code steps
 
-`session-report` is the first workflow that did not exist as a Claude workflow. It pulls the session-analytics reports out of that skill. The runtime gained `exec(label, file, args)`, which runs a command as a T3 code step and returns its stdout. A code step starts no agent, so the run reads every report for free and then starts one read-only analysis agent (sonnet) that ranks findings and fixes. The T3 step name is the label, so the label rules apply to `exec` too.
+`session-report` pulls the session-analytics reports out of that skill. The runtime gained `exec(label, file, args, opts)`, which runs a command as a T3 code step and returns its stdout. A code step starts no agent, so the run reads every report for free and then starts one read-only analysis agent (sonnet) that ranks findings and fixes. The T3 step name is the label, so the label rules apply to `exec` too.
 
 - Start it with `t3 workflow start session-report --input '{"project":"<checkout>","args":<args>}' --key <key>`. `args` is a focus (`overview`, `permissions`, `cost`, or `all`), or `{ focus?, reports?, harness?, question? }`.
 - The reports and the query script are those of the session-analytics skill, read from `~/.claude/skills/session-analytics/scripts/query.sh`. Module code names the command, so a payload cannot choose one. The module checks each report name and harness against a fixed list.
 - The agent sees each table cut to 6000 characters, so a long table such as `errors` can lose its tail. Pass a narrower `reports` list or a `harness` to keep a table whole.
 - A live run on 2026-12-20 (`errors` and `latency`, harness `claude`) completed in two code steps and one agent step. The latency table had no data for Claude, and the agent reported that as a gap, not as speed.
 
-A new workflow module needs no `version` bump, but a change to the body of a live one does.
+### harness-climb: a loop driver with ledger checks in code
+
+`harness-climb` drives rounds of one `/harness-climb` thread, one agent step per round. Code steps read the ledger checks before the first round and after each round, so an agent report never decides the loop. A ledger check exits 1 for a state such as a pause, and `exec` rejects a nonzero exit by default, so `opts.okCodes` lists the exit codes that still return stdout. Such an exit with no stdout still fails, so a crash keeps its stderr. A failed command with empty stderr reports the tail of its stdout, where `harness_climb.py` prints its errors. The body reads `rt.project`, the main checkout that holds `rt.root`, so its default state directory is the same from every linked worktree. [[architecture/harness-climb]] records its rules.
 
 ## Tests
 
@@ -54,4 +56,4 @@ A new workflow module needs no `version` bump, but a change to the body of a liv
 
 Related: [[architecture/saved-workflows]], [[architecture/move-my-cheese-workflow]], [[architecture/workflow-runtime-choice]], [[sources/t3-code-workflows]].
 
-_Source: the move of the saved Claude workflows to T3 (branch `t3/move-claude-workflows-to-t3`, 2026-12-20) and the upstream `t3-workflows` skill in pingdotgg/t3code · Updated: 2026-12-20_
+_Source: the move of the saved Claude workflows to T3 (branch `t3/move-claude-workflows-to-t3`, 2026-12-20), the session-report workflow, the harness-climb workflow (PR #1919), and the upstream `t3-workflows` skill in pingdotgg/t3code · Updated: 2026-12-21_

@@ -220,4 +220,6 @@
 
 2026-12-20 · — · findability-measure · — · 9/10
 
-2026-12-20 · — · merged · architecture/harness-climb.md, architecture/dotfiles-t3-workflows.md · Add the `harness-climb` T3 workflow as a loop driver: one agent round per step, ended by the ledger checks, with the state kept in the dotfiles clone.
+2026-12-20 · b2b179d08a0b40a6 · merged · architecture/harness-climb.md, architecture/dotfiles-t3-workflows.md · Add the `harness-climb` T3 workflow as a loop driver: one agent round per step, ended by the ledger checks, with the state kept in the dotfiles clone.
+
+2026-12-21 · b2b179d08a0b40a6 · merged · architecture/harness-climb.md, architecture/dotfiles-t3-workflows.md · The `harness-climb` workflow reads the ledger checks in code steps (`exec` with `okCodes`), checks STOP before the first round, and keeps the default state in the main checkout (`rt.project`).

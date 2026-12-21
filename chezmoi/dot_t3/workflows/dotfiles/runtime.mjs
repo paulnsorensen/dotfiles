@@ -198,13 +198,19 @@ const EXEC_TIMEOUT_MS = 10 * 60_000
 const EXEC_MAX_BUFFER = 8 * 1024 * 1024
 
 // Runs one command and resolves with its stdout. A leading ~/ in file means
-// the home directory. Only module code names the command, never a payload.
+// the home directory. An exit code in opts.okCodes also resolves, for a
+// command that reports a state through its exit code; with no stdout it
+// fails, so a crash keeps its stderr. Only module code names the command,
+// never a payload.
 export function runCommand(file, args = [], opts = {}) {
   const bin = file.startsWith('~/') ? join(homedir(), file.slice(2)) : file
+  const okCodes = opts.okCodes ?? []
   return new Promise((resolve, reject) => {
     execFile(bin, args, { cwd: opts.cwd, timeout: opts.timeout ?? EXEC_TIMEOUT_MS, maxBuffer: EXEC_MAX_BUFFER }, (error, stdout, stderr) => {
-      if (!error) return resolve(stdout)
-      reject(new Error(`${file} ${args.join(' ')} failed: ${String(stderr || error.message).trim().slice(0, 500)}`))
+      if (!error || (okCodes.includes(error.code) && String(stdout).trim())) return resolve(stdout)
+      // Some commands print their error on stdout, so use its tail when stderr is empty.
+      const detail = String(stderr).trim() || String(stdout).trim().slice(-500) || error.message
+      reject(new Error(`${file} ${args.join(' ')} failed: ${detail.trim().slice(0, 500)}`))
     })
   })
 }
@@ -307,6 +313,8 @@ export function makeRuntime(apis, ctx, state = newState()) {
   return {
     args: ctx.args,
     root: ctx.root,
+    // The main checkout: the registered T3 project that holds root.
+    project: ctx.project ?? ctx.root,
     base: ctx.base,
     pass: state.pass,
     agent,

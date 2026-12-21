@@ -313,7 +313,17 @@ test('the T3 exec step runs the command in the checkout and fails with its error
   assert.equal((await runEffect(send('where', 'pwd', [], {}))).trim(), repo)
   assert.equal(await runEffect(send('echo', 'node', ['-e', 'process.stdout.write("hi")'], {})), 'hi')
   await assert.rejects(runEffect(send('bad', 'node', ['-e', 'process.stderr.write("boom"); process.exit(3)'], {})), /failed: .*boom/)
-  assert.ok(calls.steps.length >= 3)
+  assert.equal(await runEffect(send('paused', 'node', ['-e', 'process.stdout.write("{}"); process.exit(1)'], { okCodes: [1] })), '{}')
+  await assert.rejects(runEffect(send('crashed', 'node', ['-e', 'process.stderr.write("Traceback"); process.exit(1)'], { okCodes: [1] })), /failed: Traceback/)
+  await assert.rejects(runEffect(send('other', 'node', ['-e', 'process.exit(3)'], { okCodes: [1] })), /failed/)
+  await assert.rejects(runEffect(send('missing', '/no/such/tool', [], { okCodes: [1] })), /failed/)
+  await assert.rejects(runEffect(send('stdout', 'node', ['-e', 'process.stdout.write("x".repeat(900) + "{\\"status\\":\\"error\\"}"); process.exit(2)'], {})), /failed: x+\{"status":"error"\}$/)
+  assert.ok(calls.steps.length >= 8)
+})
+
+test('the runtime exposes the main checkout as project, or root when the context has none', () => {
+  assert.equal(makeRuntime({ Effect, Schema }, { ...ctx, root: '/wt/feature', project: '/main' }).project, '/main')
+  assert.equal(makeRuntime({ Effect, Schema }, ctx).project, '/repo')
 })
 
 test('resolveProject finds the checkout root, its registered project, and the origin default branch', async (t) => {
