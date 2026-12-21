@@ -7,7 +7,7 @@ setup() {
     FIXTURE="$(mktemp -d "${TMPDIR:-/tmp}/check-affected.XXXXXX")"
     mkdir -p "$FIXTURE/tests/lib" "$FIXTURE/docs" "$FIXTURE/stub"
     cp "$REPO_ROOT/tests/check-affected.sh" "$FIXTURE/tests/"
-    cp "$REPO_ROOT/tests/lib/affected.py" "$FIXTURE/tests/lib/"
+    cp "$REPO_ROOT/tests/lib/affected.py" "$REPO_ROOT/tests/lib/leg-log.sh" "$FIXTURE/tests/lib/"
     printf '# Guide\n' > "$FIXTURE/docs/guide.md"
     # A stub `just` records each leg it runs; STUB_FAIL names a leg that fails.
     cat > "$FIXTURE/stub/just" <<'EOF'
@@ -123,9 +123,50 @@ teardown() {
     printf '# Guide v2\n' > "$FIXTURE/docs/guide.md"
     CHECK_LEG_LOG="$FIXTURE/missing/legs.tsv" run "$FIXTURE/tests/check-affected.sh" --base HEAD
     [ "$status" -eq 0 ]
-    [[ "$output" != *missing* ]]
+    [[ "$output" == *"check: could not write leg log: $FIXTURE/missing/legs.tsv"* ]]
     STUB_FAIL=lint-markdown CHECK_LEG_LOG="$FIXTURE/missing/legs.tsv" run "$FIXTURE/tests/check-affected.sh" --base HEAD
     [ "$status" -ne 0 ]
     [[ "$output" == *"lint-markdown"*"FAIL"* ]]
     [ ! -e "$FIXTURE/missing" ]
+}
+
+# A joblog with its header row and one leg.
+write_joblog() {
+    printf 'Seq\tHost\tStarttime\tJobRuntime\tSend\tReceive\tExitval\tSignal\tCommand\n' > "$FIXTURE/joblog"
+    printf '1\t:\t1.0\t0.5\t0\t0\t0\t0\tjust test\n' >> "$FIXTURE/joblog"
+}
+
+@test "the default leg log starts private in a new directory" {
+    write_joblog
+    source "$REPO_ROOT/tests/lib/leg-log.sh"
+    unset CHECK_LEG_LOG
+    HOME="$FIXTURE/home" run append_leg_log "$FIXTURE/joblog" 123
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    log="$FIXTURE/home/.cache/codex-tmp/check-legs.tsv"
+    [ "$(cat "$log")" = "$(printf '123\t1\t:\t1.0\t0.5\t0\t0\t0\t0\tjust test')" ]
+    [ -n "$(find "$log" -perm 0600)" ]
+    [ -n "$(find "${log%/*}" -maxdepth 0 -perm 0700)" ]
+}
+
+@test "an empty leg-log setting writes nothing" {
+    write_joblog
+    source "$REPO_ROOT/tests/lib/leg-log.sh"
+    HOME="$FIXTURE/home" CHECK_LEG_LOG='' run append_leg_log "$FIXTURE/joblog" 123
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    [ ! -e "$FIXTURE/home" ]
+}
+
+@test "a FIFO leg log is skipped and does not block the gate" {
+    write_joblog
+    source "$REPO_ROOT/tests/lib/leg-log.sh"
+    mkfifo "$FIXTURE/legs.fifo"
+    # Without the check, this reader frees the blocked writer after 3 seconds.
+    ( sleep 3; exec cat "$FIXTURE/legs.fifo" ) </dev/null >/dev/null 2>&1 3>&- &
+    rescue=$!
+    CHECK_LEG_LOG="$FIXTURE/legs.fifo" run append_leg_log "$FIXTURE/joblog" 123
+    kill "$rescue" 2>/dev/null || true
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"check: leg log is not a regular file, skipped: $FIXTURE/legs.fifo"* ]]
 }

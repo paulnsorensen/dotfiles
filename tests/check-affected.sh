@@ -7,6 +7,8 @@ set -euo pipefail
 
 ROOT="$(cd "${0%/*}/.." && pwd)"
 cd "$ROOT"
+# shellcheck source=tests/lib/leg-log.sh
+source "$ROOT/tests/lib/leg-log.sh"
 
 usage() {
     cat <<'EOF'
@@ -63,10 +65,5 @@ awk -F'\t' 'NR > 1 {
     printf "check: %-14s %s %6.1fs\n", cmd[2], ($7 == 0 && $8 == 0 ? "ok  " : "FAIL"), $4
 }' "$joblog"
 
-# Keep each leg's runtime so later runs can be compared. An empty
-# CHECK_LEG_LOG turns this off. A failed write never fails the gate.
-leg_log="${CHECK_LEG_LOG-$HOME/.cache/codex-tmp/check-legs.tsv}"
-if [[ -n "$leg_log" ]]; then
-    awk -v run="$started" 'NR > 1 { print run "\t" $0 }' "$joblog" 2>/dev/null >>"$leg_log" || true
-fi
+append_leg_log "$joblog" "$started"
 exit "$rc"

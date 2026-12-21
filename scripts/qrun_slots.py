@@ -403,7 +403,8 @@ def reserve(
     while True:
         if stop.pause_if_pending(budget):
             previous = ""
-        budget.check()
+        # Charge the sleep to the last cause. The scan below is admission work.
+        budget.check(cause=ADMISSION)
         admission = None
         reason = cause = _CONTENDED
         try:

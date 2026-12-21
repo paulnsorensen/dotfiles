@@ -261,6 +261,8 @@ class Monitor:
         self.suspended_seconds: float = 0.0
         self.suspended_since: float = 0.0
         self.usage: resource.struct_rusage | None = None
+        # The errno name, such as ENOENT, when the command could not start.
+        self.error: str | None = None
 
     def attach(self, pid: int, group: int, lock: int | None, leader: bool) -> None:
         self.pid, self.lock = pid, lock

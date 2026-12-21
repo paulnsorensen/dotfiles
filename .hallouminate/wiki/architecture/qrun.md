@@ -126,12 +126,16 @@ The log shows where queue time goes, so each tuned constant can be checked again
 - `qrun.wait.causes` splits the active wait by cause. A cause is the waiting reason without counts or scope, such as `another command is starting` or `memory headroom`. `admission checks` is the time that `qrun` spends probing, claiming and starting.
 - `qrun.admit.limit`, `qrun.admit.active` and `qrun.admit.reason` record the limit, the running weight and the resource that set the limit when the command started.
 - `process.cpu.time` comes from `wait4`. It counts the command and the children it waited for.
-- `qrun.memory.peak`, `qrun.sample.count` and `qrun.sample.seconds` come from the `ps` sampling, so they are empty when learning is off. One sample took about 31 ms of CPU with 880 processes on macOS, so the log records this cost too.
+- `qrun.memory.peak`, `qrun.sample.count` and `qrun.sample.seconds` come from the `ps` sampling. When learning is off, the peak is null and the count and seconds are 0.
+- `qrun.sample.seconds` is the elapsed time around each sample, not CPU time. One sample took about 31 ms of CPU with 880 processes on macOS, so the log records this cost too.
 - `qrun.timed_out` marks a command that gave up after its wait limit. Such a command has no run time.
+- `qrun.error` holds the errno name, such as `ENOENT`, of a command that could not start. Such a command has no exit code and no run time.
 - The log keeps no arguments and no paths. It keeps the program name, the `just` recipe name and the history key, which is a hash of the directory and the command line.
-- Each write is one `O_APPEND` line under 4 KiB, so concurrent wrappers do not mix lines. A failed write never changes the exit status. At 8 MiB the file becomes `events.1.jsonl`, and a new file starts.
+- Each write is one `O_APPEND` line under 4 KiB, so concurrent wrappers do not mix lines. A failed write never changes the exit status and prints nothing, because callers read the command's own stderr.
+- A full disk or a file-size limit can cut a line short. The next write then starts on a new line, so the cut line stays one bad line. The queries below set `ignore_errors = true`, so DuckDB reads that line as a row of nulls and does not stop.
+- At 8 MiB the file becomes `events.1.jsonl`, and a new file starts. A lock and an inode check let only one of several wrappers rename the full file.
 
-`qjust check` also appends the GNU parallel joblog row of each leg to `~/.cache/codex-tmp/check-legs.tsv`, after the start time of the run. An empty `CHECK_LEG_LOG` turns this off.[^legs]
+`qjust check` also appends the GNU parallel joblog row of each leg to `~/.cache/codex-tmp/check-legs.tsv`, after the start time of the run. The file is private, because its last column names changed paths. An empty `CHECK_LEG_LOG` turns this off. A failed write, or a target that is not a regular file, prints one `check:` warning and keeps the result.[^legs]
 
 The first real events on macOS showed `qrun.admit.limit` 1 with the reason `macOS memory warning` at 29% free memory. The warning rule in [CPU allocation and memory](#cpu-allocation-and-memory) therefore stops all overlap on that machine while the warning lasts.
 
@@ -145,13 +149,13 @@ SELECT "process.command" AS command, "qrun.recipe" AS recipe, count(*) AS runs,
        round(sum("qrun.wait.seconds"), 1) AS wait_s,
        round(sum("qrun.run.seconds"), 1) AS run_s,
        count(*) FILTER ("qrun.timed_out") AS timeouts
-FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl')
+FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl', ignore_errors = true)
 GROUP BY ALL ORDER BY wait_s DESC;
 
 -- Wait by cause.
 WITH causes AS (
   SELECT unnest("qrun.wait.causes")
-  FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl'))
+  FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl', ignore_errors = true))
 SELECT cause, round(sum(seconds), 1) AS wait_s, count(*) AS runs
 FROM (UNPIVOT causes ON COLUMNS(*) INTO NAME cause VALUE seconds)
 GROUP BY cause ORDER BY wait_s DESC;
@@ -162,13 +166,13 @@ SELECT "qrun.weight" AS predicted,
        round(100 * sum("qrun.sample.seconds") / sum("qrun.run.seconds"), 1) AS sampling_pct,
        round(sum("process.cpu.time".user + "process.cpu.time".system)
              / sum("qrun.run.seconds"), 2) AS cores
-FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl')
+FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl', ignore_errors = true)
 WHERE "qrun.memory.peak" IS NOT NULL
 GROUP BY ALL ORDER BY predicted;
 
 -- Commands that skipped the queue but passed a small-command limit.
 SELECT "process.command", "qrun.recipe", "qrun.memory.peak", "qrun.run.seconds"
-FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl')
+FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl', ignore_errors = true)
 WHERE "qrun.weight" = 0
   AND ("qrun.memory.peak" >= 536870912 OR "qrun.run.seconds" >= 15);
 

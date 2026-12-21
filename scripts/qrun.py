@@ -14,7 +14,7 @@ from pathlib import Path
 
 # -IS excludes both the caller's project and our scripts. Add only our checkout.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from scripts.qrun_events import describe, record
+from scripts.qrun_events import Context, describe, record
 from scripts.qrun_monitor import History, Monitor
 from scripts.qrun_slots import (
     Admission,
@@ -295,16 +295,14 @@ def main() -> int:
     budget = WaitBudget(0 if weight == 0 else max_wait)
     suspend = os.environ.get("QRUN_SUSPEND") == "1"
     key = history.key if history is not None else None
+    context = Context(command, key, started, weight, budget)
 
     def report(
-        status: int, admission: Admission | None, monitor: Monitor | None
+        status: int | None, admission: Admission | None, monitor: Monitor | None
     ) -> None:
         # Write after the slot and terminal are free, like the history.
         if os.environ.get("QRUN_EVENTS", "1") != "0":
-            event = describe(
-                command, key, started, weight, budget, admission, monitor, status
-            )
-            record(directory / "qrun", event)
+            record(directory / "qrun", describe(context, admission, monitor, status))
 
     # Keep dispositions inherited from a background shell or nohup.
     ignored = {sig for sig in CANCEL if signal.getsignal(sig) == signal.SIG_IGN}
@@ -319,10 +317,24 @@ def main() -> int:
     elif stop_enabled:
         _ = signal.signal(signal.SIGTSTP, stop.request)
     os.environ["QRUN_ACTIVE"] = str(os.getpid())
+
+    def start(admission: Admission | None, monitor: Monitor) -> int | None:
+        slot = admission.slot if admission is not None else None
+        rerun = resume if admission is not None else None
+        try:
+            return run(command, slot, ignored, stop, leader, rerun, monitor, budget)
+        except OSError as error:
+            # Only a failed spawn leaves the monitor without a command. The
+            # slot stays held for this one write.
+            if monitor.pid == 0:
+                monitor.error = errno.errorcode.get(error.errno, "OSError")
+                report(None, admission, monitor)
+            raise
+
     if weight == 0:
         # Recent runs stayed small and short. Run at once without a slot.
         monitor = Monitor(directory, history, 0, suspend=False)
-        status = run(command, None, ignored, stop, leader, None, monitor, budget)
+        status = start(None, monitor)
         assert status is not None
         report(status, None, monitor)
         return exit_status(status, monitor)
@@ -336,16 +348,7 @@ def main() -> int:
                     continue
                 if not stop.pending:
                     monitor = Monitor(directory, history, weight, suspend)
-                    status = run(
-                        command,
-                        admission.slot,
-                        ignored,
-                        stop,
-                        leader,
-                        resume,
-                        monitor,
-                        budget,
-                    )
+                    status = start(admission, monitor)
                     if status is not None:
                         break
             finally:

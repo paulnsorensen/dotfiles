@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import io
 import json
 import os
 import resource
@@ -13,13 +14,15 @@ import subprocess
 import sys
 import tempfile
 import termios
+import threading
 import time
 import unittest
 from collections.abc import Generator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, redirect_stderr, suppress
 from functools import cached_property
 from pathlib import Path
 from typing import IO, cast
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 WAITING = "qrun: waiting: 1 running, limit 1 (system load)\n"
@@ -436,7 +439,7 @@ class QueueTest(unittest.TestCase):
         env = dict(os.environ, HOME=str(self.home), TMPDIR=str(cwd), VALUE="x y")
         for key in ("DOTFILES_DIR", "ZDOTDIR", "XDG_DATA_HOME", "QRUN_ACTIVE"):
             _ = env.pop(key, None)
-        for key in ("QRUN_MAX_WAIT", "QRUN_SUSPEND"):
+        for key in ("QRUN_MAX_WAIT", "QRUN_SUSPEND", "QRUN_EVENTS"):
             _ = env.pop(key, None)
         # Learned weights would let a repeated probe skip the queue. Tests of
         # the queue itself use one slot per command unless they opt in.
@@ -649,8 +652,11 @@ class QueueTest(unittest.TestCase):
         for field in ("limit", "active", "reason"):
             self.assertIsNone(event[f"qrun.admit.{field}"])
         causes = cast(dict[str, float], event["qrun.wait.causes"])
-        self.assertEqual(sum(causes.values()), 0)
-        self.assertEqual(event["qrun.wait.seconds"], 0)
+        waited = cast(float, event["qrun.wait.seconds"])
+        # Only the checks before the spawn count, so the wait stays small.
+        self.assertGreaterEqual(waited, 0)
+        self.assertLess(waited, 0.5)
+        self.assertAlmostEqual(sum(causes.values()), waited, places=2)
         self.assertIsNotNone(event["qrun.key"])
 
     def test_events_skip_an_unsafe_file_and_keep_the_status(self) -> None:
@@ -680,6 +686,136 @@ class QueueTest(unittest.TestCase):
         queue.chmod(0o700)
         record(queue, {"qrun.key": "x"})
         self.assertEqual(self.events(), [{"qrun.key": "x"}])
+
+    def test_events_start_a_new_line_after_a_cut_write(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.qrun_events import record
+        finally:
+            _ = sys.path.pop(0)
+        queue = self.home / CACHE / "qrun"
+        queue.mkdir(parents=True, mode=0o700)
+        events = queue / "events.jsonl"
+        # A full disk or a file-size limit can cut a line short.
+        fd = os.open(events, os.O_WRONLY | os.O_CREAT, 0o600)
+        try:
+            _ = os.write(fd, b'{"qrun.key":"cut')
+        finally:
+            os.close(fd)
+        record(queue, {"qrun.key": "x"})
+        record(queue, {"qrun.key": "y"})
+        self.assertEqual(
+            events.read_bytes(),
+            b'{"qrun.key":"cut\n{"qrun.key":"x"}\n{"qrun.key":"y"}\n',
+        )
+
+    def test_events_rotation_keeps_a_newer_file(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.qrun_events import record, rotate
+        finally:
+            _ = sys.path.pop(0)
+        queue = self.home / CACHE / "qrun"
+        queue.mkdir(parents=True, mode=0o700)
+        # A late wrapper opened the full file before another one rotated it.
+        late = os.open(queue / "events.jsonl", os.O_WRONLY | os.O_CREAT, 0o600)
+        directory = os.open(queue, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.ftruncate(late, 8 * 1024**2)
+            record(queue, {"qrun.key": "rotated"})
+            record(queue, {"qrun.key": "newer"})
+            rotate(directory, late)
+        finally:
+            os.close(directory)
+            os.close(late)
+        self.assertEqual(self.events(), [{"qrun.key": "newer"}])
+        rotated = (queue / "events.1.jsonl").read_bytes()
+        self.assertTrue(rotated.endswith(b'{"qrun.key":"rotated"}\n'))
+
+    def test_events_rotation_never_waits_for_a_stopped_lock_holder(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.qrun_events import rotate
+        finally:
+            _ = sys.path.pop(0)
+        queue = self.home / CACHE / "qrun"
+        queue.mkdir(parents=True, mode=0o700)
+        events = queue / "events.jsonl"
+        late = os.open(events, os.O_WRONLY | os.O_CREAT, 0o600)
+        # A Ctrl-Z can stop the wrapper that holds the rotation lock.
+        holder = os.open(events, os.O_WRONLY)
+        directory = os.open(queue, os.O_RDONLY | os.O_DIRECTORY)
+        waiter = threading.Thread(target=rotate, args=(directory, late))
+        try:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            waiter.start()
+            waiter.join(timeout=2)
+            self.assertFalse(waiter.is_alive())
+            self.assertTrue(events.exists())
+        finally:
+            os.close(holder)
+            if waiter.ident is not None:
+                waiter.join(timeout=5)
+            os.close(directory)
+            os.close(late)
+
+    def test_events_record_a_command_that_could_not_start(self) -> None:
+        _ = (self.home / "load").write_text("1")
+        missing = "qrun-no-such-command"
+        for _ in range(2):
+            self.seed_history("second", [missing], 1024**2, 1.0)
+        queued = self.start(missing, command="qrun")
+        _, error = queued.communicate(timeout=5)
+        self.assertEqual(queued.returncode, 1)
+        self.assertIn("No such file or directory", error)
+        # Learned history lets the same command skip the queue.
+        extra = {"QRUN_HISTORY": "1"}
+        bypassed = self.start(missing, repo="second", command="qrun", extra=extra)
+        _ = bypassed.communicate(timeout=5)
+        self.assertEqual(bypassed.returncode, 1)
+
+        slot, fast = self.events()
+        for event in (slot, fast):
+            self.assertEqual(event["process.command"], missing)
+            self.assertEqual(event["qrun.error"], "ENOENT")
+            self.assertIsNone(event["process.exit.code"])
+            self.assertIsNone(event["qrun.signal"])
+            self.assertIsNone(event["process.cpu.time"])
+            self.assertIsNone(event["qrun.run.seconds"])
+            self.assertIs(event["qrun.timed_out"], False)
+        self.assertEqual(slot["qrun.weight"], 1)
+        self.assertIsNotNone(slot["qrun.admit.limit"])
+        self.assertEqual(fast["qrun.weight"], 0)
+
+    def test_wait_charges_each_scan_to_admission_checks(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts import qrun_slots
+        finally:
+            _ = sys.path.pop(0)
+        directory = self.home / CACHE
+        directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+        scans: list[float] = []
+
+        def scan(*_args: object) -> tuple[qrun_slots.Admission | None, str, str]:
+            scans.append(time.monotonic())
+            if len(scans) == 1:
+                return None, "1 running, limit 1 (system load)", "system load"
+            # A slow second scan, such as a slow capacity probe.
+            time.sleep(0.4)
+            slot = os.open(os.devnull, os.O_RDONLY)
+            return qrun_slots.Admission(slot, 1, 0, "system load"), "", ""
+
+        budget = qrun_slots.WaitBudget(0)
+        stop = qrun_slots.AdmissionStop()
+        quiet = redirect_stderr(io.StringIO())
+        with mock.patch.object(qrun_slots, "_try_reserve", scan), quiet:
+            admission = qrun_slots.reserve(directory, stop, 1, budget)
+        os.close(admission.slot)
+        # The sleep after the rejection is the system load wait. The scan that
+        # follows it is admission work.
+        self.assertLess(budget.causes["system load"], 0.75)
+        self.assertGreaterEqual(budget.causes[qrun_slots.ADMISSION], 0.35)
 
     def seed_history(
         self, repo: str, argv: list[str], peak: int, seconds: float = 60.0
