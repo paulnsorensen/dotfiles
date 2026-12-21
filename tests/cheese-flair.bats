@@ -97,16 +97,34 @@ setup() {
     [[ "$quote" == *" — "* ]]
 }
 
-@test "cheese_quote universes cover all five expected sources" {
+@test "cheese_quote universes cover every expected source" {
     # shellcheck source=/dev/null
     source "$LIB"
-    local seen
-    seen="$(for _ in $(seq 1 200); do cheese_quote; done | awk -F' — ' '{print $1}' | sort -u)"
-    [[ "$seen" == *"Dune"* ]]
-    [[ "$seen" == *"Mad Max: Fury Road"* ]]
-    [[ "$seen" == *"Monty Python's Holy Grail"* ]]
-    [[ "$seen" == *"The Princess Bride"* ]]
-    [[ "$seen" == *"The Lord of the Rings"* ]]
+    local seen universe
+    # A count above the bank size returns every quote, so the check is exact.
+    seen="$(cheese_quotes 1000 | awk -F' — ' '{print $1}' | sort -u)"
+    for universe in \
+        "Dune" \
+        "Mad Max: Fury Road" \
+        "Monty Python's Holy Grail" \
+        "The Princess Bride" \
+        "The Lord of the Rings" \
+        "Monty Python's Life of Brian" \
+        "Monty Python's Flying Circus" \
+        "James Bond" \
+        "Jaws" \
+        "Jurassic Park" \
+        "Terminator 2: Judgment Day" \
+        "Taken" \
+        "Predator" \
+        "Indiana Jones and the Last Crusade" \
+        "Sudden Impact" \
+        "300" \
+        "RoboCop" \
+        "Mission: Impossible" \
+        "Back to the Future"; do
+        grep -qxF -- "$universe" <<<"$seen"
+    done
 }
 
 @test "cheese_sample emits Addresses and Quotes lines" {

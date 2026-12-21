@@ -605,7 +605,55 @@ resolved version and fail the apply on a mismatch.[^nightly-pin]
 This check is separate from the second-prefix prune. One protects the active
 npm prefix from a moving-tag race. The other removes stale competing prefixes.
 
-[^nightly-pin]: `chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl:31-48`, `chezmoi/.chezmoiscripts/run_after_install-hallouminate.sh.tmpl:37-54`, and `tests/chezmoi-wiring.bats`.
+[^nightly-pin]: `chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl:36-52`, `chezmoi/.chezmoiscripts/run_after_install-hallouminate.sh.tmpl:37-54`, and `tests/chezmoi-wiring.bats`.
+
+## Known drift pattern: a current npm version can hide a stale tilth binary
+
+**Symptom**: `dots sync` reports tilth "already latest", but `tilth --version`
+shows an older commit than the nightly release. On 2026-12-18, tilth's nightly
+run refreshed the GitHub release for `bb209676` but skipped `publish-npm`. npm
+stayed at `0.0.0-experimental.271.1` (`e5698152`), and this machine kept the
+`e569815` binary until a manual reinstall.
+
+**Why it happens**: the npm package holds no binary. Its postinstall
+(`install.js`) downloads whatever the rolling `nightly` release holds at install
+time. So the npm version and the binary can disagree, and a version-only check
+cannot see the binary.
+
+**Decision**: after the npm version check, the tilth installer compares the
+binary's commit (`tilth 0.0.0-experimental+<short sha>`) with the commit of the
+`nightly` tag. tilth's `nightly.yml` puts every asset on a draft release, then
+publishes that draft under the `nightly` tag, so the tag names the commit the
+assets came from. The `ls-remote` call asks for the peeled ref too, so an
+annotated tag still gives the commit. On drift the installer runs the package's
+own `install.js`, which always replaces the binary. A reinstall of the same npm
+version may skip the postinstall. After the refresh, the binary must report the
+tag commit, read again if the release moved during the download. No network, no
+tag, or no archive for this platform keeps the installed binary with a
+warning.[^tilth-binary-rev] The 2026-12-18 release also had no macOS archives,
+so that case is real.
+
+**Failed refresh keeps a working tilth**: before `install.js` runs, the
+installer copies a working binary to `bin/tilth.prev`. When the download fails
+or the new binary does not report the tag commit, it moves that copy back and
+warns. The sync then exits 0, so an unverified refresh does not skip later
+steps such as `native_plugins_update`, and tools that read `tilth` from `PATH`
+keep the last accepted build. The apply fails only when no working binary
+remains, and only after the cargo and second-prefix cleanup runs. This replaced
+an earlier rule that failed the apply on any unverified refresh but left the
+rejected binary installed.
+
+**Why no REST API call**: the first version read `target_commitish` from the
+unauthenticated releases API. That API allows 60 calls per hour per IP, and on
+2026-12-20 this host had used all 60. The 403 looked like "offline", so the
+check kept the stale binary it exists to replace. `git ls-remote` reads the tag,
+and a HEAD request on each download URL (302 present, 404 absent) checks the
+archive. Neither one uses that quota.
+
+The hallouminate installer still uses a version-only check. Its install.js also
+downloads from a rolling `nightly` release, so it has the same gap.
+
+[^tilth-binary-rev]: `bin/lib/tilth-nightly.sh`, `chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl:55-68,95-98`, `tests/tilth-nightly.bats`, and the "tilth installer" tests in `tests/chezmoi-wiring.bats`.
 
 ## Known drift pattern: Claude CLI SGR residue corrupts pasted setting values
 
@@ -660,6 +708,21 @@ rather than weaken the script.
 
 See [[agent-profile]] for the `ap` render/install model and [[../harnesses/claude]]
 for where each Claude config surface lives.
+
+## Known drift pattern: Darwin realpath accepts a trailing slash after a file (2026-12-20)
+
+**Symptom**: `qjust check` fails locally on macOS, and CI passes.
+`tests/tool-reroute-results.bats` and `tests/tool-reroute-native.bats` expect
+a deny for `.../tool-results/t.txt/`, but the hook allows it.
+
+**Why it happens**: Darwin `realpath(3)` resolves `t.txt/` after a regular
+file and returns the path without the slash. `stat` on the same path gives
+`ENOTDIR`, and so does glibc `realpath`. The saved-result exemption resolved
+the path first and checked only the result, so it lost the slash on macOS.
+The CI test shards run on Linux, so CI never saw it.
+
+**Fix**: `singleLinkFilePath` in `agents/lib/tool-reroute/exempt.js` stats the
+literal path before it resolves it. The extra `stat` changes nothing on Linux.
 
 ## Known drift pattern: cloud-devbox keep-alive hooks in `settings.json`
 
