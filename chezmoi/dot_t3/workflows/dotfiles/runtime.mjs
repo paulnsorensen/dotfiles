@@ -1,7 +1,7 @@
 // Runs the dotfiles workflows on T3 Code.
 //
 // Each workflow body is a generator written against a small API: agent,
-// parallel, pipeline, workflow, phase, log, budget, args, attempt, orElse,
+// parallel, pipeline, workflow, exec, phase, log, args, attempt, orElse,
 // and gen. This module maps that API onto T3 primitives (agent.try, invoke,
 // step.try, within, title). A body holds no I/O and no clock or random reads,
 // so the T3 engine can replay it from the top after a restart.
@@ -21,6 +21,8 @@
 //   that label has finished. Two concurrent calls with one label are a bug.
 
 import { execFile } from 'node:child_process'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 
 // Keep these on the newest Claude models in chezmoi/.chezmoidata/t3.yaml.
 export const MODELS = {
@@ -192,6 +194,31 @@ export function t3Invoke({ T3, Effect }, ctx) {
   })
 }
 
+const EXEC_TIMEOUT_MS = 10 * 60_000
+const EXEC_MAX_BUFFER = 8 * 1024 * 1024
+
+// Runs one command and resolves with its stdout. A leading ~/ in file means
+// the home directory. Only module code names the command, never a payload.
+export function runCommand(file, args = [], opts = {}) {
+  const bin = file.startsWith('~/') ? join(homedir(), file.slice(2)) : file
+  return new Promise((resolve, reject) => {
+    execFile(bin, args, { cwd: opts.cwd, timeout: opts.timeout ?? EXEC_TIMEOUT_MS, maxBuffer: EXEC_MAX_BUFFER }, (error, stdout, stderr) => {
+      if (!error) return resolve(stdout)
+      reject(new Error(`${file} ${args.join(' ')} failed: ${String(stderr || error.message).trim().slice(0, 500)}`))
+    })
+  })
+}
+
+// The default command call: one T3 code step. A code step costs no agent.
+export function t3Exec({ T3, Effect, Schema }, ctx) {
+  return (name, file, args, opts) => Effect.gen(function* () {
+    const out = yield* T3.step.try(name, { returns: Schema.String },
+      Effect.tryPromise({ try: () => runCommand(file, args, { cwd: ctx.root, ...opts }), catch: (e) => new Error(errorText(e)) }))
+    if (out.outcome !== 'done') return yield* Effect.fail(new Error(`${name} failed: ${errorText(out.reason)}`))
+    return out.value
+  })
+}
+
 // The state one run shares across its passes: step names in use, the
 // results of finished agents, and the log.
 export function newState() {
@@ -209,6 +236,7 @@ export function makeRuntime(apis, ctx, state = newState()) {
   const { Effect } = apis
   const transport = ctx.transport ?? t3Transport(apis, ctx)
   const invoke = ctx.invoke ?? t3Invoke(apis, ctx)
+  const execute = ctx.exec ?? t3Exec(apis, ctx)
   const { used, active, memo } = state
 
   const toEffect = (v) => {
@@ -250,6 +278,11 @@ export function makeRuntime(apis, ctx, state = newState()) {
     if (!memo.has(key)) memo.set(key, { pass: state.pass, value })
     return value
   })
+  // Runs a command as a code step and returns its stdout. The label names the step.
+  const exec = (label, file, args = [], opts = {}) => {
+    if (typeof label !== 'string' || !label) throw new Error('exec() needs a label: it names the T3 step')
+    return named(label, (name) => execute(name, file, args, opts))
+  }
   const workflow = (name, args) => named(`workflow:${name}:${hash(JSON.stringify(args ?? null))}`,
     (step) => invoke(name, args, step))
   const parallel = (thunks) => Effect.all(
@@ -277,6 +310,7 @@ export function makeRuntime(apis, ctx, state = newState()) {
     base: ctx.base,
     pass: state.pass,
     agent,
+    exec,
     workflow,
     parallel,
     pipeline,

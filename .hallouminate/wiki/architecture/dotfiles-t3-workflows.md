@@ -37,6 +37,17 @@ A Claude run returned `needs-approval` or `needs-input`, and the user started a 
 
 `harness-climb` (2026-12-20) had no saved Claude workflow. It drives rounds of one `/harness-climb` thread, one agent step per round, and stops on the ledger checks. [[architecture/harness-climb]] records its rules.
 
+## session-report: a workflow with code steps
+
+`session-report` is the first workflow that did not exist as a Claude workflow. It pulls the session-analytics reports out of that skill. The runtime gained `exec(label, file, args)`, which runs a command as a T3 code step and returns its stdout. A code step starts no agent, so the run reads every report for free and then starts one read-only analysis agent (sonnet) that ranks findings and fixes. The T3 step name is the label, so the label rules apply to `exec` too.
+
+- Start it with `t3 workflow start session-report --input '{"project":"<checkout>","args":<args>}' --key <key>`. `args` is a focus (`overview`, `permissions`, `cost`, or `all`), or `{ focus?, reports?, harness?, question? }`.
+- The reports and the query script are those of the session-analytics skill, read from `~/.claude/skills/session-analytics/scripts/query.sh`. Module code names the command, so a payload cannot choose one. The module checks each report name and harness against a fixed list.
+- The agent sees each table cut to 6000 characters, so a long table such as `errors` can lose its tail. Pass a narrower `reports` list or a `harness` to keep a table whole.
+- A live run on 2026-12-20 (`errors` and `latency`, harness `claude`) completed in two code steps and one agent step. The latency table had no data for Claude, and the agent reported that as a gap, not as speed.
+
+A new workflow module needs no `version` bump, but a change to the body of a live one does.
+
 ## Tests
 
 `tests/workflows/t3-harness.mjs` runs a body on the real runtime with a small fake of the Effect API. The fake keeps the rule the bodies depend on: a failure stops the generator and never throws into it. `tests/workflows/t3-runtime.test.mjs` covers the runtime and checks every registered module for its shape and for replay-safe code. The workflow tests kept their assertions and moved to the new harness.
