@@ -72,6 +72,32 @@ stub_uname() {
     [ -z "$output" ]
 }
 
+@test "binary revision rejects output that is not the tilth version line" {
+    stub fake-tilth 'echo "unrelated +bb20967 diagnostic"'
+    run tilth_nightly_binary_revision "$STUBS/fake-tilth"
+    [ -z "$output" ]
+    stub fake-tilth 'echo "tilth 0.0.0-experimental+bb20967oops"'
+    run tilth_nightly_binary_revision "$STUBS/fake-tilth"
+    [ -z "$output" ]
+    stub fake-tilth 'printf "tilth 0.0.0-experimental+bb20967\nextra\n"'
+    run tilth_nightly_binary_revision "$STUBS/fake-tilth"
+    [ -z "$output" ]
+}
+
+@test "binary works only when it runs --version" {
+    run tilth_nightly_binary_works "$STUBS/missing-tilth"
+    [ "$status" -ne 0 ]
+    printf '#!/bin/bash\necho "tilth 0.8.4"\n' > "$STUBS/plain-file"
+    run tilth_nightly_binary_works "$STUBS/plain-file"
+    [ "$status" -ne 0 ]
+    stub broken-tilth 'exit 1'
+    run tilth_nightly_binary_works "$STUBS/broken-tilth"
+    [ "$status" -ne 0 ]
+    stub fake-tilth 'echo "tilth 0.8.4"'
+    run tilth_nightly_binary_works "$STUBS/fake-tilth"
+    [ "$status" -eq 0 ]
+}
+
 @test "release commit reads a lightweight nightly tag" {
     stub git 'printf "%s\trefs/tags/nightly\n" bb2096762fdcfb6ef63293683f7bae2feba660b0'
     run tilth_nightly_release_commit
@@ -79,8 +105,13 @@ stub_uname() {
     [ "$output" = bb2096762fdcfb6ef63293683f7bae2feba660b0 ]
 }
 
-@test "release commit prefers the peeled commit of an annotated tag" {
-    stub git 'printf "%s\trefs/tags/nightly\n%s\trefs/tags/nightly^{}\n" 1111111111111111111111111111111111111111 bb2096762fdcfb6ef63293683f7bae2feba660b0'
+@test "release commit requests and prefers the peeled commit of an annotated tag" {
+    # Like git ls-remote: the peeled line appears only when its ref is asked for.
+    # shellcheck disable=SC2016 # the stub body expands at stub run time
+    stub git 'printf "%s\trefs/tags/nightly\n" 1111111111111111111111111111111111111111
+for arg in "$@"; do
+    [[ "$arg" != "refs/tags/nightly^{}" ]] || printf "%s\trefs/tags/nightly^{}\n" bb2096762fdcfb6ef63293683f7bae2feba660b0
+done'
     run tilth_nightly_release_commit
     [ "$output" = bb2096762fdcfb6ef63293683f7bae2feba660b0 ]
 }
@@ -140,4 +171,39 @@ stub_uname() {
     run tilth_nightly_sync_binary "$STUBS/pkg"
     [ "$status" -eq 0 ]
     [[ "$output" == *"Could not reach the tilth nightly release assets (offline?) — keeping binary e569815"* ]]
+}
+
+@test "check skips with a warning when npm has no global root" {
+    stub npm 'exit 1'
+    run tilth_nightly_check_installed @paulnsorensen/tilth-nightly
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"not found under the npm global root — skipping the binary revision check"* ]]
+}
+
+@test "check skips with a warning when the package is not installed" {
+    stub npm "echo $STUBS/root"
+    run tilth_nightly_check_installed @paulnsorensen/tilth-nightly
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"not found under the npm global root"* ]]
+}
+
+@test "check runs the binary sync on the installed package" {
+    mkdir -p "$STUBS/root/@paulnsorensen/tilth-nightly/bin"
+    stub npm "echo $STUBS/root"
+    stub git 'exit 128'
+    run tilth_nightly_check_installed @paulnsorensen/tilth-nightly
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Could not read the tilth nightly tag (offline?) — keeping binary unknown"* ]]
+}
+
+@test "check fails when no working binary remains after a refresh" {
+    mkdir -p "$STUBS/root/@paulnsorensen/tilth-nightly/bin"
+    stub npm "echo $STUBS/root"
+    stub_uname Linux x86_64
+    stub git 'printf "%s\trefs/tags/nightly\n" bb2096762fdcfb6ef63293683f7bae2feba660b0'
+    stub curl 'printf 302'
+    stub node 'exit 1'
+    run tilth_nightly_check_installed @paulnsorensen/tilth-nightly
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no working tilth binary remains"* ]]
 }

@@ -23,7 +23,8 @@
 # still at e5698152). So after the npm check, the installer compares the
 # binary's commit with the release commit. `tilth --version` prints
 # `tilth 0.0.0-experimental+<short sha>`. On drift, the installer downloads the
-# binary again. See bin/lib/tilth-nightly.sh.
+# binary again, and it restores the previous binary when that refresh fails.
+# See bin/lib/tilth-nightly.sh.
 
 set -euo pipefail
 
@@ -51,22 +52,19 @@ else
     echo "✓ tilth (nightly) $current installed"
 fi
 
-# The npm check above cannot see the binary. Compare the binary's commit with
-# the nightly release and download it again on drift. No network, or a release
-# without this platform's archive, keeps the installed binary with a warning.
-# A failed refresh fails the sync, but only after the cleanup below runs.
+# The npm check above cannot see the binary, so the library checks it and
+# downloads it again on drift. Every outside problem keeps a working binary
+# with a warning. Only a state with no working binary fails the sync, and only
+# after the cleanup below runs.
 SOURCE_DIR="{{ .chezmoi.sourceDir }}"
 TILTH_LIB="$SOURCE_DIR/../bin/lib/tilth-nightly.sh"
 binary_failed=0
-npm_root="$(npm root -g 2>/dev/null || true)"
-if [[ -z "$npm_root" || ! -d "$npm_root/$PKG" ]]; then
-    echo "⚠ $PKG not found under the npm global root — skipping the binary revision check." >&2
-elif [[ ! -r "$TILTH_LIB" ]]; then
-    echo "⚠ $TILTH_LIB not found — skipping the binary revision check." >&2
-else
+if [[ -r "$TILTH_LIB" ]]; then
     # shellcheck source=../../bin/lib/tilth-nightly.sh
     source "$TILTH_LIB"
-    tilth_nightly_sync_binary "$npm_root/$PKG" || binary_failed=1
+    tilth_nightly_check_installed "$PKG" || binary_failed=1
+else
+    echo "⚠ $TILTH_LIB not found — skipping the binary revision check." >&2
 fi
 
 # Keep the fork's nightly the single source of truth for the `tilth` bin.
@@ -95,6 +93,6 @@ else
 fi
 
 if (( binary_failed )); then
-    echo "✗ tilth binary is not at the nightly release commit (see the refresh error above)" >&2
+    echo "✗ no working tilth binary is installed (see the refresh error above)" >&2
     exit 1
 fi

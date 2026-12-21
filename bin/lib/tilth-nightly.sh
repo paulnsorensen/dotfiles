@@ -14,6 +14,11 @@
 # the stale binary. `git ls-remote` reads the `nightly` tag, and a HEAD request
 # on each download URL checks an asset. Neither one uses that quota.
 #
+# A refresh never leaves the machine without a working tilth: it backs up a
+# working binary first and restores it when the refresh fails or does not
+# verify. The check fails only when no working binary remains, so an
+# unverified refresh does not block the rest of `dots sync`.
+#
 # Functions only — no top-level side effects, so sourcing is safe. Written for
 # bash 3.2 (macOS /bin/bash).
 
@@ -35,24 +40,33 @@ tilth_nightly_platform_target() {
 }
 
 # tilth_nightly_binary_revision <bin> — echo the short commit the binary was
-# built from. `tilth --version` prints `tilth 0.0.0-experimental+bb20967`.
-# Echoes nothing for a missing binary or a build without a commit suffix.
+# built from. The whole output must be one line such as
+# `tilth 0.0.0-experimental+bb20967`. Echoes nothing for a missing binary or
+# any other output.
 tilth_nightly_binary_revision() {
-    local out
+    local out re='^tilth [0-9A-Za-z.-]+\+([0-9a-f]{7,40})$'
     out="$("$1" --version 2>/dev/null)" || return 0
-    if [[ "$out" =~ \+([0-9a-f]{7,40}) ]]; then
+    if [[ "$out" =~ $re ]]; then
         echo "${BASH_REMATCH[1]}"
     fi
+}
+
+# tilth_nightly_binary_works <bin> — succeed when <bin> is executable and
+# `--version` exits 0.
+tilth_nightly_binary_works() {
+    [[ -x "$1" ]] && "$1" --version >/dev/null 2>&1
 }
 
 # tilth_nightly_release_commit — echo the commit of the `nightly` tag. tilth's
 # nightly.yml puts every asset on a draft release, then publishes that draft
 # under the `nightly` tag. So the tag names the commit the assets came from.
+# The peeled ref gives the commit when the tag is annotated.
 # Returns 1 when git cannot reach the remote. Returns 2 when the tag is absent:
 # the workflow deletes the old release before it publishes the new one.
 tilth_nightly_release_commit() {
     local out sha ref direct="" peeled=""
-    out="$(GIT_TERMINAL_PROMPT=0 git ls-remote "$TILTH_NIGHTLY_REPO_URL" refs/tags/nightly 2>/dev/null)" || return 1
+    out="$(GIT_TERMINAL_PROMPT=0 git ls-remote "$TILTH_NIGHTLY_REPO_URL" \
+        refs/tags/nightly 'refs/tags/nightly^{}' 2>/dev/null)" || return 1
     while read -r sha ref; do
         case "$ref" in
             "refs/tags/nightly^{}") peeled="$sha" ;;
@@ -95,77 +109,108 @@ tilth_nightly_matches() {
     [[ -n "$1" && -n "$2" && "$2" == "$1"* ]]
 }
 
-# tilth_nightly_sync_binary <pkg_dir> — make the package's binary match the
-# nightly release commit. Refreshes it with the package's own install.js, which
-# always downloads and replaces the binary; a reinstall of the same npm version
-# may skip the postinstall.
-#
-# Warns and returns 0 when the binary cannot be checked or refreshed for an
-# outside reason: no network, no tag, no archive for this host, or a failed
-# download that left the binary unchanged. A sync then keeps the installed
-# binary. Returns 1 when a refresh ran but the binary does not report the
-# release commit, unless install.js failed and left the binary unchanged.
-tilth_nightly_sync_binary() {
-    local pkg_dir="$1"
-    local bin="$pkg_dir/bin/tilth" have was commit short target rc
-
-    have="$(tilth_nightly_binary_revision "$bin")"
-    was="${have:-unknown}"
-    rc=0
+# tilth_nightly_release_ready <have> <was> — decide whether to refresh.
+# Returns 0 and sets tilth_nightly_commit when the binary is behind the release
+# and this host's archive exists. Otherwise prints why and returns 1: the
+# binary matches, or no network, no tag, or no build for this host.
+tilth_nightly_release_ready() {
+    local have="$1" was="$2" commit short target rc=0
+    tilth_nightly_commit=""
     commit="$(tilth_nightly_release_commit)" || rc=$?
     case "$rc" in
         0) ;;
-        2)
-            echo "⚠ tilth nightly tag not found (release being republished?) — keeping binary $was" >&2
-            return 0
-            ;;
-        *)
-            echo "⚠ Could not read the tilth nightly tag (offline?) — keeping binary $was" >&2
-            return 0
-            ;;
+        2) echo "⚠ tilth nightly tag not found (release being republished?) — keeping binary $was" >&2; return 1 ;;
+        *) echo "⚠ Could not read the tilth nightly tag (offline?) — keeping binary $was" >&2; return 1 ;;
     esac
     short="${commit:0:7}"
     if tilth_nightly_matches "$have" "$commit"; then
         echo "✓ tilth binary $have matches release $short"
-        return 0
+        return 1
     fi
     if ! target="$(tilth_nightly_platform_target)"; then
         echo "⚠ tilth nightly has no build for $(uname -s) $(uname -m) — keeping binary $was" >&2
-        return 0
+        return 1
     fi
     rc=0
     tilth_nightly_release_has_archive "$target" || rc=$?
     case "$rc" in
         0) ;;
-        1)
-            echo "⚠ tilth nightly release $short has no tilth-$target.tar.gz — keeping binary $was" >&2
-            return 0
-            ;;
-        *)
-            echo "⚠ Could not reach the tilth nightly release assets (offline?) — keeping binary $was" >&2
-            return 0
-            ;;
+        1) echo "⚠ tilth nightly release $short has no tilth-$target.tar.gz — keeping binary $was" >&2; return 1 ;;
+        *) echo "⚠ Could not reach the tilth nightly release assets (offline?) — keeping binary $was" >&2; return 1 ;;
     esac
+    tilth_nightly_commit="$commit"
+}
 
-    echo "Refreshing tilth binary $was -> $short..."
-    if ! node "$pkg_dir/install.js"; then
+# tilth_nightly_restore <bin> <backup> <was> — put the backed-up binary back
+# after a failed refresh. Without a backup, keep the new binary if it works.
+# Returns 1 only when no working binary remains.
+tilth_nightly_restore() {
+    local bin="$1" backup="$2" was="$3" have
+    if [[ -f "$backup" ]] && mv -f "$backup" "$bin"; then
+        echo "⚠ kept the previous tilth binary $was" >&2
+        return 0
+    fi
+    if tilth_nightly_binary_works "$bin"; then
         have="$(tilth_nightly_binary_revision "$bin")"
-        if [[ "${have:-unknown}" == "$was" ]]; then
-            echo "⚠ tilth binary download failed — keeping binary $was" >&2
+        echo "⚠ keeping the new tilth binary ${have:-unknown}: no working binary existed before" >&2
+        return 0
+    fi
+    echo "✗ no working tilth binary remains in ${bin%/*}" >&2
+    return 1
+}
+
+# tilth_nightly_refresh <pkg_dir> <commit> <was> — download the binary again
+# with the package's own install.js, which always replaces it; a reinstall of
+# the same npm version may skip the postinstall. Backs up a working binary
+# first and restores it when the download fails or the new binary does not
+# report the release commit. Returns 1 only when no working binary remains.
+tilth_nightly_refresh() {
+    local pkg_dir="$1" commit="$2" was="$3" have short
+    local bin="$pkg_dir/bin/tilth" backup="$pkg_dir/bin/tilth.prev"
+    rm -f "$backup"
+    if tilth_nightly_binary_works "$bin" && ! cp -p "$bin" "$backup"; then
+        echo "⚠ Could not back up tilth binary $was — skipping the refresh" >&2
+        return 0
+    fi
+    echo "Refreshing tilth binary $was -> ${commit:0:7}..."
+    if node "$pkg_dir/install.js"; then
+        have="$(tilth_nightly_binary_revision "$bin")"
+        # The release can move during the download. Then the new binary matches
+        # the tag as it is now, not the tag read before the download.
+        tilth_nightly_matches "$have" "$commit" || commit="$(tilth_nightly_release_commit)" || commit=""
+        if tilth_nightly_matches "$have" "$commit"; then
+            rm -f "$backup"
+            echo "✓ tilth binary refreshed: $was -> $have"
             return 0
         fi
-        echo "✗ tilth binary refresh failed: install.js exited non-zero and left ${have:-no working binary}" >&2
-        return 1
+        short="${commit:0:7}"
+        echo "⚠ tilth binary refresh failed: expected ${short:-unknown}, got ${have:-none}" >&2
+    else
+        echo "⚠ tilth binary download failed (install.js exited non-zero)" >&2
     fi
-    have="$(tilth_nightly_binary_revision "$bin")"
-    # The release can move during the download. Then the new binary matches
-    # the tag as it is now, not the tag read before the download.
-    if ! tilth_nightly_matches "$have" "$commit"; then
-        commit="$(tilth_nightly_release_commit)" || commit=""
+    tilth_nightly_restore "$bin" "$backup" "$was"
+}
+
+# tilth_nightly_sync_binary <pkg_dir> — make the package's binary match the
+# nightly release commit when it can. Returns 1 only when no working binary
+# remains.
+tilth_nightly_sync_binary() {
+    local pkg_dir="$1" have was
+    have="$(tilth_nightly_binary_revision "$pkg_dir/bin/tilth")"
+    was="${have:-unknown}"
+    tilth_nightly_release_ready "$have" "$was" || return 0
+    tilth_nightly_refresh "$pkg_dir" "$tilth_nightly_commit" "$was"
+}
+
+# tilth_nightly_check_installed <pkg> — run the binary check on <pkg> in the
+# active npm global root. Warns and returns 0 when the package is absent.
+# Returns 1 only when no working binary remains.
+tilth_nightly_check_installed() {
+    local pkg="$1" npm_root
+    npm_root="$(npm root -g 2>/dev/null)" || npm_root=""
+    if [[ -z "$npm_root" || ! -d "$npm_root/$pkg" ]]; then
+        echo "⚠ $pkg not found under the npm global root — skipping the binary revision check." >&2
+        return 0
     fi
-    if ! tilth_nightly_matches "$have" "$commit"; then
-        echo "✗ tilth binary refresh failed: expected $short, got ${have:-none}" >&2
-        return 1
-    fi
-    echo "✓ tilth binary refreshed: $was -> $have"
+    tilth_nightly_sync_binary "$npm_root/$pkg"
 }
