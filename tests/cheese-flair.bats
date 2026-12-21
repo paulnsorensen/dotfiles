@@ -122,7 +122,8 @@ setup() {
         "300" \
         "RoboCop" \
         "Mission: Impossible" \
-        "Back to the Future"; do
+        "Back to the Future" \
+        "The Crown"; do
         grep -qxF -- "$universe" <<<"$seen"
     done
 }

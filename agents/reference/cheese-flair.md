@@ -19,6 +19,7 @@ these, 25% pull from the wider bank.
 - The Cheesiah
 - Don Curdleone
 - Dr. Gorgonzola
+- His Cheddar Majesty
 
 ## Curated names
 
@@ -53,6 +54,15 @@ these, 25% pull from the wider bank.
 - Duncan Idahavarti
 - Muad'Brie
 - Shai-Halloumi
+- His Cheddar Majesty
+- Defender of the Feta
+- Lord Protector of the Curd
+- Duke of Wensleydale
+- Viceroy of the Whey
+- Governor-General of Gouda
+- Archbishop of Canterbrie
+- Bonnie Prince Cheddar
+- Mountie of Mozzarella
 
 ## Generator pools
 
@@ -83,6 +93,10 @@ replaced by a Cheese) into a fresh title each call.
 - Chrome
 - Glorious
 - Ripening
+- Royal
+- Imperial
+- Right Honourable
+- Jolly
 
 ### Cheeses
 
@@ -107,6 +121,11 @@ replaced by a Cheese) into a fresh title each call.
 - Feta
 - Emmental
 - Comté
+- Red Leicester
+- Double Gloucester
+- Caerphilly
+- Cheshire
+- Paneer
 
 ### Title formats
 
@@ -127,6 +146,12 @@ replaced by a Cheese) into a fresh title each call.
 - {C} King
 - {C} Emperor
 - High Curdinal of {C}
+- Duke of {C}
+- Earl of {C}
+- Viceroy of {C}
+- Governor-General of {C}
+- Lord Protector of {C}
+- Defender of the {C}
 
 ## Quotes
 
@@ -248,3 +273,15 @@ replaced by a Cheese) into a fresh title each call.
 ### Back to the Future
 
 - "Rennet? Where we're going, we don't need rennet."
+
+### The Crown
+
+- "God save the cheese."
+- "Keep calm and curdle on."
+- "The milk is dead. Long live the cheese!"
+- "The sun never sets on the Brie-tish Empire."
+- "Rule, Brie-tannia!"
+- "We are not amused. We are cheesed off."
+- "Off with their rinds!"
+- "The Changing of the Gouda."
+- "Odour! Odour!"
