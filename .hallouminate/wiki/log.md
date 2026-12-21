@@ -216,3 +216,5 @@
 2026-12-20 · eb797daf40aa4c2e · ingested · — · 7 claims
 
 2026-12-20 · — · findability-measure · — · 9/10
+
+2026-12-20 · f647815b1690d879 · merged · architecture/config-drift.md · Add the stale tilth binary drift pattern: the installer checks the binary commit against the `nightly` tag without the REST API quota.

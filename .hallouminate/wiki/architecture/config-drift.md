@@ -610,7 +610,7 @@ npm prefix from a moving-tag race. The other removes stale competing prefixes.
 ## Known drift pattern: a current npm version can hide a stale tilth binary
 
 **Symptom**: `dots sync` reports tilth "already latest", but `tilth --version`
-shows an older commit than the nightly release. On 2026-12-18, Tilth's nightly
+shows an older commit than the nightly release. On 2026-12-18, tilth's nightly
 run refreshed the GitHub release for `bb209676` but skipped `publish-npm`. npm
 stayed at `0.0.0-experimental.271.1` (`e5698152`), and this machine kept the
 `e569815` binary until a manual reinstall.
@@ -621,19 +621,29 @@ time. So the npm version and the binary can disagree, and a version-only check
 cannot see the binary.
 
 **Decision**: after the npm version check, the tilth installer compares the
-binary's commit (`tilth 0.0.0-experimental+<short sha>`) with the release's
-`target_commitish` from the public releases API. On drift it runs the package's
-own `install.js`, which always replaces the binary. A reinstall of the same npm
-version may skip the postinstall. After the refresh, the binary must report the
-release commit, or the apply fails. Offline, an unreadable release, or a release
-without this platform's archive keeps the installed binary with a
-warning.[^tilth-binary-rev] The 2026-12-18 release also had no macOS archives,
-so that case is real.
+binary's commit (`tilth 0.0.0-experimental+<short sha>`) with the commit of the
+`nightly` tag. tilth's `nightly.yml` puts every asset on a draft release, then
+publishes that draft under the `nightly` tag, so the tag names the commit the
+assets came from. On drift the installer runs the package's own `install.js`,
+which always replaces the binary. A reinstall of the same npm version may skip
+the postinstall. After the refresh, the binary must report the tag commit, read
+again if the release moved during the download. Otherwise the apply fails, but
+only after the cargo and second-prefix cleanup runs. No network, no tag, no
+archive for this platform, or a failed download that left the binary unchanged
+keeps the installed binary with a warning.[^tilth-binary-rev] The 2026-12-18
+release also had no macOS archives, so that case is real.
 
-The hallouminate installer still uses a version-only check. It has the same gap
-if its nightly release can move without an npm publish.
+**Why no REST API call**: the first version read `target_commitish` from the
+unauthenticated releases API. That API allows 60 calls per hour per IP, and on
+2026-12-20 this host had used all 60. The 403 looked like "offline", so the
+check kept the stale binary it exists to replace. `git ls-remote` reads the tag,
+and a HEAD request on each download URL (302 present, 404 absent) checks the
+archive. Neither one uses that quota.
 
-[^tilth-binary-rev]: `bin/lib/tilth-nightly.sh`, `chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl:54-68`, and the "tilth installer" tests in `tests/chezmoi-wiring.bats`.
+The hallouminate installer still uses a version-only check. Its install.js also
+downloads from a rolling `nightly` release, so it has the same gap.
+
+[^tilth-binary-rev]: `bin/lib/tilth-nightly.sh`, `chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl:54-70,97-100`, `tests/tilth-nightly.bats`, and the "tilth installer" tests in `tests/chezmoi-wiring.bats`.
 
 ## Known drift pattern: Claude CLI SGR residue corrupts pasted setting values
 

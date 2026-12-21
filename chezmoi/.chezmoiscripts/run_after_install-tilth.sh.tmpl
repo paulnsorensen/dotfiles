@@ -18,12 +18,12 @@
 # job — sync now grabs latest, self-gated when already current.
 #
 # Version note: the npm version does not identify the binary. install.js
-# downloads whatever the rolling GitHub release `nightly` holds, and that
-# release can move without a new npm publish (2026-12-18: release at bb209676,
-# npm still at e5698152). So after the npm check, the binary's own commit
-# (`tilth --version` prints `tilth 0.0.0-experimental+<short sha>`) is compared
-# with the release's target commit, and a drifted binary is re-downloaded.
-# See bin/lib/tilth-nightly.sh.
+# downloads whatever the rolling GitHub release `nightly` holds. That release
+# can move without a new npm publish (2026-12-18: release at bb209676, npm
+# still at e5698152). So after the npm check, the installer compares the
+# binary's commit with the release commit. `tilth --version` prints
+# `tilth 0.0.0-experimental+<short sha>`. On drift, the installer downloads the
+# binary again. See bin/lib/tilth-nightly.sh.
 
 set -euo pipefail
 
@@ -52,10 +52,12 @@ else
 fi
 
 # The npm check above cannot see the binary. Compare the binary's commit with
-# the nightly release and re-download it on drift. Offline, or a release
+# the nightly release and download it again on drift. No network, or a release
 # without this platform's archive, keeps the installed binary with a warning.
+# A failed refresh fails the sync, but only after the cleanup below runs.
 SOURCE_DIR="{{ .chezmoi.sourceDir }}"
 TILTH_LIB="$SOURCE_DIR/../bin/lib/tilth-nightly.sh"
+binary_failed=0
 npm_root="$(npm root -g 2>/dev/null || true)"
 if [[ -z "$npm_root" || ! -d "$npm_root/$PKG" ]]; then
     echo "⚠ $PKG not found under the npm global root — skipping the binary revision check." >&2
@@ -64,7 +66,7 @@ elif [[ ! -r "$TILTH_LIB" ]]; then
 else
     # shellcheck source=../../bin/lib/tilth-nightly.sh
     source "$TILTH_LIB"
-    tilth_nightly_sync_binary "$npm_root/$PKG" || exit 1
+    tilth_nightly_sync_binary "$npm_root/$PKG" || binary_failed=1
 fi
 
 # Keep the fork's nightly the single source of truth for the `tilth` bin.
@@ -90,4 +92,9 @@ if [[ -r "$NIGHTLY_LIB" ]]; then
     npm_nightly_prune_shadows "$PKG" tilth
 else
     echo "⚠ $NIGHTLY_LIB not found — skipping the $PKG second-prefix shadow prune." >&2
+fi
+
+if (( binary_failed )); then
+    echo "✗ tilth binary is not at the nightly release commit (see the refresh error above)" >&2
+    exit 1
 fi
