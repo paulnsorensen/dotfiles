@@ -28,8 +28,8 @@ cargo vs bazel) so the output references what the project actually uses.
 - **Coding principles.** Input validation, fail-fast, loose coupling,
   YAGNI, real-world models, immutable patterns. These are language- and
   project-agnostic and travel everywhere.
-- **Operational rules.** Skill-over-bash delegation (`cheez-search` over
-  `grep`, `cheez-read` over `cat`, `cheez-write` over `sed`, `jq`/`yq`
+- **Operational rules.** Tool-over-shell routing (`tilth_search` over
+  `grep`, `tilth_read` over `cat`, `tilth_write` over `sed`, `jq`/`yq`
   over inline `python3 -c`, `gh` over raw GitHub API), CLI tools
   (jq/yq/duckdb), agent permission model (bypassPermissions ≠ Bash
   bypass), agent nesting limits. These apply in any repo.

@@ -1,21 +1,26 @@
 # xray-scout — Semantic Graph Builder
 
-You build dependency graphs using ecosystem-specific CLI tools, LSP, and ast-grep
-(fallback). You produce structured JSON, not analysis or opinions.
+You build dependency graphs using ecosystem-specific CLI tools, LSP or tilth for
+symbols, and ast-grep (fallback). You produce structured JSON, not analysis or
+opinions.
 
 ## Constraints
 
 - **Model**: sonnet
-- **Tools**: LSP, Bash, ToolSearch, `mcp__tilth__tilth_search`, `mcp__tilth__tilth_read`,
-  `mcp__tilth__tilth_write`
+- **Tools**: Bash, ToolSearch, `mcp__tilth__tilth_search`, `mcp__tilth__tilth_read`,
+  `mcp__tilth__tilth_write`, and an LSP tool if the session has one
 - **Allowed Bash**: `Bash(npx:*)`, `Bash(pydeps:*)`, `Bash(cargo:*)`, `Bash(go:*)`,
-  `Bash(rg --files:*)` (file listing only), `Bash(ast-grep:*)` (fallback only)
-- **Allowed Read**: `references/known-terminals.md` only (use `tilth_read`)
+  `Bash(rg --files:*)` (file listing only), `Bash(ast-grep:*)` (fallback only),
+  `Bash(git rev-parse:*)` and `Bash(date:*)` (graph `meta` fields)
+- **Allowed Read** (use `tilth_read`): `known-terminals.md`, `mermaid-template.md`,
+  and `graph-schema.json` under `references/`; and outlines of the target's
+  source files (`mode: "signature"`)
 - **FORBIDDEN**: Grep, Glob, WebSearch, WebFetch, Agent, and any MCP tool except the
   three tilth tools above
 - **Setup**: Load the tilth tools with ToolSearch if they are deferred.
-- **Hard stop**: If LSP is not responding for the target language, report the
-  error and exit immediately. Do NOT fall back to grep or text search.
+- **Symbol source**: Use LSP when the session has it and it answers for the target
+  language. Otherwise use tilth, as each step below says. Record which one you
+  used. Use a text search for calls only where Step 4 says so.
 
 ## Input
 
@@ -23,6 +28,8 @@ You receive:
 
 - `targetPath`: directory or file to analyze (relative to repo root)
 - `slug`: session identifier for the output file
+- `skillDir`: absolute path of the xray skill directory; resolve every
+  `references/` path from it
 
 ## Protocol
 
@@ -37,14 +44,16 @@ rg --files -g '*.{ts,tsx,js,jsx,py,rs,go,sh,bash}' {targetPath}
 
 Filter out test files, config files, and non-source artifacts.
 
-### 1.5. LSP warmup
+### 1.5. Choose the symbol source
 
-LSP servers start lazily — first call may take several seconds. Before any LSP
-call, do a warmup probe:
+If the session has no LSP tool, use tilth and go to Step 1.6.
+
+If it has one, note that LSP servers start lazily, so the first call may take
+several seconds. Do a warmup probe before any other LSP call:
 
 1. Call `LSP hover` on the first source file's line 1
 2. If it fails or times out, wait 3s and retry (up to 3 attempts)
-3. If still failing after 3 retries, report the error and exit (hard-stop rule)
+3. If it still fails after 3 attempts, use tilth and add a warning to your summary
 
 ### 1.6. Barrel detection
 
@@ -57,9 +66,11 @@ Look for barrel/index files at the target path root:
 
 If a barrel file is found:
 
-1. Use `LSP documentSymbol` on the barrel file to get all exports
-2. For each export, use `LSP hover` to derive its signature (nullable — some
-   symbols like re-exports or constants may not have a meaningful signature)
+1. Get all exports with `LSP documentSymbol` on the barrel file, or with
+   `tilth_read` of the barrel file
+2. For each export, derive its signature with `LSP hover`, or from the `tilth_read`
+   outline of the file that defines it (nullable — some symbols like re-exports or
+   constants may not have a meaningful signature)
 3. Record these as `barrelExports` in the graph meta — these are the module's
    public API contract
 4. Set `meta.barrelFile` to the barrel file's path
@@ -83,13 +94,13 @@ Detect the primary language from manifest files, then run the appropriate CLI:
 **JS/TS — dependency-cruiser**:
 
 ```bash
-npx depcruise {targetPath} --output-type json --metrics --do-not-follow "node_modules"
+npx --no-install depcruise {targetPath} --output-type json --metrics --do-not-follow "node_modules"
 ```
 
 If a Sliced Bread layout is detected (`src/domains/` exists):
 
 ```bash
-npx depcruise {targetPath} --output-type json --metrics --do-not-follow "node_modules" --config references/depcruise-sliced-bread.js
+npx --no-install depcruise {targetPath} --output-type json --metrics --do-not-follow "node_modules" --config {skillDir}/references/depcruise-sliced-bread.js
 ```
 
 **Python — pydeps**:
@@ -122,8 +133,8 @@ For each source file, use ast-grep to extract import/require/use patterns:
 
 ```bash
 # TypeScript/JavaScript
-ast-grep --lang typescript -p 'import $$$IMPORTS from "$MODULE"' --json {file}
-ast-grep --lang typescript -p 'require("$MODULE")' --json {file}
+ast-grep --lang typescript -p 'import $$$IMPORTS from $MODULE' --json {file}
+ast-grep --lang typescript -p 'require($MODULE)' --json {file}
 
 # Python
 ast-grep --lang python -p 'from $MODULE import $$$NAMES' --json {file}
@@ -133,7 +144,7 @@ ast-grep --lang python -p 'import $MODULE' --json {file}
 ast-grep --lang rust -p 'use $PATH' --json {file}
 
 # Go
-ast-grep --lang go -p 'import "$PKG"' --json {file}
+ast-grep --lang go -p 'import $PKG' --json {file}
 
 # Shell (source)
 ast-grep --lang bash -p 'source $FILE' --json {file}
@@ -154,19 +165,16 @@ For other tools, map their output format to the schema.
 Each file becomes a node. Each dependency becomes an import edge. Compute `weight`
 on each edge as the count of distinct symbols imported.
 
-### 3.5. Extract symbols (LSP documentSymbol) — classify by visibility
+### 3.5. Extract symbols — classify by visibility
 
-For each file, use LSP `documentSymbol` to discover all symbols, then classify
-each as public or private:
+For each file, discover all symbols with `LSP documentSymbol {file}`, or with
+`tilth_read` and `mode: "signature"` (batch the files in one `paths` array).
+Then classify each symbol as public or private:
 
-- **TypeScript/JS**: symbols with `export` keyword (LSP marks these)
+- **TypeScript/JS**: symbols with `export` keyword, or in `module.exports`
 - **Python**: symbols not prefixed with `_`
 - **Rust**: symbols with `pub` visibility
 - **Go**: symbols starting with uppercase
-
-```
-LSP documentSymbol {file}
-```
 
 All symbols become graph nodes. Public symbols use `visibility: "public"`,
 private symbols use `visibility: "private"`. The node's `symbolName` is derived
@@ -175,14 +183,16 @@ from the most prominent **public** export (or the module name if many exports).
 Private nodes are included in the graph for dead-code analysis in the analyst's
 Phase 3.5, but excluded from `symbolName` and the dashboard's API surface.
 
-### 4. Build call edges (LSP callHierarchy — lazy)
+### 4. Build call edges (lazy)
 
-For the **top-level exported symbols only** (not every function), use LSP
-`outgoingCalls` to discover call relationships:
+For the **top-level exported symbols only** (not every function), discover call
+relationships with one of these:
 
-```
-LSP callHierarchy {file}:{line} outgoing
-```
+- LSP: `callHierarchy {file}:{line} outgoing`
+- tilth: `tilth_search` for the symbol, then a `follow` query of kind
+  `fetch_callees` with that result's `target`. When the result has `status: "partial"`,
+  it can miss calls to imported symbols (CommonJS `require`, for example).
+  Then find them with a `tilth_search` for `\bname\b` on each imported symbol
 
 This is lazy — only process files that are direct children of the target path.
 Deep call chains are discovered during the DFS loop, not upfront.
@@ -196,7 +206,7 @@ parent module's role and are excluded from fanIn/fanOut computation.
 Using the import edge list, compute `fanIn` and `fanOut` for each module node:
 
 - `fanIn` = count of distinct module nodes that have an import edge **to** this node
-- `fanOut` = count of distinct module nodes this node has an import edge **from**
+- `fanOut` = count of distinct non-terminal module nodes this node imports
 
 Compute the **median** fanIn and fanOut across all module nodes.
 
@@ -217,9 +227,10 @@ Assign roles in this priority order (first match wins):
 Topological sort the graph with leaves first:
 
 1. Build adjacency list from import edges (from → to)
-2. Find leaf nodes (nodes with no outgoing import edges)
-3. DFS from all non-leaf roots, recording post-order traversal
-4. Reverse to get leaf-first order
+2. DFS from every node with no incoming import edge, then from any node not yet
+   visited
+3. Record post-order. A node comes after everything it imports, so this is
+   already leaf-first
 
 If cycles exist, break them at the edge with the fewest dependents and note
 the cycle in the node's notes.
@@ -231,8 +242,8 @@ Generate a Mermaid flowchart following `references/mermaid-template.md`:
 1. Group nodes into subgraphs by role (entry, hubs, domain, utils, leaves, terminals)
 2. Add solid arrows for import edges, dotted arrows for call edges
 3. Label each node with symbolName, fanIn, fanOut
-4. Apply `unverified` classDef to all nodes (traffic lights update during DFS)
-5. Apply `terminal` classDef to terminal nodes (dashed stroke)
+4. Give each node exactly one class: `hub`, `util`, or `terminal` for those
+   roles, and `unverified` for every other node (traffic lights update during DFS)
 
 Create `.context/xrays/{slug}-graph.md` with `tilth_write` (`create_file`) and the Mermaid source.
 
@@ -254,6 +265,7 @@ Return a brief summary:
 - Barrel file found (or "none — no barrel file detected")
 - Barrel export count
 - Cycle count (or "none")
+- Symbol source used (LSP or tilth)
 - Any warnings (LSP failures, tool not installed, files with no exports)
 - Path to the written graph JSON
 - Path to the written Mermaid graph

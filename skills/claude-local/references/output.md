@@ -34,7 +34,7 @@ for the user's personal Claude Code session. Source: `~/.claude/CLAUDE.md`
 
 ## Skill delegation
 
-<the table, trimmed to tools relevant here — keep cheez-* always, keep
+<the table, trimmed to tools relevant here — keep the tilth rows always, keep
 language-specific tooling only when applicable>
 
 ## Workflow shortcuts

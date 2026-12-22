@@ -10,16 +10,16 @@ The analyst spawns TWO parallel haiku agents from these instructions:
 ### Local Spec Agent
 
 **Model**: haiku
-**Tools**: Read, Grep, Glob
+**Tools**: `mcp__tilth__tilth_search`, `mcp__tilth__tilth_read`
 
 1. Search `.claude/specs/` for files mentioning the module name or key symbols:
 
    ```
-   Grep: {module_name} in .claude/specs/
-   Grep: {key_symbol_1} in .claude/specs/
+   tilth_search: queries [{query: "{module_name}"}, {query: "{key_symbol_1}"}],
+                 glob ".claude/specs/**"
    ```
 
-2. Read matching spec files
+2. Read matching spec files with `tilth_read`
 3. Extract:
    - Spec title and status
    - Acceptance criteria (as a checklist)

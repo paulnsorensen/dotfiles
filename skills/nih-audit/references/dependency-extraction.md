@@ -2,17 +2,10 @@
 
 ## 0.1 Find Manifest Files
 
-```
-Glob: **/package.json
-Glob: **/Cargo.toml
-Glob: **/pyproject.toml
-Glob: **/go.mod
-Glob: **/Gemfile
-Glob: **/requirements.txt
-Glob: **/composer.json
-Glob: **/build.gradle
-Glob: **/pom.xml
-Glob: **/mix.exs
+```bash
+rg --files --hidden -g '**/package.json' -g '**/Cargo.toml' -g '**/pyproject.toml' \
+  -g '**/go.mod' -g '**/Gemfile' -g '**/requirements.txt' -g '**/composer.json' \
+  -g '**/build.gradle' -g '**/pom.xml' -g '**/mix.exs'
 ```
 
 Filter out manifests inside node_modules/, vendor/, .git/, build/.
@@ -26,7 +19,7 @@ For each manifest, extract dependency names into a flat set:
 | package.json | `jq -r '(.dependencies + .devDependencies) // {} \| keys[]'` |
 | Cargo.toml | `yq -r '.dependencies \| keys[]'` or parse `[dependencies]` section |
 | pyproject.toml | `yq -r '.project.dependencies[]'` or `[tool.poetry.dependencies]` |
-| go.mod | `grep '^require' + parse module paths` |
+| go.mod | read the `require` block with `tilth_read` |
 | requirements.txt | line-by-line package names |
 
 Store as `depManifest`:

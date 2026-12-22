@@ -2,7 +2,7 @@
 name: steel-thread
 model: opus
 effort: high
-allowed-tools: Read, Bash(git log:*), Bash(git diff:*), Bash(git status:*), Bash(ls:*), Bash(rg:*), Agent, Skill, mcp__tilth__tilth_search, mcp__tilth__tilth_read, mcp__tilth__tilth_deps
+allowed-tools: Read, Bash(git log:*), Bash(git diff:*), Bash(git status:*), Bash(ls:*), Bash(rg:*), Agent, Skill, mcp__tilth__tilth_search, mcp__tilth__tilth_read
 description: >
   Map a concept end-to-end through a layered codebase — find the entry point,
   follow callers/callees layer by layer, and cross-check the impact radius.
@@ -11,7 +11,7 @@ description: >
   this change". Do NOT use for interactive design verification with per-node
   verdicts and a saved session — that is /xray (which runs this same trace
   inside its session via its steel-threads reference) — nor for symbol lookup
-  (tilth), filesystem search (/scout), or dead-code detection (/ghostbuster).
+  (tilth) or dead-code detection (/ghostbuster).
 license: MIT
 ---
 
@@ -33,12 +33,16 @@ picking the best available for each step — no specific tool is mandatory:
 
 - **Symbol / reference lookup** — resolve names, find callers and callees,
   walk the call hierarchy. LSP call hierarchy where available; otherwise an
-  AST-aware search (`tilth_search` with `kind="symbol"|"callers"`).
+  AST-aware search: `tilth_search` for the symbol, then a `follow` query of
+  kind `fetch_callers` or `fetch_callees` with that result's `target`. A
+  `partial` result can miss calls in other files; then also search for
+  `\bname\b`.
 - **Semantic search** — reach a concept by meaning, not literal text. Use a
-  semantic MCP search if one is present; otherwise `tilth_search(kind="any")`
+  semantic MCP search if one is present; otherwise `tilth_search`
   over the concept's vocabulary.
 - **Impact / blast radius** — the dependency closure of a file or symbol.
-  `tilth_deps`, an LSP reference set, or an impact-radius MCP query.
+  Repeated `fetch_callers` queries, an LSP reference set, or an impact-radius
+  MCP query.
 - **Reading** — pull files and slices with outlining via `tilth_read`.
 
 If a precomputed flow/impact primitive is available (some code-graph MCPs
@@ -95,7 +99,7 @@ main path.
 ### Phase 4 — Impact estimation (blast-radius mode)
 
 When the user asks "what breaks if I change X", compute the dependency closure
-of X's file/symbol (`tilth_deps` or an impact-radius query), then find which
+of X's file/symbol (repeated caller queries or an impact-radius query), then find which
 threads pass through it. Keep the depth shallow first; widen only if the first
 hop is thin. Cross-reference `git log` for *who* and *when* — code intelligence
 is structural; git is authoritative for history.

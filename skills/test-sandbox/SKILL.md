@@ -47,11 +47,11 @@ Run Python test code in an isolated, sandboxed environment without polluting the
 ## How It Works
 
 1. **Writes test file** to `.claude/testing/test_<hash>.py` (isolated from repo)
-2. **Runs test** via sub-agent: `uv run pytest .claude/testing/test_<hash>.py --tb=short`
-3. **Reports concisely**: ✓/✗ pass count, assertions run, findings >= 50 confidence only
+2. **Runs test** in a forked context: `uv run pytest .claude/testing/test_<hash>.py --tb=short`
+3. **Reports concisely**: ✓/✗ pass count, assertions run, and the detail of each failed assertion
 4. **Cleans up** the test file (optional, configurable per session)
 
-The skill delegates to sub-agents to keep your main context clean — you only see the results, not the verbose test output or implementation details.
+The skill runs in its own forked context to keep your main context clean — you only see the results, not the verbose test output or implementation details.
 
 ## Examples
 
@@ -107,8 +107,8 @@ On first use, `/test-sandbox` automatically adds `.claude/testing/` to `.gitigno
 ## Quality
 
 - **Real test runner**: Uses your project's `uv run pytest`, not a mock runner. Respects venv, fixtures, conftest.
-- **Confidence scoring**: Only surfaces findings scored >= 50 (high-confidence issues).
-- **Context discipline**: Sub-agent reports summarized to ~2K max. Full details available in `$TMPDIR` if needed.
+- **Failures only**: Gives details for failed assertions, not for passing ones.
+- **Context discipline**: The report is summarized to ~2K max. Full details available in `$TMPDIR` if needed.
 - **Fail-safe cleanup**: Stale test files are swept automatically (24-hour age threshold).
 
 ## When to Use This
@@ -157,13 +157,10 @@ tilth_read .claude/testing/test_*.py  # Inspect the generated test (tilth_read, 
 
 ## Implementation
 
-- **Skill**: Routes test code to sub-agents (roquefort-wrecker for TDD work)
-- **Sub-agents**: Spawn in parallel for independence, write test files, run tests, score findings
-- **Output**: Only pass/fail counts + findings >= 50. Verbose output trapped in sub-agent context.
+- **Skill**: Runs in a forked context, where it writes the test file and runs the test itself
+- **Output**: Only pass/fail counts and failed assertions. Verbose output stays in the forked context.
 - **Cleanup**: Automatic after run (unless `--keep` flag used)
 - **Gitignore**: Idempotent (safe to run multiple times)
-
-See `agents/AGENTS.md` for sub-agent delegation patterns and context discipline rules.
 
 ## Gotchas
 

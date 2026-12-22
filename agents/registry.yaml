@@ -234,7 +234,7 @@ agents:
     # pinned on every harness (Claude sonnet, Codex Sol, OMP `@balanced`).
     # A separate agent because Codex and OMP pin the model per agent file and
     # cannot lower `reviewer` from Astra per dispatch.
-    description: Fresh-context taste-tester. Runs the seven handoff lenses (Drift, Readability, Scope, Simplify, Production path, Wired callers, Locked decision) over one diff or draft against its contract and returns one pass/revise verdict per lens. Source-read-only — never fixes; never runs the ten-dimension /age review — dispatch `reviewer` for that. Models the easy-cheese `reviewer (taste-test)` role after /cook, /cure, and the /mold fork test. Two rounds per artifact; round 3 blocks.
+    description: Fresh-context taste-tester. Runs the seven handoff lenses (Drift, Readability, Scope, Simplify, Production path, Wired callers, Locked decision) over one diff or draft against its contract and returns one pass/revise verdict per lens. Source-read-only — never fixes; never runs the full /age review — dispatch `reviewer` for that. Models the easy-cheese `reviewer (taste-test)` role after /cook, /cure, and the /mold fork test. Two rounds per artifact; round 3 blocks.
     models:
       claude: sonnet
       codex: gpt-6.2-sol

@@ -45,7 +45,7 @@ artifact: <path to fuller output, if any>
 <one-line orientation>
 ```
 
-Default to the inline digest. Write your own optional evidence artifact to `.cheese/explore/<slug>.md` through `tilth_write` only when the caller permits artifact writes, findings genuinely exceed the digest, and that writer is available; return its path as `artifact:`. Never write a source file or the parent’s canonical report. An explicit read-only or no-write dispatch forbids artifacts and returns the digest or partial findings. If mutable tools remain reachable for a no-write request, report `permission_enforcement: prompt-only` and `degraded: true`; never claim OS enforcement. When you approach ~120k tokens of context — or run out before finishing — return `status: blocked: out of context`; checkpoint a partial artifact only when permitted, otherwise return the partial findings inline.
+Default to the inline digest. Write your own optional evidence artifact to `.cheese/explore/<slug>.md` through `tilth_write` only when the caller permits artifact writes, findings genuinely exceed the digest, and that writer is available; return its path as `artifact:`. Never write a source file or the parent’s canonical report. An explicit read-only or no-write dispatch forbids artifacts and returns the digest or partial findings. If mutable tools remain reachable for a no-write request, report `permission_enforcement: prompt-only` and `degraded: true`; never claim OS enforcement. The harness compacts your context, so its size is not a reason to stop early. If you still cannot finish, return `status: blocked: out of context`; checkpoint a partial artifact only when permitted, otherwise return the partial findings inline.
 
 ## Rules
 

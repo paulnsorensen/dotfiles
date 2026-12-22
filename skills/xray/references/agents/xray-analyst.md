@@ -69,7 +69,7 @@ Keep this focused — you're reading for contracts, not line-by-line review.
 
 ### Phase 1: Spec search (parallel) — full only
 
-Spawn TWO parallel haiku agents following `xray-spec-finder.md`:
+Spawn TWO parallel haiku agents following `references/agents/xray-spec-finder.md`:
 
 - **Local spec agent**: Search `.claude/specs/` for related specs
 - **GitHub agent**: Search issues/PRs for related tickets
@@ -79,7 +79,7 @@ Wait for both to return.
 ### Phase 2: External research (parallel, after Phase 1) — full only
 
 Using spec context from Phase 1, spawn TWO parallel haiku agents following
-`xray-researcher.md`:
+`references/agents/xray-researcher.md`:
 
 - **Docs agent**: Verify library API usage via Context7
 - **Web agent**: Check patterns and best practices

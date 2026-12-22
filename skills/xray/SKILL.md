@@ -11,7 +11,7 @@ description: >
   invokes /xray. Do NOT use for a standalone "trace this concept" or "blast
   radius" question with no verification session — that is /steel-thread.
 argument-hint: <module path, spec path, PR number, symbol, or concept>
-allowed-tools: Read, Bash(ast-grep:*), Bash(git diff:*), Bash(git log:*), Bash(git status:*), Bash(git rev-parse:*), Bash(gh:*), Agent, mcp__tilth__tilth_search, mcp__tilth__tilth_read, mcp__tilth__tilth_write, mcp__tilth__tilth_list, mcp__tilth__tilth_deps
+allowed-tools: Read, Bash(ast-grep:*), Bash(git diff:*), Bash(git log:*), Bash(git status:*), Bash(git rev-parse:*), Bash(gh:*), Agent, mcp__tilth__tilth_search, mcp__tilth__tilth_read, mcp__tilth__tilth_write
 ---
 
 # /xray — Interactive Design Verification
@@ -27,12 +27,14 @@ Orient with the code-intelligence tools your harness exposes — symbol and
 reference lookup, AST-aware search/read, dependency/blast-radius queries —
 rather than reaching for `grep` first. No specific tool is mandatory. In this
 repo the `mcp__tilth__*` tools are the default: `tilth_search` for symbols,
-callers, or text; `tilth_read` for outlined file reads; `tilth_list` for
-pattern listing; `tilth_deps` for blast radius. No index build needed — tilth
+text, callers, and blast radius (a `follow` query of kind `fetch_callers`,
+repeated outward; when its `status` is `partial`, also search for `\bname\b`,
+because it can miss callers in other files); `tilth_read` for outlined file
+reads and directory listings. No index build needed — tilth
 lazily parses on first use. Prefer an LSP, where available, for type-grounded
 questions (symbol resolution, call hierarchy, reference sets). For
 semantic-meaning queries ("the auth middleware"), lead with a semantic MCP
-search if available; otherwise `tilth_search(kind="any")` over the concept's
+search if available; otherwise `tilth_search` over the concept's
 vocabulary.
 
 ## Session Setup
@@ -48,7 +50,7 @@ Determine the target type from $ARGUMENTS:
   search (LSP symbol lookup or `tilth_search`), then trace its steel threads
   (see Steel Threads)
 - **Concept** (e.g. "auth flow"): resolve it with a semantic MCP search if one
-  is available, otherwise `tilth_search(kind="any")` over the concept's vocabulary
+  is available, otherwise `tilth_search` over the concept's vocabulary
 
 Derive a slug from the target: `domains/orders/` → `domains-orders`, `bin/` → `bin`.
 
@@ -79,18 +81,23 @@ Read these on demand, not upfront:
   wrap-up)
 - `references/steel-threads.md` — the thread-tracing pipeline (read when a
   Steel Threads trigger fires)
-- Agent references are read by the agents themselves
+- `references/agents/*.md` — the prompts for the scout, analyst, and verifier,
+  which the agents read themselves. These are prompt files, not registered agent
+  types. Spawn each one as a `general-purpose` agent on sonnet. Give it the
+  absolute path of this skill's directory. Tell it to read its prompt file first
+  and to resolve every `references/` path from that directory.
 
 ## Graph Building
 
-Spawn an **xray-scout** agent (sonnet) with:
+Spawn the scout (`references/agents/xray-scout.md`) with:
 
 - `targetPath`: the resolved module path
 - `slug`: the derived slug
+- `skillDir`: the absolute path of this skill's directory
 
 The scout builds the semantic dependency graph using ecosystem dependency tools
 (dependency-cruiser, pydeps, cargo-modules, go list) with ast-grep fallback,
-enriches with LSP, computes node roles, and writes the graph JSON + Mermaid
+enriches with LSP or tilth, computes node roles, and writes the graph JSON + Mermaid
 visualization.
 
 After the scout returns, read the graph JSON and display the opening dashboard
@@ -157,7 +164,7 @@ Display the breadcrumb and updated layered view (template in
 
 ### 2. Run analysis
 
-Spawn **xray-analyst** (sonnet) for this node with:
+Spawn the analyst (`references/agents/xray-analyst.md`) for this node with:
 
 - The node data and its edges from the graph (including `role`, `fanIn`, `fanOut`)
 - Module name for search context
@@ -173,11 +180,11 @@ the auto-green block, auto-confirm as green, and advance without prompting.
 
 ### 3. Run verification
 
-After the analyst returns (light and full only), spawn **xray-verifier**
-(sonnet) with the node data, test files discovered by the analyst, spec
-criteria from the analyst's findings, and the module name. The verifier runs
-tests via whey-drainer and de-slop scan in parallel, then returns a
-verification report.
+After the analyst returns (light and full only), spawn the verifier
+(`references/agents/xray-verifier.md`) with the node data, test files
+discovered by the analyst, spec criteria from the analyst's findings, and the
+module name. The verifier runs tests via whey-drainer and de-slop scan in
+parallel, then returns a verification report.
 
 ### 4. Present findings
 
@@ -215,11 +222,13 @@ Present the proposed traffic light and wait for user input:
 - **note: text**: Append to node's notes array. Stay on current node.
 - **skip**: Leave as unverified, advance to next node.
 - **drill symbol**: Expand the node to function-level: list the file's symbols
-  via LSP `documentSymbol`, follow LSP `callHierarchy` (outgoing) for the
-  drilled symbol, create child nodes in the graph, and enter sub-DFS on the
+  (LSP `documentSymbol` or a `tilth_read` outline), follow the drilled symbol's
+  outgoing calls (LSP `callHierarchy` or a `tilth_search` `fetch_callees`
+  query), create child nodes in the graph, and enter sub-DFS on the
   expanded children. On completion, collapse back to the parent node.
 - **drill symbol depth=N**: Same as drill but follow outgoing calls N levels deep.
-- **drill symbol callers**: Use LSP `callHierarchy` (incoming) to show who calls
+- **drill symbol callers**: Use LSP `callHierarchy` (incoming), or a
+  `tilth_search` `fetch_callers` query, to show who calls
   this symbol. Display as a flat list, don't enter sub-DFS.
 - **map**: Regenerate the Mermaid graph at `.context/xrays/{slug}-graph.md` with
   current traffic light classDefs applied. Display the path.
@@ -343,7 +352,7 @@ When the user says `done` or all nodes are verified:
 - Not `/steel-thread` — that is standalone concept tracing with no session;
   xray's thread pipeline writes into the session graph.
 - Not `/de-slop` standalone — de-slop runs as part of xray verification.
-- Not `/test` — test execution is delegated to whey-drainer within xray.
+- Not a test runner — test execution is delegated to whey-drainer within xray.
 - Not a CI gate — this is interactive, human-in-the-loop verification.
 
 ## What You Don't Do
@@ -356,8 +365,8 @@ When the user says `done` or all nodes are verified:
 ## Gotchas
 
 - Dependency graph building fails on repos without standard import patterns — fall back to manual node selection
-- LSP `callHierarchy` is not available for all languages — use `tilth_search(kind="callers")` as the fallback before reaching for grep
+- LSP `callHierarchy` is not available for all languages — use a `tilth_search` `fetch_callers` query as the fallback before reaching for grep
 - `.context/xrays/` directory requires write access — create it if missing
 - Mermaid graphs break above ~50 nodes — split into subgraphs for large modules
-- Sub-agent spawning (xray-scout, xray-analyst, xray-verifier) adds latency — budget 30s per node
+- Sub-agent spawning (scout, analyst, verifier) adds latency — budget 30s per node
 - If the user edits files mid-session, re-resolve affected symbols and re-run the caller/dependency lookups before the next query — code-intelligence results go stale as soon as a file changes

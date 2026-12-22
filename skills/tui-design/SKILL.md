@@ -39,7 +39,7 @@ Design and build professional TUIs. Character grids, not canvases.
 - **Library docs** (ratatui, crossterm, Textual, Rich, bubbletea, lipgloss):
   Context7 MCP (`mcp__context7__resolve-library-id` + `query-docs`) FIRST.
   These libraries evolve fast — don't rely on training data for API specifics.
-- **Code navigation** in the target repo: tilth (search/read/grok), not grep/find.
+- **Code navigation** in the target repo: `tilth_search` and `tilth_read`, not grep/find.
 - **Commit and PR**: `/plate`.
 - **Adversarial test hardening**: `/press`, after the build loop below.
 - **Visual verification** (does it look right, screenshot it): `/tui-verify`.
