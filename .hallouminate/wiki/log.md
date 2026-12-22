@@ -199,17 +199,7 @@
 
 2026-12-18 · 75e7a27ea690a7bc · merged · architecture/global-agents-doc.md · Explain why Claude needs full Tilth names in the shared instructions and in Explore and Plan.
 
-2026-12-18 · 2d07c451bedff95e · merged · architecture/harness-climb.md · Explain why only the reviewed lone-read metric freezes by Git reference and how the field gate verifies it.<<<<<<< ours
-
-2026-12-19 · 89778569b093edda · new-page · sources/rethinking-claude-code-best-practices.md · Source page for Anthropic's "Rethinking Claude Code best practices" post.
-2026-12-19 · 89778569b093edda · merged · architecture/global-agents-doc.md · Added what the post removes from CLAUDE.md, when a rule becomes a deny rule, hook, or CI check, and the 2026-12-19 instruction-file audit.
-2026-12-19 · 89778569b093edda · merged · architecture/auto-mode-allow-rules.md · Added that a surviving allow rule skips the classifier, the audit of narrow rules, and the machine-local autoMode block.
-2026-12-19 · 89778569b093edda · merged · architecture/harness-permissions.md · Added what a Claude deny rule is for and what its matching does not cover.
-2026-12-19 · 89778569b093edda · new-page · architecture/unattended-session-controls.md · Control map for the sandbox, cloud sessions, acceptance checks, Stop hooks, CI and CODEOWNERS, REVIEW.md, and Projects, with the repo state for each (7 claims).
-2026-12-19 · 89778569b093edda · retrieval-warning · architecture/harness-permissions.md · Query "Is a deny rule checked before the auto mode classifier?" expects this page in the top 3; observed auto-mode-allow-rules, session-analytics-gotchas, and the source page; rank absent.
-2026-12-19 · 89778569b093edda · ingested · — · 11 claims
-
-2026-12-19 · — · findability-measure · — · 8/9
+2026-12-18 · 2d07c451bedff95e · merged · architecture/harness-climb.md · Explain why only the reviewed lone-read metric freezes by Git reference and how the field gate verifies it.
 
 2026-12-18 · d666536c2db4736e · merged · architecture/harness-climb.md · Pause new dotfiles proposals after three rounds without an eligible change, but keep checks on merged changes available.
 
