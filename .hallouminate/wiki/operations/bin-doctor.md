@@ -14,6 +14,7 @@
 - **`dots sync` runs `bin-doctor clean --sync`** (2026-10-29). The devbox container has no systemd user bus, so the weekly timer never ran there and `/home` reached 99%. `--sync` adds `mise prune -y`, `docker image prune -f`, and `docker builder prune --filter unused-for=168h`. The user starts a sync, so it may uninstall unpinned mise versions; the weekly job still must not (`tests/bin-doctor.bats` locks this). Docker keeps tagged images because `-a` deletes the 10 GB devbox image.
 - **rustup owns the Rust toolchains; mise has no `rust` entry** (2026-11-21). The mise `rust` core plugin exports `RUSTUP_TOOLCHAIN`, which rustup ranks above `rust-toolchain.toml`. The global pin forced 1.100.0 into every checkout, and its `rustc`/`cargo` shims did the same in non-interactive shells. Without it, the rustup proxies read each repository's pin and fall back to the rustup default elsewhere.
 - **`--sync` unlinks unused mise rust installs before `mise prune -y`.** mise removes an unused rust version with `rustup toolchain uninstall` (`uninstall_version_impl` in mise `src/plugins/core/rust.rs`), although the install is only a symlink to `~/.cargo/bin`. `bd_unlink_mise_rust` removes each symlink that no config selects, so prune never deletes a rustup toolchain. The `mise prune -y` step runs it first (`bd_mise_prune`). If the unlink fails, the step skips the prune and fails.
+- **`--sync` moves agent servers off old versions before `mise prune -y`** (2026-12-18). mise keeps a version while a process that it started runs. On the devbox, the Remote Control server (`claude remote-control --spawn worktree`, started by `/opt/devbox/rc-loop`) ran for days, so prune kept every old Claude Code. `bd_refresh_stale_agents` reads the `is kept: still running as pid N` lines from `mise prune --dry-run --tools` (mise has no JSON form for them). It stops only a `claude remote-control` process whose parent is `rc-loop`. rc-loop starts it again through the mise shims on the pinned version, and session-salvage resumes its hosted sessions. An interactive Claude, Codex, or T3 session has no supervisor, and a stop would end its turn. So the step only names it, with its tmux pane and `claude --resume <id>` from `~/.claude/sessions/<pid>.json`. The T3 systemd service is not a mise process; `sync_t3_service` updates it.
 - **No cargo cache step** (2026-11-21). `cargo cache --autoclean` deleted all of `~/.cargo/registry/src` on every `dots sync` and every six-hour timer run. Cargo compiles each registry crate with its source directory as the working directory, so concurrent agent builds failed. See the gotcha below. Cargo 1.88+ runs its own automatic GC, which deletes only sources unused for a month.
 - **Rejected:** topgrade and brew autoupdate (in-place upgrades defeat the Renovate pins), cargo-sweep (unmaintained), `brew bundle cleanup` (needs a Brewfile and `--force`). The research report is `research/binary-manager-cleanup-hygiene` in the cheese corpus.
 
@@ -34,6 +35,7 @@
 ## Safe uv cache cleanup
 
 `bin-doctor clean` uses the installed global mise pin for uv, not a repository pin or an older binary on `PATH`.
+mise creates `.mise-bins` only for a tool with `symlink_bins`. Without it, the aqua archive keeps `uv` and `uvx` in one top-level directory of the pin, such as `uv-aarch64-apple-darwin/`. The resolver accepts that directory only when it is the only candidate and is not a link. Until 2026-12-16 the resolver required `.mise-bins`, so every sync reported `Missing or unsafe mise binary: uv` and skipped the prune.
 It prunes the existing ordinary and agent caches separately. A busy cache does not prevent work on the other.
 An explicit `UV_CACHE_DIR` selects only that directory. A nondefault `XDG_CACHE_HOME` selects only its `uv` directory. Invalid overrides never select a fallback.
 An empty or relative `XDG_CACHE_HOME` counts as unset, as it does for uv, so the two default caches apply.[^uv-prune]
@@ -43,8 +45,8 @@ Reject projects (including `uv.lock` or `setup.py`), linked paths and any top-le
 Such a custom root may hold only entries that uv creates: `.lock`, `CACHEDIR.TAG`, `.gitignore`, `.tmp*` entries and owned versioned bucket directories. Any other top-level entry makes `bin-doctor` skip the root, because prune would delete it.
 `bd_run_step` fails on any `uv cache` step that `run_steps` does not route to `bd_uv_cache_prune`, so a changed step text cannot run an unchecked prune. Other uv steps, such as the `outdated` report, run as usual.[^uv-prune]
 
-[^uv-prune]: `bin/lib/bin-doctor.sh:395-530`; `bin/lib/managed-uv.sh:1-47`; `tests/bin-doctor.bats:443-800`.
+[^uv-prune]: `bin/lib/bin-doctor.sh:395-530`; `bin/lib/managed-uv.sh:1-64`; `tests/bin-doctor.bats:443-800`.
 
 Related: [[operations/brew-machine-prune]] (the macOS prune and the accepted-unmanaged list the allowlist copies), [[operations/mise-manifest-precedence]].
 
-_Source: bin-doctor cleanup tests · Updated: 2026-12-14 · Supersedes: the sync-only lock timeout_
+_Source: bin-doctor cleanup tests · Updated: 2026-12-16 · Supersedes: the sync-only lock timeout and the `.mise-bins`-only resolver_

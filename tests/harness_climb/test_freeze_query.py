@@ -129,6 +129,39 @@ class DuckdbMissingTests(FreezeCase):
         self.assertIn("session analytics database unavailable", line["change"])
         self.assertFalse((self.repo / "harness-climb").exists())
 
+    def test_database_failure_does_not_complete_a_third_blocked_round(self) -> None:
+        for n in (1, 2):
+            cli.hc_ledger.append_note(
+                self.repo, self.state, "t1", n, "no candidate", "n/a"
+            )
+        self.critic()
+        (self.state / "t1/rounds/r1").rename(self.state / "t1/rounds/r3")
+        with self.hide_duckdb():
+            rc, out = self.freeze(rnd="3")
+        self.assertEqual((rc, out["status"]), (1, "refused"))
+        self.assertIn("session database unavailable", out["reason"])
+        common = [
+            "--repo",
+            str(self.repo),
+            "--state-dir",
+            str(self.state),
+            "--thread",
+            "t1",
+        ]
+        self.assertEqual(
+            call("ledger", "stop-check", *common), (0, {"status": "ok", "stop": False})
+        )
+        self.assertEqual(call("ledger", "proposal-check", *common)[1]["next_round"], 3)
+        self.assertEqual(self.ledger_lines()[-1]["complete"], "false")
+        # The original untyped outage line must not trip the pause on upgrade.
+        rows = self.ledger_lines()
+        del rows[-1]["complete"]
+        self.assertIsNone(cli.hc_ledger.proposal_pause(rows, "dotfiles"))
+        rc, pause = call(
+            "ledger", "blocked", *common, "--round", "3", "--blocker", "privacy"
+        )  # fmt: skip
+        self.assertEqual((rc, pause["reason"]), (1, "no-eligible-proposal"))
+
 
 class RefreshFailureTests(FreezeCase):
     def test_freeze_refuses_when_the_database_refresh_fails(self) -> None:

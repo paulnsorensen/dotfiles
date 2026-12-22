@@ -7,6 +7,8 @@ set -euo pipefail
 
 ROOT="$(cd "${0%/*}/.." && pwd)"
 cd "$ROOT"
+# shellcheck source=tests/lib/leg-log.sh
+source "$ROOT/tests/lib/leg-log.sh"
 
 usage() {
     cat <<'EOF'
@@ -52,6 +54,7 @@ trap 'rm -f "$joblog"' EXIT
 # a real value so the shimmed tools every leg runs cache under $HOME.
 # --jobs 0 starts every leg at once; the slowest leg is listed first.
 rc=0
+started="$(date +%s)"
 XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}" parallel --will-cite --jobs 0 -k --group \
     --joblog "$joblog" :::: <(printf '%s\n' "$commands") || rc=$?
 
@@ -61,4 +64,6 @@ awk -F'\t' 'NR > 1 {
     split($9, cmd, " ")
     printf "check: %-14s %s %6.1fs\n", cmd[2], ($7 == 0 && $8 == 0 ? "ok  " : "FAIL"), $4
 }' "$joblog"
+
+append_leg_log "$joblog" "$started"
 exit "$rc"

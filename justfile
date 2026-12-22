@@ -23,7 +23,7 @@ lint-shell:
         chezmoi/lib/claude-mcp-reconcile.sh chezmoi/lib/claude-plugin-reconcile.sh \
         chezmoi/lib/install-agents-doc.sh chezmoi/lib/install-shared-assets.sh \
         agents/hooks/session-start-cheese-flair.sh \
-        macos/.sync macos/lib.sh tests/run-tests.sh tests/install-bats.sh tests/lib/shard.sh \
+        macos/.sync macos/lib.sh tests/run-tests.sh tests/install-bats.sh tests/lib/shard.sh tests/lib/leg-log.sh \
         tests/workflows-test.sh tests/check-affected.sh | check -e SC1091 -s bash & lib=$!
     printf '%s\n' chezmoi/private_dot_codex/modify_private_config.toml \
         chezmoi/dot_gemini/antigravity-cli/modify_private_settings.json \

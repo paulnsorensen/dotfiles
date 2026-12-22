@@ -40,7 +40,7 @@ State in this repo:
 
 - `agents/AGENTS.md` requires an acceptance check that rejects the current broken behavior before an edit, and a run against the final artifact before a completion claim.
 - The root `AGENTS.md` lists the required gates, with the exact commands. This is the content that a `verify` skill would hold, so the repo has no such skill.
-- No deny rule protects the tests. `tests/` holds the Bats suites, and an agent can edit them. The review rules in `REVIEW.md` name a weakened test as a failure.
+- No deny rule protects the tests. `tests/` holds the Bats suites, and an agent can edit them. On 2026-12-19 no `REVIEW.md` rule named a weakened test as a failure, because the repo had no `REVIEW.md`.
 
 ## Stop hook exit codes
 
@@ -59,7 +59,7 @@ CI is the one check that every session meets, however the session was set up. Th
 State in this repo:
 
 - The ruleset "Default" requires a pull request, squash merges, and seven named checks. It requires zero approvals. It does not require resolved conversations, an up-to-date branch, or a code-owner review.
-- `.github/workflows/test.yml` runs `just lint`, the sharded `just test`, and `just smoke` on every pull request. The aggregate `test` job uses `if: always()`, so a skipped shard does not pass it.
+- `.github/workflows/test.yml` runs `just lint`, the sharded `just test`, and `just smoke` on every pull request that targets `main`. The aggregate `test` job uses `if: always()`, so a skipped shard does not pass it.
 - The repo had no `CODEOWNERS` file on 2026-12-19.
 - Auto-merge is on for Dependabot and Renovate updates.
 - Ruleset changes are GitHub settings. The operator makes them.

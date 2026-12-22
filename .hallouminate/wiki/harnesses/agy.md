@@ -40,6 +40,8 @@ Default mode then asks before each command that no `command(...)` rule allows.
 `bin/linux-install` fixes this through `bin/lib/agy-apparmor.sh`.
 It renders `services/apparmor/antigravity` for every mise-installed `antigravity` binary and loads it as `/etc/apparmor.d/antigravity`.
 Like Ubuntu's `code` and `chrome` profiles, the profile is unconfined and only grants `userns`.
+The profile must not reference `@{exec_path}`.
+AppArmor does not declare that variable, and `apparmor_parser` 4.0.1 rejects the profile with `Found reference to variable exec_path, but is never declared`.
 Restart `agy` after the load.
 `dots sync` warns when the profile is missing or stale. It never runs `sudo`; run `bin/linux-install` to fix it.
 The attach path lies under `$HOME`, so any process of this user can get user namespaces there.
