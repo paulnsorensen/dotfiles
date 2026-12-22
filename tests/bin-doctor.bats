@@ -59,7 +59,51 @@ EOF
 
 teardown() {
     export PATH="$REAL_PATH"
+    # Fake agents from start_fake_agent: stop the agent first, so its
+    # parent loop ends too.
+    [[ -n "${AGENT_PID:-}" ]] && kill "$AGENT_PID" 2>/dev/null
+    [[ -n "${PARENT_PID:-}" ]] && kill "$PARENT_PID" 2>/dev/null
     [[ -n "${T:-}" ]] && rm -rf "$T"
+}
+
+# start_fake_agent <parent name> [agent args...] — run a fake `claude` agent
+# under a parent script with the given name, as rc-loop or a shell would.
+# Sets AGENT_PID and PARENT_PID. The agent and parent use the real PATH.
+start_fake_agent() {
+    local parent="$T/$1" tries=50
+    shift
+    mkdir -p "$T/agent"
+    # shellcheck disable=SC2016  # expanded by the fake agent
+    printf '%s\n' '#!/bin/bash' 'echo $$ > "$AGENT_PID_FILE"' 'sleep 60 & child=$!' \
+        'trap '\''kill $child; exit 143'\'' TERM' 'wait' > "$T/agent/claude"
+    printf '#!/bin/bash\n"%s" "$@"\n' "$T/agent/claude" > "$parent"
+    chmod +x "$T/agent/claude" "$parent"
+    export AGENT_PID_FILE="$T/agent.pid"
+    PATH="$REAL_PATH" "$parent" "$@" >/dev/null 2>&1 &
+    PARENT_PID=$!
+    while [[ ! -s "$AGENT_PID_FILE" ]] && ((tries-- > 0)); do
+        PATH="$REAL_PATH" sleep 0.1
+    done
+    AGENT_PID=$(<"$AGENT_PID_FILE")
+}
+
+# stub_kept_mise — a mise whose prune dry run reports that AGENT_PID keeps an
+# old claude version, with the colour codes mise prints on a terminal.
+stub_kept_mise() {
+    # shellcheck disable=SC2016  # $1, $2, $3 and $* belong to the stub script
+    stub mise 'echo "mise $*" >> '"'$LOG'"'
+[[ "$1 $2" == "prune --dry-run" ]] && printf "\033[36mmise\033[0m aqua:anthropics/claude-code@v2.1.341 is kept: still running as pid %s (claude)\n" '"$AGENT_PID"' >&2
+[[ "$3" == ls ]] && echo "[]"
+exit 0'
+}
+
+# link_real <tool...> — expose real host tools in $T/tools.
+link_real() {
+    local tool path
+    for tool in "$@"; do
+        path="$(PATH="$REAL_PATH" command -v "$tool")" || return 1
+        ln -sf "$path" "$T/tools/$tool"
+    done
 }
 
 # exe <path> — an executable stub that logs its argv to $LOG.
@@ -395,7 +439,7 @@ EOF
     [[ -x "$CARGO_HOME/bin/rustc" ]]
 }
 
-@test "mise prune step: unlinks mise rust installs before it prunes" {
+@test "mise prune step: unlinks mise rust installs and refreshes stale agents before it prunes" {
     local jq_bin
     jq_bin="$(PATH="$REAL_PATH" command -v jq)" || skip "jq not installed"
     ln -s "$jq_bin" "$T/tools/jq"
@@ -404,7 +448,49 @@ EOF
 
     run bd_run_step mise prune -y
     [[ $status -eq 0 ]]
-    [[ "$(cat "$LOG")" == "mise -C $HOME ls --json rust"$'\n'"mise prune -y" ]]
+    [[ "$(cat "$LOG")" == "mise -C $HOME ls --json rust"$'\n'"mise prune --dry-run --tools"$'\n'"mise prune -y" ]]
+}
+
+@test "stale agents: restarts the rc-loop Remote Control server before the prune" {
+    # mise keeps a version while a process runs it. rc-loop relaunches the
+    # server through the shims, so stopping it moves it to the pinned version.
+    link_real ps sleep jq || skip "ps, sleep or jq not installed"
+    start_fake_agent rc-loop remote-control --spawn worktree
+    stub_kept_mise
+
+    run bd_run_step mise prune -y
+    [[ $status -eq 0 ]]
+    [[ "$output" == *"restarted the Remote Control server (pid $AGENT_PID, aqua:anthropics/claude-code@v2.1.341)"* ]]
+    run kill -0 "$AGENT_PID"
+    [[ $status -ne 0 ]]
+    [[ "$(tail -n 1 "$LOG")" == "mise prune -y" ]]
+}
+
+@test "stale agents: never stops an interactive session and prints its resume command" {
+    link_real ps sleep jq || skip "ps, sleep or jq not installed"
+    start_fake_agent zsh
+    mkdir -p "$HOME/.claude/sessions"
+    printf '{"sessionId":"abc-123","tmux":"main:@1.%%1"}\n' > "$HOME/.claude/sessions/$AGENT_PID.json"
+    stub_kept_mise
+
+    run bd_refresh_stale_agents
+    [[ $status -eq 0 ]]
+    kill -0 "$AGENT_PID"
+    [[ "$output" == *"pid $AGENT_PID still runs aqua:anthropics/claude-code@v2.1.341 in tmux main:@1.%1"* ]]
+    [[ "$output" == *"claude --resume abc-123"* ]]
+}
+
+@test "stale agents: a Remote Control server outside rc-loop is not stopped" {
+    # Only rc-loop restarts the server. Without it, stopping ends Remote Control.
+    link_real ps sleep jq || skip "ps, sleep or jq not installed"
+    start_fake_agent zsh remote-control --spawn worktree
+    stub_kept_mise
+
+    run bd_refresh_stale_agents
+    [[ $status -eq 0 ]]
+    kill -0 "$AGENT_PID"
+    [[ "$output" == *"pid $AGENT_PID still runs"* ]]
+    [[ "$output" != *restarted* ]]
 }
 
 @test "mise prune step: a failed unlink skips the prune" {

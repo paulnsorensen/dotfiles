@@ -17,5 +17,10 @@ autoMode
 inputNeededNotifEnabled
 remoteControlAtStartup
 verbose
+# The /skills menu, the project MCP approval prompt and app onboarding write
+# these per machine. The repo does not own them.
+disabledMcpjsonServers
+skillOverrides
+wozcode
 # env.SSL_CERT_FILE is intentionally NOT listed here — its gate exemption
 # lives in the hard-coded $known entry in dot_claude/modify_settings.json.

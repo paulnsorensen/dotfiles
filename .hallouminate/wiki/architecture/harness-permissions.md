@@ -21,6 +21,19 @@ The only harness with a first-class deny path in config.
 - **Rule syntax:** `Bash(cmd:*)` (`:*` = trailing wildcard; space before `*` enforces a word boundary; compound commands split on `&&`/`||`/`;`/`|`/newline, matched per-subcommand; wrappers like `timeout`/`nice`/`xargs` stripped first). Bare `Bash` (≡ `Bash(*)`) removes the tool from context; scoped `Bash(rm *)` leaves it visible but blocks matches. Path tools anchor: `//abs`, `~/home`, `/project-root`, `./cwd`; `*` = one dir depth, `**` = recursive. Also `WebFetch(domain:example.com)`, `Agent(Explore)`.
 - **Docs:** [settings](https://code.claude.com/docs/en/settings) · [permissions](https://code.claude.com/docs/en/permissions) · [cli-reference](https://docs.anthropic.com/en/docs/claude-code/cli-reference)
 
+### Claude deny rules for actions that cannot be undone
+
+A Claude deny rule is for an action that cannot be undone. Claude Code checks a deny rule before the auto mode classifier, so the classifier never sees a matching call. Both statements come from Anthropic's post "Rethinking Claude Code best practices". The source page is [[sources/rethinking-claude-code-best-practices]].
+
+- The test for a deny rule is one question: if the agent gets this wrong once, can it be taken back? Wrong code can be reverted. Discarded uncommitted changes, or a key read into the transcript, cannot.
+- A Bash deny rule matches only the command text. `Bash(git checkout -- *)` does not block `git checkout .` or `sh -c 'git checkout -- .'`. This is why this repo uses the `git-guard` hook for destructive git commands. The hook blocks `git checkout .` on a dirty tree, but it does not look inside `sh -c`, so the second form still gets past it. See [[cross-harness-guards]].
+- A `Read` deny rule also covers `cat`, `head`, and `sed`, but only when the command names the file. `grep -r`, a script, `cat .env*`, and `source .env` get past it.
+- `Read(/.env)` covers the repo root only, and `Read(.env)` covers every folder. A variant such as `.env.production` needs its own rule.
+- Claude Code reads project settings only from the folder where it starts.
+- With the Bash sandbox on, the operating system also enforces `Read` deny rules for every program that a command starts.
+
+*Source: [[sources/rethinking-claude-code-best-practices]] · Updated: 2026-12-19 · Supersedes: none*
+
 ### Codex — **no per-command rule-list in config** `<certain>`
 
 The key surprise: there is **no `allowed_commands` / `trusted_commands` / `permissions.allow` array** in `config.toml` (verified three ways — `codex-config-reference.md:49`, the exec-policy page, and agent-approvals-security). Per-command allow/deny lives in a *separate* file with a DSL: the **execpolicy `.rules`** at `~/.codex/rules/default.rules` (Starlark-like `prefix_rule()` / `exact_rule()` with `decision = allow | prompt | forbidden`). The TUI "always allow" writes here automatically; `--ignore-rules` skips it for a run.

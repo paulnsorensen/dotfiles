@@ -11,6 +11,7 @@
 - [bws-2-1-0-output-rendering](./bws-2-1-0-output-rendering.md) — BWS 2.1.0 Output Rendering
 - [claude-code-dynamic-workflows](./claude-code-dynamic-workflows.md) — Orchestrate subagents at scale with dynamic workflows - Claude Code Docs
 - [how-we-made-claude-ai-faster](./how-we-made-claude-ai-faster.md) — How We Made Claude.ai 3x Faster
+- [rethinking-claude-code-best-practices](./rethinking-claude-code-best-practices.md) — Rethinking Claude Code best practices
 - [swe-ci-continuous-integration-benchmark](./swe-ci-continuous-integration-benchmark.md) — SWE-CI: Evaluating Agent Capabilities in Maintaining Codebases via Continuous Integration
 - [t3-code-workflows](./t3-code-workflows.md) — Workflows - T3 Code Docs
 <!-- HALLOUMINATE:INDEX-END -->
