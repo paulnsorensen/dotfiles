@@ -534,6 +534,15 @@ class QueueTest(unittest.TestCase):
             list(self.home.rglob("qrun.lock")), [self.home / CACHE / "qrun.lock"]
         )
 
+    def private_queue(self) -> Path:
+        """Create the queue directory and its parent with mode 0700."""
+        queue = self.home / CACHE / "qrun"
+        # mkdir applies its mode only to the last directory. With umask 002 the
+        # parent would become group-writable, and qrun refuses such a parent.
+        for directory in (queue.parent, queue):
+            directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+        return queue
+
     def events(self) -> list[dict[str, object]]:
         path = self.home / CACHE / "qrun" / "events.jsonl"
         return [
@@ -582,8 +591,7 @@ class QueueTest(unittest.TestCase):
         self.assertNotIn(str(self.home), text)
 
     def test_unwritable_or_disabled_events_keep_the_exit_status(self) -> None:
-        queue = self.home / CACHE / "qrun"
-        queue.mkdir(parents=True, mode=0o700)
+        queue = self.private_queue()
         events = queue / "events.jsonl"
         events.symlink_to(self.home / "elsewhere")
         job = self.start("sh", "-c", "exit 23", command="qrun")
@@ -598,8 +606,7 @@ class QueueTest(unittest.TestCase):
         self.assertFalse(events.exists())
 
     def test_events_start_a_new_file_past_the_size_cap(self) -> None:
-        queue = self.home / CACHE / "qrun"
-        queue.mkdir(parents=True, mode=0o700)
+        queue = self.private_queue()
         events = queue / "events.jsonl"
         fd = os.open(events, os.O_WRONLY | os.O_CREAT, 0o600)
         try:
@@ -660,8 +667,7 @@ class QueueTest(unittest.TestCase):
         self.assertIsNotNone(event["qrun.key"])
 
     def test_events_skip_an_unsafe_file_and_keep_the_status(self) -> None:
-        queue = self.home / CACHE / "qrun"
-        queue.mkdir(parents=True, mode=0o700)
+        queue = self.private_queue()
         events = queue / "events.jsonl"
         _ = events.write_text("")
         events.chmod(0o644)
@@ -676,8 +682,7 @@ class QueueTest(unittest.TestCase):
             from scripts.qrun_events import LINE_BYTES, record
         finally:
             _ = sys.path.pop(0)
-        queue = self.home / CACHE / "qrun"
-        queue.mkdir(parents=True, mode=0o700)
+        queue = self.private_queue()
         record(queue, {"qrun.key": "x" * LINE_BYTES})
         self.assertFalse((queue / "events.jsonl").exists())
         queue.chmod(0o755)
@@ -693,8 +698,7 @@ class QueueTest(unittest.TestCase):
             from scripts.qrun_events import record
         finally:
             _ = sys.path.pop(0)
-        queue = self.home / CACHE / "qrun"
-        queue.mkdir(parents=True, mode=0o700)
+        queue = self.private_queue()
         events = queue / "events.jsonl"
         # A full disk or a file-size limit can cut a line short.
         fd = os.open(events, os.O_WRONLY | os.O_CREAT, 0o600)
@@ -715,8 +719,7 @@ class QueueTest(unittest.TestCase):
             from scripts.qrun_events import record, rotate
         finally:
             _ = sys.path.pop(0)
-        queue = self.home / CACHE / "qrun"
-        queue.mkdir(parents=True, mode=0o700)
+        queue = self.private_queue()
         # A late wrapper opened the full file before another one rotated it.
         late = os.open(queue / "events.jsonl", os.O_WRONLY | os.O_CREAT, 0o600)
         directory = os.open(queue, os.O_RDONLY | os.O_DIRECTORY)
@@ -738,8 +741,7 @@ class QueueTest(unittest.TestCase):
             from scripts.qrun_events import rotate
         finally:
             _ = sys.path.pop(0)
-        queue = self.home / CACHE / "qrun"
-        queue.mkdir(parents=True, mode=0o700)
+        queue = self.private_queue()
         events = queue / "events.jsonl"
         late = os.open(events, os.O_WRONLY | os.O_CREAT, 0o600)
         # A Ctrl-Z can stop the wrapper that holds the rotation lock.
@@ -825,9 +827,7 @@ class QueueTest(unittest.TestCase):
             from scripts.qrun_monitor import History
         finally:
             _ = sys.path.pop(0)
-        queue = self.home / CACHE / "qrun"
-        queue.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-        queue.mkdir(parents=True, mode=0o700, exist_ok=True)
+        queue = self.private_queue()
         History(queue, str(self.home / repo), argv).record(peak, seconds)
 
     def command_states(self, wrapper: int) -> tuple[str, str]:
