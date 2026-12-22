@@ -110,6 +110,18 @@ This avoids paying for a worker whose only result is a missing-contract refusal.
 Instruction assertions and token budgets verify the deployed contract, not model adherence or a measured speed improvement.
 A later outcome audit must check whether agents satisfy user goals with less repeated work.
 
+The Before editing and While editing acceptance rules (PR #1328, 2026-10-14) answer one failure: agents treated green tests or an open PR as done while the live behavior stayed broken.
+The rules ask for one representative task with its exact input and real entrypoint, and an acceptance check that rejects the current broken behavior.
+That check keeps the real boundaries; mocks belong only in separate offline tests.
+Completion then needs proof that the check passes on the final artifact and fails on a broken case.[^acceptance-rules]
+Behavioral acceptance research from 2026-10-17, re-checked on 2026-12-20, supports the same shape.
+A check must fail on a known-broken case and pass on a known-working reference, and an unexpected error must not satisfy a success scenario.[^acceptance-research]
+
+[^acceptance-rules]: `agents/AGENTS.md:40-61` (Before editing, While editing); PR #1328 description.
+[^acceptance-research]: easy-cheese wiki `research/behavioral-acceptance-ears-loops.md` (<https://github.com/paulnsorensen/easy-cheese/blob/main/.hallouminate/wiki/research/behavioral-acceptance-ears-loops.md>); refresh report `~/.local/share/cheese/paulnsorensen-dotfiles/research/behavioral-acceptance-ears-loops-refresh/behavioral-acceptance-ears-loops-refresh.md`.
+
+*Source: PR #1328 and behavioral acceptance research refresh · Updated: 2026-12-20*
+
 [^outcome-verification]: `agents/AGENTS.md`, `agents/agent_definitions/coder.md`, and root `AGENTS.md`.
 [^dispatch-preflight]: `agents/preamble.md` and `tests/phase-agent-handoff.bats`.
 
