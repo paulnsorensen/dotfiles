@@ -214,6 +214,10 @@ class InFlightTests(FreezeCase):
         self.assertEqual((rc, out["status"]), (1, "refused"))
         self.assertIn("harness-climb/gates/old-r1.json", out["reason"])
         self.assertFalse((self.repo / "harness-climb/gates/t1-r1.json").exists())
+        (row,) = self.ledger_lines()
+        self.assertEqual(row["blocker"], "in-flight")
+        self.assertEqual(row["component"], "skill")
+        self.assertEqual(row["gates"], "harness-climb/gates/old-r1.json")
 
     @needs_duckdb
     def test_in_flight_allows_other_component(self) -> None:

@@ -261,7 +261,7 @@ Audit of this repo on 2026-12-19:
 - `AGENTS.md`, `CLAUDE.md`, `agents/AGENTS.md`, and `agents/preamble.md` contain no all-caps emphasis and no "think hard" nudge.
 - The root `AGENTS.md` carried one folder tour, the `Layout` line. The line is removed. Its one fact that the code does not show, the frozen gate files under `harness-climb/gates/`, moved to the gotcha list.
 - All-caps emphasis remained in `agents/agent_definitions/whey-drainer.md`, `agents/agent_definitions/worktree-content-digest.md`, and `skills/tui-design/SKILL.md`. Each rule is now a plain sentence with its reason. The OMP copies of the two agents already used plain sentences.
-- Hooks and deny rules already enforce the tilth routing rule and the secret-file rule. `tests/agent-instruction-budget.bats` enforces the size ceilings.
+- In a local session, hooks and deny rules already enforce the tilth routing rule and the secret-file rule. A cloud session on this repo loads neither. See [[architecture/unattended-session-controls]]. `tests/agent-instruction-budget.bats` enforces the size ceilings.
 
 *Source: [[sources/rethinking-claude-code-best-practices]] · Updated: 2026-12-19 · Supersedes: none*
 

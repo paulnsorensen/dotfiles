@@ -14,14 +14,11 @@ State in this repo:
 
 - `chezmoi/lib/claude-settings-authoritative.json` sets `sandbox.enabled: false`. The value dates from the first repo-authoritative settings file, and no page records a decision for it.
 - The same file already carries a host allow-list, a write allow-list, and `excludedCommands: ["gh *"]`. These apply only when the sandbox is on.
-- The sandbox works on the Linux devbox. A session on 2026-12-19 ran every Bash command in the sandbox with this repo's write list. Neither the user settings nor the managed settings turn the sandbox on, so the session launcher did. Commits, the Bats suites, and the wiki tools worked in that session.
-- Strict mode (`allowUnsandboxedCommands: false`) is not set, and it must stay unset for this workflow. The sandbox makes `.git/worktrees` read-only, so `git worktree add` needs a retry outside the sandbox. `dots sync` writes to many paths under the home directory and needs the same retry.
-- With the sandbox on, the operating system enforces the `Read(**/secrets.*)` deny rule. It hides two tracked files from sandboxed commands: `secrets/secrets.env.tmpl` and `.agents/skills/chezmoi/references/secrets.md`. Git then reports them as changed, the prek commit hook cannot save them, and `git commit` fails inside the sandbox. A retry outside the sandbox works.
-- The agent shell exports no token today, because `zsh/core.zsh` and `bin/cc-env-exec` remove the token names. Thus the settings need no `credentials.envVars` entry.
-- `sandbox.failIfUnavailable` is not set. It applies only when the sandbox is on.
+- On the Linux devbox, the Homebrew `bwrap` is first on `PATH` and cannot set up a user namespace. `/usr/bin/bwrap` works. The setting `sandbox.bwrapPath` selects a binary.
+- `dots sync` writes to many paths under the home directory. A strict sandbox blocks it unless the command is excluded or the write list grows.
 - Codex runs with `sandbox_mode: workspace-write` and network access on. See [[architecture/chezmoi-authoritative-codex]].
 
-The sandbox stays off for terminal sessions until the operator decides. Turning it on in the repo changes every session on every machine, on macOS and on Linux.
+The sandbox stays off until the operator decides. Turning it on changes every session on every machine.
 
 ## Claude Code cloud session environment
 
@@ -43,7 +40,7 @@ State in this repo:
 
 - `agents/AGENTS.md` requires an acceptance check that rejects the current broken behavior before an edit, and a run against the final artifact before a completion claim.
 - The root `AGENTS.md` lists the required gates, with the exact commands. This is the content that a `verify` skill would hold, so the repo has no such skill.
-- No deny rule protects the tests. `tests/` holds the Bats suites, and an agent can edit them. The review rules in `REVIEW.md` name a weakened test as a failure.
+- No deny rule protects the tests. `tests/` holds the Bats suites, and an agent can edit them. On 2026-12-19 no `REVIEW.md` rule named a weakened test as a failure, because the repo had no `REVIEW.md`.
 
 ## Stop hook exit codes
 
@@ -62,7 +59,7 @@ CI is the one check that every session meets, however the session was set up. Th
 State in this repo:
 
 - The ruleset "Default" requires a pull request, squash merges, and seven named checks. It requires zero approvals. It does not require resolved conversations, an up-to-date branch, or a code-owner review.
-- `.github/workflows/test.yml` runs `just lint`, the sharded `just test`, and `just smoke` on every pull request. The aggregate `test` job uses `if: always()`, so a skipped shard does not pass it.
+- `.github/workflows/test.yml` runs `just lint`, the sharded `just test`, and `just smoke` on every pull request that targets `main`. The aggregate `test` job uses `if: always()`, so a skipped shard does not pass it.
 - `.github/CODEOWNERS` lists the files that decide what passes: CI and bot configuration, the check runners and tests, the guards and permission sources, and the secret templates. The repo owner is the one owner. The file was added on 2026-12-19.
 - `CODEOWNERS` only requests a review. The ruleset does not require a code-owner review, and a solo maintainer cannot approve their own pull request, so the file does not block a merge.
 - Auto-merge is on for Dependabot and Renovate updates.

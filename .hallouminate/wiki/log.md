@@ -201,6 +201,10 @@
 
 2026-12-18 · 2d07c451bedff95e · merged · architecture/harness-climb.md · Explain why only the reviewed lone-read metric freezes by Git reference and how the field gate verifies it.
 
+2026-12-18 · d666536c2db4736e · merged · architecture/harness-climb.md · Pause new dotfiles proposals after three rounds without an eligible change, but keep checks on merged changes available.
+
+2026-12-19 · 8c979e5e7798b21d · merged · architecture/harness-climb.md · Resume Harness Climb proposals only after the recorded scope or merged field blocker clears. Audit incomplete database attempts without counting them as rounds.
+
 2026-12-19 · 89778569b093edda · new-page · sources/rethinking-claude-code-best-practices.md · Source page for Anthropic's "Rethinking Claude Code best practices" post.
 2026-12-19 · 89778569b093edda · merged · architecture/global-agents-doc.md · Added what the post removes from CLAUDE.md, when a rule becomes a deny rule, hook, or CI check, and the 2026-12-19 instruction-file audit.
 2026-12-19 · 89778569b093edda · merged · architecture/auto-mode-allow-rules.md · Added that a surviving allow rule skips the classifier, the audit of narrow rules, and the machine-local autoMode block.
@@ -210,3 +214,19 @@
 2026-12-19 · 89778569b093edda · ingested · — · 11 claims
 
 2026-12-19 · — · findability-measure · — · 8/9
+
+2026-12-20 · eb797daf40aa4c2e · new-page · sources/claude-code-dynamic-workflows.md · Record the Claude Code dynamic workflows page: ultracode opt-ins, token cost, runtime limits, and resume rules.
+
+2026-12-20 · eb797daf40aa4c2e · new-page · sources/t3-code-workflows.md · Record the T3 Code Workflows page: pre-defined `.ts` definitions, checkpoints, triggers, and agent-step failure handling.
+
+2026-12-20 · eb797daf40aa4c2e · new-page · architecture/workflow-runtime-choice.md · Compare ultracode, saved Claude workflows, and T3 Workflows with local step and token counts, and record how T3 definitions are pre-defined here.
+
+2026-12-20 · eb797daf40aa4c2e · merged · architecture/index.md · Link the workflow runtime choice page from the routing doctrine list.
+
+2026-12-20 · eb797daf40aa4c2e · ingested · — · 7 claims
+
+2026-12-20 · — · findability-measure · — · 9/10
+
+2026-12-20 · f647815b1690d879 · merged · architecture/config-drift.md · Add the stale tilth binary drift pattern: the installer checks the binary commit against the `nightly` tag without the REST API quota.
+
+2026-12-21 · 23f38d0eb9465cb4 · merged · architecture/config-drift.md · A failed tilth refresh restores the previous binary; the apply fails only when no working binary remains.

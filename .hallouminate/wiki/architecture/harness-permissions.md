@@ -26,7 +26,7 @@ The only harness with a first-class deny path in config.
 A Claude deny rule is for an action that cannot be undone. Claude Code checks a deny rule before the auto mode classifier, so the classifier never sees a matching call. Both statements come from Anthropic's post "Rethinking Claude Code best practices". The source page is [[sources/rethinking-claude-code-best-practices]].
 
 - The test for a deny rule is one question: if the agent gets this wrong once, can it be taken back? Wrong code can be reverted. Discarded uncommitted changes, or a key read into the transcript, cannot.
-- A Bash deny rule matches only the command text. `Bash(git checkout -- *)` does not block `git checkout .` or `sh -c 'git checkout -- .'`. This is why this repo uses the `git-guard` hook for destructive git commands. See [[cross-harness-guards]].
+- A Bash deny rule matches only the command text. `Bash(git checkout -- *)` does not block `git checkout .` or `sh -c 'git checkout -- .'`. This is why this repo uses the `git-guard` hook for destructive git commands. The hook blocks `git checkout .` on a dirty tree, but it does not look inside `sh -c`, so the second form still gets past it. See [[cross-harness-guards]].
 - A `Read` deny rule also covers `cat`, `head`, and `sed`, but only when the command names the file. `grep -r`, a script, `cat .env*`, and `source .env` get past it.
 - `Read(/.env)` covers the repo root only, and `Read(.env)` covers every folder. A variant such as `.env.production` needs its own rule.
 - Claude Code reads project settings only from the folder where it starts.
