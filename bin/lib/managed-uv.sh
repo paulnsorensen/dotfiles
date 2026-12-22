@@ -18,6 +18,25 @@ managed_mise_config_present() {
     [[ -e "$config" || -L "$config" ]]
 }
 
+# managed_uv_install_binary INSTALL NAME — print the one executable NAME that
+# INSTALL holds. mise links tools into .mise-bins only for symlink_bins; the
+# aqua archive otherwise keeps them in one top-level directory. A linked
+# directory, a target outside INSTALL, or two candidates fail.
+managed_uv_install_binary() {
+    local install=$1 name=$2 dir binary
+    local -a found=()
+    for dir in "$install/.mise-bins" "$install"/*/; do
+        dir=${dir%/}
+        [[ -d "$dir" && "$(realpath "$dir" 2>/dev/null)" == "$dir" ]] || continue
+        binary=$(realpath "$dir/$name" 2>/dev/null) || continue
+        [[ "$binary" == "$install/"* && -f "$binary" && -x "$binary" ]] || continue
+        found+=("$binary")
+        [[ "$dir" != "$install/.mise-bins" ]] || break
+    done
+    ((${#found[@]} == 1)) || return 1
+    printf '%s\n' "${found[0]}"
+}
+
 managed_uv_binary() {
     local name=$1 config data version install binary
     config=$(managed_mise_config_path)
@@ -36,9 +55,7 @@ managed_uv_binary() {
     fi
     if data=$(realpath "$data" 2>/dev/null) &&
         install="$data/installs/aqua-astral-sh-uv/$version" &&
-        [[ "$(realpath "$install/.mise-bins" 2>/dev/null)" == "$install/.mise-bins" ]] &&
-        binary=$(realpath "$install/.mise-bins/$name" 2>/dev/null) &&
-        [[ "$binary" == "$install/"* && -f "$binary" && -x "$binary" ]]; then
+        binary=$(managed_uv_install_binary "$install" "$name"); then
         printf '%s\n' "$binary"
         return
     fi

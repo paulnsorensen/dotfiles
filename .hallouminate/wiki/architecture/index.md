@@ -33,6 +33,7 @@ Native chezmoi sources deploy shared agent configuration.
 - [[knowledge-graph-playbook]] — digest of the Anthropic KG/multi-agent playbook, kept for the doctrine that transfers here: stage-tiered model selection, shared memory over an orchestrator bottleneck, grounded evaluation, unattended-loop discipline.
 - [[omp-agent-model-effort]] — the workload model and effort table. Registry effort pins Claude and Codex; OMP thinking stays independent.
 - [[workflow-fanout-caps]] — every fan-out in `claude/workflows/*.js` needs a code count cap and a named model. A schema `maxItems` or a prompt limit is not a cap. Origin: a move-my-cheese run that started 46 opus verify agents.
+- [[workflow-runtime-choice]] — ultracode, saved Claude workflows, or T3 Workflows: ultracode costs more tokens for speed; T3 Workflows fit scheduled, unattended work with approval gates; and T3 definitions are pre-defined `.ts` files in `~/.t3/workflows/`.
 
 ## Workflows
 

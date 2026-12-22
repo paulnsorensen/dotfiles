@@ -70,7 +70,7 @@
 "aqua:tmux/tmux-builds" = "v3.8a"
 "aqua:j178/prek" = "v0.6.1"
 "aqua:ajeetdsouza/zoxide" = "v0.11.0"
-"aqua:atuinsh/atuin" = "v18.28.0"
+"aqua:atuinsh/atuin" = "v18.29.0"
 "aqua:ClementTsang/bottom" = "0.15.0"
 "aqua:bootandy/dust" = "v1.2.8"
 "aqua:sxyazi/yazi" = "v26.9.1"
@@ -84,29 +84,29 @@
 "aqua:chmln/sd" = "v1.1.0"
 "aqua:charmbracelet/vhs" = "v2.0.1"
 "aqua:sharkdp/hyperfine" = "v2.0.0"
-"aqua:jdx/usage" = "v7.6.0"
+"aqua:jdx/usage" = "v7.6.1"
 
-"aqua:mozilla/sccache" = "v0.21.0"
+"aqua:mozilla/sccache" = "v0.22.0"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.154"
-"aqua:protocolbuffers/protobuf/protoc" = "v37.0"
+"aqua:protocolbuffers/protobuf/protoc" = "v37.1"
 "aqua:astral-sh/uv" = "0.14.0"
 "aqua:rust-lang/rust-analyzer" = "2026-12-14"
 "aqua:taiki-e/cargo-llvm-cov" = "v0.9.4"
 "aqua:EmbarkStudios/cargo-deny" = "0.22.3"
 "aqua:axodotdev/cargo-dist" = "v0.34.0"
 "aqua:rust-lang/mdBook" = "v0.5.4"
-"aqua:anthropics/claude-code" = "v2.1.353"
+"aqua:anthropics/claude-code" = "v2.1.354"
 "aqua:openai/codex" = "0.179.0"
 "aqua:google-antigravity/antigravity-cli" = "1.6.1"
 
 node = "26.15.1"
-bun = "1.4.5"
+bun = "1.5.0"
 
-"npm:t3" = "0.1.16"
+"npm:t3" = "0.1.17"
 "npm:bash-language-server" = "5.8.1"
 "npm:yaml-language-server" = "2.0.0"
 "npm:basedpyright" = "1.40.2"
 # OpenCode v2 ships on npm only; its GitHub tags carry no release assets for aqua.
 # The package postinstall links the platform binary, so allow its build script.
-"npm:@opencode/cli" = { version = "2.6.4", allow_builds = ["@opencode/cli"] }
+"npm:@opencode/cli" = { version = "2.6.6", allow_builds = ["@opencode/cli"] }
 "cargo:eza" = { version = "0.23.5", features = "vendored-libgit2" }
