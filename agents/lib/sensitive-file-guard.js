@@ -82,6 +82,13 @@ function sensitiveBasename(base) {
 function sensitiveDir(p) {
   if (/(^|\/)\.aws\/credentials$/.test(p)) return true;
   if (/(^|\/)\.gnupg\//.test(p)) return true;
+  // Token stores of the CLIs that agents drive. No basename rule covers them,
+  // and their non-secret neighbors (gh config.yml, Codex config.toml) stay readable.
+  if (/(^|\/)\.config\/gh\/hosts\.yml$/.test(p)) return true;
+  if (/(^|\/)\.codex\/auth\.json$/.test(p)) return true;
+  if (/(^|\/)\.claude\/\.credentials\.json$/.test(p)) return true;
+  if (/(^|\/)\.aws\/(sso|cli)\/cache\//.test(p)) return true;
+  if (/(^|\/)\.config\/gcloud\//.test(p)) return true;
   // .ssh private material — allow the public/known/config companions.
   if (/(^|\/)\.ssh\//.test(p)) {
     const base = p.slice(p.lastIndexOf('/') + 1);
@@ -492,7 +499,7 @@ function tilthSearchTargets(input, match = () => true) {
   if (typeof input.scope === 'string' && input.scope) {
     const scope = resolveEditPath(input.scope, input.cwd);
     if (match(scope)) out.push(scope);
-    if (/(^|\/)\.(aws|ssh|gnupg)\/?$/.test(scope)) {
+    if (/(^|\/)(\.(aws|ssh|gnupg)|\.config\/gcloud)\/?$/.test(scope)) {
       const target = scope.replace(/\/?$/, '/') + 'credentials';
       if (match(target)) out.push(target);
     }
