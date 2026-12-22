@@ -40,6 +40,21 @@ The key surprise: there is **no `allowed_commands` / `trusted_commands` / `permi
 
 **Lever-1 reach:** Claude uses settings rules. Codex uses its `.rules` DSL.
 
+### Codex managed rules file (2026-12-19)
+
+The Codex rules file `chezmoi/private_dot_codex/rules/dotfiles.rules` mirrors the Claude deny rules for `sudo`, `bws`, and `security`. Chezmoi deploys it to `~/.codex/rules/dotfiles.rules`. It is the Codex mirror that ADR-004 in [[adr/land-agent-secret-broker]] named as follow-up F004. Codex loads every `.rules` file in `rules/` next to an active config layer, so the file works beside the `default.rules` file that the TUI writes.[^codex-rules]
+
+- The file holds `forbidden` rules only. The strictest decision wins, so a later broad allow rule in `default.rules` does not open these commands.
+- The file holds no `allow` rule. Codex runs an allowed command outside the sandbox, so an allow rule is a larger grant than a Claude allow rule. `tests/codex-rules.bats` rejects an allow rule in the file.
+- The file holds no `prompt` rule for `git push`, `gh pr merge`, or `gh api`. Codex has network access in the sandbox, so these commands run with no review. A `prompt` rule would send them to the approval flow. The config reference lists rule prompts as one approval category (`approval_policy.granular.rules`), and `approvals_reviewer = "auto_review"` sends approval requests to the reviewer agent.[^codex-config] No live session confirmed that a rule prompt reaches the reviewer and not the user. A prompt that reaches the user stops an unattended run. Confirm that with `git push --dry-run` in a Codex session before you add a `prompt` rule.
+- The rules add friction and are not the boundary. A rule matches the start of the argument list only, so a command inside `bash -lc '...'` is not matched.
+- `shell_environment_policy.ignore_default_excludes = false` removes each variable whose name contains `KEY`, `SECRET`, or `TOKEN` from the commands that Codex starts.[^codex-config] It is the Codex match for the Claude sandbox setting `credentials.envVars`. The repo does not set it, because a command line tool that reads an API key from the environment would stop working in Codex. The operator decides.
+
+[^codex-rules]: <https://developers.openai.com/codex/rules> (fetched 2026-12-19).
+[^codex-config]: <https://developers.openai.com/codex/config-reference> (fetched 2026-12-19).
+
+*Source: OpenAI Codex documentation and `codex execpolicy check` on codex-cli 0.179.0 · Updated: 2026-12-19 · Supersedes: none*
+
 ---
 
 ## Lever 2 — Posture / mode
@@ -47,7 +62,7 @@ The key surprise: there is **no `allowed_commands` / `trusted_commands` / `permi
 The coarse stance: read-only vs. write, sandbox confinement, gate aggressiveness.
 
 - **Claude** `<certain>` — `defaultMode` / `--permission-mode`: `default`, `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions`. `--setting-sources ""` (or `settingSources: []`) disables the three filesystem sources (managed policy still loads). `permissions.additionalDirectories` grants file access only; `--add-dir` also loads skills/plugins.
-- **Codex** `<certain>` — two static `config.toml` keys: `sandbox_mode` (`read-only` | `workspace-write` | `danger-full-access` — what the process *can* do) and `approval_policy` (`untrusted` | `on-request` | `never`; `on-failure` deprecated — when Codex *pauses to ask*), including the granular form `approval_policy = { granular = { sandbox_approval, rules, mcp_elicitations, request_permissions, skill_approval } }` (`codex-config-reference.md:10-29`). CLI: `--sandbox`, `--ask-for-approval`/`-a`, `--dangerously-bypass-approvals-and-sandbox`/`--yolo`.
+- **Codex** `<certain>` — two static `config.toml` keys: `sandbox_mode` (`read-only` | `workspace-write` | `danger-full-access` — what the process *can* do) and `approval_policy` (`on-request` | `never`; `untrusted` is retired and `on-failure` is deprecated — when Codex *pauses to ask*), including the granular form `approval_policy = { granular = { sandbox_approval, rules, mcp_elicitations, request_permissions, skill_approval } }` (`codex-config-reference.md:10-29`). CLI: `--sandbox`, `--ask-for-approval`/`-a`, `--dangerously-bypass-approvals-and-sandbox`/`--yolo`.
 - **Docs:** Codex [config-reference](https://developers.openai.com/codex/config-reference) · [exec-policy](https://developers.openai.com/codex/exec-policy) · [cli/reference](https://developers.openai.com/codex/cli/reference)
 
 **Lever-2 reach:** Codex uses sandbox and approval settings. Claude uses `defaultMode` or `--permission-mode`.

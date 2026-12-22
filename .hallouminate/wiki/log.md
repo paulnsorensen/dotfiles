@@ -214,6 +214,8 @@
 2026-12-19 · 89778569b093edda · ingested · — · 11 claims
 
 2026-12-19 · — · findability-measure · — · 8/9
+2026-12-19 · codex-equivalents · new-page · architecture/codex-equivalents-of-claude-controls.md · Maps each Claude Code control from the post to its Codex equivalent, with the three gaps, the repo state, and the open questions.
+2026-12-19 · codex-equivalents · merged · architecture/harness-permissions.md · Added the managed Codex rules file, why it holds only forbidden rules, and the retired `untrusted` approval value.
 
 2026-12-20 · eb797daf40aa4c2e · new-page · sources/claude-code-dynamic-workflows.md · Record the Claude Code dynamic workflows page: ultracode opt-ins, token cost, runtime limits, and resume rules.
 
