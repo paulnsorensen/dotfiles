@@ -90,7 +90,7 @@
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.154"
 "aqua:protocolbuffers/protobuf/protoc" = "v37.1"
 "aqua:astral-sh/uv" = "0.14.0"
-"aqua:rust-lang/rust-analyzer" = "2026-12-14"
+"aqua:rust-lang/rust-analyzer" = "2026-12-21"
 "aqua:taiki-e/cargo-llvm-cov" = "v0.9.4"
 "aqua:EmbarkStudios/cargo-deny" = "0.22.3"
 "aqua:axodotdev/cargo-dist" = "v0.34.0"
