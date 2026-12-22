@@ -359,12 +359,73 @@ bd_run_step() {
 
 # bd_mise_prune — run `mise prune -y` only after bd_unlink_mise_rust succeeds.
 # If the unlink fails, prune could uninstall rustup toolchains, so skip it.
+# bd_refresh_stale_agents runs first, so a restarted agent server no longer
+# keeps its old version.
 bd_mise_prune() {
     if ! bd_unlink_mise_rust; then
         echo "bin-doctor: could not unlink the unused mise rust installs; mise prune skipped" >&2
         return 1
     fi
+    bd_refresh_stale_agents
     mise prune -y
+}
+
+# bd_kept_running — print <pid>\t<tool@version> for each old mise version that
+# `mise prune` keeps because a running process was started from it. mise
+# reports this only as text, so parse its dry run without colour codes.
+bd_kept_running() {
+    mise prune --dry-run --tools 2>&1 |
+        sed -E $'s/\x1b\\[[0-9;]*m//g' |
+        sed -nE $'s/.* ([^ ]+@[^ ]+) is kept: still running as pid ([0-9]+).*/\\2\t\\1/p'
+}
+
+# bd_refresh_stale_agents — move agents off old mise versions before a prune.
+# The devbox Remote Control server (`claude remote-control` under
+# /opt/devbox/rc-loop) is stopped: rc-loop starts it again through the mise
+# shims, so it comes back on the pinned version, and session-salvage resumes
+# the sessions it hosted. An interactive session has no supervisor, and a stop
+# would end its turn, so it is only reported with a way to restart it.
+# Never fails: a session that keeps its version only delays that prune.
+bd_refresh_stale_agents() {
+    local pid tool args parent
+    while IFS=$'\t' read -r pid tool; do
+        args="$(ps -o args= -p "$pid" 2>/dev/null)" || continue
+        parent="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
+        parent="$(ps -o args= -p "${parent:-0}" 2>/dev/null)"
+        if [[ "$args" == *"claude remote-control"* && "$parent" == *rc-loop* ]]; then
+            if kill -TERM "$pid" 2>/dev/null && bd_wait_exit "$pid" 30; then
+                echo "bin-doctor: restarted the Remote Control server (pid $pid, $tool); rc-loop starts it on the pinned version"
+            else
+                echo "bin-doctor: could not stop the Remote Control server (pid $pid, $tool); mise keeps its version" >&2
+            fi
+        else
+            bd_report_stale_agent "$pid" "$tool"
+        fi
+    done < <(bd_kept_running)
+    return 0
+}
+
+# bd_wait_exit <pid> <seconds> — wait until the process ends.
+bd_wait_exit() {
+    local pid="$1" tries=$(($2 * 10))
+    while kill -0 "$pid" 2>/dev/null; do
+        ((tries-- > 0)) || return 1
+        sleep 0.1
+    done
+}
+
+# bd_report_stale_agent <pid> <tool@version> — name an interactive agent that
+# still runs an old version. Claude records its session id and tmux pane in
+# ~/.claude/sessions/<pid>.json, so a Claude session gets its resume command.
+bd_report_stale_agent() {
+    local pid="$1" tool="$2" file="$HOME/.claude/sessions/$1.json" sid="" pane=""
+    if [[ -r "$file" ]] && command -v jq >/dev/null 2>&1; then
+        sid="$(jq -r '.sessionId // empty' "$file" 2>/dev/null)"
+        pane="$(jq -r '.tmux // empty' "$file" 2>/dev/null)"
+    fi
+    local hint="restart it to use the pinned version"
+    [[ -n "$sid" ]] && hint="to use the pinned version, exit it and run: claude --resume $sid"
+    echo "bin-doctor: pid $pid still runs $tool${pane:+ in tmux $pane}; $hint" >&2
 }
 
 # bd_unlink_mise_rust — rustup owns the Rust toolchains. A mise rust install is
