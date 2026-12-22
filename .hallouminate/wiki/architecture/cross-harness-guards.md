@@ -167,7 +167,7 @@ The **secret-protection guard** (`sensitive-file-guard`) is the other cross-harn
 
 ### CLI token stores (2026-12-19)
 
-`sensitive-file-guard` also blocks the token stores of the command-line tools that agents drive. An audit against [[sources/rethinking-claude-code-best-practices]] found that no rule or guard covered them, while the `cat`, `head`, and `tail` allow rules let a read run without classifier review.
+`sensitive-file-guard` also blocks the token stores of the command-line tools that agents drive. An audit found that no rule or guard covered them, while the `cat`, `head`, and `tail` allow rules let a read run without classifier review.
 
 - Blocked paths: `.config/gh/hosts.yml`, `.codex/auth.json`, `.claude/.credentials.json`, `.aws/sso/cache/` and `.aws/cli/cache/`, and everything under `.config/gcloud/`.
 - The non-secret neighbors stay readable: `gh` `config.yml`, Codex `config.toml`, Claude `settings.json`, and `.aws/config`.

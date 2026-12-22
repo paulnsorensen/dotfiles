@@ -9,11 +9,15 @@ setup() {
     command -v tmux >/dev/null 2>&1 || skip "tmux not installed"
     [[ -x /bin/zsh ]] || skip "/bin/zsh not present"
     setup_test_env
-    SOCK="$TEST_HOME/tmux.sock"
+    # A unix socket path must fit sun_path (104 bytes on macOS). $TEST_HOME under
+    # bats' macOS tmpdir is too long, so the socket lives in a short private dir.
+    SOCK_DIR=$(mktemp -d /tmp/tmuxds.XXXXXX)
+    SOCK="$SOCK_DIR/s"
 }
 
 teardown() {
     tmux -S "$SOCK" kill-server 2>/dev/null || true
+    rm -rf "$SOCK_DIR"
     teardown_test_env
 }
 

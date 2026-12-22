@@ -126,6 +126,9 @@ function singleLinkFilePath(file, cwd) {
   if (!isLiteralPath(file) || (cwd === null && !path.isAbsolute(file))) return null;
   try {
     const target = path.isAbsolute(file) ? file : `${cwd || process.cwd()}/${file}`;
+    // Darwin realpath(3) drops the slash in `file/` after a regular file, so
+    // stat the literal path first: it fails with ENOTDIR, as a read would.
+    fs.statSync(target);
     const real = fs.realpathSync.native(target);
     const st = fs.lstatSync(real);
     return st.isFile() && st.nlink === 1 ? real : null;

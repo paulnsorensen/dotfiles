@@ -33,7 +33,7 @@ jobs:
           # chezmoi/dot_config/mise/config.toml. Renovate groups the two bumps
           # (group "just"), and tests/qrun.bats fails when they differ.
           # renovate: datasource=github-releases depName=casey/just
-          just-version: "1.59.0"
+          just-version: "1.60.0"
       - name: Exercise qrun and qjust in noninteractive zsh
         run: |
           JUST_BIN=$(command -v just) /usr/bin/python3 tests/lib/test_qrun.py -v QueueTest

@@ -104,24 +104,12 @@ claude:
           - type: command
             command: '"$HOME/.claude/hooks/session-start-cheese-flair.sh"'
             timeout: 5
-      - hooks:
-          - type: command
-            command: moshi-hook claude-hook
-            async: true
     UserPromptSubmit:
-      - hooks:
-          - type: command
-            command: moshi-hook claude-hook
-            async: true
       - hooks:
           - type: command
             command: 'if [ -x "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" ]; then "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" working; fi'
             timeout: 5
     Stop:
-      - hooks:
-          - type: command
-            command: moshi-hook claude-hook
-            async: true
       - hooks:
           - type: command
             command: 'if [ -x "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" ]; then "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" idle; fi'

@@ -42,7 +42,6 @@ packages:
   - alt-tab: { source: cask, platform: mac }  # AltTab — window switcher (prefs restored by alttab/.sync)
   - alfred: { source: cask, platform: mac }   # Alfred — launcher (sync folder wired by alfred/.sync)
   - rectangle-pro: { source: cask, platform: mac } # Rectangle Pro — window snapping
-  - rjyo/moshi/moshi-hook: { platform: mac }  # Moshi phone bridge; Linux uses Moshi's own installer
   - mas: { platform: mac }                    # Mac App Store CLI (was mise-pinned; aqua build is darwin-only)
 
   # Linux-only
@@ -57,7 +56,7 @@ packages:
 
   # AI harnesses not owned by mise
   # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
-  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.10.0", flags: ["--ignore-scripts"] }
+  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.11.0", flags: ["--ignore-scripts"] }
 
   # LSP servers not owned by mise
   # renovate: datasource=npm depName=@vtsls/language-server
@@ -73,7 +72,7 @@ packages:
 
   # Linters
   # renovate: datasource=npm depName=eslint
-  - eslint: { source: npm, version: "10.16.0" }
+  - eslint: { source: npm, version: "10.17.0" }
   # renovate: datasource=npm depName=markdownlint-cli2
   - markdownlint-cli2: { source: npm, version: "0.24.2" }
 
