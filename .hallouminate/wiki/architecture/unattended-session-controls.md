@@ -60,7 +60,8 @@ State in this repo:
 
 - The ruleset "Default" requires a pull request, squash merges, and seven named checks. It requires zero approvals. It does not require resolved conversations, an up-to-date branch, or a code-owner review.
 - `.github/workflows/test.yml` runs `just lint`, the sharded `just test`, and `just smoke` on every pull request that targets `main`. The aggregate `test` job uses `if: always()`, so a skipped shard does not pass it.
-- The repo had no `CODEOWNERS` file on 2026-12-19.
+- `.github/CODEOWNERS` lists the files that decide what passes: CI and bot configuration, the check runners and tests, the guards and permission sources, and the secret templates. The repo owner is the one owner. The file was added on 2026-12-19.
+- `CODEOWNERS` only requests a review. The ruleset does not require a code-owner review, and a solo maintainer cannot approve their own pull request, so the file does not block a merge.
 - Auto-merge is on for Dependabot and Renovate updates.
 - Ruleset changes are GitHub settings. The operator makes them.
 
@@ -71,8 +72,9 @@ State in this repo:
 State in this repo:
 
 - CodeRabbit and Devin Review comment on pull requests from people. Neither is a required check. `.coderabbit.yaml` configures CodeRabbit.
-- The repo had no `REVIEW.md` on 2026-12-19, and no Claude reviewer runs on GitHub.
-- Codex reads review rules from a `## Code Review Rules` section in the nearest `AGENTS.md`.
+- `REVIEW.md` at the repo root holds the review rules since 2026-12-19: what failure means in this repo, the evidence rule, what CI already checks, and the cap of five nits. `/code-review` reads it from the default branch.
+- No Claude reviewer runs on GitHub. The operator installs one.
+- Codex reads review rules from a `## Code Review Rules` section in the nearest `AGENTS.md`. The root `AGENTS.md` has that section, and it points to `REVIEW.md` so that the rules have one source.
 
 ## Claude Code Projects coordinator and cloud threads
 
