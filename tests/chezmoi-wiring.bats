@@ -1090,6 +1090,15 @@ TOML
     assert_output_contains "npm is required to install @paulnsorensen/hallouminate-nightly"
 }
 
+# Tripwires for installer tests that must stay offline: git, curl, and node
+# fail loudly if the tilth binary check reaches them.
+make_tilth_network_tripwires() {
+    local dir="$1" tool
+    for tool in git curl node; do
+        printf '#!/bin/bash\necho "unexpected %s $*" >&2\nexit 99\n' "$tool" > "$dir/$tool"
+        chmod +x "$dir/$tool"
+    done
+}
 @test "nightly installers pin the resolved npm version" {
     command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
 
@@ -1116,6 +1125,7 @@ case "\$1 \$2" in
 esac
 EOF
     chmod +x "$npm_bin/npm"
+    make_tilth_network_tripwires "$npm_bin"
 
     local tool template script version
     for tool in tilth hallouminate; do
@@ -1128,6 +1138,9 @@ EOF
         run env HOME="$TEST_HOME" PATH="$npm_bin:/usr/bin:/bin" /bin/bash "$script"
         assert_success
         grep -q "install -g @paulnsorensen/$tool-nightly@$version .*--prefer-online" "$npm_log"
+        if [[ "$tool" == tilth ]]; then
+            assert_output_contains "skipping the binary revision check"
+        fi
     done
 }
 
@@ -1271,6 +1284,7 @@ EOF
     # shellcheck disable=SC2016
     printf '#!/usr/bin/env bash\n[[ "$1" != "-f" ]] || exit 1\nexec /usr/bin/readlink "$@"\n' > "$npm_bin/readlink"
     chmod +x "$npm_bin/npm" "$npm_bin/readlink"
+    make_tilth_network_tripwires "$npm_bin"
 
     run env PATH="$npm_bin:$upstream/bin:$second/bin:/usr/bin:/bin" /bin/bash "$script"
     assert_success
@@ -1291,6 +1305,359 @@ EOF
     # The upstream copy keeps its own (warning-only) treatment.
     assert_output_not_contains "removed the shadow copy at $upstream"
     [[ -e "$upstream/lib/node_modules/tilth" ]]
+}
+
+# ── tilth installer: binary revision vs the nightly release ────────────
+#
+# The npm version can be current while the binary is old: install.js downloads
+# whatever the rolling `nightly` GitHub release holds, and on 2026-12-18 that
+# release moved without a new npm publish. These fixtures keep the npm version
+# current unless a test says otherwise, and vary the binary and the release.
+
+TILTH_RELEASE_SHA="bb2096762fdcfb6ef63293683f7bae2feba660b0"
+TILTH_NEXT_SHA="e92c0b4035b8d04a4fa1e5727b73b4c5206b6367"
+
+# Fixture state, all under $TEST_HOME:
+#   tb_download   revision a download (install.js or npm install) installs
+#   tb_tag        commit of the `nightly` tag for git ls-remote; absent: no tag
+#   tb_assets     release asset names that answer 302; others answer 404
+#   tb_moved_tag  when present, a download also moves the tag to this commit
+#   tb_node_mode  "fail": install.js exits 1 and leaves the binary;
+#                 "break": install.js deletes the binary and exits 1
+#   tb_npm_old    when present, npm reports an older installed version
+#   tb_offline    when present, npm view, git, and curl all fail
+# The fake package binary carries its own revision, so a backup and a restore
+# of the file are visible to the tests.
+
+# set_fake_tilth <rev|no-suffix|missing> — install the fake package binary.
+set_fake_tilth() {
+    case "$1" in
+        missing) rm -f "$tb_pkg/bin/tilth"; return 0 ;;
+        no-suffix) printf '#!/bin/bash\necho "tilth 0.8.4"\n' > "$tb_pkg/bin/tilth" ;;
+        *) printf '#!/bin/bash\necho "tilth 0.0.0-experimental+%s"\n' "$1" > "$tb_pkg/bin/tilth" ;;
+    esac
+    chmod +x "$tb_pkg/bin/tilth"
+}
+
+# fake_tilth_version — print what the package binary reports now.
+fake_tilth_version() {
+    "$tb_pkg/bin/tilth" --version 2>/dev/null || echo missing
+}
+
+write_tilth_fake_npm() {
+    cat > "$tb_bin/npm" <<EOF
+#!/bin/bash
+echo "npm \$*" >> "$tb_log"
+case "\$1 \$2" in
+    "view @paulnsorensen/tilth-nightly")
+        [[ ! -e "$tb_offline" ]] || exit 1
+        echo "0.0.0-experimental.271.1" ;;
+    "install -g")
+        rm -f "$tb_npm_old"
+        printf '#!/bin/bash\necho "tilth 0.0.0-experimental+%s"\n' "\$(cat "$tb_download")" > "$tb_pkg/bin/tilth" ;;
+    "ls -g")
+        [[ "\$3" == "@paulnsorensen/tilth-nightly" ]] || exit 1
+        if [[ -e "$tb_npm_old" ]]; then
+            echo "└── @paulnsorensen/tilth-nightly@0.0.0-experimental.270.1"
+        else
+            echo "└── @paulnsorensen/tilth-nightly@0.0.0-experimental.271.1"
+        fi ;;
+    "root -g") echo "$tb_root" ;;
+    "prefix -g") echo "$TEST_HOME/active-prefix" ;;
+    *) exit 1 ;;
+esac
+EOF
+}
+
+write_tilth_fake_git() {
+    cat > "$tb_bin/git" <<EOF
+#!/bin/bash
+echo "git \$*" >> "$tb_log"
+[[ ! -e "$tb_offline" ]] || exit 128
+[[ "\$1" == ls-remote ]] || exit 1
+[[ -f "$tb_tag" ]] || exit 0
+printf '%s\trefs/tags/nightly\n' "\$(cat "$tb_tag")"
+EOF
+}
+
+write_tilth_fake_curl() {
+    cat > "$tb_bin/curl" <<EOF
+#!/bin/bash
+echo "curl \$*" >> "$tb_log"
+url="\${@: -1}"
+if [[ -e "$tb_offline" ]]; then printf 000; exit 6; fi
+if grep -qxF "\${url##*/}" "$tb_assets" 2>/dev/null; then printf 302; else printf 404; fi
+EOF
+}
+
+write_tilth_fake_node() {
+    cat > "$tb_bin/node" <<EOF
+#!/bin/bash
+echo "node \$*" >> "$tb_log"
+[[ "\$1" == "$tb_pkg/install.js" ]] || exit 1
+case "\$(cat "$tb_node_mode" 2>/dev/null)" in
+    fail) exit 1 ;;
+    break) rm -f "$tb_pkg/bin/tilth"; exit 1 ;;
+esac
+printf '#!/bin/bash\necho "tilth 0.0.0-experimental+%s"\n' "\$(cat "$tb_download")" > "$tb_pkg/bin/tilth"
+chmod +x "$tb_pkg/bin/tilth"
+[[ ! -f "$tb_moved_tag" ]] || cp "$tb_moved_tag" "$tb_tag"
+EOF
+}
+
+setup_tilth_binary_fixture() {
+    local template="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl"
+    tb_script="$TEST_HOME/install-tilth.sh"
+    chezmoi --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$template" > "$tb_script"
+    tb_bin="$TEST_HOME/tilth-fake-bin"
+    tb_root="$TEST_HOME/tilth-npm-root"
+    tb_pkg="$tb_root/@paulnsorensen/tilth-nightly"
+    tb_download="$TEST_HOME/tilth-download.rev"
+    tb_tag="$TEST_HOME/tilth-tag.sha"
+    tb_assets="$TEST_HOME/tilth-assets.txt"
+    tb_moved_tag="$TEST_HOME/tilth-moved-tag.sha"
+    tb_node_mode="$TEST_HOME/tilth-node-mode"
+    tb_npm_old="$TEST_HOME/tilth-npm-old"
+    tb_offline="$TEST_HOME/tilth-offline"
+    tb_log="$TEST_HOME/tilth-fake.log"
+    mkdir -p "$tb_bin" "$tb_pkg/bin" "$TEST_HOME/active-prefix"
+    : > "$tb_pkg/install.js"
+    write_tilth_fake_npm
+    write_tilth_fake_git
+    write_tilth_fake_curl
+    write_tilth_fake_node
+    chmod +x "$tb_bin/npm" "$tb_bin/git" "$tb_bin/curl" "$tb_bin/node"
+}
+
+# write_tilth_release <commit> <with-archives|no-archives>
+write_tilth_release() {
+    local target
+    echo "$1" > "$tb_tag"
+    : > "$tb_assets"
+    [[ "$2" == with-archives ]] || return 0
+    for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-apple-darwin aarch64-apple-darwin; do
+        printf 'tilth-%s.tar.gz\ntilth-%s.tar.gz.sha256\n' "$target" "$target" >> "$tb_assets"
+    done
+}
+
+# add_stale_cargo_tilth — a stale cargo build that the cleanup removes.
+add_stale_cargo_tilth() {
+    mkdir -p "$TEST_HOME/.cargo/bin"
+    printf '#!/bin/sh\n' > "$TEST_HOME/.cargo/bin/tilth"
+}
+
+run_tilth_binary_installer() {
+    run env HOME="$TEST_HOME" PATH="$tb_bin:/usr/bin:/bin" /bin/bash "$tb_script"
+}
+
+@test "tilth installer refreshes a stale binary when the npm version is current" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth e569815
+    echo bb20967 > "$tb_download"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "tilth binary refreshed: e569815 -> bb20967"
+    [[ "$(fake_tilth_version)" == *+bb20967 ]]
+    [[ ! -e "$tb_pkg/bin/tilth.prev" ]]
+    grep -qx "node $tb_pkg/install.js" "$tb_log"
+    grep -qF "git ls-remote https://github.com/paulnsorensen/tilth refs/tags/nightly refs/tags/nightly^{}" "$tb_log"
+    grep -qE "^curl .* https://github.com/paulnsorensen/tilth/releases/download/nightly/tilth-[a-z0-9_-]+\.tar\.gz$" "$tb_log"
+    ! grep -q "npm install" "$tb_log"
+}
+
+@test "tilth installer leaves a binary that matches the release alone" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth bb20967
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "tilth binary bb20967 matches release bb20967"
+    ! grep -q "^node " "$tb_log"
+}
+
+@test "tilth installer checks the binary after an npm upgrade too" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    touch "$tb_npm_old"
+    set_fake_tilth e569815
+    echo bb20967 > "$tb_download"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "tilth (nightly) 0.0.0-experimental.271.1 installed"
+    assert_output_contains "tilth binary bb20967 matches release bb20967"
+    ! grep -q "^node " "$tb_log"
+}
+
+@test "tilth installer keeps the binary and exits 0 when offline" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth e569815
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+    touch "$tb_offline"
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "Could not read the tilth nightly tag (offline?) — keeping binary e569815"
+    [[ "$(fake_tilth_version)" == *+e569815 ]]
+    ! grep -q "^node " "$tb_log"
+}
+
+@test "tilth installer keeps the binary while the nightly tag is absent" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth e569815
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "tilth nightly tag not found (release being republished?) — keeping binary e569815"
+    ! grep -q "^node " "$tb_log"
+}
+
+@test "tilth installer keeps the binary when the release lacks this platform's archive" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth e569815
+    write_tilth_release "$TILTH_RELEASE_SHA" no-archives
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "release bb20967 has no tilth-"
+    assert_output_contains "keeping binary e569815"
+    [[ "$(fake_tilth_version)" == *+e569815 ]]
+    ! grep -q "^node " "$tb_log"
+}
+
+@test "tilth installer keeps the binary when the refresh download fails" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth e569815
+    echo bb20967 > "$tb_download"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+    echo fail > "$tb_node_mode"
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "tilth binary download failed (install.js exited non-zero)"
+    assert_output_contains "kept the previous tilth binary e569815"
+    [[ "$(fake_tilth_version)" == *+e569815 ]]
+}
+
+@test "tilth installer restores the previous binary when a failed download deletes it" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth e569815
+    echo bb20967 > "$tb_download"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+    echo break > "$tb_node_mode"
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "kept the previous tilth binary e569815"
+    [[ "$(fake_tilth_version)" == *+e569815 ]]
+}
+
+@test "tilth installer restores a working binary of unknown revision after a failed download" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth no-suffix
+    echo bb20967 > "$tb_download"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+    echo break > "$tb_node_mode"
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "kept the previous tilth binary unknown"
+    [[ "$(fake_tilth_version)" == "tilth 0.8.4" ]]
+}
+
+@test "tilth installer fails after the cleanup when no working binary remains" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth missing
+    echo bb20967 > "$tb_download"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+    echo fail > "$tb_node_mode"
+    add_stale_cargo_tilth
+
+    run_tilth_binary_installer
+    assert_failure
+    assert_output_contains "no working tilth binary remains"
+    assert_output_contains "removed ~/.cargo/bin/tilth"
+    [[ ! -e "$TEST_HOME/.cargo/bin/tilth" ]]
+}
+
+@test "tilth installer refreshes a binary that reports no commit" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth no-suffix
+    echo bb20967 > "$tb_download"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "tilth binary refreshed: unknown -> bb20967"
+}
+
+@test "tilth installer accepts a release that moved during the refresh" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth e569815
+    echo e92c0b4 > "$tb_download"
+    echo "$TILTH_NEXT_SHA" > "$tb_moved_tag"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "tilth binary refreshed: e569815 -> e92c0b4"
+}
+
+@test "tilth installer names the re-read release commit when a moved refresh mismatches" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth e569815
+    echo 1234567 > "$tb_download"
+    echo "$TILTH_NEXT_SHA" > "$tb_moved_tag"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "tilth binary refresh failed: expected e92c0b4, got 1234567"
+}
+
+@test "tilth installer restores the previous binary when a refresh does not verify" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth e569815
+    echo 1234567 > "$tb_download"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+    add_stale_cargo_tilth
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "tilth binary refresh failed: expected bb20967, got 1234567"
+    assert_output_contains "kept the previous tilth binary e569815"
+    [[ "$(fake_tilth_version)" == *+e569815 ]]
+    [[ ! -e "$TEST_HOME/.cargo/bin/tilth" ]]
+}
+
+@test "tilth installer keeps an unverified new binary when no working one existed" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    setup_tilth_binary_fixture
+    set_fake_tilth missing
+    echo 1234567 > "$tb_download"
+    write_tilth_release "$TILTH_RELEASE_SHA" with-archives
+
+    run_tilth_binary_installer
+    assert_success
+    assert_output_contains "keeping the new tilth binary 1234567"
+    [[ "$(fake_tilth_version)" == *+1234567 ]]
 }
 
 # ── end-to-end: chezmoi apply runs the installer ───────────────────────
@@ -1323,7 +1690,7 @@ EOF
     local npm_bin="$TEST_HOME/fake-npm-bin"
     mkdir -p "$npm_bin"
     # shellcheck disable=SC2016
-    printf '#!/usr/bin/env bash\ncase "$1 $2 $3" in\n  "view @paulnsorensen/hallouminate-nightly version"|"view @paulnsorensen/tilth-nightly version") exit 1 ;;\n  "ls -g @paulnsorensen/hallouminate-nightly"|"ls -g @paulnsorensen/tilth-nightly"|"ls -g hallouminate"|"ls -g tilth") exit 1 ;;\n  "prefix -g ") echo /nonexistent-npm-prefix ;;\n  "install -g @paulnsorensen/hallouminate-nightly@latest"|"install -g @paulnsorensen/tilth-nightly@latest") echo "unexpected npm install" >&2; exit 99 ;;\n  *) echo "unexpected npm $*" >&2; exit 99 ;;\nesac\n' > "$npm_bin/npm"
+    printf '#!/usr/bin/env bash\ncase "$1 $2 $3" in\n  "view @paulnsorensen/hallouminate-nightly version"|"view @paulnsorensen/tilth-nightly version") exit 1 ;;\n  "ls -g @paulnsorensen/hallouminate-nightly"|"ls -g @paulnsorensen/tilth-nightly"|"ls -g hallouminate"|"ls -g tilth") exit 1 ;;\n  "prefix -g ") echo /nonexistent-npm-prefix ;;\n  "root -g ") exit 1 ;;\n  "install -g @paulnsorensen/hallouminate-nightly@latest"|"install -g @paulnsorensen/tilth-nightly@latest") echo "unexpected npm install" >&2; exit 99 ;;\n  *) echo "unexpected npm $*" >&2; exit 99 ;;\nesac\n' > "$npm_bin/npm"
     chmod +x "$npm_bin/npm"
     PATH="$npm_bin:$PATH"
 

@@ -25,8 +25,8 @@ _Source: session-analytics mining, 2026-10-14 · Docs: code.claude.com/docs/en/p
 Anthropic's post "Rethinking Claude Code best practices" says that Claude Code resolves a narrow allow rule before the auto mode classifier runs. The classifier never reviews a matching command. The post's example is `Bash(git push *)`, which also matches `git push --force`. The source page is [[sources/rethinking-claude-code-best-practices]].
 
 - Each narrow rule in `chezmoi/.chezmoidata/claude.yaml` needs one check: can an argument make the command impossible to undo, or turn off a check?
-- Audit on 2026-12-19: `Bash(git commit:*)` also matches `git commit --no-verify`, which skips the prek hooks without review. An `ask` rule wins over an allow rule. Thus `claude.yaml` has the `ask` rules `Bash(git commit *--no-verify*)` and `Bash(git push *--no-verify*)`, and the user decides each hook bypass. The short form `-n` is not matched.
-- The `cat`, `head`, and `tail` rules let a read of any file run without review. A `Read` deny rule also covers these commands when they name the file. Thus each credential file needs a `Read` deny rule. `claude.yaml` has them for the token stores in the home directory; see [[cross-harness-guards]].
+- Audit on 2026-12-19: `Bash(git commit:*)` also matches `git commit --no-verify`, which skips the prek hooks without review. An `ask` rule wins over an allow rule, so an `ask` rule on that flag returns the decision to the user.
+- The `cat`, `head`, and `tail` rules let a read of any file run without review. A `Read` deny rule also covers these commands when they name the file. Thus each credential file needs a `Read` deny rule.
 - `autoMode.classifyAllShell: true` in the user's own settings sends every shell command to the classifier and suspends the Bash allow rules. This repo does not set it, because the narrow rules exist to save classifier calls.
 - The classifier asks the user after three blocks in a row or twenty blocks in total.
 

@@ -33,6 +33,34 @@ setup() {
     done
 }
 
+@test "without symlink_bins, uv resolves from the one archive directory of the pin" {
+    rm -rf "$pin/.mise-bins" "$pin/uv-test"
+    mkdir -p "$pin/uv-aarch64-apple-darwin"
+    local cmd
+    for cmd in uv uvx; do
+        printf '#!/bin/sh\nexit 0\n' > "$pin/uv-aarch64-apple-darwin/$cmd"
+        chmod +x "$pin/uv-aarch64-apple-darwin/$cmd"
+        run managed_uv_binary "$cmd"
+        [ "$status" -eq 0 ]
+        [ "$output" = "$(realpath "$pin/uv-aarch64-apple-darwin/$cmd")" ]
+    done
+    # Two candidate directories are ambiguous, so the resolver refuses both.
+    mkdir -p "$pin/uv-other"
+    printf '#!/bin/sh\nexit 0\n' > "$pin/uv-other/uv"
+    chmod +x "$pin/uv-other/uv"
+    run managed_uv_binary uv
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Missing or unsafe"* ]]
+    # A linked archive directory cannot redirect the binary out of the pin.
+    rm -rf "$pin/uv-other" "$pin/uv-aarch64-apple-darwin"
+    mkdir -p "$BATS_TEST_TMPDIR/outside"
+    printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/outside/uv"
+    chmod +x "$BATS_TEST_TMPDIR/outside/uv"
+    ln -s "$BATS_TEST_TMPDIR/outside" "$pin/uv-aarch64-apple-darwin"
+    run managed_uv_binary uv
+    [ "$status" -eq 1 ]
+}
+
 @test "a managed host never runs an escaping symlink, a missing pin or an imprecise version" {
     run managed_uv_binary uv
     [ "$status" -eq 1 ]

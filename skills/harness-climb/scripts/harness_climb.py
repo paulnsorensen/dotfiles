@@ -26,6 +26,7 @@ import hc_gate
 import hc_git
 import hc_ledger
 import hc_policy
+import hc_proposals
 import hc_runlog
 import hc_stats
 import soak_check
@@ -243,15 +244,26 @@ def _add_field_gate(sub: Any) -> None:
     p.add_argument("--now", type=float)
 
 
+def _ledger(args: argparse.Namespace) -> int:
+    if args.action in hc_proposals.ACTIONS:
+        return hc_proposals.cmd_proposals(args)
+    return hc_ledger.cmd_ledger(args)
+
+
 def _add_ledger(sub: Any) -> None:
-    p = _subcommand(sub, "ledger", hc_ledger.cmd_ledger)
-    actions = ("append", "tail", "pending", "stop-check")
-    p.add_argument("action", choices=(*actions, "comparison", "comparison-check"))
+    p = _subcommand(sub, "ledger", _ledger)
+    actions = ("append", "tail", "pending", "stop-check", "resume")
+    p.add_argument(
+        "action",
+        choices=(*actions, "comparison", "comparison-check", *hc_proposals.ACTIONS),
+    )
+    p.add_argument("--blocker", choices=hc_proposals.BLOCKERS)
+    p.add_argument("--component", choices=hc_policy.DOTFILES.components)
     p.add_argument("--last", type=int, default=5)
     p.add_argument(
         "--main-ref",
         default="origin/main",
-        help="branch that holds merged rounds (pending, comparison-check)",
+        help="branch that holds merged rounds and current proposal inputs",
     )
     p.add_argument(
         "--verdict",
@@ -317,7 +329,11 @@ def _resolve_refs(args: argparse.Namespace) -> None:
         ):
             raise InputError("explicit --base not found for reviewed metric")
         args.base = base
-    elif args.command == "ledger" and args.action in ("pending", "comparison-check"):
+    elif args.command == "ledger" and args.action in (
+        "pending",
+        "comparison-check",
+        *hc_proposals.ACTIONS,
+    ):
         args.main_ref = hc_git.resolve_main(repo_root(args.repo), args.main_ref)
 
 
@@ -325,8 +341,16 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         # A STOP file halts every subcommand before it writes, the run log too.
-        if hasattr(args, "thread") and stopped(args, repo_root(args.repo)):
-            return 0
+        if hasattr(args, "thread"):
+            repo = repo_root(args.repo)
+            if stopped(args, repo):
+                return 0
+            if args.command in ("analyze", "critic", "freeze"):
+                rows = hc_ledger.read_ledger(state_root(args, repo), args.thread)
+                pause = hc_ledger.proposal_pause(rows, args.target)
+                if pause:
+                    emit(pause)
+                    return _record(args, 1)
         if args.command == "freeze":
             # The parser takes the components of every target, so check this target.
             components = hc_policy.TARGETS[args.target].components
