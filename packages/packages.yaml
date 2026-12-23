@@ -35,7 +35,6 @@ packages:
   - trash: { platform: mac }                  # Move to Trash (safer rm)
   - terminal-notifier: { platform: mac }      # macOS notifications from terminal
   - emdash: { source: cask, platform: mac }   # Desktop UI for running coding agents in parallel
-  - grok-build-app: { source: cask, platform: mac, greedy: false } # Grok Build desktop app; self-updates in-app
   - t3-code: { source: cask, platform: mac, greedy: false } # T3 Code desktop app; self-updates
   - zed: { source: cask, platform: mac }      # Zed — code editor; Codex wired as an ACP agent (chezmoi/dot_config/zed)
   - obsidian: { source: cask, platform: mac } # Obsidian — Markdown knowledge base
