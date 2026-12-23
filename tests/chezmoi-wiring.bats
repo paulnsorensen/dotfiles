@@ -885,9 +885,6 @@ sources:
       - fake-skill
 YAML
 
-    # Choose a supported agent ID to exercise npx failure propagation.
-    export SKILL_HARNESSES="claude-code"
-
     run "$REAL_DOTFILES_DIR/chezmoi/lib/install-external.sh" "$registry"
     assert_failure
     assert_output_contains "source(s) failed"

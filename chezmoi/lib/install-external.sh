@@ -2,11 +2,11 @@
 #
 # install-external.sh — Install agent skills via `npx skills add` per source repo
 #
-# Reads SKILL_HARNESSES from .env (space-separated `skills`-CLI agent IDs, e.g.
-# "claude-code codex") and installs the skills from each
-# source repo in the given registry into every harness at user (global) scope.
+# Installs the skills from each source repo in the given registry into every
+# agent in skill_agents.txt, minus SKILL_EXCLUDE_AGENTS (space-separated
+# `skills`-CLI agent IDs), at user (global) scope.
 # A per-source `harnesses:` list (registry harness names, e.g. [claude]) restricts
-# installation to only those harnesses, overriding SKILL_HARNESSES for that entry.
+# that entry to only those harnesses.
 #
 # Why `npx skills` (the Vercel `skills` CLI) over `gh skill install`: gh fetched
 # every file of every skill via individual GitHub blob-API calls — files ×
@@ -71,28 +71,6 @@ for cmd in npx yq jq; do
     fi
 done
 
-# Source .env for SKILL_HARNESSES
-if [[ -f "$DOTFILES_DIR/.env" ]]; then
-    env_line=0
-    while IFS='=' read -r key val; do
-        env_line=$((env_line + 1))
-        key="${key#export }"
-        [[ -z "$key" || "$key" =~ ^[[:space:]]*# ]] && continue
-        # `export` aborts the script on a key that is not a shell identifier —
-        # a whitespace-only line or a `KEY = value` spacing slip is enough — so
-        # reject those here instead of letting one stray line kill the install.
-        if [[ ! "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-            [[ "$key" =~ ^[[:space:]]*$ ]] ||
-                echo -e "${YELLOW}Warning: ignoring .env line $env_line (not KEY=value)${NC}" >&2
-            continue
-        fi
-        # Strip surrounding quotes from value (env loader is naive)
-        val="${val%\"}"
-        val="${val#\"}"
-        export "$key=$val"
-    done < "$DOTFILES_DIR/.env"
-fi
-
 if [[ ! -f "$REGISTRY_FILE" ]]; then
     echo -e "${RED}Error: Registry file not found at $REGISTRY_FILE${NC}" >&2
     exit 1
@@ -101,26 +79,36 @@ fi
 echo -e "${BLUE}Skill Sync - Declarative Skill Management${NC}"
 echo
 
-HARNESSES="${SKILL_HARNESSES:-}"
-# SKILL_EXCLUDE_AGENTS (space-separated agent IDs) subtracts from the harness
-# list. `dots sync` passes claude-code: ~/.claude/skills is chezmoi-managed
+# Map registry names to the agent IDs accepted by the skills CLI. Every agent
+# in this map is an install target. Only this reviewed map names agents, because
+# `npx skills add --agent <bogus>` exits 0 having installed nothing.
+SKILL_AGENTS_FILE="$DOTFILES_DIR/chezmoi/lib/skill_agents.txt"
+if [[ ! -f "$SKILL_AGENTS_FILE" ]]; then
+    echo -e "${RED}Error: canonical skill-agents map not found at $SKILL_AGENTS_FILE${NC}" >&2
+    exit 1
+fi
+KNOWN_AGENTS=$(awk -F= '/^[[:space:]]*#/ {next} NF==2 {gsub(/[[:space:]]/, "", $2); print $2}' "$SKILL_AGENTS_FILE" | tr '\n' ' ')
+
+# SKILL_EXCLUDE_AGENTS (space-separated agent IDs) subtracts from the agent
+# map. `dots sync` passes claude-code: ~/.claude/skills is chezmoi-managed
 # (exact_) and external skills are vendored into source state by
 # sync_claude_chezmoi_sources — installing them live would just be deleted on
 # the next apply (spec: chezmoi-authoritative-claude).
-if [[ -n "${SKILL_EXCLUDE_AGENTS:-}" ]]; then
-    _filtered=""
-    for _h in $HARNESSES; do
-        case " ${SKILL_EXCLUDE_AGENTS} " in
-            *" ${_h} "*) echo "  Excluding harness: ${_h} (SKILL_EXCLUDE_AGENTS)" ;;
-            *) _filtered="${_filtered:+$_filtered }$_h" ;;
-        esac
-    done
-    HARNESSES="$_filtered"
-fi
-if [[ -z "$HARNESSES" ]]; then
-    echo -e "${YELLOW}SKILL_HARNESSES is empty in .env — nothing to do.${NC}"
-    echo "Set SKILL_HARNESSES in .env to a space-separated list of agent IDs."
-    echo "Example: SKILL_HARNESSES=\"claude-code codex\""
+#
+# AGENT_FLAGS repeats `--agent <id>`, because the CLI rejects a
+# comma/space-joined value.
+HARNESSES=""
+AGENT_FLAGS=()
+for harness in $KNOWN_AGENTS; do
+    if [[ " ${SKILL_EXCLUDE_AGENTS:-} " == *" $harness "* ]]; then
+        echo "  Excluding harness: $harness (SKILL_EXCLUDE_AGENTS)"
+        continue
+    fi
+    AGENT_FLAGS+=(--agent "$harness")
+    HARNESSES+="${HARNESSES:+ }$harness"
+done
+if (( ${#AGENT_FLAGS[@]} == 0 )); then
+    echo -e "${YELLOW}No agents left to install into (map: $SKILL_AGENTS_FILE, excluded: ${SKILL_EXCLUDE_AGENTS:-none}).${NC}" >&2
     exit 0
 fi
 
@@ -146,47 +134,6 @@ fi
 FAIL_COUNTER=$(mktemp "${TMPDIR:-/tmp}/skill-fail.XXXXXX")
 export FAIL_COUNTER
 trap 'rm -f "$FAIL_COUNTER"' EXIT
-
-# Repeated `--agent <id>` flags, one per harness. The CLI rejects a
-# comma/space-joined value (and silently no-ops at exit 0 for a bad agent), so
-# every agent is its own flag. Validate against the known set up-front:
-# `npx skills add --agent <bogus>` would otherwise succeed (exit 0) having
-# installed nothing, and the cache below would then be written as if the run
-# worked — silently masking the misconfiguration until --force.
-#
-# Map registry names to the agent IDs accepted by the skills CLI.
-SKILL_AGENTS_FILE="$DOTFILES_DIR/chezmoi/lib/skill_agents.txt"
-if [[ ! -f "$SKILL_AGENTS_FILE" ]]; then
-    echo -e "${RED}Error: canonical skill-agents map not found at $SKILL_AGENTS_FILE${NC}" >&2
-    exit 1
-fi
-KNOWN_AGENTS=$(awk -F= '/^[[:space:]]*#/ {next} NF==2 {gsub(/[[:space:]]/, "", $2); print $2}' "$SKILL_AGENTS_FILE" | tr '\n' ' ')
-
-AGENT_FLAGS=()
-SKIPPED_AGENTS=()
-SUPPORTED_HARNESSES=""
-for harness in $HARNESSES; do
-    if [[ " $KNOWN_AGENTS" != *" $harness "* ]]; then
-        SKIPPED_AGENTS+=("$harness")
-        continue
-    fi
-    AGENT_FLAGS+=(--agent "$harness")
-    SUPPORTED_HARNESSES+="${SUPPORTED_HARNESSES:+ }$harness"
-done
-
-# Filter rather than fail: SKILL_HARNESSES can include agents unsupported by
-# the `skills` CLI (for example antigravity). Skipping them with a loud warning
-# lets supported agents continue instead of aborting the refresh.
-if (( ${#SKIPPED_AGENTS[@]} > 0 )); then
-    echo -e "${YELLOW}Skipping SKILL_HARNESSES agents the 'skills' CLI doesn't support: ${SKIPPED_AGENTS[*]}${NC}" >&2
-    echo "  Supported: $KNOWN_AGENTS" >&2
-    echo "  (canonical set: $SKILL_AGENTS_FILE — add an agent there to enable it)" >&2
-fi
-
-if (( ${#AGENT_FLAGS[@]} == 0 )); then
-    echo -e "${YELLOW}No supported SKILL_HARNESSES agents to install into — nothing to do.${NC}" >&2
-    exit 0
-fi
 
 # Repeated `--skill` flags for a source: the explicit registry list (one flag
 # per name), or `--skill '*'` to install every skill in the repo (the CLI's
@@ -285,7 +232,7 @@ remove_stale_source_skills() {
 # Install every skill from one source repo into all harnesses in a single
 # `npx skills add` (one shallow clone, repeated --agent for the harnesses).
 # If the registry entry has a `harnesses:` list (registry harness names, e.g. [claude]),
-# only those harnesses are targeted; otherwise falls back to all SKILL_HARNESSES.
+# only those harnesses are targeted; otherwise every selected harness is.
 install_source() {
     local repo="$1" pin="$2"
     local spec="$repo"
@@ -301,7 +248,7 @@ install_source() {
     # agent-flags array from the registry harness names (mapped via skill_agents.txt).
     # Falls back to the global AGENT_FLAGS when unset.
     local repo_agent_flags=("${AGENT_FLAGS[@]}")
-    local repo_supported="$SUPPORTED_HARNESSES"
+    local repo_supported="$HARNESSES"
     local raw_harnesses
     raw_harnesses=$(yq -o=json ".sources.\"$repo\".harnesses // []" "$REGISTRY_FILE" | jq -r '.[]?')
     if [[ -n "$raw_harnesses" ]]; then
@@ -493,10 +440,9 @@ evict_superseded_skill_copies() {
 
 # Install the repo's own skills/<name>/SKILL.md tree into every harness that
 # isn't excluded. Unlike install_source, there is no per-source `harnesses:`
-# restriction to honor here, so this reuses the same AGENT_FLAGS/
-# SUPPORTED_HARNESSES already filtered for SKILL_HARNESSES + KNOWN_AGENTS +
-# SKILL_EXCLUDE_AGENTS above (claude-code is excluded there: ~/.claude/skills
-# is chezmoi-managed, same as install_source's per-repo path).
+# restriction to honor here, so this reuses the AGENT_FLAGS and HARNESSES
+# selected above (claude-code is excluded there: ~/.claude/skills is
+# chezmoi-managed, same as install_source's per-repo path).
 install_local_tree() {
     local local_dir="$DOTFILES_DIR/skills"
     if [[ ! -d "$local_dir" ]]; then
@@ -514,9 +460,9 @@ install_local_tree() {
     local output
     if output=$(GIT_TERMINAL_PROMPT=0 npx "${args[@]}" 2>&1); then
         reconcile_local_skills "$local_dir"
-        echo -e "  ${GREEN}✓${NC} local skills → $SUPPORTED_HARNESSES"
+        echo -e "  ${GREEN}✓${NC} local skills → $HARNESSES"
     else
-        echo -e "  ${RED}✗${NC} local skills → $SUPPORTED_HARNESSES"
+        echo -e "  ${RED}✗${NC} local skills → $HARNESSES"
         echo x >> "$FAIL_COUNTER"
         if [[ -n "$output" ]]; then
             echo "$output" | tail -5 | sed -e "s/^/    /"
