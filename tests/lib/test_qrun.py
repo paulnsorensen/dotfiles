@@ -1419,20 +1419,26 @@ input()
                     self.assertEqual(records, [])
 
     def test_history_records_the_peak_of_the_whole_command_tree(self) -> None:
+        # macOS compresses idle pages when memory is short, and resident memory
+        # then drops. Both processes keep writing so that their pages stay resident.
         grow = """import subprocess, sys, time
 size = int(sys.argv[1])
 block = bytearray(size)
-block[::4096] = b"x" * len(block[::4096])
+child = None
 if len(sys.argv) > 2:
-    subprocess.run([sys.executable, "-IS", sys.argv[0], sys.argv[2]], check=True)
-else:
-    time.sleep(2)
+    child = subprocess.Popen([sys.executable, "-IS", sys.argv[0], sys.argv[2]])
+end = time.monotonic() + 2
+while child.poll() is None if child else time.monotonic() < end:
+    block[::4096] = b"x" * len(block[::4096])
+    time.sleep(0.05)
+sys.exit(child.returncode if child else 0)
 """
         _ = (self.home / "first repo" / "grow.py").write_text(grow)
         mib = 1024 * 1024
         argv = ["python3", "-IS", "grow.py", str(100 * mib), str(300 * mib)]
         job = self.start(*argv, command="qrun", extra={"QRUN_HISTORY": "1"})
-        self.assertEqual(job.communicate(timeout=15), ("", ""))
+        # The first start on a busy Mac can take more than 15 seconds.
+        self.assertEqual(job.communicate(timeout=30), ("", ""))
         self.assertEqual(job.returncode, 0)
         records = list((self.home / CACHE / "qrun" / "history").glob("*.json"))
         self.assertEqual(len(records), 1)
