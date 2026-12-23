@@ -270,7 +270,7 @@ def _try_reserve(
 
         if starting:
             return None, _STARTING, _STARTING
-        # High load would hold a short command for as long as a long one runs.
+        # A CPU limit would hold a short command for as long as a long one runs.
         # Let one start beside a single other command. Memory limits still apply.
         floor = active + weight if short and commands == 1 else 1
         limit, reason = stop.sample(budget, floor)

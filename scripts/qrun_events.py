@@ -32,6 +32,8 @@ class Context(NamedTuple):
     key: str | None
     started: float
     weight: int
+    # Known to be short, so CPU limits do not hold it behind one command.
+    short: bool
     budget: WaitBudget
 
 
@@ -91,6 +93,7 @@ def _queue(
         "qrun.key": context.key,
         "qrun.timed_out": monitor is None,
         "qrun.weight": context.weight,
+        "qrun.short": context.short,
         "qrun.wait.seconds": _seconds(budget.charged),
         "qrun.wait.causes": {
             cause: _seconds(spent) for cause, spent in budget.causes.items()

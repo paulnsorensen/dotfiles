@@ -10,33 +10,47 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import cast
+from typing import NamedTuple, cast
 
-# A missing input forbids overlap, but never cancels a known reason to wait.
-Limit = tuple[int, str]
-UNKNOWN = (1, "resource metrics unavailable")
 GIB = 1024**3
 
 
-# Growth of 256 MB in 20 seconds, the rate turnstile uses, checked over a window
-# short enough for a waiting command.
+class Limit(NamedTuple):
+    """The number of slots that one resource allows, and its name."""
+
+    slots: int
+    reason: str
+    # A CPU limit only slows commands down, so it can yield to a short command.
+    cpu: bool = False
+
+
+# A missing input forbids overlap, but never cancels a known reason to wait.
+UNKNOWN = Limit(1, "resource metrics unavailable")
+
+# Growth of 256 MB in 20 seconds, checked over a window short enough for a
+# waiting command. The rate comes from turnstile, a similar queue for macOS. See
+# .hallouminate/wiki/architecture/qrun.md.
 SWAP_WINDOW = 2.0
 SWAP_RATE = 256 / 20
+# A longer window can hide a burst in its average, so it starts again.
+SWAP_WINDOW_MAX = 3 * SWAP_WINDOW
 
 
-def capacity(
-    cap_timeout: Callable[[float], float] | None = None, floor: int = 1
-) -> Limit:
+def capacity(cap_timeout: Callable[[float], float], floor: int) -> tuple[int, str]:
     """Return the tightest limit. Do not stop or resize jobs already running.
 
-    A busy CPU never lowers the limit below the floor. Memory still can.
+    A CPU limit never falls below the floor. A memory limit still can.
     """
-    return min(_limits(cap_timeout, floor), key=lambda limit: limit[0])
+    return min(
+        (
+            (max(floor, limit.slots) if limit.cpu else limit.slots, limit.reason)
+            for limit in _limits(cap_timeout)
+        ),
+        key=lambda result: result[0],
+    )
 
 
-def _limits(
-    cap_timeout: Callable[[float], float] | None, floor: int
-) -> Iterator[Limit]:
+def _limits(cap_timeout: Callable[[float], float]) -> Iterator[Limit]:
     try:
         load = os.getloadavg()[0]
         cpus = os.cpu_count()
@@ -45,16 +59,16 @@ def _limits(
         elif load > cpus:
             # A fully busy machine is fine. Count only excess runnable work
             # against the budget. Load alone never blocks the first command.
-            yield max(floor, int(2 * cpus - load)), "system load"
+            yield Limit(max(1, int(2 * cpus - load)), "system load", cpu=True)
         else:
-            yield cpus, "CPU count"
+            yield Limit(cpus, "CPU count", cpu=True)
     except OSError:
         yield UNKNOWN
 
     if sys.platform == "linux":
-        yield from _linux_limits(floor)
+        yield from _linux_limits()
     elif sys.platform == "darwin":
-        yield _mac_memory(cap_timeout)
+        yield from _mac_memory(cap_timeout)
     else:
         yield UNKNOWN
 
@@ -76,14 +90,13 @@ class SwapGrowth:
         now = time.monotonic()
         if used is None:
             self.mark = self.growing = None
-        elif self.mark is None:
-            self.mark = (now, used)
-        else:
-            began, before = self.mark
-            elapsed = now - began
-            if elapsed >= SWAP_WINDOW:
-                self.growing = used - before > SWAP_RATE * elapsed
-                self.mark = (now, used)
+            return None
+        began, before = self.mark or (now, used)
+        elapsed = now - began
+        if self.mark is None or elapsed > SWAP_WINDOW_MAX:
+            self.mark, self.growing = (now, used), None
+        elif elapsed >= SWAP_WINDOW:
+            self.mark, self.growing = (now, used), used - before > SWAP_RATE * elapsed
         return self.growing
 
 
@@ -91,17 +104,22 @@ class SwapGrowth:
 _swap = SwapGrowth()
 
 
-def _mac_warning(fields: list[str]) -> Limit | None:
+def _swap_used(line: str) -> int | None:
+    match = re.search(r"\bused = ([0-9]+)", line)
+    return int(match[1]) if match else None
+
+
+def _mac_warning(fields: list[str]) -> Iterator[Limit]:
     """Forbid overlap during a warning until swap proves steady."""
     # macOS can hold a warning for long periods while a third of memory is free.
-    match = re.search(r"\bused = ([0-9]+)", fields[3]) if len(fields) > 3 else None
-    growing = _swap.update(int(match[1]) if match else None)
+    growing = _swap.update(_swap_used(fields[3]) if len(fields) > 3 else None)
     if growing is None:
-        return 1, "macOS memory warning"
-    return (1, "macOS swap growth") if growing else None
+        yield Limit(1, "macOS memory warning")
+    elif growing:
+        yield Limit(1, "macOS swap growth")
 
 
-def _mac_memory(cap_timeout: Callable[[float], float] | None = None) -> Limit:
+def _mac_memory(cap_timeout: Callable[[float], float]) -> Iterator[Limit]:
     failed = False
     output: object
     try:
@@ -117,41 +135,43 @@ def _mac_memory(cap_timeout: Callable[[float], float] | None = None) -> Limit:
             text=True,
             stdin=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=cap_timeout(1) if cap_timeout is not None else 1,
+            timeout=cap_timeout(1),
         )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         failed = True
         output = cast(object, error.output)
     except (OSError, ValueError):
-        return UNKNOWN
+        output = None
     if isinstance(output, bytes):
         output = output.decode("ascii", errors="replace")
-    if not isinstance(output, str):
-        return UNKNOWN
-    fields = output.splitlines()
+    fields = output.splitlines() if isinstance(output, str) else []
     # The pressure level uses dispatch flags: 1 normal, 2 warning, 4 critical.
     level = fields[0] if fields else ""
     if level == "4":
-        return 0, "critical macOS memory pressure"
-    warning = _mac_warning(fields) if level == "2" else None
+        yield Limit(0, "critical macOS memory pressure")
+        return
+    if level == "2":
+        yield from _mac_warning(fields)
     if level not in ("1", "2") or len(fields) < 2 or not fields[1].isdecimal():
-        return warning or UNKNOWN
+        yield UNKNOWN
+        return
     free_percent = int(fields[1])
     if free_percent == 0:
-        return 0, "low memory in macOS"
-    if (
+        yield Limit(0, "low memory in macOS")
+    elif (
         failed
         or len(fields) < 3
         or free_percent > 100
         or not fields[2].isdecimal()
         or int(fields[2]) == 0
     ):
-        return warning or UNKNOWN
-    # The free percentage counts free and reclaimable pages, as memory_pressure
-    # reports it. Apply the same reserve and per-command budget as Linux.
-    total = int(fields[2])
-    limit = _memory(total * free_percent // 100, total, "macOS")
-    return min(warning, limit, key=lambda item: item[0]) if warning else limit
+        yield UNKNOWN
+    else:
+        # The free percentage counts free and reclaimable pages, as
+        # memory_pressure reports it. Apply the same reserve and per-command
+        # budget as Linux.
+        total = int(fields[2])
+        yield _memory(total * free_percent // 100, total, "macOS")
 
 
 def _read(path: Path) -> str:
@@ -171,13 +191,11 @@ def _memory(available: int, total: int, scope: str) -> Limit:
     # charged, so budget another 3 GiB for each overlapping command.
     spare = available - min(total // 8, 4 * GIB)
     if spare <= 0:
-        return 0, f"low memory in {scope}"
-    return 1 + spare // (3 * GIB), f"memory headroom in {scope}"
+        return Limit(0, f"low memory in {scope}")
+    return Limit(1 + spare // (3 * GIB), f"memory headroom in {scope}")
 
 
-def _pressure(
-    path: Path, scope: str, *, optional: bool = False, floor: int = 1
-) -> Iterator[Limit]:
+def _pressure(path: Path, scope: str, *, optional: bool = False) -> Iterator[Limit]:
     # PSI reports the percentage of time at least one task was stalled.
     data = _read(path)
     match = re.search(r"^some avg10=([0-9]+(?:\.[0-9]+)?)\b", data)
@@ -186,19 +204,19 @@ def _pressure(
             yield UNKNOWN
     elif path.name == "cpu.pressure":
         if float(match[1]) >= 50:
-            yield floor, f"CPU contention in {scope}"
+            yield Limit(1, f"CPU contention in {scope}", cpu=True)
     elif float(match[1]) >= 5:
-        yield 0, f"memory pressure in {scope}"
+        yield Limit(0, f"memory pressure in {scope}")
 
 
-def _linux_limits(floor: int) -> Iterator[Limit]:
+def _linux_limits() -> Iterator[Limit]:
     yield from _host_limits()
-    yield from _cgroup_limits(floor)
+    yield from _cgroup_limits()
 
 
 def _host_limits() -> Iterator[Limit]:
     try:
-        yield len(os.sched_getaffinity(0)), "CPU affinity"
+        yield Limit(len(os.sched_getaffinity(0)), "CPU affinity", cpu=True)
     except (AttributeError, OSError):
         yield UNKNOWN
     meminfo = _read(Path("/proc/meminfo"))
@@ -211,7 +229,7 @@ def _host_limits() -> Iterator[Limit]:
     yield from _pressure(Path("/proc/pressure/memory"), "host")
 
 
-def _cgroup_limits(floor: int) -> Iterator[Limit]:
+def _cgroup_limits() -> Iterator[Limit]:
     # A leaf can be unlimited while an ancestor such as user-1000.slice is
     # nearly full. Inspect each group's own usage against its own limits.
     match = re.search(r"^0::/(.*)$", _read(Path("/proc/self/cgroup")), re.MULTILINE)
@@ -221,14 +239,13 @@ def _cgroup_limits(floor: int) -> Iterator[Limit]:
     root = Path("/sys/fs/cgroup")
     group = leaf = root / match[1].lstrip("/")
     while True:
-        host_root = group == root and group != leaf
-        yield from _group_limits(group, floor, host_root=host_root)
+        yield from _group_limits(group, host_root=group == root and group != leaf)
         if group == root:
             break
         group = group.parent
 
 
-def _group_limits(group: Path, floor: int, *, host_root: bool) -> Iterator[Limit]:
+def _group_limits(group: Path, *, host_root: bool) -> Iterator[Limit]:
     high = _read(group / "memory.high")
     maximum = _read(group / "memory.max")
     cpu = _read(group / "cpu.max")
@@ -237,12 +254,13 @@ def _group_limits(group: Path, floor: int, *, host_root: bool) -> Iterator[Limit
     yield from _pressure(group / "memory.pressure", group.name, optional=no_root_limits)
     if no_root_limits:
         return
-    yield from _pressure(group / "cpu.pressure", group.name, floor=floor)
+    yield from _pressure(group / "cpu.pressure", group.name)
     quota = re.fullmatch(r"(max|[0-9]+) ([1-9][0-9]*)", cpu)
     if not quota:
         yield UNKNOWN
     elif quota[1] != "max":
-        yield max(1, int(quota[1]) // int(quota[2])), f"CPU quota in {group.name}"
+        count = max(1, int(quota[1]) // int(quota[2]))
+        yield Limit(count, f"CPU quota in {group.name}", cpu=True)
     used = None
     if high.isdecimal() or maximum.isdecimal():
         current = _read(group / "memory.current")

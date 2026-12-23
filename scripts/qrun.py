@@ -291,7 +291,7 @@ def main() -> int:
     max_wait = seconds(os.environ.get("QRUN_MAX_WAIT"), DEFAULT_MAX_WAIT)
     budget = WaitBudget(0 if weight == 0 else max_wait)
     key = history.key if history is not None else None
-    context = Context(command, key, started, weight, budget)
+    context = Context(command, key, started, weight, short, budget)
 
     def report(
         status: int | None, admission: Admission | None, monitor: Monitor | None

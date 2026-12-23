@@ -8,7 +8,7 @@ The queue delays new commands. It never changes a job's worker count and never s
 
 ## Why not use an existing tool
 
-qrun duplicates parts of tools for coding agents that appeared from September 2026. The first research run missed them. As of 2026-12-22 none of the six we read measures the memory of each command on both macOS and Linux. Each is a young project with one or two contributors.[^research]
+qrun duplicates parts of tools for coding agents that appeared from September 2026. The first research run missed them. As of 2026-12-22 none of the six we read measures the memory of each command on both macOS and Linux. The three closest are young projects.[^research]
 
 - [turnstile](https://github.com/mcclowes/turnstile) is the closest for macOS. It learns memory and run time, starts short jobs early and watches swap growth. It needs macOS 26, a daemon and wrappers on PATH, and it has no Linux version.
 - [buildlock](https://github.com/Ice-Hazymoon/buildlock) is the closest for Linux. It also learns memory and run time. It does not run on macOS.
@@ -47,9 +47,9 @@ A leaf can be unlimited while its parent is nearly full.
 Compare each group's usage with its own `memory.high` and `memory.max`.
 Credit half of the inactive file cache, not active pages.[^groups]
 
-- Reserve one eighth of memory, up to 4 GiB. Pause at or below this reserve.
+- Reserve one eighth of memory, up to 4 GiB. Block new starts at or below this reserve.
 - Above the reserve, allow one job plus one more for every 3 GiB of headroom. Current usage already includes running jobs.
-- Pause when memory stalls reach 5% over ten seconds. Check pressure even at a namespace root with no visible limits.[^groups]
+- Block new starts when memory stalls reach 5% over ten seconds. Check pressure even at a namespace root with no visible limits.[^groups]
 
 macOS applies the same reserve and 3 GiB budget to the kernel's free-memory percentage, `kern.memorystatus_level`.
 That percentage counts free and reclaimable pages, as `memory_pressure` reports it.
@@ -58,6 +58,7 @@ The free percentage can also mislead, because the kernel keeps it up by writing 
 The amount of swap in use is not a signal, because idle pages stay there. On 2026-12-22 this Mac held 33 GB of swap that did not grow.
 
 - Until a waiting command has watched swap for two seconds, a warning allows one job. An unreadable swap figure has the same effect.
+- If the first reading of a watch is more than six seconds old at the next reading, the watch starts again. A warning can end and return, or Ctrl-Z can stop the wait. An average over that gap would hide new growth.
 - If swap grows faster than 256 MB in 20 seconds, only one job can run.
 - Otherwise the normal memory limit applies.
 
@@ -116,7 +117,7 @@ Agents run arbitrary commands that nobody annotates, so `qrun` measures them. Ba
 - If the history contains at least two runs and all recorded runs stayed under 512 MiB and 15 seconds, the command starts at once without a slot.
 - Any other known command counts one slot per 3 GiB of its largest recent peak. An unknown command counts one slot.
 - A command can start alone even above the limit, or it would never start. A zero limit still blocks it.[^cost]
-- A command is known to be short if the history contains at least two runs, all under 60 seconds, and it needs one slot. High load does not block a short command when exactly one other command runs. Without this rule, a ten-second command waits as long as the long one runs. Memory limits still apply, and a second short command waits.[^short]
+- A command is known to be short if the history contains at least two runs, all under 60 seconds, and it needs one slot. No CPU limit blocks a short command when exactly one other command runs. This covers load, CPU count, affinity, quota and CPU stalls. Without this rule, a ten-second command waits as long as the long one runs. Memory limits still apply, and a second short command waits.[^short]
 
 `QRUN_HISTORY=0` turns learning off. The queue tests use it, so a repeated probe still meets the queue.[^cost]
 
@@ -137,7 +138,8 @@ The log shows where queue time goes, so each tuned constant can be checked again
 
 - Field names follow the OpenTelemetry `process.*` conventions where one exists: `process.creation.time`, `process.command`, `process.exit.code` and `process.cpu.time`. Other fields use a `qrun.` prefix, because no standard name exists for queue wait or peak memory.
 - `qrun.wait.causes` splits the active wait by cause. A cause is the waiting reason without counts or scope, such as `another command is starting` or `memory headroom`. `admission checks` is the time that `qrun` spends probing, claiming and starting.
-- `qrun.admit.limit`, `qrun.admit.active` and `qrun.admit.reason` record the limit, the running weight and the resource that set the limit when the command started.
+- `qrun.admit.limit`, `qrun.admit.active` and `qrun.admit.reason` record the limit, the running weight and the resource that set the limit when the command started. For a short command beside one other command, the limit includes the exception to the CPU limits.
+- `qrun.short` is true if the history marked the command as short. Compare it with `qrun.run.seconds` to check the 60-second cut-off.
 - `process.cpu.time` comes from `wait4`. It counts the command and the children it waited for.
 - `qrun.memory.peak`, `qrun.sample.count` and `qrun.sample.seconds` come from the `ps` sampling. When learning is off, the peak is null and the count and seconds are 0.
 - `qrun.sample.seconds` is the elapsed time around each sample, not CPU time. One sample took about 31 ms of CPU with 880 processes on macOS, so the log records this cost too.
@@ -219,7 +221,7 @@ No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` o
 [^nested]: `bin/qjust:2`, `scripts/qrun.py#nested`.
 [^launch]: `scripts/qrun.py#ScriptResume`, `scripts/qrun.py#run`, `scripts/qrun_slots.py#AdmissionStop`.
 [^terminal]: `scripts/qrun.py#run`, `tests/lib/test_qrun.py#test_ctrl_z_stops_the_job_and_fg_resumes_it`.
-[^survivor]: `scripts/qrun_monitor.py#publish`, `scripts/qrun_slots.py#live_pid`, `scripts/qrun_slots.py#_record_weight`, `tests/lib/test_qrun.py#test_slot_stays_locked_when_a_sigkill_ends_the_wrapper`.
+[^survivor]: `scripts/qrun_monitor.py#_publish`, `scripts/qrun_slots.py#live_pid`, `scripts/qrun_slots.py#_record_weight`, `tests/lib/test_qrun.py#test_slot_stays_locked_when_a_sigkill_ends_the_wrapper`.
 [^research]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/resource-aware-command-queue-prior-art/resource-aware-command-queue-prior-art.md`.
 [^cost]: `scripts/qrun_monitor.py#History`, `scripts/qrun_monitor.py#tree_memory`, `tests/lib/test_qrun.py#test_history_records_the_peak_of_the_whole_command_tree`, `tests/lib/test_qrun.py#test_a_heavy_command_takes_one_slot_per_3_gib`.
 [^timeout]: `scripts/qrun_slots.py#WaitBudget`, `scripts/qrun.py#seconds`, `tests/lib/test_qrun.py#test_max_wait_gives_up_with_the_last_reason`.

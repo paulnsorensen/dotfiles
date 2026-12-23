@@ -240,7 +240,6 @@ class Monitor:
         self.peak: int = 0
         self.pid: int = 0
         self.group: int | None = None
-        self.lock: int | None = None
         self.started: float = 0.0
         self.elapsed: float = 0.0
         self.done: threading.Event = threading.Event()
@@ -253,11 +252,12 @@ class Monitor:
         self.error: str | None = None
 
     def attach(self, pid: int, group: int, lock: int | None, leader: bool) -> None:
-        self.pid, self.lock = pid, lock
+        self.pid = pid
         # Only a command in its own group can be sampled without its caller.
         self.group = group if leader else None
         self.started = time.monotonic()
-        self.publish(group)
+        if lock is not None:
+            self._publish(lock, group)
 
     def start_watching(self) -> None:
         if self.history is not None and not self.history.usable:
@@ -271,15 +271,13 @@ class Monitor:
                 return
             self.thread = thread
 
-    def publish(self, group: int) -> None:
-        if self.lock is None:
-            return
+    def _publish(self, lock: int, group: int) -> None:
         prefix = f"{self.pid} {group} {os.getsid(0)}".encode()
         # Wrappers from an older checkout also need the start time and state.
         metadata = f"{self.weight} {time.time()} r\n".encode()
         record = prefix.ljust(RECORD_PREFIX) + metadata
         try:
-            if os.pwrite(self.lock, record, 0) == len(record):
+            if os.pwrite(lock, record, 0) == len(record):
                 return
         except OSError:
             # Report this like a short write and keep supervising the child.
@@ -291,24 +289,24 @@ class Monitor:
         delay = 0.1
         while not self.done.wait(delay):
             delay = INTERVAL
-            if self.history is not None and not self.blind:
-                began = time.monotonic()
-                size, table_usable = tree_memory(self.pid, self.group)
-                self.samples += 1
-                self.sample_seconds += time.monotonic() - began
-                if size is not None:
-                    self.peak = max(self.peak, size)
-                    continue
-                if table_usable and self.peak:
-                    # The supervisor may have reaped the child during ps.
-                    try:
-                        os.kill(self.pid, 0)
-                    except ProcessLookupError:
-                        return
-                    except OSError:
-                        # Other errors do not prove the child was reaped, so do not learn from this run.
-                        pass
-                self.blind = True
+            began = time.monotonic()
+            size, table_usable = tree_memory(self.pid, self.group)
+            self.samples += 1
+            self.sample_seconds += time.monotonic() - began
+            if size is not None:
+                self.peak = max(self.peak, size)
+                continue
+            if table_usable and self.peak:
+                # The supervisor may have reaped the child during ps.
+                try:
+                    os.kill(self.pid, 0)
+                except ProcessLookupError:
+                    return
+                except OSError:
+                    # Other errors do not prove the child was reaped, so do not learn from this run.
+                    pass
+            self.blind = True
+            return
 
     def finish(self) -> None:
         self.elapsed = time.monotonic() - self.started
