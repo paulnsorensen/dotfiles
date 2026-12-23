@@ -39,7 +39,7 @@
 # eagerly. ToolSearch itself measured at zero added context.
 agents:
   ghostbuster:
-    description: Forensic examination of expired cheese — finds code that's gone off, specs pointing at empty shelves, and curds that never set. Dead code detector + spec cross-referencer. Categorizes findings as DEAD, ZOMBIE, GHOST, or DORMANT with severity-tier scoring. Read-only — never modifies code. Returns a categorized findings digest (~2 KB). Dispatched by the /ghostbuster skill; referenced by /nih-audit and /steel-thread.
+    description: Forensic examination of expired cheese — finds code that's gone off, specs pointing at empty shelves, and curds that never set. Dead code detector + spec cross-referencer. Categorizes findings as DEAD, ZOMBIE, GHOST, or DORMANT with severity-tier scoring. Read-only — never modifies code. Returns a categorized findings digest (~2 KB). Use it to find dead code or stale specs.
     models:
       claude: sonnet
       codex: gpt-6.2-sol
@@ -128,7 +128,7 @@ agents:
     autoCompactWindow: 150000
     body_path: agents/agent_definitions/duckdb-expert.md
   whey-drainer:
-    description: Runs existing tests and returns only failures and summary counts (~2 KB digest). Use this agent to validate code without flooding the parent context with verbose test output. Fits easy-cheese's small/fast read-only sub-agent contract — dispatched by /xray, and callable from any skill that needs a test gate without the log. Does NOT write tests.
+    description: Runs existing tests and returns only failures and summary counts (~2 KB digest). Use this agent to validate code without flooding the parent context with verbose test output. Fits easy-cheese's small/fast read-only sub-agent contract — callable from any skill that needs a test gate without the log. Does NOT write tests.
     models:
       claude: haiku
       codex: gpt-6-luna

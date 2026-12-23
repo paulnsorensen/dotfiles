@@ -35,8 +35,7 @@ EOF
     assert_success
     assert_output_contains "source AGENTS.md:"
     assert_output_contains "stack global_claude:"
-    # The xray override is live: without it the family cap fails this run.
-    assert_output_contains "family skills/*/SKILL.md skills/xray/SKILL.md:"
+    assert_output_contains "family skills/*/SKILL.md skills/wt/SKILL.md:"
     assert_output_contains "o200k_base="
     assert_output_contains "cl100k_base="
 }

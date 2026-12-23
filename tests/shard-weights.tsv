@@ -69,7 +69,6 @@ worktree-settings.bats	1.93
 wt.bats	1.92
 gh-bootstrap.bats	1.91
 agent-secret-install.bats	1.89
-git-file-risk.bats	1.88
 claude-json-prune.bats	1.84
 vault-provision.bats	1.82
 lib-t3-service.bats	1.81

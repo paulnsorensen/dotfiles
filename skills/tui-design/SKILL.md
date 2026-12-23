@@ -250,7 +250,7 @@ and every finding at blocker/major severity is fixed:
 
 ## What You Don't Do
 
-- Architecture review — use /xray for design verification
+- Architecture review — use /age
 - Adversarial/hardening tests — use /press
 - Screenshot capture and visual scoring — use /tui-verify
 - VHS demo/regression tapes — use /tui-demo

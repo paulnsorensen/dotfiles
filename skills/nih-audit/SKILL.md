@@ -13,7 +13,7 @@ description: >
   vs buy audit, says "what are we maintaining that we shouldn't be", or "should
   we just use lodash for this". Also covers dependency health — vulnerable,
   unused, overweight, or stdlib-replaceable deps. Do NOT use for code-quality
-  review (/age) or dead-code removal (/simplify or /ghostbuster).
+  review (/age) or dead-code removal (/simplify).
 ---
 
 # /nih-audit — Not Invented Here Audit
