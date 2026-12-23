@@ -48,7 +48,7 @@ Run Python test code in an isolated, sandboxed environment without polluting the
 
 1. **Writes test file** to `.claude/testing/test_<hash>.py` (isolated from repo)
 2. **Runs test** in a forked context: `uv run pytest .claude/testing/test_<hash>.py --tb=short`
-3. **Reports concisely**: ✓/✗ pass count, assertions run, and the detail of each failed assertion
+3. **Reports concisely**: the pytest exit status, ✓/✗ pass count, and the detail of each failed assertion. A collection, import, or setup error is a failure too: report its error type and message
 4. **Cleans up** the test file (optional, configurable per session)
 
 The skill runs in its own forked context to keep your main context clean — you only see the results, not the verbose test output or implementation details.
@@ -107,7 +107,7 @@ On first use, `/test-sandbox` automatically adds `.claude/testing/` to `.gitigno
 ## Quality
 
 - **Real test runner**: Uses your project's `uv run pytest`, not a mock runner. Respects venv, fixtures, conftest.
-- **Failures only**: Gives details for failed assertions, not for passing ones.
+- **Failures only**: Gives details for failed assertions and for collection, import, and setup errors, not for passing tests.
 - **Context discipline**: The report is summarized to ~2K max. Full details available in `$TMPDIR` if needed.
 - **Fail-safe cleanup**: Stale test files are swept automatically (24-hour age threshold).
 
@@ -158,7 +158,7 @@ tilth_read .claude/testing/test_*.py  # Inspect the generated test (tilth_read, 
 ## Implementation
 
 - **Skill**: Runs in a forked context, where it writes the test file and runs the test itself
-- **Output**: Only pass/fail counts and failed assertions. Verbose output stays in the forked context.
+- **Output**: The pytest exit status, pass/fail/error counts, failed assertions, and a short message for each collection, import, or setup error. Never report a run that collected no tests as a pass. Verbose output stays in the forked context.
 - **Cleanup**: Automatic after run (unless `--keep` flag used)
 - **Gitignore**: Idempotent (safe to run multiple times)
 

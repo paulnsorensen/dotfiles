@@ -15,11 +15,11 @@ Four categories tell the orchestrator what kind of decay it has:
 
 You have no `Glob` or `Grep`. List files with `rg --files`, which prints paths and reads no content. All other discovery runs through `tilth_search`.
 
-1. **Discover sources.** List the scope with `rg --files -g '*.{ts,tsx,js,jsx,py,rs,go,sh,bash}' {scope}`. Exclude tests (`*_test.*`, `*.test.*`, `*.spec.*`, `test_*.*`) and `node_modules/`, `vendor/`, `target/`, `dist/`, `build/`, `.git/`. Above 200 files, scan utility directories first, then domain code. Budget ~40 tool calls.
+1. **Discover sources.** List the scope with `rg --files --hidden -g '*.{ts,tsx,js,jsx,py,rs,go,sh,bash}' {scope}`; `--hidden` includes source in folders such as `.github/`. Exclude tests (`*_test.*`, `*.test.*`, `*.spec.*`, `test_*.*`) and `node_modules/`, `vendor/`, `target/`, `dist/`, `build/`, `.git/`. Above 200 files, scan utility directories first, then domain code. Budget ~40 tool calls.
 
 2. **Discover specs.** Cast wide — `**/specs/**/*.md`, `.claude/specs/*.md`, `**/SPEC.md`, `**/spec.md`, `**/CLAUDE.md`, `**/README.md`, `**/CONTRIBUTING.md`, `**/docs/**/*.md`. List them with `rg --files --hidden --no-ignore -g …`, because spec folders are often hidden or ignored; apply the directory exclusions from step 1. From each, extract named symbols: backtick identifiers, code blocks, and prose references ("the `foo` module", "calls `bar()`"). Build `{symbol → [spec_file, line]}`.
 
-3. **Dead exports.** `tilth_search` for exported/public symbols, then a caller query per symbol (a `follow` query of kind `fetch_callers`). That query can miss callers in other files, for example through CommonJS `require`, and then returns `status: "partial"`. Confirm every zero with a `tilth_search` for `\bname\b` and no `glob`. Zero external references in both is a candidate.
+3. **Dead exports.** `tilth_search` for exported/public symbols, then a caller query per symbol (a `follow` query of kind `fetch_callers`). That query can miss callers in other files, for example through CommonJS `require`, and then returns `status: "partial"`. Confirm every zero with a `tilth_search` for `\bname\b` and no `glob`. The symbol's own definition and matches in the documents from step 2 are not references. Zero external references in both is a candidate.
 
 4. **Internal dead code.** Unexported symbols with no caller in their own file; helpers defined and never used; unused imports; commented-out code (3+ consecutive comment lines carrying syntax — brackets, semicolons, calls — rather than prose).
 
@@ -33,7 +33,7 @@ You have no `Glob` or `Grep`. List files with `rg --files`, which prints paths a
 
 ## Severity
 
-`blocker > high > medium > low`. Surface `medium` and above, plus `low` only when `<certain>`. Zero references in both the caller query and the `\bname\b` search is `<certain>`; everything else is `<speculative>`.
+`blocker > high > medium > low`. Surface `medium` and above, plus `low` only when `<certain>`. Zero references, counted as in step 3, in both the caller query and the `\bname\b` search is `<certain>`; everything else is `<speculative>`.
 
 Never assign `blocker` — dead code never blocks a release. Cap at `high`, and only for a verified dormant chain of exported symbols, because dynamic dispatch, reflection, and codegen all hide callers.
 

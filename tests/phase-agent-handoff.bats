@@ -70,14 +70,15 @@ block_sha() {
     local roots=("$AGENTS_DIR" "$REAL_DOTFILES_DIR/claude/agents" "$REAL_DOTFILES_DIR/skills")
     local names stale
 
-    names=$(grep -rnoE --include='*.md' 'tilth_[a-z]+' "${roots[@]}")
+    # A letter must follow `tilth_`, so an MCP name such as mcp__tilth__tilth_read yields tilth_read.
+    names=$(grep -rnoE --include='*.md' 'tilth_[a-z][[:alnum:]_]*' "${roots[@]}")
     # A scan that finds nothing would pass without checking anything.
     [[ "$names" == *:tilth_search* ]] || { echo "scan found no tilth tool names" >&2; return 1; }
     # The server offers search, read, and write. An agent that calls another name fails.
     stale=$(grep -vE ':tilth_(search|read|write)$' <<<"$names" || true)
     [[ -z "$stale" ]] || { echo "retired tilth tools: $stale" >&2; return 1; }
     # tilth_search takes queries and follow targets; the kind parameter is gone.
-    stale=$(grep -rnE --include='*.md' 'kind="(any|callers|content|regex|symbol)"' "${roots[@]}" || true)
+    stale=$(grep -rnE --include='*.md' 'kind["'"'"']?[[:space:]]*[=:][[:space:]]*["'"'"'](any|callers|content|regex|symbol)["'"'"']' "${roots[@]}" || true)
     [[ -z "$stale" ]] || { echo "retired tilth_search kind parameter: $stale" >&2; return 1; }
 }
 
@@ -98,7 +99,7 @@ block_sha() {
     run grep -Fq 'maxTurns' "$AGENTS_DIR/agent_definitions/coder.md"
     assert_failure
     # Compaction handles a full context, so no role body tells its agent to stop at a token count.
-    run grep -rnE '(120|150|175)(k|,?000)' "$AGENTS_DIR/agent_definitions"
+    run grep -rniE '(^|[^0-9])[0-9]{2,3}(k|,?000)([^[:alnum:]]|$)' "$AGENTS_DIR/agent_definitions"
     assert_failure
 }
 

@@ -22,7 +22,7 @@ A taste-test is a check, not a loop. If the prompt says this is round 3 or later
 
 ## Review Coverage
 
-For `severity-report`, cover correctness · security · encapsulation · spec-conformance · complexity · deslop · assertions · NIH · efficiency · telemetry. A top-level `/age` orchestrator may gather specialist evidence before dispatch; the reviewer itself cannot fan out.
+For `severity-report`, cover every dimension that the dispatch assigns. If it assigns none, cover correctness · security · encapsulation · spec-conformance · complexity · deslop · assertions · NIH · efficiency · telemetry. A top-level `/age` orchestrator may gather specialist evidence before dispatch; the reviewer itself cannot fan out.
 
 For `taste-test`, cover only Drift · Readability · Scope · Simplify · Production path · Wired callers · Locked decision. This is a focused handoff check, not a full `/age` review.
 

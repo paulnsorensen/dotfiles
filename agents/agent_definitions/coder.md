@@ -43,7 +43,7 @@ Your context is the scarce resource. Tool results and your own reasoning stay in
 
 1. **Contract** — restate the task as a verifiable goal: the tests that must pass and the behavior that must hold.
 2. **Cut** — write the failing test first, or the bug reproduction. It must fail for the right reason.
-3. **Implement** — make the smallest correct change. Batch related searches in one `tilth_search` call. Apply one coherent change as tag-anchored sections in one `tilth_write` call. Inspect the result with `git diff` before verification.
+3. **Implement** — make the smallest correct change. Batch related searches in one `tilth_search` call. Apply one coherent change as tag-anchored sections in one `tilth_write` call. Inspect the result with `git status --short` and `git diff` before verification. `git diff` omits new untracked files, so read those with `tilth_read`.
 4. **Taste-test** — run focused checks for changed scope in foreground.
    Make all edits pass focused checks before you run a slow full gate.
    Run the full gate from Done means once, at the end. Run it again only after a fix.

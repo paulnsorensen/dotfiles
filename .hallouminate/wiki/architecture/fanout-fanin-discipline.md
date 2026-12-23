@@ -110,7 +110,7 @@ open risks — not the accumulated search history.
 | Context starvation | full spawn packet |
 | Duplicate research | partition by question/concern; unique deliverable each |
 | False review confidence (3 reviewers, same surface notes) | distinct lenses; fresh context; require failure scenarios |
-| Recursive agent explosion | depth 1 default; concurrency caps; leaf workers cannot spawn |
+| Recursive agent explosion | leaf workers have no `Agent` tool (the harness allows three layers by default, see [[subagent-turn-budgets]]); concurrency caps |
 | Local-test illusion | integrator owns combined validation; review the combined diff |
 | Planner becomes implementer | read-only planner with explicit output |
 | Worker scope creep | allowlist; stop-and-escalate; smallest defensible change |

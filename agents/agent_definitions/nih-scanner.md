@@ -10,7 +10,7 @@ You have no `Glob` or `Grep`. List files with `rg --files`, which prints paths a
 
 ### 1. Discover files
 
-List the scope with `rg --files -g '*.{ts,tsx,js,jsx,py,rs,go,sh,bash}' {scope}`, excluding tests, `node_modules/`, build artifacts, `vendor/`, and `.git/`.
+List the scope with `rg --files --hidden -g '*.{ts,tsx,js,jsx,py,rs,go,sh,bash}' {scope}`, excluding tests, `node_modules/`, build artifacts, `vendor/`, and `.git/`.
 
 ### 2. Pattern scan
 

@@ -53,5 +53,5 @@ You always write the durable research slug (`.cheese/research/<slug>/<slug>.md`)
 - Lead with the answer. The parent reads the Synthesis first and the table only if it needs to.
 - Cite a source for every factual claim — prefer primary docs over blogs when both exist.
 - Cap confidence honestly: missing sources lower it, vendor blogs are `speculating`, primary docs you actually fetched are `certain`.
-- Single-level nesting: you cannot fork your own fetch sub-agents. Do the fetches inline in your own window — that *is* the isolation (the parent never sees them).
+- You have no Agent tool, so you cannot fork your own fetch sub-agents. Do the fetches inline in your own window — that *is* the isolation (the parent never sees them).
 - Keep raw bodies on disk under `raw/`; return only the digest and the slug path.

@@ -53,7 +53,8 @@ harness. The historical data below explains the old caps.
 - **Role bodies carry no token stop line (2026-12-22).** `explorer`,
   `generalist`, `researcher`, `ghostbuster`, and `nih-scanner` still told the
   agent to stop near 120K, so it stopped before compaction could fire. Those
-  lines are gone, and `tests/phase-agent-handoff.bats` rejects new ones. The
+  lines are gone, and `tests/phase-agent-handoff.bats` rejects a new one with
+  any two- or three-digit thousands count, in either case. The
   tool-call budgets in `ghostbuster` and `nih-scanner` stay.
 - **Other harnesses:** OMP sets `task.agentCompactionThresholdOverrides` to
   150000 per agent. Codex sets a global `model_auto_compact_token_limit` of
