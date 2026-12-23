@@ -2596,9 +2596,8 @@ MOCKMISE
     grep -q 'aqua:example/tool' "$MISE_CONFIG_FILE"
 }
 
-@test "manifest uses Grok Build without either Cursor cask" {
-    grep -q 'grok-build-app: { source: cask, platform: mac, greedy: false }' "$REAL_DOTFILES_DIR/packages/packages.yaml"
-    run grep -E '^[[:space:]]*-[[:space:]]+cursor(-cli)?:' "$REAL_DOTFILES_DIR/packages/packages.yaml"
+@test "manifest has no Cursor or Grok Build cask" {
+    run grep -E '^[[:space:]]*-[[:space:]]+(cursor(-cli)?|grok-build-app):' "$REAL_DOTFILES_DIR/packages/packages.yaml"
     [[ $status -eq 1 ]]
 }
 

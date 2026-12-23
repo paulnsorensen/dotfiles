@@ -1,6 +1,6 @@
 # Cursor (retired)
 
-The repo no longer supports Cursor. [PR #1813](https://github.com/paulnsorensen/dotfiles/pull/1813) records why the operator retired the editor on 2026-12-11: they no longer used it, and the Homebrew cask had changed to Grok Build. The old `cheese-grok` plugin challenged the reader’s claims but resisted doing the work for them. Its four skills and four commands are recoverable without reinstalling Cursor.[^1]
+The repo no longer supports Cursor. [PR #1813](https://github.com/paulnsorensen/dotfiles/pull/1813) records why the operator retired the editor on 2026-12-11: they no longer used it, and the Homebrew cask had changed to Grok Build. The operator removed the Grok Build cask on 2026-12-22. The old `cheese-grok` plugin challenged the reader’s claims but resisted doing the work for them. Its four skills and four commands are recoverable without reinstalling Cursor.[^1]
 
 ## What was removed
 
