@@ -1959,6 +1959,43 @@ else:
                     result = growth.update(used)
                 self.assertIs(result, growing)
 
+    def test_each_mac_memory_warning_needs_its_own_swap_window(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts import qrun_capacity
+        finally:
+            _ = sys.path.pop(0)
+        warning = "macOS memory warning"
+        steady = "memory headroom in macOS"
+        critical = "critical macOS memory pressure"
+        for between, reason in (("1", steady), ("4", critical)):
+            samples = [
+                (0, "2", warning),
+                (2, "2", steady),
+                (2.5, between, reason),
+                # The steady result belongs to the warning that ended.
+                (3, "2", warning),
+                (5, "2", steady),
+            ]
+            swap = mock.patch.object(qrun_capacity, "_swap", qrun_capacity.SwapGrowth())
+            with swap:
+                for now, level, expected in samples:
+                    output = f"{level}\n50\n17179869184\nused = 1000.00M\n"
+                    with (
+                        self.subTest(between=between, now=now),
+                        mock.patch.object(
+                            qrun_capacity.time, "monotonic", return_value=now
+                        ),
+                        mock.patch.object(
+                            qrun_capacity.subprocess,
+                            "check_output",
+                            return_value=output,
+                        ),
+                    ):
+                        limits = qrun_capacity._mac_memory(lambda default: default)
+                        lowest = min(limits, key=lambda limit: limit.slots)
+                        self.assertEqual(lowest.reason, expected)
+
     def test_mac_memory_warning_permits_overlap_while_swap_is_steady(self) -> None:
         _ = (self.home / "load").write_text("1")
         # Old swap can stay full all day. Only growth shows a shortage now.
@@ -2478,6 +2515,7 @@ for _ in range(3):
                 self.assertEqual((proc.returncode, err), (0, ""))
                 self.assertIn("usage: qrun COMMAND [ARG ...]", out)
                 self.assertIn("QRUN_MAX_WAIT", out)
+                self.assertIn("A command can also return 75.", out)
         self.assertFalse((self.home / CACHE).exists())
 
     def test_flags_argv_cwd_environment_streams_and_failure_release(self):

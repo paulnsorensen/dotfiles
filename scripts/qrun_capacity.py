@@ -147,6 +147,9 @@ def _mac_memory(cap_timeout: Callable[[float], float]) -> Iterator[Limit]:
     fields = output.splitlines() if isinstance(output, str) else []
     # The pressure level uses dispatch flags: 1 normal, 2 warning, 4 critical.
     level = fields[0] if fields else ""
+    if level != "2":
+        # A new warning needs its own window, or it could reuse an old result.
+        _ = _swap.update(None)
     if level == "4":
         yield Limit(0, "critical macOS memory pressure")
         return

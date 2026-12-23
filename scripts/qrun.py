@@ -19,6 +19,7 @@ from scripts.qrun_monitor import History, Monitor
 from scripts.qrun_slots import (
     Admission,
     AdmissionStop,
+    Cost,
     QueueTimeout,
     WaitBudget,
     private_queue,
@@ -34,7 +35,8 @@ USAGE = f"""usage: qrun COMMAND [ARG ...]
 Run a heavy command when this machine has room for it. The command keeps its
 terminal, output and exit status. "qjust RECIPE" runs "qrun just RECIPE".
 
-Exit status {TIMEOUT_STATUS} means that qrun gave up waiting and never ran the command.
+If qrun gives up waiting, it prints "qrun: gave up", returns {TIMEOUT_STATUS} and does not run
+the command. A command can also return {TIMEOUT_STATUS}.
 
 environment:
   QRUN_MAX_WAIT  seconds to wait before giving up (default {DEFAULT_MAX_WAIT:g}, 0 for no limit)
@@ -287,11 +289,11 @@ def main() -> int:
     if os.environ.get("QRUN_HISTORY", "1") != "0":
         with suppress(OSError):
             history = History(private_queue(directory), os.getcwd(), command)
-    weight, short = history.cost() if history is not None else (1, False)
+    cost = history.cost() if history is not None else Cost()
     max_wait = seconds(os.environ.get("QRUN_MAX_WAIT"), DEFAULT_MAX_WAIT)
-    budget = WaitBudget(0 if weight == 0 else max_wait)
+    budget = WaitBudget(0 if cost.weight == 0 else max_wait)
     key = history.key if history is not None else None
-    context = Context(command, key, started, weight, short, budget)
+    context = Context(command, key, started, cost, budget)
 
     def report(
         status: int | None, admission: Admission | None, monitor: Monitor | None
@@ -327,7 +329,7 @@ def main() -> int:
                 report(None, admission, monitor)
             raise
 
-    if weight == 0:
+    if cost.weight == 0:
         # Recent runs stayed small and short. Run at once without a slot.
         monitor = Monitor(history, 0)
         status = start(None, monitor)
@@ -338,12 +340,12 @@ def main() -> int:
         while True:
             if resume is not None:
                 resume.stale = False
-            admission = reserve(directory, stop, weight, budget, short)
+            admission = reserve(directory, stop, cost, budget)
             try:
                 if resume is not None and resume.stale:
                     continue
                 if not stop.pending:
-                    monitor = Monitor(history, weight)
+                    monitor = Monitor(history, cost.weight)
                     status = start(admission, monitor)
                     if status is not None:
                         break

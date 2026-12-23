@@ -18,7 +18,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import cast
 
-from scripts.qrun_slots import RECORD_PREFIX
+from scripts.qrun_slots import RECORD_PREFIX, Cost
 
 # One slot stands for the 3 GiB that admission budgets for each command.
 SLOT_BYTES = 3 * 1024**3
@@ -118,8 +118,8 @@ class History:
             runs.append(sample)
         return runs
 
-    def cost(self) -> tuple[int, bool]:
-        """Return the slots a command needs and whether it is known to be short.
+    def cost(self) -> Cost:
+        """Return what recent runs say about the command.
 
         A known small command needs 0 slots. Others need one per 3 GiB of peak.
         """
@@ -128,17 +128,17 @@ class History:
                 runs = self._runs(directory)
         except OSError:
             self.usable = False
-            return 1, False
+            return Cost()
         if not runs:
-            return 1, False
+            return Cost()
         peak = max(peak for peak, _ in runs)
         seconds = max(seconds for _, seconds in runs)
         # Two runs keep one lucky sample from skipping the queue.
         known = len(runs) >= 2
         if known and peak < SMALL_BYTES and seconds < SMALL_SECONDS:
-            return 0, True
+            return Cost(0, True)
         weight = max(1, math.ceil(peak / SLOT_BYTES))
-        return weight, known and weight == 1 and seconds < SHORT_SECONDS
+        return Cost(weight, known and weight == 1 and seconds < SHORT_SECONDS)
 
     def record(self, peak: int, seconds: float) -> None:
         if _sample(peak, seconds) is None:

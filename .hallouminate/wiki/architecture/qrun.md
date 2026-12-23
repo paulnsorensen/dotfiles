@@ -58,7 +58,8 @@ The free percentage can also mislead, because the kernel keeps it up by writing 
 The amount of swap in use is not a signal, because idle pages stay there. On 2026-12-22 this Mac held 33 GB of swap that did not grow.
 
 - Until a waiting command has watched swap for two seconds, a warning allows one job. An unreadable swap figure has the same effect.
-- If the first reading of a watch is more than six seconds old at the next reading, the watch starts again. A warning can end and return, or Ctrl-Z can stop the wait. An average over that gap would hide new growth.
+- If the first reading of a watch is more than six seconds old at the next reading, the watch starts again. Ctrl-Z can stop the wait, for example, and an average over that gap would hide new growth.
+- When a warning ends, `qrun` drops the watch. A new warning allows one job until its own watch is complete.
 - If swap grows faster than 256 MB in 20 seconds, only one job can run.
 - Otherwise the normal memory limit applies.
 
@@ -123,7 +124,7 @@ Agents run arbitrary commands that nobody annotates, so `qrun` measures them. Ba
 
 ## Wait limit
 
-A command gives up after `QRUN_MAX_WAIT` seconds, 600 by default, and exits 75 with its last waiting reason. `0` waits forever.
+A command gives up after `QRUN_MAX_WAIT` seconds, 600 by default, and exits 75 with its last waiting reason. A command can also exit 75, so look for `qrun: gave up` on stderr. `0` waits forever.
 Invalid limits, including infinity, use the default. Retries share one wait limit. Ctrl-Z pauses the clock, but does not give the command a new budget. The sysctl and ps probes use at most the remaining wait as their timeout. A late resource check cannot start the command.
 The command has not run, so a caller can report the reason or retry later. A hang in an agent tool call hides the reason.[^timeout]
 

@@ -23,6 +23,15 @@ RECORD_SIZE = 128
 ADMISSION = "admission checks"
 
 
+class Cost(NamedTuple):
+    """What a command needs. The defaults are for an unknown command."""
+
+    # The number of slots. A known small command needs none.
+    weight: int = 1
+    # Known to be short, so CPU limits do not hold it behind one command.
+    short: bool = False
+
+
 class Admission(NamedTuple):
     """A claimed slot and the load that admission compared with its limit."""
 
@@ -234,9 +243,8 @@ def _try_reserve(
     queue: Path,
     legacy: set[Path],
     stop: AdmissionStop,
-    weight: int,
+    cost: Cost,
     budget: WaitBudget,
-    short: bool,
 ) -> tuple[Admission | None, str, str]:
     """Count all slots, including those above a newly reduced limit.
 
@@ -270,9 +278,10 @@ def _try_reserve(
 
         if starting:
             return None, _STARTING, _STARTING
+        weight = cost.weight
         # A CPU limit would hold a short command for as long as a long one runs.
         # Let one start beside a single other command. Memory limits still apply.
-        floor = active + weight if short and commands == 1 else 1
+        floor = active + weight if cost.short and commands == 1 else 1
         limit, reason = stop.sample(budget, floor)
         # A heavy command can start alone even above the limit, or it would
         # never start. A zero limit still stops every new command.
@@ -361,11 +370,7 @@ class WaitBudget:
 
 
 def reserve(
-    directory: Path,
-    stop: AdmissionStop,
-    weight: int,
-    budget: WaitBudget,
-    short: bool = False,
+    directory: Path, stop: AdmissionStop, cost: Cost, budget: WaitBudget
 ) -> Admission:
     # Serialize the snapshot and claim, never the sleep or the command.
     legacy: set[Path] = set()
@@ -390,9 +395,8 @@ def reserve(
                         private_queue(directory),
                         legacy,
                         stop,
-                        weight,
+                        cost,
                         budget,
-                        short,
                     )
             if stop.pending:
                 previous = ""
