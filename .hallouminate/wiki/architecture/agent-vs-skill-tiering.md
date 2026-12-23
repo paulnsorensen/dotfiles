@@ -66,6 +66,7 @@ Eight local skills left `skills/` because the session logs showed almost no use.
 Low use did not remove a skill that was less than three months old, that a live tool or gate depends on, or that belongs to a suite in use. `/harness-doctor` also had no recorded use, but it stays because it is the only skill that audits config drift across the harnesses.
 
 To restore one, run `git checkout d4a40370 -- skills/<name>`, add its name to `chezmoi/.chezmoidata/claude.yaml`, and run `dots sync`.
+
 ## Remaining backlog
 
 - **`ghostbuster` agent** — the `/ghostbuster` skill is gone (2026-12-22), so nothing dispatches the agent by name. The session logs show no spawn of it. Remove it too if it stays unused; that also touches the Codex, OMP, and OpenCode agent wiring and its tests.
