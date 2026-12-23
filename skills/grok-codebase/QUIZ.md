@@ -15,7 +15,7 @@ rules, and the question banks per pillar × Bloom level.
 3. **Confidence update** (apply in order, take first match):
    - **Wrong / "I don't know"** → `confidence -= 2` (clamp to `weak`).
      Re-teach by calling the relevant code-intelligence MCP tool (typically
-     `tilth_grok` or an available symbol/reference lookup), then ask a
+     `tilth_search` or another symbol/reference lookup), then ask a
      `remember`-level question next turn.
    - **Hedging language detected** (regex:
      `\b(I think|maybe|probably|kind of|sort of|I'm not sure|I guess|might be|possibly)\b`)
@@ -225,8 +225,8 @@ questions feel like a trivia quiz and don't lock the codebase in.
 >
 > **Claude:** Detected hedging ("I think", "maybe"). Confidence: `mid` →
 > `weak` for Pillar 2. Re-teaching:
-> [calls `mcp__tilth__tilth_grok(target="app/layout.tsx")` and
-> `mcp__tilth__tilth_grok(target="pages/_app.tsx")`, shows excerpts].
+> [calls `mcp__tilth__tilth_read` with
+> `paths: ["app/layout.tsx", "pages/_app.tsx"]`, shows excerpts].
 > Now: **Q (clarify rung):** looking at `app/(marketing)/page.tsx` and
 > `pages/checkout.tsx` — which features are still in `pages/`, and what's
 > blocking their migration?

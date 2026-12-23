@@ -2,7 +2,7 @@
 name: rennet
 model: sonnet
 effort: medium
-allowed-tools: Task, Skill, Bash(gh:*), mcp__hallouminate__*, mcp__tilth__*
+allowed-tools: Agent, Skill, Bash(gh:*), mcp__hallouminate__*, mcp__tilth__*
 description: >
   Fan sub-agents over open GitHub issues and triage each into a verdict, grounding
   adversarially against code intelligence, the repo wiki, and external research. Use
@@ -244,7 +244,7 @@ the existing `triage/*` label, adds a new comment (does not edit the old one).
 
 | Phase | Agent type | In | Out |
 |---|---|---|---|
-| CLASSIFY | cheap (haiku) sub-agent via `Task` | full issue list JSON | per-issue digest + dup clusters |
+| CLASSIFY | cheap (haiku) sub-agent via `Agent` | full issue list JSON | per-issue digest + dup clusters |
 | GROUND: needs_code | `explorer` ×2 | issue #, direction mandate | `file:line` citations, directional verdict, confidence |
 | GROUND: needs_research | `researcher` ×2 | issue #, direction mandate | claim table, confidence, research slug |
 

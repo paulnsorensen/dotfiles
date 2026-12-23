@@ -11,7 +11,7 @@ description: >
 argument-hint: <optional focus area, e.g. "auth flow" or "payments">
 model: sonnet
 effort: medium
-allowed-tools: TodoWrite, Skill, Bash(git:*), Bash(ls:*), Bash(jq:*), Bash(yq:*), mcp__tilth__*, mcp__context7__*
+allowed-tools: Skill, Bash(git:*), Bash(ls:*), Bash(jq:*), Bash(yq:*), mcp__tilth__*, mcp__context7__*
 metadata:
   version: 1.0.0
   author: paulnsorensen
@@ -33,8 +33,8 @@ and finish with an adaptive Socratic quiz.
 1. **Structural tools before raw reads.** Start with
    `mcp__tilth__tilth_read` on the repository root to list its immediate
    entries. Then prefer
-   `mcp__tilth__tilth_search`, `mcp__tilth__tilth_read` (outline mode), and
-   `mcp__tilth__tilth_grok` over reading whole files. Whole-file `Read` is a
+   `mcp__tilth__tilth_search` and `mcp__tilth__tilth_read` (an outline, or one
+   `path#symbol`) over reading whole files. Whole-file `Read` is a
    last resort for non-code files (README, manifests, CI YAML, env templates).
 2. **One pillar at a time.** Don't skip ahead. Complete pillar 1 before
    starting pillar 2 — out-of-order grokking produces shallow understanding
@@ -53,7 +53,7 @@ and finish with an adaptive Socratic quiz.
 6. **Adaptive quiz comes last.** Only start Phase 6 after all four pillars are
    mapped AND the user confirms "yes, quiz me" (or equivalent). Drive it from
    `QUIZ.md` — don't improvise the question selection.
-7. **Track progress.** Use `TodoWrite` to maintain a checklist of the seven
+7. **Track progress.** Maintain a visible checklist of the seven
    phases so the user can see where you are.
 
 ## Phase 0 — Reconnaissance (≤5 tool calls, ≤2 minutes)
@@ -91,12 +91,13 @@ Workflow:
    identify public symbols and module boundaries.
 3. **TS/JS specifically:** read `package.json` `workspaces`, `exports`, and
    `tsconfig.json` `paths`/`baseUrl`. These define the *intended* module
-   boundaries — compare them against the graph's *de facto* communities. When
+   boundaries — compare them against the *de facto* directory layout. When
    they diverge, that's a smell worth surfacing.
-4. Identify 5–10 core domain symbols (`User`, `Order`, `Tenant`, …) and call
-   `mcp__tilth__tilth_grok(target=<symbol>)` on each — that returns
-   def + body + sig + callees + callers + siblings + tests in one shot.
-5. Spot god-nodes: gauge function size with `mcp__tilth__tilth_grok` /
+4. Identify 5–10 core domain symbols (`User`, `Order`, `Tenant`, …). Find each
+   with `mcp__tilth__tilth_search`, then pass that result's `target` to
+   `follow` queries of kind `fetch_callers`, `fetch_callees`,
+   `fetch_siblings`, and `fetch_tests`.
+5. Spot god-nodes: gauge function size with
    `mcp__tilth__tilth_read` and fan-in with `mcp__tilth__tilth_search`
    caller queries. Flag any function >150 LOC or any module with >25 inbound
    references.
@@ -115,10 +116,10 @@ Workflow (TS/JS-first; other stacks in `GUIDE.md §6`):
 1. `package.json` → `main`, `module`, `bin`, `scripts.start`, `scripts.dev`.
    Each is an entry point.
 2. HTTP routes — match the framework, then probe:
-   - **Next.js:** `mcp__tilth__tilth_files(patterns=["**/app/**/route.ts", "**/app/**/page.tsx", "**/pages/api/**"])`.
-   - **Express:** `mcp__tilth__tilth_search(query="app.get,app.post,router.get,router.post", kind="content")`.
-   - **NestJS:** `mcp__tilth__tilth_search(query="@Controller,@Get,@Post,@Put,@Delete,@Patch", kind="content")`.
-   - **Fastify:** `mcp__tilth__tilth_search(query="fastify.get,fastify.post,fastify.register", kind="content")`.
+   - **Next.js:** `git ls-files '*app/*route.ts' '*app/*page.tsx' '*pages/api/*'`.
+   - **Express:** `mcp__tilth__tilth_search` with `queries: [{query: "(app|router)\\.(get|post)"}]`.
+   - **NestJS:** `mcp__tilth__tilth_search` with `queries: [{query: "@(Controller|Get|Post|Put|Delete|Patch)\\b"}]`.
+   - **Fastify:** `mcp__tilth__tilth_search` with `queries: [{query: "fastify\\.(get|post|register)"}]`.
 3. **CLI:** `process.argv` usages, `commander` / `yargs` / `oclif`
    registrations.
 4. **Workers / cron:** `node-cron`, BullMQ `Worker`, AWS Lambda handlers
@@ -126,8 +127,8 @@ Workflow (TS/JS-first; other stacks in `GUIDE.md §6`):
    `addEventListener('fetch'`.
 5. **Real-time:** `socket.io`, tRPC routers, gRPC services.
 6. For the top 3 entry points by importance, trace the downstream flow with
-   `mcp__tilth__tilth_grok(target=<handler>)` (callees + tests) and
-   `mcp__tilth__tilth_deps`.
+   `mcp__tilth__tilth_search` `follow` queries of kind `fetch_callees` and
+   `fetch_tests`.
 
 `Write` `.cheese/grok/<repo>/02-entry-points.md` with one line per entry
 point: `<method> <path> → <handler file:line>`. For each, also note **SLA?**
@@ -154,11 +155,12 @@ Workflow:
 6. **Deploy:** `Dockerfile`, `docker-compose.yml`, `k8s/`, `helm/`,
    `terraform/`, `vercel.json`, `netlify.toml`, `serverless.yml`,
    `sst.config.*`.
-7. **Config & env:** `mcp__tilth__tilth_files(patterns=["**/.env*"])` and
-   `mcp__tilth__tilth_search(query="process.env", kind="content")`. List
+7. **Config & env:** list env files by name with `git ls-files '*.env*'` (do
+   not read their values), and call `mcp__tilth__tilth_search` with
+   `queries: [{query: "process\\.env"}]`. List
    every env var referenced — missing-on-boot validation is a common bug.
 8. **Dependency hygiene:** top 10 dependencies by inbound import count via
-   `mcp__tilth__tilth_deps` (or `mcp__tilth__tilth_search` for import sites).
+   `mcp__tilth__tilth_search` for import sites.
    For the top 3, use `mcp__context7__query-docs` for current docs (don't
    trust your training data for framework specifics).
 
@@ -174,7 +176,7 @@ originate here.
 
 Workflow:
 
-1. **Outbound HTTP:** `mcp__tilth__tilth_search(query="fetch,axios,got,ky,node-fetch", kind="content")`.
+1. **Outbound HTTP:** `mcp__tilth__tilth_search` with `queries: [{query: "\\b(fetch|axios|got|ky|node-fetch)\\b"}]`.
 2. **DB writes:** Prisma `.create/.update/.delete/.upsert`, Drizzle
    `db.insert/update/delete`, TypeORM `repository.save/remove`, Knex
    `.insert/.update/.del`, raw `INSERT/UPDATE/DELETE`.
@@ -196,14 +198,15 @@ Many egresses + no seams = refactoring liability; flag it.
 ## Phase 5 — Trace one full request
 
 Pick the busiest entry point — the one with the widest blast radius (use the
-available code-intelligence tools: an LSP call hierarchy, `tilth_deps`, or a
+available code-intelligence tools: an LSP call hierarchy, repeated
+`tilth_search` caller queries, or a
 semantic/impact MCP query if one is present) or whatever the user's focus area
 points at. Trace it end-to-end as a steel thread, following callers/callees
 layer by layer:
 
 **entry → middleware → handler → service → repository → DB → response**
 
-Name every file:line. Use `mcp__tilth__tilth_grok` per hop. This single
+Name every file:line. Use a `fetch_callees` query per hop. This single
 exercise tests all four pillars at once and is the strongest grok artifact.
 
 `Write` `.cheese/grok/<repo>/05-trace.md` with the path and a one-line
@@ -249,8 +252,7 @@ adaptive state from the user.
 The skill is designed to re-run weekly. On re-invocation:
 
 1. Check for existing `.cheese/grok/<repo>/` artifacts; read them first.
-2. Use `git diff` and `mcp__tilth__tilth_diff` to find what's changed since
-   the last grok.
+2. Use `git diff` to find what's changed since the last grok.
 3. Focus the new run on diffs and partial-replay the quiz for any pillar
    that changed materially.
 

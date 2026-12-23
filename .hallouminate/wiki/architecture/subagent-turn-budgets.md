@@ -50,6 +50,12 @@ harness. The historical data below explains the old caps.
   type keeps the 150k/180k context ceiling: `workflow-subagent`, `claude`,
   plugin agents such as `milknado:milknado-worker`, and project-local agents
   without the field.
+- **Role bodies carry no token stop line (2026-12-22).** `explorer`,
+  `generalist`, `researcher`, `ghostbuster`, and `nih-scanner` still told the
+  agent to stop near 120K, so it stopped before compaction could fire. Those
+  lines are gone, and `tests/phase-agent-handoff.bats` rejects a new one with
+  any two- or three-digit thousands count, in either case. The
+  tool-call budgets in `ghostbuster` and `nih-scanner` stay.
 - **Other harnesses:** OMP sets `task.agentCompactionThresholdOverrides` to
   150000 per agent. Codex sets a global `model_auto_compact_token_limit` of
   150000, which also covers the main session.
@@ -256,12 +262,12 @@ Decision (dotfiles PR #934, easy-cheese PR #652): drop the 90k number from `code
 Two upstream env knobs sit beside the turn/context guard as runaway backstops
 (from the "Practical Sub-Agent Routing" ingest, 2026-07-24):
 
-- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` — nested spawning is **off by default**;
-  depth 1 below the main thread is the safest setting, 2 only for a measured
-  reviewer→verifier workflow. Our registry already denies `Agent` on every leaf
-  agent (coder, explorer, researcher, reviewer, generalist), so the env cap is a
-  backstop, not the primary control — keep `Agent` out of leaf tool lists either
-  way.
+- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` — nested spawning is **on by default,
+  three layers deep**; `1` turns it off.[^spawn-depth] (The July ingest said
+  that nesting was off by default.) Our registry denies `Agent` on every leaf
+  agent (coder, explorer, researcher, reviewer, generalist), and that is the
+  primary control — keep `Agent` out of leaf tool lists. A `general-purpose`
+  agent can still spawn, which `/xray` uses for its analyst and verifier.
 - `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` — a small local cap (~6) is easier to
   budget and debug than the documented higher defaults.
 
@@ -283,6 +289,7 @@ Delegation still pays on genuinely independent, sizeable tracks. Full deltas:
 
 *Source: "Practical Sub-Agent Routing" guide (hash ac33ad5418f0c6a0) + "Prompting Claude Opus 5" (hash 9a680a14e9bdf39a) · Updated: 2026-07-24*
 
+[^spawn-depth]: <https://code.claude.com/docs/en/sub-agents> (read 2026-12-22).
 [^checkpoint-write]: `agents/lib/turn-budget-guard.js:499-545,603-630`; `tests/turn-budget-guard.bats:269-360`
 [^checkpoint-evidence]: <https://github.com/paulnsorensen/dotfiles/issues/552>
 [^checkpoint-ops]: <https://github.com/paulnsorensen/dotfiles/issues/894>; `agents/lib/turn-budget-guard.js` `CHECKPOINT_OPS`; `tests/turn-budget-guard.bats` "A2b: a create_file checkpoint"

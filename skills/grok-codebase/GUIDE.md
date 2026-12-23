@@ -39,11 +39,11 @@ For TS/JS:
   `main` / `module` and the de facto top-level `index.ts`.
 - `tsconfig.json` `paths` / `baseUrl` show alias-based module boundaries
   (e.g. `@/lib/*`).
-- Run `tilth_list` over the source tree — the directory layout is the
+- Run `tilth_read` on the source directories — the directory layout is the
   **de facto** building block set (vs. the **intended** one from `exports`).
   When they diverge, that's a smell.
-- For each block: `get_symbols_overview` + `tilth_grok` on the 3 most
-  central symbols.
+- For each block: `tilth_read` its main file for an outline, then read the 3
+  most central symbols (`path#symbol`).
 
 For other stacks:
 
@@ -160,14 +160,14 @@ flag it.
    end-to-end).
 6. Say "quiz me" to start Phase 6.
 7. Re-run weekly on the same repo — the skill reads prior artifacts first
-   and focuses on diffs via `detect_changes_tool` + `tilth_diff`.
+   and focuses on what changed, via `git diff`.
 
 ## 8. When NOT to use this skill
 
 - Single-file scripts or repos <500 LOC: just `Read` the files.
-- Repos with no language-server support (exotic languages): the graph and
-  Serena will be weak; lean harder on `tilth_read --section` and
-  `tilth_files`.
+- Repos with no language-server support (exotic languages): caller queries
+  will be weak; lean harder on `tilth_read` sections (`path#start-end`) and
+  `git ls-files`.
 - Generated code (e.g. an ORM client output dir): include it in the egress
   pillar by reference but don't grok internals.
 

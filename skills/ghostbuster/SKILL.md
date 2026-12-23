@@ -94,14 +94,14 @@ For each category found, give one concrete example from the findings:
 
 Group findings by recommended action:
 
-1. **Delete now** — DEAD findings with confidence >= 75
+1. **Delete now** — DEAD findings marked `<certain>`
 2. **Human triage** — ZOMBIE findings (spec vs reality mismatch)
 3. **Update specs** — GHOST findings (stale references)
 4. **Delete chain** — DORMANT findings (list the full chain)
 
 ### Offer next steps
 
-- "Delete the DEAD code? I can remove the N files/functions with confidence >= 75."
+- "Delete the DEAD code? I can remove the N files/functions marked `<certain>`."
 - "Update the specs to remove GHOST references?"
 - "Run `/xray` on ZOMBIE modules to understand what's missing?"
 
@@ -115,7 +115,7 @@ Group findings by recommended action:
 
 ## Gotchas
 
-- Dynamic dispatch (trait impls, interface implementations, duck typing) can hide callers — confidence is capped at 95 for this reason
-- Recently touched code (< 2 weeks) gets a confidence penalty — it may be WIP
+- Dynamic dispatch (trait impls, interface implementations, duck typing) can hide callers — the agent marks types and interfaces `<speculative>` for this reason
+- The agent marks recently touched code (< 2 weeks) `<speculative>` — it may be WIP
 - Shell functions sourced via `. script.sh` need text search for reference counting
 - Specs use varied formats for symbol references — the agent casts a wide net but may miss prose-only references

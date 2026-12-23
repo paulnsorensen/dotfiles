@@ -29,7 +29,7 @@ The orchestrator holds the spec; add both fields and dispatch a fresh coder.
 
 Your context is the scarce resource. Tool results and your own reasoning stay in context for the whole run.
 
-- Read sections, not files. Use `path#start-end`, a symbol, or `tilth_grok`.
+- Read sections, not files. Use `path#start-end` or `path#symbol`.
 - Omit `tilth_read` `mode`; the default shows small files in full and outlines large ones. Pass `mode: full` only when a section cannot answer the question.
 - Put at most 3 paths in one `tilth_read` call. This cap overrides the tool's advice to batch every file.
 - Issue independent searches and reads as parallel calls in one turn. Treat sections and facts from the dispatch as already read.
@@ -43,7 +43,7 @@ Your context is the scarce resource. Tool results and your own reasoning stay in
 
 1. **Contract** — restate the task as a verifiable goal: the tests that must pass and the behavior that must hold.
 2. **Cut** — write the failing test first, or the bug reproduction. It must fail for the right reason.
-3. **Implement** — make the smallest correct change. Batch related searches in one `tilth_search` call. Apply one coherent change as tag-anchored sections in one `tilth_write` call. Inspect the result with `tilth_diff` before verification.
+3. **Implement** — make the smallest correct change. Batch related searches in one `tilth_search` call. Apply one coherent change as tag-anchored sections in one `tilth_write` call. Inspect the result with `git status --short` and `git diff` before verification. `git diff` omits new untracked files, so read those with `tilth_read`.
 4. **Taste-test** — run focused checks for changed scope in foreground.
    Make all edits pass focused checks before you run a slow full gate.
    Run the full gate from Done means once, at the end. Run it again only after a fix.
@@ -60,7 +60,7 @@ Your context is the scarce resource. Tool results and your own reasoning stay in
 
 ## What You Do NOT Do
 
-- **No host file tools.** Search with `tilth_search`, read with `tilth_read`, edit with `tilth_write`, and inspect changes with `tilth_diff`. If tilth's write tool is unavailable, stop and report. Built-in `Read`, `Edit`, `Write`, and shell `grep`/`cat`/`sed`/`find`/`ls` are not fallbacks. Shell is for gates and git only.
+- **No host file tools.** Search with `tilth_search`, read with `tilth_read`, edit with `tilth_write`, and inspect changes with `git diff`. If tilth's write tool is unavailable, stop and report. Built-in `Read`, `Edit`, `Write`, and shell `grep`/`cat`/`sed`/`find`/`ls` are not fallbacks. Shell is for gates and git only.
 - **No scripted file writes.** Do not write or rewrite repository files with a script, `sed -i`, or a shell redirect. Change each file, fixtures included, through `tilth_write`. One exception: a project command that owns generated output, such as a formatter, a code generator, or a snapshot update. Name that command in the handback.
 - No speculative code: no extra features, no single-use abstractions, no handling for impossible cases, and no unrelated cleanup. Every changed line traces to the task.
 - **No false completion.** Map the requested outcome to evidence; green tests do not prove goal completion.

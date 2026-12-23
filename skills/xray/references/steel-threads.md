@@ -19,7 +19,7 @@ tilth tools this repo exposes, but any equivalent works.
 
 Resolve the symbol to a concrete definition (file, line, kind) with the
 available symbol search — LSP symbol lookup, a semantic MCP search, or
-`tilth_search(query=<symbol>, kind="symbol")`. Pick the definition whose
+`tilth_search` for the symbol name. Pick the definition whose
 `name` or qualified name matches. If several plausible matches exist, list
 them and ask the user to disambiguate — guessing wastes the rest of the
 pipeline.
@@ -31,8 +31,9 @@ changed file for the dependency/blast-radius steps below.
 
 Find who touches the target directly and whether it's tested:
 
-- Direct callers → LSP call hierarchy (incoming) or `tilth_search(kind="callers")`.
-- Importers of the file → `tilth_deps(path=<file>)` or an import/reference query.
+- Direct callers → LSP call hierarchy (incoming) or a `tilth_search`
+  `follow` query of kind `fetch_callers`, with the `target` from step 1.
+- Importers of the file → `tilth_search` for its import path.
 - Tests covering it → `tilth_search` for the symbol name in test files.
 
 Cheap and precise — run them in a single batched turn.
@@ -40,7 +41,7 @@ Cheap and precise — run them in a single batched turn.
 ### 3. Blast radius
 
 Walk the dependency closure outward from the target's file with
-`tilth_deps(path=<file>)` (or an equivalent impact-radius query). Keep the
+repeated `fetch_callers` queries (or an equivalent impact-radius query). Keep the
 depth shallow first; widen only if the first hop returns a handful of nodes —
 cost grows fast.
 
@@ -70,7 +71,7 @@ Skip both for obviously leaf-shaped symbols.
 
 If step 1 finds nothing and the user gave a description ("the thing that
 validates orders") rather than a name, broaden the search: run a semantic MCP
-search over the concept vocabulary if available, else `tilth_search(kind="any")`,
+search over the concept vocabulary if available, else `tilth_search`,
 and traverse outward from the best-matching node.
 
 ## Output
@@ -150,6 +151,6 @@ pipeline.
   even when they're on a real execution path — note this in the output.
 - Bare symbol names are ambiguous in repos with shadowed identifiers; prefer
   a qualified name or file:line when querying and when presenting.
-- File-keyed impact queries (e.g. `tilth_deps` on a file) surface every
+- File-keyed impact queries (e.g. a search for a file's importers) surface every
   dependent of the *whole file* — changing one function in a busy file over-
   reports. Call this out so the user doesn't over-trust the list.
