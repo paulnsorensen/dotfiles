@@ -71,10 +71,10 @@ To restore one, run `git checkout d4a40370 -- skills/<name>`, add its name to `c
 
 The same session logs, read again on 2026-12-23, gave the evidence:
 
-- **`/test-sandbox`** had no load outside a dotfiles checkout since it was added on 2026-05-13. Nothing dispatched it. Run a throwaway test with `uv run pytest` instead.
+- **`/test-sandbox`** had no load outside a dotfiles checkout since it was added on 2026-05-13. Nothing dispatched it. Write the throwaway test to a temporary file and run `uv run pytest <file>` instead.
 - **`ghostbuster` agent** had no recorded spawn, and its only dispatching skill left on 2026-12-22. Use `explorer` for a dead-code search, or `/age` for a review.
 
-The OMP agents directory is not an `exact_` directory, so `chezmoi/.chezmoiremove` deletes the deployed OMP copy. To restore either one, revert the pull request that removed it.
+Two deployed copies need an explicit removal. The OMP agents directory is not an `exact_` directory, so `chezmoi/.chezmoiremove` deletes the OMP copy. The OpenCode modifier keeps unknown live agents, so `chezmoi/lib/opencode-config-retired.txt` deletes the OpenCode entry. To restore either one, revert the pull request that removed it and run `dots sync`.
 
 ## Remaining backlog
 

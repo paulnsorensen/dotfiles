@@ -46,13 +46,14 @@ JSON
     [ "$(jq -r '.mcp.servers.tilth.codemode' <<<"$output")" = "false" ]
 }
 
-@test "opencode config removes the retired checker from live state" {
+@test "opencode config removes retired agents from live state" {
     run --separate-stderr env CHEZMOI_SOURCE_DIR="$CZ_SRC" sh "$SCRIPT" <<'JSON'
-{"agent":{"wheypoint-check":{"model":"openai/gpt-6-luna"},"unknown":{"model":"kept"}}}
+{"agent":{"wheypoint-check":{"model":"openai/gpt-6-luna"},"ghostbuster":{"mode":"subagent"},"unknown":{"model":"kept"}}}
 JSON
     [ "$status" -eq 0 ]
-    jq -e '.agent["wheypoint-check"] == null and .agent.unknown.model == "kept"' <<<"$output"
+    jq -e '(.agent | has("wheypoint-check") or has("ghostbuster") | not) and .agent.unknown.model == "kept"' <<<"$output"
     [[ "$stderr" != *"wheypoint-check"* ]]
+    [[ "$stderr" != *"ghostbuster"* ]]
 }
 
 @test "opencode config replaces the complete live MCP subtree" {
