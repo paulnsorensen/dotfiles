@@ -2597,8 +2597,15 @@ MOCKMISE
 }
 
 @test "manifest has no retired desktop app cask" {
-    run grep -E '^[[:space:]]*-[[:space:]]+(cursor(-cli)?|grok-build-app|emdash):' "$REAL_DOTFILES_DIR/packages/packages.yaml"
-    [[ $status -eq 1 ]]
+    local names name
+    names=$(yq -r '.packages[] | select(kind == "map") | to_entries[0] | .key' "$REAL_DOTFILES_DIR/packages/packages.yaml")
+    [[ -n "$names" ]]
+    for name in cursor cursor-cli grok-build-app emdash; do
+        if grep -qxF "$name" <<< "$names"; then
+            echo "retired cask remains in packages.yaml: $name" >&2
+            return 1
+        fi
+    done
 }
 
 @test "retired harness cleanup reports mise inspection failures" {
