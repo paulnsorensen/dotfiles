@@ -30,7 +30,6 @@ Distilled from `.cheese/notes/strip-log.md` + Phase D decisions.
 | `bin/wt-check` | COPY | Generic worktree check |
 | `bin/wt-sweep` | COPY | Generic worktree sweep |
 | `bin/colors` | COPY | Generic color utility |
-| `bin/git-file-risk` | COPY | Generic git file risk scorer |
 | `bin/gopls` | COPY | Generic gopls wrapper |
 | `bin/install-linux-server` | COPY | Generic Linux server installer |
 | `bin/linux-install` | GENERICIZE | Relaxed root check for container environments; `_sudo` helper wraps all privilege calls |
@@ -161,7 +160,6 @@ All other packages (productivity tools, editors, optional CLIs). See catalog.
 | `tests/chezmoi-wiring.bats` | COPY (adapted) | Removed tests for stripped personal content |
 | `tests/git-guard.bats` | COPY (adapted) | Updated plugin path from `cheese-grok` to `repo-hooks` |
 | `tests/sensitive-file-guard.bats` | COPY (adapted) | Updated path reference from `cheese-grok` to `repo-hooks` |
-| `tests/git-file-risk.bats` | COPY | Tests git-file-risk |
 | `tests/template-hygiene.bats` | NEW+EXTEND | Phase C: 17 tests; bans personal strings + `cheese-grok` directory name |
 | `tests/catalog.bats` | NEW | Phase B: validates catalog YAML structure and coverage |
 | `tests/onboarding.bats` | NEW | Phase C: 37 tests validating AGENTS.md contract, GUIDE.md passes, state machine |
