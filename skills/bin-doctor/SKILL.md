@@ -7,8 +7,8 @@ description: >
   cargo am I running", "duplicate installs", "old cargo binaries", "shadowed
   binary", "stale ~/.cargo/bin", "are my tools up to date", "prune caches", or
   invokes /bin-doctor, and when a tool reports an unexpected version. Do NOT
-  use for project dependency conflicts (/version-doctor) or harness config
-  drift (/harness-doctor).
+  use for project dependency conflicts or harness config drift
+  (/harness-doctor).
 model: sonnet
 effort: medium
 license: MIT

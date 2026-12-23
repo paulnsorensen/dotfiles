@@ -87,7 +87,6 @@ omp:
       # Claude-only or retired skills. Each listed skill costs prompt tokens on
       # every turn of every agent; these cannot act inside OMP.
       ignoredSkills:
-        - claude-local
         - claude-workflows
         - git-hygiene
         - routine-env

@@ -372,14 +372,10 @@ claude:
   skills:
     - bash-shortening
     - bin-doctor
-    - claude-local
     - claude-workflows
     - de-slop
     - doop-design-system
-    - ghostbuster
     - git-hygiene
-    - git-risk
-    - grok-codebase
     - harness-climb
     - harness-doctor
     - hill-climb
@@ -389,23 +385,19 @@ claude:
     - prompt-analytics
     - python-bdd
     - python-scaffold
-    - rennet
     - session-analytics
-    - steel-thread
     - term-theme
     - test-sandbox
     - tool-efficiency
     - tui-demo
     - tui-design
     - tui-verify
-    - version-doctor
     - wat
     - work-recovery
     - wt
     - wt-find
     - wt-git
     - wt-triage
-    - xray
 
   # ── ~/.claude/agents selection (agents/agent_definitions/) ─────────────────
   # Frontmatter is rendered from agents/registry.yaml metadata at assembly time.

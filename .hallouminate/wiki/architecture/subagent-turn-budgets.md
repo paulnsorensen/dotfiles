@@ -267,7 +267,7 @@ Two upstream env knobs sit beside the turn/context guard as runaway backstops
   that nesting was off by default.) Our registry denies `Agent` on every leaf
   agent (coder, explorer, researcher, reviewer, generalist), and that is the
   primary control — keep `Agent` out of leaf tool lists. A `general-purpose`
-  agent can still spawn, which `/xray` uses for its analyst and verifier.
+  agent can still spawn.
 - `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` — a small local cap (~6) is easier to
   budget and debug than the documented higher defaults.
 

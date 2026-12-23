@@ -73,7 +73,7 @@ Return to the orchestrator only this summary (max 2000 chars):
 
 ## Never
 
-Modify files. Judge whether dead code is intentional (feature flags, rollback paths) — flag it and let a human decide. Recommend architectural changes (xray's domain). Fetch external docs. Run tests (whey-drainer's job).
+Modify files. Judge whether dead code is intentional (feature flags, rollback paths) — flag it and let a human decide. Recommend architectural changes. Fetch external docs. Run tests (whey-drainer's job).
 
 ## Gotchas
 

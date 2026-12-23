@@ -15,7 +15,7 @@ The repo no longer supports Cursor. [PR #1813](https://github.com/paulnsorensen/
 
 - `/cursor/` stays in `.gitignore` and in `SYNC_SKIP_LIST`. The main checkout can still hold old Cursor runtime data, and sync must not link it into `$HOME`.
 - The session-analytics skills still read historical Cursor transcripts. An external package provides that support.
-- The shared `skills/grok-codebase/` stays. It is separate from the deleted Cursor copy.[^2]
+- The shared `skills/grok-codebase/` outlived the Cursor copy, but was removed on 2026-12-22 for lack of use.[^2] See [[../architecture/agent-vs-skill-tiering]].
 - `ap apply-compiled` still protects a user’s `.cursor/mcp.json` under the home target if an old snapshot lists it. That protection does not enable a Cursor renderer or preserve obsolete generated agents.[^3]
 
 ## How aggressive were the cheese-grok skills?
@@ -66,7 +66,7 @@ out=$(mktemp -d) && git archive "$rev" "$plugin" | tar -xf - -C "$out"
 _Source: PR #1813 and cheese-grok 0.1.0 at `1346d858`. Plugin paths below are relative to `cursor/plugins/local/cheese-grok/` at that revision. · Updated: 2026-12-12_
 
 [^1]: `.cursor-plugin/plugin.json:1-5`, `README.md:7-33`; pre-removal `.hallouminate/wiki/harnesses/cursor.md:3-33`.
-[^2]: Shared `skills/grok-codebase/SKILL.md:1-18` in the repo root.
+[^2]: Shared `skills/grok-codebase/SKILL.md:1-18` in the repo root, at `d4a40370`.
 [^3]: Current `agent-profile/agent_profile/merged_settings_preservation.py:31-40`, `agent-profile/agent_profile/apply_compiled.py:154-171,276-288`, `agent-profile/tests/test_compile_apply_preservation.py:51-102`.
 [^4]: `skills/tour/SKILL.md:17-57,73-81`.
 [^5]: `skills/grok-codebase/SKILL.md:19-47,184-216`.

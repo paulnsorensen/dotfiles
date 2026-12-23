@@ -19,7 +19,7 @@ The worktree skills and shell commands share the `wt` prefix. The operator chose
 
 ## Why not `/thread`
 
-T3 and Claude Desktop already use "thread" and "session" for conversations, and `/steel-thread` is a different skill. `/wt-find` and `/wt-triage` act on worktrees, not threads.
+T3 and Claude Desktop already use "thread" and "session" for conversations. (`/steel-thread` was also a different skill until its removal on 2026-12-22.) `/wt-find` and `/wt-triage` act on worktrees, not threads.
 
 ## Compatibility
 
