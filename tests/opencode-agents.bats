@@ -15,7 +15,7 @@ setup() {
     run env CHEZMOI_SOURCE_DIR="$CZ_SRC" sh "$SCRIPT" </dev/null
     [ "$status" -eq 0 ]
     local name body model
-    [ "$(jq '.agent | length' <<<"$output")" -eq 20 ]
+    [ "$(jq '.agent | length' <<<"$output")" -eq 19 ]
     while IFS=$'\t' read -r name body model; do
         [ "$(jq -r --arg n "$name" '.agent[$n].model' <<<"$output")" = "openai/$model" ]
         # Registry agents carry no turn cap, so OpenCode gets no steps limit.
@@ -30,7 +30,7 @@ setup() {
     [ "$status" -eq 0 ]
     jq -e '
         .model == "openai/gpt-6.1-sol" and
-        ([.agent.ghostbuster,.agent.explorer,.agent.researcher,.agent["taste-tester"],.agent.coder,.agent.generalist] | all(.model == "openai/gpt-6.1-sol")) and
+        ([.agent.explorer,.agent.researcher,.agent["taste-tester"],.agent.coder,.agent.generalist] | all(.model == "openai/gpt-6.1-sol")) and
         (.provider.openai.models | keys == ["gpt-6-astra", "gpt-6-luna", "gpt-6.1-sol"]) and
         ([.agent["nih-scanner"],.agent["roquefort-wrecker"],.agent["duckdb-expert"],.agent["whey-drainer"],.agent["worktree-content-digest"],.agent.runner,.agent.formatter] | all(.model == "openai/gpt-6-luna")) and
         ([.agent.reviewer,.agent.judge,.agent.advisor] | all(.model == "openai/gpt-6-astra")) and
@@ -56,7 +56,7 @@ setup() {
     [ "$status" -eq 0 ]
     jq -e '.agent.advisor.model == "openai/gpt-6-astra" and .agent.advisor.mode == "subagent" and .agent.advisor.steps == 4 and .agent.advisor.permission["*"] == "deny" and .agent.advisor.permission.tilth_tilth_read == "allow" and .agent.advisor.permission.tilth_tilth_search == "allow" and .agent.advisor.permission.tilth_tilth_write == "deny" and .agent.advisor.permission.bash == "deny" and .agent.advisor.permission.task == "deny"' <<<"$output"
     jq -e '.agent["wheypoint-check"] == null' <<<"$output"
-    jq -e '.agent.coder.permission.tilth_tilth_write != "deny" and .agent["roquefort-wrecker"].permission.tilth_tilth_write != "deny" and .agent.reviewer.permission.tilth_tilth_write != "deny" and .agent.ghostbuster.permission.tilth_tilth_write == "deny"' <<<"$output"
+    jq -e '.agent.coder.permission.tilth_tilth_write != "deny" and .agent["roquefort-wrecker"].permission.tilth_tilth_write != "deny" and .agent.reviewer.permission.tilth_tilth_write != "deny" and .agent["nih-scanner"].permission.tilth_tilth_write == "deny"' <<<"$output"
 }
 
 @test "agent drift resets while unknown runtime keys survive" {
@@ -97,22 +97,22 @@ JSON
             .permission.hallouminate_add_markdown == null and .permission.task == "deny")
     ' <<<"$output"
     jq -e '.agent.judge.permission.tilth_tilth_read == "allow" and .agent.judge.permission.tilth_tilth_search == "allow" and .agent.judge.permission.tilth_tilth_write == null and .agent["duckdb-expert"].permission.tilth_tilth_read == "allow" and .agent["duckdb-expert"].permission.tilth_tilth_write == null and .agent.coder.permission.tilth_tilth_write == "allow"' <<<"$output"
-    jq -e '.agent.ghostbuster.permission.skill == "deny" and .agent.ghostbuster.permission.websearch == "deny" and .agent.ghostbuster.permission.tilth_tilth_write == "deny" and .agent.researcher.permission.skill == "deny"' <<<"$output"
+    jq -e '.agent["nih-scanner"].permission.skill == "deny" and .agent["nih-scanner"].permission.websearch == "deny" and .agent["nih-scanner"].permission.tilth_tilth_write == "deny" and .agent.researcher.permission.skill == "deny"' <<<"$output"
 }
 
 @test "background specialists cannot ask the operator" {
     run env CHEZMOI_SOURCE_DIR="$CZ_SRC" sh "$SCRIPT" </dev/null
     [ "$status" -eq 0 ]
-    jq -e '.agent.ghostbuster.permission.question == "deny" and .agent["nih-scanner"].permission.question == "deny"' <<<"$output"
+    jq -e '.agent["nih-scanner"].permission.question == "deny"' <<<"$output"
 }
 
 @test "shared wildcard MCP denies use OpenCode tool IDs" {
     yq -o=json '.' "$REAL_DOTFILES_DIR/agents/registry.yaml" |
-        jq '.agents.ghostbuster.disallowedTools += ["mcp__hallouminate__*"]' > "$TEST_HOME/wildcard.json"
+        jq '.agents["nih-scanner"].disallowedTools += ["mcp__hallouminate__*"]' > "$TEST_HOME/wildcard.json"
     run bash -c 'source "$1"; _cz_opencode_agents_json "$2" "$3"' bash \
         "$REAL_DOTFILES_DIR/.sync-lib.sh" "$TEST_HOME/wildcard.json" "$REAL_DOTFILES_DIR"
     [ "$status" -eq 0 ]
-    jq -e '.ghostbuster.permission["hallouminate_*"] == "deny"' <<<"$output"
+    jq -e '.["nih-scanner"].permission["hallouminate_*"] == "deny"' <<<"$output"
 }
 
 @test "modifier reports invalid role data on stderr" {

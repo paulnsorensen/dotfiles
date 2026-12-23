@@ -49,3 +49,7 @@ local-llm/configs/lean.json
 # automatic gate left. Claude and Codex hook scripts leave through exact_hooks.
 .config/opencode/plugins/wheypoint-idle.js
 .config/opencode/lib/wheypoint-stop-gate.cjs
+
+# Retired 2026-12-23: the unused ghostbuster agent. The Claude and Codex copies
+# leave through exact_agents; the OMP agents directory is not exact.
+.omp/agent/agents/ghostbuster.md

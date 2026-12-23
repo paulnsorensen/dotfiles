@@ -38,28 +38,6 @@
 # it Claude Code disables deferred MCP loading and every MCP schema loads
 # eagerly. ToolSearch itself measured at zero added context.
 agents:
-  ghostbuster:
-    description: Forensic examination of expired cheese — finds code that's gone off, specs pointing at empty shelves, and curds that never set. Dead code detector + spec cross-referencer. Categorizes findings as DEAD, ZOMBIE, GHOST, or DORMANT with severity-tier scoring. Read-only — never modifies code. Returns a categorized findings digest (~2 KB). Use it to find dead code or stale specs.
-    models:
-      claude: sonnet
-      codex: gpt-6.2-sol
-      opencode: gpt-6.1-sol
-    effort: medium
-    disallowedTools:
-    - Edit
-    - NotebookEdit
-    - WebSearch
-    - WebFetch
-    - AskUserQuestion
-    - Write
-    - MultiEdit
-    - mcp__tilth__tilth_write
-    - Grep
-    - Glob
-    - Skill
-    - Agent
-    autoCompactWindow: 175000
-    body_path: agents/agent_definitions/ghostbuster.md
   nih-scanner:
     description: Structural NIH pattern scanner. Uses AST search and ast-grep to find code that reinvents well-known library functionality. Returns JSON candidate list (~2 KB digest) with usage counts and categories. Does not judge — the orchestrator scores and filters. Dispatched by the /nih-audit skill's structural-scan phase.
     models:

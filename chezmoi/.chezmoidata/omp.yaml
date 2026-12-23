@@ -160,7 +160,6 @@ omp:
         explorer: 150000
         formatter: 150000
         generalist: 150000
-        ghostbuster: 150000
         judge: 150000
         nih-scanner: 150000
         researcher: 150000
