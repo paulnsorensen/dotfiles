@@ -3,7 +3,7 @@
 # Tests for chezmoi/lib/install-external.sh and skills/_registry.yaml.
 #
 # Strategy: copy install-external.sh + the shared sync-common.sh into a fake
-# dotfiles tree under $TEST_HOME, write a per-test registry and .env, then run
+# dotfiles tree under $TEST_HOME, write a per-test registry and agent map, then run
 # the script with a mocked `npx` on $PATH. yq and jq are real.
 #
 # The skills CLI is invoked as `npx --yes skills add <repo>[@pin] --skill ...
@@ -105,75 +105,35 @@ $body
 EOF
 }
 
-write_env() {
-    local harnesses="$1"
-    cat > "$MOCK_DOTFILES/.env" <<EOF
-SKILL_HARNESSES="$harnesses"
-EOF
+# Replace the agent map with the given `skills`-CLI agent IDs, in order. The
+# registry name of claude-code is claude; every other agent maps to itself.
+set_agents() {
+    local id
+    for id in $1; do
+        printf '%s=%s\n' "${id%-code}" "$id"
+    done > "$MOCK_SKILLS_DIR/skill_agents.txt"
 }
 
 run_sync() {
     run bash "$MOCK_SKILLS_DIR/install-external.sh" "$MOCK_REGISTRY_FILE" "$@"
 }
 
-# ─── empty harness behavior ────────────────────────────────────────────
+# ─── agent selection ───────────────────────────────────────────────────
 
-@test "skill sync: empty SKILL_HARNESSES is a no-op with guidance" {
-    write_registry
-    write_env ""
-
-    run_sync
-    assert_success
-    assert_output_contains "SKILL_HARNESSES is empty"
-    assert_output_contains "SKILL_HARNESSES=\"claude-code codex\""
-
-    # Crucially: no skills add calls were made.
-    run grep -c 'skills add' "$NPX_LOG"
-    [[ "$output" == "0" ]]
-}
-
-@test "skill sync: missing .env still no-ops if SKILL_HARNESSES unset in shell" {
-    write_registry
-    # No .env file at all.
-    unset SKILL_HARNESSES
-
-    run_sync
-    assert_success
-    assert_output_contains "SKILL_HARNESSES is empty"
-}
-
-@test "skill sync: unsupported SKILL_HARNESSES agent is skipped, supported ones still install" {
-    # SKILL_HARNESSES can name agents unsupported by the `skills` CLI. An
-    # unsupported entry must be skipped with a loud warning, not abort the
-    # whole refresh.
+@test "skill sync: installs into every mapped agent and ignores a stale .env SKILL_HARNESSES" {
+    # The retired setting named only unsupported or excluded agents on one
+    # machine, so every sync skipped the shared skills and still exited 0.
+    # Keep the shipped skill_agents.txt here to cover the real map.
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code bogus-agent"
+    printf '%s\n' 'SKILL_HARNESSES="claude-code cursor"' > "$MOCK_DOTFILES/.env"
 
-    run_sync
+    SKILL_HARNESSES="claude-code cursor" SKILL_EXCLUDE_AGENTS="claude-code" run_sync
     assert_success
-    assert_output_contains "Skipping SKILL_HARNESSES agents"
-    assert_output_contains "bogus-agent"
-    # The supported agent still reached npx with its --agent flag.
-    run grep -c -- '--agent claude-code' "$NPX_LOG"
-    [[ "$output" != "0" ]]
-    # The unsupported agent was never passed to npx.
-    run grep -c 'bogus-agent' "$NPX_LOG"
-    [[ "$output" == "0" ]]
-}
-
-@test "skill sync: all-unsupported SKILL_HARNESSES is a no-op (warn, exit 0, no npx)" {
-    # When every configured agent is unsupported, there is nothing to install
-    # into — warn and exit 0 (matching empty-SKILL_HARNESSES), don't fail the
-    # caller (the `dots upgrade` skills-refresh step).
-    write_registry
-    write_env "bogus-agent another-bogus"
-
-    run_sync
+    run grep -F "skills add acme/widgets --skill alpha --agent codex -g --copy -y" "$NPX_LOG"
     assert_success
-    assert_output_contains "No supported SKILL_HARNESSES agents"
-    run grep -c 'skills add' "$NPX_LOG"
-    [[ "$output" == "0" ]]
+    run grep -F "skills add $MOCK_DOTFILES/skills --skill * --agent codex -g --copy -y" "$NPX_LOG"
+    assert_success
 }
 
 @test "skill sync: SKILL_EXCLUDE_AGENTS subtracts a harness from the install fan-out" {
@@ -183,7 +143,7 @@ run_sync() {
     # regressed, upgrade would silently reintroduce the live-install path.
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code codex"
+    set_agents "claude-code codex"
 
     SKILL_EXCLUDE_AGENTS="claude-code" run_sync
     assert_success
@@ -197,10 +157,11 @@ run_sync() {
 
 @test "skill sync: SKILL_EXCLUDE_AGENTS covering every harness is a clean no-op" {
     write_registry
-    write_env "claude-code"
+    set_agents "claude-code"
 
     SKILL_EXCLUDE_AGENTS="claude-code" run_sync
     assert_success
+    assert_output_contains "No agents left to install into"
     run grep -c 'skills add' "$NPX_LOG"
     [[ "$output" == "0" ]]
 }
@@ -212,7 +173,7 @@ run_sync() {
 @test "skill sync: local skills tree installs into every non-excluded harness" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code codex"
+    set_agents "claude-code codex"
 
     SKILL_EXCLUDE_AGENTS="claude-code" run_sync
     assert_success
@@ -228,7 +189,7 @@ run_sync() {
 
 @test "skill sync: --dry-run prints the local-tree command and makes no npx add call" {
     write_registry
-    write_env "codex"
+    set_agents "codex"
 
     run_sync --dry-run
     assert_success
@@ -240,7 +201,7 @@ run_sync() {
 
 @test "skill sync: a failed local-tree npx add propagates exit 1 (PR #196 invariant)" {
     write_registry
-    write_env "codex"
+    set_agents "codex"
     export NPX_BEHAVIOR="fail-add"
 
     run_sync
@@ -253,7 +214,7 @@ run_sync() {
 # ─── registry parsing ──────────────────────────────────────────────────
 
 @test "skill sync: missing registry.yaml fails fast" {
-    write_env "claude-code"
+    set_agents "claude-code"
     rm -f "$MOCK_REGISTRY_FILE"
 
     run_sync
@@ -265,7 +226,7 @@ run_sync() {
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync
     assert_success
@@ -278,7 +239,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "codex"
+    set_agents "codex"
     export NPX_BEHAVIOR="fail-local"
 
     run_sync
@@ -292,7 +253,7 @@ EOF
 
 @test "skill sync: no explicit list installs all skills via --skill '*'" {
     write_registry "acme/widgets"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync --dry-run
     assert_success
@@ -304,7 +265,7 @@ EOF
     write_registry "acme/widgets" "    skills:
       - just-this-one
       - and-this"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync --dry-run
     assert_success
@@ -316,7 +277,7 @@ EOF
 
 @test "skill sync: wildcard source removes source-owned skills absent from vendor cache" {
     write_registry "acme/widgets"
-    write_env "codex claude-code"
+    set_agents "codex claude-code"
 
     local repo_cache="$HOME/.cache/dotfiles/claude-skill-sources/acme__widgets"
     mkdir -p "$repo_cache/skills/current" "$repo_cache/.agents/skills/alternate"
@@ -338,7 +299,7 @@ EOF
 
 @test "skill sync: retired-skill removal keeps same-named skills in the cwd project" {
     write_registry "acme/widgets"
-    write_env "codex"
+    set_agents "codex"
 
     local repo_cache="$HOME/.cache/dotfiles/claude-skill-sources/acme__widgets"
     mkdir -p "$repo_cache/skills/current" "$MOCK_DOTFILES/.agents/skills/retired"
@@ -359,7 +320,7 @@ EOF
 
 @test "skill sync: reads the installed list without pipe truncation" {
     write_registry "acme/widgets"
-    write_env "codex"
+    set_agents "codex"
 
     local repo_cache="$HOME/.cache/dotfiles/claude-skill-sources/acme__widgets"
     mkdir -p "$repo_cache/skills/current"
@@ -384,7 +345,7 @@ EOF
 
 @test "skill sync: snapshots retired ownership before add rewrites the CLI lock" {
     write_registry "acme/widgets"
-    write_env "codex"
+    set_agents "codex"
 
     local repo_cache="$HOME/.cache/dotfiles/claude-skill-sources/acme__widgets"
     mkdir -p "$repo_cache/skills/current"
@@ -414,7 +375,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "codex"
+    set_agents "codex"
 
     mkdir -p "$HOME/.codex/skills/age"
     printf '# stale age\n' > "$HOME/.codex/skills/age/SKILL.md"
@@ -429,7 +390,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "codex"
+    set_agents "codex"
 
     run_sync
     assert_success
@@ -440,7 +401,7 @@ EOF
 
 @test "skill sync: --dry-run reports but keeps the legacy Codex mirror" {
     write_registry
-    write_env "codex"
+    set_agents "codex"
 
     mkdir -p "$HOME/.codex/skills/age"
     printf '# stale age\n' > "$HOME/.codex/skills/age/SKILL.md"
@@ -459,7 +420,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "codex"
+    set_agents "codex"
 
     mkdir -p "$HOME/.agents/skills/cook" "$HOME/.pi/agent/skills/cook"
     printf '# fresh\n' > "$HOME/.agents/skills/cook/SKILL.md"
@@ -475,7 +436,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "codex"
+    set_agents "codex"
 
     mkdir -p "$HOME/.agents/skills/xray" "$HOME/.pi/agent/skills/xray" "$HOME/.pi/agent/skills/only-here"
     printf '# shared\n' > "$HOME/.agents/skills/xray/SKILL.md"
@@ -493,7 +454,7 @@ EOF
 
 @test "skill sync: --dry-run reports but keeps superseded native copies" {
     write_registry
-    write_env "codex"
+    set_agents "codex"
 
     mkdir -p "$HOME/.agents/skills/cook" "$HOME/.pi/agent/skills/cook"
     printf '# fresh\n' > "$HOME/.agents/skills/cook/SKILL.md"
@@ -510,7 +471,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "codex"
+    set_agents "codex"
 
     mkdir -p "$HOME/.agents/skills/cook" "$HOME/.pi/agent/skills/cook"
     printf '# fresh\n' > "$HOME/.agents/skills/cook/SKILL.md"
@@ -534,7 +495,7 @@ EOF
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "codex"
+    set_agents "codex"
 
     # Source now ships only `keep`.
     mkdir -p "$MOCK_DOTFILES/skills/keep"
@@ -559,7 +520,7 @@ EOF
 
 @test "skill sync: keeps a retired local skill that an external source now provides" {
     write_registry "acme/widgets"
-    write_env "codex"
+    set_agents "codex"
 
     # The external source now ships `moved`; the local tree ships only `keep`.
     local repo_cache="$HOME/.cache/dotfiles/claude-skill-sources/acme__widgets"
@@ -583,7 +544,7 @@ EOF
 
 @test "skill sync: unresolvable source skips retired local cleanup and keeps the manifest" {
     write_registry "acme/widgets"
-    write_env "codex"
+    set_agents "codex"
 
     mkdir -p "$MOCK_DOTFILES/skills/keep"
     printf '# keep\n' > "$MOCK_DOTFILES/skills/keep/SKILL.md"
@@ -604,7 +565,7 @@ keep" ]]
     cat > "$MOCK_REGISTRY_FILE" <<'EOF'
 sources: {}
 EOF
-    write_env "codex"
+    set_agents "codex"
 
     mkdir -p "$MOCK_DOTFILES/skills/alpha" "$MOCK_DOTFILES/skills/beta"
     printf '# a\n' > "$MOCK_DOTFILES/skills/alpha/SKILL.md"
@@ -627,7 +588,7 @@ beta" ]]
 
 @test "skill sync: wildcard source without vendor cache fails without caching partial convergence" {
     write_registry "acme/widgets"
-    write_env "codex"
+    set_agents "codex"
 
     run_sync
     assert_failure
@@ -641,7 +602,7 @@ beta" ]]
 @test "skill sync: dry-run prints the planned npx command without invoking npx skills add" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code codex"
+    set_agents "claude-code codex"
 
     run_sync --dry-run
     assert_success
@@ -658,8 +619,7 @@ beta" ]]
     write_registry "acme/widgets" "    skills:
       - alpha
       - bravo"
-    printf '%s\n' 'example=example-cli' >> "$MOCK_SKILLS_DIR/skill_agents.txt"
-    write_env "claude-code example-cli codex"
+    set_agents "claude-code example-cli codex"
 
     run_sync
     assert_success
@@ -677,7 +637,7 @@ beta" ]]
     write_registry "acme/widgets" "    pin: v1.2.3
     skills:
       - alpha"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync --dry-run
     assert_success
@@ -690,7 +650,7 @@ beta" ]]
     # this exited 0, silently marking the apply successful → no retry.
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code"
+    set_agents "claude-code"
     export NPX_BEHAVIOR="fail-add"
 
     run_sync
@@ -703,7 +663,7 @@ beta" ]]
 @test "skill sync: local install follows external install" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "codex"
+    set_agents "codex"
 
     run_sync
     assert_success
@@ -729,7 +689,7 @@ sources:
     skills:
       - zulu
 EOF
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync
     assert_success
@@ -742,56 +702,6 @@ EOF
     assert_success
 }
 
-# ─── .env loader edge cases ────────────────────────────────────────────
-# The loader is naive by design (spec PR #1 Group A): it strips an optional
-# `export ` prefix and strips surrounding double quotes. These tests lock
-# that contract so a future "simplification" can't silently break harness
-# installs.
-
-@test "skill sync: .env loader honors 'export ' prefix" {
-    write_registry "acme/widgets" "    skills:
-      - alpha"
-    cat > "$MOCK_DOTFILES/.env" <<'EOF'
-export SKILL_HARNESSES="claude-code codex"
-EOF
-    unset SKILL_HARNESSES
-
-    run_sync --dry-run
-    assert_success
-    assert_output_contains "Harnesses: claude-code codex"
-    assert_output_contains "skills add acme/widgets --skill alpha --agent claude-code --agent codex"
-}
-
-@test "skill sync: .env loader accepts unquoted value" {
-    write_registry "acme/widgets" "    skills:
-      - alpha"
-    cat > "$MOCK_DOTFILES/.env" <<'EOF'
-SKILL_HARNESSES=claude-code
-EOF
-    unset SKILL_HARNESSES
-
-    run_sync --dry-run
-    assert_success
-    assert_output_contains "Harnesses: claude-code"
-    assert_output_contains "skills add acme/widgets --skill alpha --agent claude-code"
-}
-
-@test "skill sync: .env loader skips comment lines and blank lines" {
-    write_registry "acme/widgets" "    skills:
-      - alpha"
-    cat > "$MOCK_DOTFILES/.env" <<'EOF'
-# This is a comment
-
-SKILL_HARNESSES="claude-code"
-# Trailing comment
-EOF
-    unset SKILL_HARNESSES
-
-    run_sync --dry-run
-    assert_success
-    assert_output_contains "Harnesses: claude-code"
-}
-
 # ─── cache: skip-if-unchanged ──────────────────────────────────────────
 # install-external.sh writes $XDG_STATE_HOME/dotfiles/skill-external-hash
 # (or ~/.local/state/...) after a successful run.
@@ -801,7 +711,7 @@ EOF
     write_registry "acme/widgets" "    skills:
       - alpha
       - bravo"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync
     assert_success
@@ -829,8 +739,7 @@ EOF
 @test "skill sync: local skill changes on cache hit run only local install with filtered harnesses" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    printf '%s\n' 'example=example-cli' >> "$MOCK_SKILLS_DIR/skill_agents.txt"
-    write_env "claude-code example-cli codex"
+    set_agents "claude-code example-cli codex"
     SKILL_EXCLUDE_AGENTS="claude-code" run_sync
     assert_success
 
@@ -855,7 +764,7 @@ EOF
 @test "skill sync: local failure on cache hit exits 1 and retries without external work" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "codex"
+    set_agents "codex"
     run_sync
     assert_success
     local cache_file="$HOME/.local/state/dotfiles/skill-external-hash"
@@ -885,7 +794,7 @@ EOF
 @test "skill sync: --force bypasses the cache even when registry is unchanged" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     # Prime the cache via a first successful run.
     run_sync
@@ -902,7 +811,7 @@ EOF
 @test "skill sync: registry change busts the cache (re-installs)" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync
     assert_success
@@ -923,13 +832,13 @@ EOF
 @test "skill sync: harness change busts the cache" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync
     assert_success
 
     # Same registry, different harness set
-    write_env "claude-code codex"
+    set_agents "claude-code codex"
 
     : > "$NPX_LOG"
     run_sync
@@ -941,7 +850,7 @@ EOF
 @test "skill sync: --dry-run does not write the cache file" {
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync --dry-run
     assert_success
@@ -957,7 +866,7 @@ EOF
     # the script must exit non-zero so the run_onchange retries.
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code"
+    set_agents "claude-code"
     export NPX_BEHAVIOR="fail-add"
 
     run_sync
@@ -977,7 +886,7 @@ EOF
     # cache invalidation across machines.
     write_registry "acme/widgets" "    skills:
       - alpha"
-    write_env "claude-code codex"
+    set_agents "claude-code codex"
 
     run_sync
     assert_success
@@ -1005,7 +914,7 @@ EOF
     # escape hatch is --force, which re-runs `skills add --skill '*'` and lets
     # the CLI pull whatever is now in the repo.
     write_registry "acme/widgets"  # --skill '*'
-    write_env "claude-code"
+    set_agents "claude-code"
     local skill="$HOME/.cache/dotfiles/claude-skill-sources/acme__widgets/skills/alpha"
     mkdir -p "$skill"
     printf '%s\n' '# alpha' > "$skill/SKILL.md"
@@ -1026,7 +935,7 @@ EOF
     # Only claude-code gets the --agent flag for a Claude-only source.
     write_registry "acme/widgets" "    harnesses:
       - claude"
-    write_env "claude-code codex"
+    set_agents "claude-code codex"
 
     run_sync --dry-run
     assert_success
@@ -1041,7 +950,7 @@ EOF
 @test "skill sync: per-repo harnesses honor SKILL_EXCLUDE_AGENTS" {
     write_registry "acme/widgets" "    harnesses:
       - claude"
-    write_env "claude-code codex"
+    set_agents "claude-code codex"
 
     SKILL_EXCLUDE_AGENTS="claude-code" run_sync --dry-run
     assert_success
@@ -1053,9 +962,9 @@ EOF
     assert_failure
 }
 
-@test "skill sync: source without harnesses: still installs into all SKILL_HARNESSES" {
+@test "skill sync: source without harnesses: installs into every agent" {
     write_registry "acme/widgets"
-    write_env "claude-code codex"
+    set_agents "claude-code codex"
 
     run_sync --dry-run
     assert_success
@@ -1067,7 +976,7 @@ EOF
     write_registry "acme/widgets" "    harnesses:
       - claude
       - bogus-harness"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync --dry-run
     assert_success
@@ -1078,7 +987,7 @@ EOF
 @test "skill sync: all-invalid harnesses: entries skips that source entirely (exit 0)" {
     write_registry "acme/widgets" "    harnesses:
       - not-a-real-harness"
-    write_env "claude-code"
+    set_agents "claude-code"
 
     run_sync
     assert_success
@@ -1093,8 +1002,7 @@ EOF
       - claude
     skills:
       - alpha"
-    printf '%s\n' 'example=example-cli' >> "$MOCK_SKILLS_DIR/skill_agents.txt"
-    write_env "claude-code codex example-cli"
+    set_agents "claude-code codex example-cli"
 
     run_sync
     assert_success
@@ -1115,7 +1023,7 @@ EOF
 @test "skill sync: hosts: without this host skips the source entirely" {
     write_registry "acme/widgets" "    hosts: [otherhost]
     skills: [alpha]"
-    write_env "codex claude-code"
+    set_agents "codex claude-code"
 
     DOTFILES_HOSTNAME=thishost run_sync
     assert_success
@@ -1141,7 +1049,7 @@ sources:
     skills: [alpha]
 EOF
     rm -rf "$MOCK_REGISTRY_DIR"
-    write_env "codex claude-code"
+    set_agents "codex claude-code"
     export NPX_BEHAVIOR="fail-add"
     export NPX_LIST_JSON='[
       {"name":"alpha","source":"acme/widgets"},
@@ -1159,7 +1067,7 @@ EOF
 @test "skill sync: hosts: listing this host installs the source" {
     write_registry "acme/widgets" "    hosts: [otherhost, thishost]
     skills: [alpha]"
-    write_env "codex claude-code"
+    set_agents "codex claude-code"
 
     DOTFILES_HOSTNAME=thishost run_sync
     assert_success
@@ -1169,7 +1077,7 @@ EOF
 
 @test "skill sync: source without hosts: installs on any host" {
     write_registry "acme/widgets" "    skills: [alpha]"
-    write_env "codex claude-code"
+    set_agents "codex claude-code"
 
     DOTFILES_HOSTNAME=thishost run_sync
     assert_success
@@ -1181,7 +1089,7 @@ EOF
     # No vendor cache exists for a host-skipped wildcard source, because the
     # chezmoi leg never clones it. Local cleanup must not try to resolve it.
     write_registry "acme/widgets" "    hosts: [otherhost]"
-    write_env "codex"
+    set_agents "codex"
 
     mkdir -p "$MOCK_DOTFILES/skills/keep"
     printf '# keep\n' > "$MOCK_DOTFILES/skills/keep/SKILL.md"
