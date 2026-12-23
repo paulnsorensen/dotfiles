@@ -7,8 +7,8 @@ repo = "builtin"
 hooks = [
   { id = "trailing-whitespace", args = ["--markdown-linebreak-ext=md"], exclude = "vimrc" },
   { id = "end-of-file-fixer" },
-  { id = "check-yaml" },
   # Chezmoi `modify_` scripts use their managed target extension but contain shell.
+  { id = "check-yaml", exclude = "^chezmoi/dot_omp/private_agent/modify_config\\.yml$" },
   { id = "check-toml", exclude = "^chezmoi/private_dot_codex/modify_private_config\\.toml$" },
   # Zed's keymap.json is JSONC (full-line // comments); Zed parses it, strict JSON doesn't.
   { id = "check-json", exclude = "^(chezmoi/dot_claude/modify_settings\\.json|chezmoi/dot_pi/private_agent/modify_settings\\.json|chezmoi/dot_t3/private_userdata/modify_settings\\.json|chezmoi/dot_config/opencode/modify_opencode\\.json|chezmoi/dot_gemini/antigravity-cli/modify_private_settings\\.json|chezmoi/dot_gemini/config/modify_private_mcp_config\\.json|chezmoi/dot_config/zed/keymap\\.json)$" },

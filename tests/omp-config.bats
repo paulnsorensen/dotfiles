@@ -159,6 +159,18 @@ setupVersion: 1'
     [ "$(yq '.setupVersion' "$OUT")" = "1" ]
 }
 
+@test "omp-config: the retired ghostbuster compaction threshold is dropped without a warning" {
+    run_modify 'task:
+  agentCompactionThresholdOverrides:
+    ghostbuster: 150000
+    unexpected: 1
+setupVersion: 1'
+    [ "$status" -eq 0 ]
+    [ "$(yq '.task.agentCompactionThresholdOverrides | has("ghostbuster")' "$OUT")" = "false" ]
+    [ "$(yq '.task.agentCompactionThresholdOverrides.unexpected' "$OUT")" = "1" ]
+    [[ "$output" != *"ghostbuster"* ]]
+}
+
 @test "omp-config: unknown task isolation key is kept with a warning" {
     run_modify 'symbolPreset: nerd
 theme:
@@ -427,6 +439,8 @@ TOML
     [[ "$output" == *".omp/agent/APPEND_SYSTEM.md"* ]]
     [[ ! -e "$REAL_DOTFILES_DIR/chezmoi/dot_omp/private_agent/extensions/no-fork-all.ts" ]]
     grep -Fxq '.omp/agent/extensions/no-fork-all.ts' \
+        "$REAL_DOTFILES_DIR/chezmoi/.chezmoiremove"
+    grep -Fxq '.omp/agent/agents/ghostbuster.md' \
         "$REAL_DOTFILES_DIR/chezmoi/.chezmoiremove"
     ! grep -Eq 'assignment|fork_turns' \
         "$REAL_DOTFILES_DIR/chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md"

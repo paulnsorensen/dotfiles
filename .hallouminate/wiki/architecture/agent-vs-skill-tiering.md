@@ -74,7 +74,13 @@ The same session logs, read again on 2026-12-23, gave the evidence:
 - **`/test-sandbox`** had no load outside a dotfiles checkout since it was added on 2026-05-13. Nothing dispatched it. Write the throwaway test to a temporary file and run `uv run pytest <file>` instead.
 - **`ghostbuster` agent** had no recorded spawn, and its only dispatching skill left on 2026-12-22. Use `explorer` for a dead-code search, or `/age` for a review.
 
-Two deployed copies need an explicit removal. The OMP agents directory is not an `exact_` directory, so `chezmoi/.chezmoiremove` deletes the OMP copy. The OpenCode modifier keeps unknown live agents, so `chezmoi/lib/opencode-config-retired.txt` deletes the OpenCode entry. To restore either one, revert the pull request that removed it and run `dots sync`.
+Three deployed copies need an explicit removal:
+
+- **OMP agent file:** the OMP agents directory is not an `exact_` directory, so `chezmoi/.chezmoiremove` deletes it.
+- **OMP compaction threshold:** the OMP modifier keeps unknown live keys, so its `retired_paths` list drops this one.
+- **OpenCode entry:** the OpenCode modifier keeps unknown live agents, so `chezmoi/lib/opencode-config-retired.txt` deletes it.
+
+To restore either one, revert the pull request that removed it and run `dots sync`.
 
 ## Remaining backlog
 
