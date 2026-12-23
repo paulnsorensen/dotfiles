@@ -48,7 +48,7 @@ expected_omp_thinking() {
     case "$1" in
         reviewer) echo xhigh ;;
         judge) echo high ;;
-        ghostbuster|researcher) echo high ;;
+        researcher) echo high ;;
         generalist) echo xhigh ;;
         roquefort-wrecker|coder) echo xhigh ;;
         explorer) echo high ;;
@@ -125,7 +125,7 @@ expected_omp_thinking() {
 @test "OMP agents expose native structural and symbol tools by role" {
     local name file tools prompt
 
-    for name in cheese-reviewer coder explorer generalist ghostbuster nih-scanner researcher reviewer roquefort-wrecker; do
+    for name in cheese-reviewer coder explorer generalist nih-scanner researcher reviewer roquefort-wrecker; do
         file="$OMP_AGENTS/$name.md"
         tools=",$(frontmatter '.tools' "$file"),"
         prompt="$(body "$file")"
@@ -145,7 +145,7 @@ expected_omp_thinking() {
 @test "OMP read-only code agents declare read-only LSP actions" {
     local name file prompt
 
-    for name in cheese-reviewer explorer ghostbuster nih-scanner researcher reviewer; do
+    for name in cheese-reviewer explorer nih-scanner researcher reviewer; do
         file="$OMP_AGENTS/$name.md"
         prompt="$(body "$file")"
         [[ "$prompt" == *"Use only read-only LSP actions."* ]]

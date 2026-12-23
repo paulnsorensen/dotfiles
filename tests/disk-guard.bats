@@ -8,6 +8,9 @@
 # shellcheck disable=SC2016  # stub bodies stay literal until the stub runs
 DISK_GUARD="${DISK_GUARD_OVERRIDE:-$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)/bin/disk-guard}"
 
+# `run !` needs 1.5.0. A bare `! cmd` cannot fail a test unless it is the last command.
+bats_require_minimum_version 1.5.0
+
 setup() {
     T=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/diskguard.XXXXXX")" && pwd -P)
     unset SSH_AUTH_SOCK DBUS_SESSION_BUS_ADDRESS TMUX TMUX_PANE XAUTHORITY
@@ -465,7 +468,7 @@ wait_pid() {
     sleep 0.5
     [ "$(cat "$STATE/daemon.pid")" = "$pid" ]
     kill -0 "$pid"
-    ! flock -n "$STATE/daemon.lock" true
+    run ! flock -n "$STATE/daemon.lock" true
 }
 
 @test "concurrent ensure calls leave one daemon" {
@@ -476,7 +479,7 @@ wait_pid() {
     wait
     pid="$(wait_pid)"
     sleep 0.5
-    ! flock -n "$STATE/daemon.lock" true
+    run ! flock -n "$STATE/daemon.lock" true
     kill -0 "$pid"
 }
 

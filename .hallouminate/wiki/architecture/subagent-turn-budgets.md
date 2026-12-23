@@ -55,7 +55,7 @@ harness. The historical data below explains the old caps.
   agent to stop near 120K, so it stopped before compaction could fire. Those
   lines are gone, and `tests/phase-agent-handoff.bats` rejects a new one with
   any two- or three-digit thousands count, in either case. The
-  tool-call budgets in `ghostbuster` and `nih-scanner` stay.
+  tool-call budget in `nih-scanner` stays.
 - **Other harnesses:** OMP sets `task.agentCompactionThresholdOverrides` to
   150000 per agent. Codex sets a global `model_auto_compact_token_limit` of
   150000, which also covers the main session.

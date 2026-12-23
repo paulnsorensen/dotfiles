@@ -387,7 +387,6 @@ claude:
     - python-scaffold
     - session-analytics
     - term-theme
-    - test-sandbox
     - tool-efficiency
     - tui-demo
     - tui-design
@@ -407,7 +406,6 @@ claude:
     - explorer
     - formatter
     - generalist
-    - ghostbuster
     - judge
     - nih-scanner
     - researcher

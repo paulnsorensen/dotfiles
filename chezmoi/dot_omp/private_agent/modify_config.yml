@@ -102,7 +102,7 @@ fi
 # prefix. Every live node-path counts, so a new key with an empty object,
 # empty array, or null value is found too.
 ignore_paths=$(drift_ignore_paths "$IGNORE")
-retired_paths='[["compaction","thresholdTokens"],["compaction","strategy"],["task","isolation","mode"]]'
+retired_paths='[["compaction","thresholdTokens"],["compaction","strategy"],["task","isolation","mode"],["task","agentCompactionThresholdOverrides","ghostbuster"]]'
 unknown=$(drift_unknown "$live_json" "$desired" "$ignore_paths" "$retired_paths")
 result=$(drift_preserve "$live_json" "$desired" "$unknown")
 desired=$(printf '%s' "$result" | jq '.doc')

@@ -20,3 +20,6 @@ mcp.tilth
 
 # The model-based wheypoint checker is replaced by the deterministic plugin.
 agent.wheypoint-check
+
+# The unused ghostbuster agent was retired on 2026-12-23.
+agent.ghostbuster

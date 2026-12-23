@@ -104,7 +104,7 @@ codex:
   # Model per agent comes from registry `models.codex`. Tier ladder: Astra =
   # `powerful`, Sol = `default`, Luna = `cheap`. Agent definitions own these
   # bindings. reviewer, judge Astra; taste-tester, researcher, generalist,
-  # ghostbuster, coder, explorer Sol; nih-scanner, duckdb-expert, whey-drainer,
+  # coder, explorer Sol; nih-scanner, duckdb-expert, whey-drainer,
   # roquefort-wrecker, worktree-content-digest, runner, formatter Luna. This
   # config has no per-spawn model override, so a taste-test dispatches
   # `taste-tester`.
@@ -114,7 +114,6 @@ codex:
     - explorer
     - formatter
     - generalist
-    - ghostbuster
     - judge
     - nih-scanner
     - researcher
