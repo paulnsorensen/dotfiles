@@ -136,11 +136,20 @@ One skillz e2e test made 1,012 fsyncs in 150 s; 16 xdist workers match the obser
 On ext4, each fsync also forces a journal commit for all pending small-file metadata.
 
 The rule excludes commands that write data you keep and tests that check durability or crash recovery.
-The PATH check is explicit because not every machine has `eatmydata`.
+`packages/packages.yaml` installs it on macOS and Linux as the brew formula `libeatmydata`. The PATH check stays, because a machine can lack it until its next `dots sync`.
+
+On macOS, `eatmydata` runs the command but skips almost no syncs. Two limits cause this:[^eatmydata-macos]
+
+- System Integrity Protection drops the injected library when a system program such as `/bin/sh` starts. `bin/qjust` and `bin/qrun` use `/bin/sh`, so `eatmydata qjust check` loses the library at once.
+- The library only replaces calls in programs that are linked with a flat namespace. Python and a normal C program still make real `fsync` and `F_FULLFSYNC` calls.
+
+Do not expect a faster gate on macOS, and do not read a macOS timing as evidence about `eatmydata`.
+
 The `eatmydata` wrapper treats its first argument as the program, so `eatmydata FOO=1 cmd` fails; use `FOO=1 eatmydata cmd`.
 The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stacks to match.
 
 [^eatmydata]: `agents/AGENTS.md` (While editing); `agents/instruction-budgets.toml`.
+[^eatmydata-macos]: Measured on 2026-12-23 with libeatmydata 131 on macOS 26.7.2: `fsync` on a pipe, which fails when it is real, and 200 `F_FULLFSYNC` calls. Upstream issue: <https://github.com/stewartsmith/libeatmydata/issues/34>.
 
 ## Queue heavy commands with qrun and top-level Just calls with qjust (2026-12-17)
 
