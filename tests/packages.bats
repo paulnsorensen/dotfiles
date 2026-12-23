@@ -2596,9 +2596,16 @@ MOCKMISE
     grep -q 'aqua:example/tool' "$MISE_CONFIG_FILE"
 }
 
-@test "manifest has no Cursor or Grok Build cask" {
-    run grep -E '^[[:space:]]*-[[:space:]]+(cursor(-cli)?|grok-build-app):' "$REAL_DOTFILES_DIR/packages/packages.yaml"
-    [[ $status -eq 1 ]]
+@test "manifest has no retired desktop app cask" {
+    local names name
+    names=$(yq -r '.packages[] | select(kind == "map") | to_entries[0] | .key' "$REAL_DOTFILES_DIR/packages/packages.yaml")
+    [[ -n "$names" ]]
+    for name in cursor cursor-cli grok-build-app emdash; do
+        if grep -qxF "$name" <<< "$names"; then
+            echo "retired cask remains in packages.yaml: $name" >&2
+            return 1
+        fi
+    done
 }
 
 @test "retired harness cleanup reports mise inspection failures" {
