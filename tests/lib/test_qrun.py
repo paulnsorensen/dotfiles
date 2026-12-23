@@ -811,7 +811,7 @@ class QueueTest(unittest.TestCase):
         stop = qrun_slots.AdmissionStop()
         quiet = redirect_stderr(io.StringIO())
         with mock.patch.object(qrun_slots, "_try_reserve", scan), quiet:
-            admission = qrun_slots.reserve(directory, stop, 1, budget)
+            admission = qrun_slots.reserve(directory, stop, qrun_slots.Cost(), budget)
         os.close(admission.slot)
         # The sleep after the rejection is the system load wait. The scan that
         # follows it is admission work.
