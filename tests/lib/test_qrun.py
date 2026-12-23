@@ -69,7 +69,7 @@ if launches.is_dir():
             if Path.cwd() == home / "first repo" and barrier.exists():
                 barrier.unlink()
                 print(event, os.getpid(), flush=True)
-                deadline = time.monotonic() + 10
+                deadline = time.monotonic() + 2 * HANG
                 while not (launches / "release").exists():
                     assert time.monotonic() < deadline, "test did not release spawn"
                     time.sleep(0.02)
@@ -357,7 +357,7 @@ while True:
 os.tcsetpgrp(0, os.getpgrp())
 print("status", os.waitstatus_to_exitcode(status), flush=True)
 """
-COUNT_STOPS = """import os, signal, time
+COUNT_STOPS = f"""import os, signal, time
 from pathlib import Path
 
 def report_stop(signum, frame):
@@ -365,7 +365,7 @@ def report_stop(signum, frame):
 
 signal.signal(signal.SIGTSTP, report_stop)
 print("ready", flush=True)
-deadline = time.monotonic() + 10
+deadline = time.monotonic() + {2 * HANG}
 while not Path("done").exists():
     assert time.monotonic() < deadline
     time.sleep(0.02)
@@ -1216,7 +1216,7 @@ class QueueTest(unittest.TestCase):
             job.stdin.flush()
             self.assertEqual(self.first_line(job.stdout), "writing history\n")
             other = self.start("enter", extra={"QRUN_MAX_WAIT": "1"})
-            self.assertEqual(other.communicate(timeout=3), ("entered\n", ""))
+            self.assertEqual(other.communicate(timeout=HANG), ("entered\n", ""))
             self.assertEqual(other.returncode, 0)
             self.assertIsNone(job.poll())
         finally:
@@ -1247,7 +1247,9 @@ class QueueTest(unittest.TestCase):
         learn = {"QRUN_HISTORY": "1"}
         for _ in range(2):
             proc, _, _ = self.job(*command, extra=learn)
-            self.assertEqual(proc.communicate(timeout=7), ("ran\nstatus 23\n", ""))
+            self.assertEqual(
+                proc.communicate(timeout=HANG + 5), ("ran\nstatus 23\n", "")
+            )
         records = list((self.home / CACHE / "qrun" / "history").glob("*.json"))
         self.assertEqual(len(records), 1)
         data = cast(
@@ -1257,7 +1259,7 @@ class QueueTest(unittest.TestCase):
 
         holder = self.hold()
         proc, _, _ = self.job(*command, extra={**learn, "QRUN_MAX_WAIT": "1"})
-        self.assertEqual(proc.communicate(timeout=7), ("ran\nstatus 23\n", ""))
+        self.assertEqual(proc.communicate(timeout=HANG + 5), ("ran\nstatus 23\n", ""))
         self.assertIsNone(holder.poll())
         self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
 
@@ -1402,7 +1404,7 @@ input()
                     extra={"QRUN_HISTORY": "1"},
                 )
                 self.assertEqual(self.first_line(job.stdout), "final scan\n")
-                self.assertEqual(job.communicate("end\n", timeout=8), ("", ""))
+                self.assertEqual(job.communicate("end\n", timeout=HANG + 5), ("", ""))
                 self.assertEqual(job.returncode, 0)
                 records = list((self.home / CACHE / "qrun" / "history").glob("*.json"))
                 if result == "real":
@@ -1698,7 +1700,7 @@ else:
         _ = (self.home / "load").write_text("1")
         holder = self.hold()
         probe = self.start("printf", "probe", command="qrun", repo="second")
-        self.assertEqual(probe.communicate(timeout=4), ("probe", ""))
+        self.assertEqual(probe.communicate(timeout=HANG), ("probe", ""))
         self.assertEqual(probe.returncode, 0)
         self.assertIsNone(holder.poll())
         self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
