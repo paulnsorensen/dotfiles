@@ -19,6 +19,7 @@ from scripts.qrun_monitor import History, Monitor
 from scripts.qrun_slots import (
     Admission,
     AdmissionStop,
+    Cost,
     QueueTimeout,
     WaitBudget,
     private_queue,
@@ -27,8 +28,20 @@ from scripts.qrun_slots import (
 
 CANCEL = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM)
 # Exit like flock -w and sem with a negative timeout: the command did not run.
-TIMEOUT_STATUS = 75
+TIMEOUT_STATUS = os.EX_TEMPFAIL
 DEFAULT_MAX_WAIT = 600.0
+USAGE = f"""usage: qrun COMMAND [ARG ...]
+
+Run a heavy command when this machine has room for it. The command keeps its
+terminal, output and exit status. "qjust RECIPE" runs "qrun just RECIPE".
+
+If qrun gives up waiting, it prints "qrun: gave up", returns {TIMEOUT_STATUS} and does not run
+the command. A command can also return {TIMEOUT_STATUS}.
+
+environment:
+  QRUN_MAX_WAIT  seconds to wait before giving up (default {DEFAULT_MAX_WAIT:g}, 0 for no limit)
+  QRUN_HISTORY   0 stops qrun from learning what each command needs
+  QRUN_EVENTS    0 stops the event log"""
 
 
 def terminal() -> int | None:
@@ -102,12 +115,8 @@ def run(
             pending = signum
         elif leader or signum in (signal.SIGHUP, signal.SIGTERM) or terminal() is None:
             send(child, signum)
-        monitor.cancelled = True
         # A terminal sends Ctrl-C and Ctrl-\ to its whole foreground group, so
         # the command in this group already has the signal.
-
-    def child_changed(_signum: int, _frame: object) -> None:
-        monitor.observe_continue()
 
     # A signal that the caller ignores stays ignored, so the command inherits it.
     for sig in CANCEL:
@@ -178,13 +187,9 @@ def run(
         return None
 
     completed = False
-    previous_child_handler = None
     try:
         result = foreground()
         if result is None:
-            if monitor.suspend and hasattr(os, "waitid"):
-                previous_child_handler = signal.signal(signal.SIGCHLD, child_changed)
-            # The initial terminal handoff must not undo a monitor stop.
             monitor.start_watching()
             if leader and signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN:
                 _ = signal.signal(signal.SIGTSTP, signal.SIG_DFL)
@@ -192,21 +197,14 @@ def run(
                     send(pid, signal.SIGTSTP)
             if pending is not None:
                 send(pid, pending)
-        wait_options = os.WUNTRACED | os.WCONTINUED if leader else 0
+        wait_options = os.WUNTRACED if leader else 0
         while result is None:
             # wait4 also reports the CPU time of the command and the children
             # it waited for.
             _, result, usage = os.wait4(pid, wait_options)
-            if leader and os.WIFCONTINUED(result):
-                monitor.consume_continue()
-                result = None
-                continue
             if not os.WIFSTOPPED(result):
                 monitor.usage = usage
                 break
-            if monitor.consume_stop(os.WSTOPSIG(result)):
-                result = None
-                continue
             # Ctrl-Z or a background terminal read stopped the command. Stop this
             # wrapper too, so the shell sees the job stop and takes the terminal.
             give_terminal(tty, os.getpgrp())
@@ -219,8 +217,6 @@ def run(
         completed = True
     finally:
         monitor.finish()
-        if previous_child_handler is not None:
-            _ = signal.signal(signal.SIGCHLD, previous_child_handler)
         if lock is not None and completed:
             os.ftruncate(lock, 0)
         child = None
@@ -264,7 +260,10 @@ def seconds(value: str | None, default: float) -> float:
 def main() -> int:
     started = time.time()
     if len(sys.argv) == 1:
-        sys.exit("usage: qrun COMMAND [ARG ...]")
+        sys.exit(USAGE.partition("\n")[0])
+    if sys.argv[1] in ("-h", "--help"):
+        print(USAGE)
+        return 0
     if nested():
         sys.exit("qrun: do not nest qrun or qjust; run the inner command directly")
 
@@ -290,12 +289,11 @@ def main() -> int:
     if os.environ.get("QRUN_HISTORY", "1") != "0":
         with suppress(OSError):
             history = History(private_queue(directory), os.getcwd(), command)
-    weight = history.weight() if history is not None else 1
+    cost = history.cost() if history is not None else Cost()
     max_wait = seconds(os.environ.get("QRUN_MAX_WAIT"), DEFAULT_MAX_WAIT)
-    budget = WaitBudget(0 if weight == 0 else max_wait)
-    suspend = os.environ.get("QRUN_SUSPEND") == "1"
+    budget = WaitBudget(0 if cost.weight == 0 else max_wait)
     key = history.key if history is not None else None
-    context = Context(command, key, started, weight, budget)
+    context = Context(command, key, started, cost, budget)
 
     def report(
         status: int | None, admission: Admission | None, monitor: Monitor | None
@@ -331,9 +329,9 @@ def main() -> int:
                 report(None, admission, monitor)
             raise
 
-    if weight == 0:
+    if cost.weight == 0:
         # Recent runs stayed small and short. Run at once without a slot.
-        monitor = Monitor(directory, history, 0, suspend=False)
+        monitor = Monitor(history, 0)
         status = start(None, monitor)
         assert status is not None
         report(status, None, monitor)
@@ -342,12 +340,12 @@ def main() -> int:
         while True:
             if resume is not None:
                 resume.stale = False
-            admission = reserve(directory, stop, weight, budget)
+            admission = reserve(directory, stop, cost, budget)
             try:
                 if resume is not None and resume.stale:
                     continue
                 if not stop.pending:
-                    monitor = Monitor(directory, history, weight, suspend)
+                    monitor = Monitor(history, cost.weight)
                     status = start(admission, monitor)
                     if status is not None:
                         break

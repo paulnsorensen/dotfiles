@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from scripts.qrun_monitor import Monitor, private_file
-from scripts.qrun_slots import Admission, WaitBudget
+from scripts.qrun_slots import Admission, Cost, WaitBudget
 
 EVENTS = "events.jsonl"
 ROTATED = "events.1.jsonl"
@@ -31,7 +31,7 @@ class Context(NamedTuple):
     # The history key, a hash of the directory and the command line.
     key: str | None
     started: float
-    weight: int
+    cost: Cost
     budget: WaitBudget
 
 
@@ -90,7 +90,8 @@ def _queue(
         "qrun.recipe": recipe,
         "qrun.key": context.key,
         "qrun.timed_out": monitor is None,
-        "qrun.weight": context.weight,
+        "qrun.weight": context.cost.weight,
+        "qrun.short": context.cost.short,
         "qrun.wait.seconds": _seconds(budget.charged),
         "qrun.wait.causes": {
             cause: _seconds(spent) for cause, spent in budget.causes.items()
@@ -108,8 +109,6 @@ def _supervision(monitor: Monitor | None) -> dict[str, object]:
         "qrun.memory.peak": ran.peak if ran and ran.samples and not ran.blind else None,
         "qrun.sample.count": monitor.samples if monitor else 0,
         "qrun.sample.seconds": _seconds(monitor.sample_seconds) if monitor else 0.0,
-        "qrun.suspend.count": monitor.suspensions if monitor else 0,
-        "qrun.suspend.seconds": _seconds(monitor.suspended_seconds) if monitor else 0.0,
     }
 
 
