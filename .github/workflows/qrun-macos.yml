@@ -10,6 +10,7 @@ on:
       - chezmoi/dot_config/mise/config.toml
       - scripts/qrun.py
       - scripts/qrun_capacity.py
+      - scripts/qrun_events.py
       - scripts/qrun_monitor.py
       - scripts/qrun_slots.py
       - tests/lib/test_qrun.py

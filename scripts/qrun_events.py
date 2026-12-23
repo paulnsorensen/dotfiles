@@ -108,8 +108,6 @@ def _supervision(monitor: Monitor | None) -> dict[str, object]:
         "qrun.memory.peak": ran.peak if ran and ran.samples and not ran.blind else None,
         "qrun.sample.count": monitor.samples if monitor else 0,
         "qrun.sample.seconds": _seconds(monitor.sample_seconds) if monitor else 0.0,
-        "qrun.suspend.count": monitor.suspensions if monitor else 0,
-        "qrun.suspend.seconds": _seconds(monitor.suspended_seconds) if monitor else 0.0,
     }
 
 
