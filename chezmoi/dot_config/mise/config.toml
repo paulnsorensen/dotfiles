@@ -86,7 +86,7 @@
 "aqua:sharkdp/hyperfine" = "v2.0.0"
 "aqua:jdx/usage" = "v7.7.0"
 
-"aqua:mozilla/sccache" = "v0.22.0"
+"aqua:mozilla/sccache" = "v0.23.0"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.154"
 "aqua:protocolbuffers/protobuf/protoc" = "v37.1"
 "aqua:astral-sh/uv" = "0.14.0"
