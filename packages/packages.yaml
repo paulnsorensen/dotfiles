@@ -23,6 +23,7 @@ packages:
   - ffmpeg                                    # audio/video encoder; VHS (mise pin) records TUI demos through it
   - graphviz                                  # `dot` graph renderer
   - socat                                     # socket relay; Claude Code sandbox proxies network through it on Linux
+  - libeatmydata                              # `eatmydata CMD` skips fsync for throwaway tests; no effect on most macOS programs
 
   # Remote access (Tailscale mesh VPN → SSH bootstrap → mosh)
   - mosh                                      # resilient mobile shell (UDP 60000-61000); survives roaming/sleep
