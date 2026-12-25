@@ -119,6 +119,7 @@ def run(
 
     def forward(signum: int, _frame: object) -> None:
         nonlocal pending
+        monitor.cancelled = True
         if child is None:
             pending = signum
         elif leader or signum in (signal.SIGHUP, signal.SIGTERM) or terminal() is None:
@@ -230,7 +231,7 @@ def run(
 
 
 def exit_status(status: int, monitor: Monitor) -> int:
-    monitor.record(failed=status != 0)
+    monitor.record(status)
     if status < 0:
         sig = -status
         if sig != signal.SIGKILL:
@@ -342,11 +343,14 @@ def main() -> int:
         report(status, None, monitor)
         return exit_status(status, monitor)
 
-    def cancel(signum: int, _frame: object) -> None:
-        # A second signal ends qrun at once, even during the log entry.
+    def stop_catching() -> None:
         for sig in CANCEL:
             if sig not in ignored:
                 _ = signal.signal(sig, signal.SIG_DFL)
+
+    def cancel(signum: int, _frame: object) -> None:
+        # A second signal ends qrun at once, even during the log entry.
+        stop_catching()
         raise Cancelled(signum)
 
     def queue() -> int:
@@ -369,6 +373,8 @@ def main() -> int:
             report(status, admission, monitor)
             return exit_status(status, monitor)
         except QueueTimeout as error:
+            # The wait is over, so a signal can no longer cancel it.
+            stop_catching()
             reason = str(error) or "no free slot"
             print(
                 f"qrun: gave up after {max_wait:g}s waiting: {reason}",

@@ -136,6 +136,16 @@ if (home / "pause-claim").exists():
                 time.sleep(0.02)
         return result
     signal.pthread_sigmask = trace_claim
+if (home / "pause-event").exists():
+    open_file = os.open
+    def trace_event(path, *args, **kwargs):
+        marker = home / "pause-event"
+        if path == "events.jsonl" and marker.exists():
+            marker.unlink()
+            print("logging", flush=True)
+            time.sleep(HANG)
+        return open_file(path, *args, **kwargs)
+    os.open = trace_event
 if (home / "no-monitor").exists():
     import threading
     def fail_start(thread):
@@ -979,6 +989,20 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(len(self.events()), 5)
         self.assertIs(self.events()[-1]["qrun.cancelled"], False)
 
+    def test_a_signal_after_giving_up_does_not_add_a_cancelled_wait(self) -> None:
+        holder = self.hold()
+        (self.home / "pause-event").touch()
+        job = self.start("enter", repo="second", extra={"QRUN_MAX_WAIT": ".1"})
+        self.assertEqual(self.first_line(job.stdout), "logging\n")
+        job.terminate()
+        out, err = job.communicate(timeout=HANG)
+        self.assertEqual(job.returncode, -signal.SIGTERM)
+        self.assertEqual(out, "")
+        self.assertEqual(err.count("\n"), 1, err)
+        self.assertIn("gave up after 0.1s", err)
+        self.assertFalse((self.home / CACHE / "qrun" / "events.jsonl").exists())
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+
     def test_a_cancelled_wait_excludes_the_stopped_time(self) -> None:
         pressure = QUIET.replace("0.00", "12.00", 1)
         # A job leader stops itself. In a script, the terminal stops qrun.
@@ -1563,6 +1587,19 @@ sys.exit(child.returncode if child else 0)
                     holder.communicate("done\n", timeout=HANG), ("done\n", "")
                 )
 
+    def test_a_cancelled_run_that_exits_0_does_not_look_small(self) -> None:
+        wait = "trap 'exit 0' TERM; echo ready; while :; do sleep 0.05; done"
+        for _ in range(2):
+            job = self.start(
+                "sh", "-c", wait, command="qrun", extra={"QRUN_HISTORY": "1"}
+            )
+            self.assertEqual(self.first_line(job.stdout), "ready\n")
+            job.terminate()
+            # The shell can report the end of its sleep on stderr.
+            _ = job.communicate(timeout=HANG)
+            self.assertEqual(job.returncode, 0)
+        self.assertFalse(list((self.home / CACHE / "qrun" / "history").glob("*.json")))
+
     def test_a_failed_run_can_only_raise_the_learned_cost(self) -> None:
         sys.path.insert(0, str(ROOT))
         try:
@@ -1581,6 +1618,10 @@ sys.exit(child.returncode if child else 0)
                 (3, False),
             ),
             "a heavy first failure counts": ([(heavy, 20, bad)], (3, False)),
+            "a long first failure counts": (
+                [(light, 90, bad), *[(light, 2, good)] * 2],
+                (1, False),
+            ),
             "a long failure ends the short status": (
                 [*[(light, 30, good)] * 2, (light, 90, bad)],
                 (1, False),
@@ -1592,6 +1633,18 @@ sys.exit(child.returncode if child else 0)
             "a small command stays small after a failure": (
                 [*[(light, 2, good)] * 2, (light, 2, bad)],
                 (0, True),
+            ),
+            "a larger failure ends the queue bypass": (
+                [*[(light, 2, good)] * 2, (heavy // 3, 50, bad)],
+                (1, True),
+            ),
+            "a long failure does not push out the heaviest run": (
+                [(heavy, 20, good), *[(light, 2, good)] * 4, (light, 90, bad)],
+                (3, False),
+            ),
+            "a failure does not count as one of two runs": (
+                [(light, 2, bad), (light, 2, good)],
+                (1, False),
             ),
         }
         for number, (name, (runs, cost)) in enumerate(cases.items()):

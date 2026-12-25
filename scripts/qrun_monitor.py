@@ -88,14 +88,21 @@ def _slots(peak: int) -> int:
     return max(1, math.ceil(peak / SLOT_BYTES))
 
 
-def _teaches(runs: list[tuple[int, float]], peak: int, seconds: float) -> bool:
-    """Report whether a failed run shows a higher cost than the known runs.
+def _after_failure(
+    runs: list[tuple[int, float]], peak: int, seconds: float
+) -> list[tuple[int, float]]:
+    """Return the known runs, raised to the figures of a failed run.
 
-    A failed run can stop at its first step, so a low figure proves nothing.
+    A failed run can stop at its first step, so its figures are only a lower
+    limit. It never counts as a run of its own, and never pushes one out.
     """
-    slots = max((_slots(known) for known, _ in runs), default=1)
-    longest = max((known for _, known in runs), default=0.0)
-    return _slots(peak) > slots or longest < SHORT_SECONDS <= seconds
+    if runs:
+        known, longest = runs[-1]
+        return [*runs[:-1], (max(known, peak), max(longest, seconds))]
+    # Without a known run, keep only what rules out a small or short command.
+    if _slots(peak) > 1 or seconds >= SHORT_SECONDS:
+        return [(peak, seconds)]
+    return []
 
 
 class History:
@@ -220,11 +227,16 @@ class History:
 
     def _record(self, directory: int, peak: int, seconds: float, failed: bool) -> None:
         runs, checkouts = self._load(directory)
-        if failed and not _teaches(runs, peak, seconds):
-            return
-        runs = [*runs, (peak, round(seconds, 2))][-RUNS:]
-        others = [checkout for checkout in checkouts if checkout != self.checkout]
-        checkouts = [*others, self.checkout][-CHECKOUTS:]
+        seconds = round(seconds, 2)
+        if failed:
+            raised = _after_failure(runs, peak, seconds)
+            if raised == runs:
+                return
+            runs = raised
+        else:
+            runs = [*runs, (peak, seconds)][-RUNS:]
+            others = [checkout for checkout in checkouts if checkout != self.checkout]
+            checkouts = [*others, self.checkout][-CHECKOUTS:]
         data = json.dumps({"key": self.key, "runs": runs, "checkouts": checkouts})
         temporary = f".{secrets.token_hex(16)}"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -307,6 +319,8 @@ class Monitor:
         self.usage: resource.struct_rusage | None = None
         # The errno name, such as ENOENT, when the command could not start.
         self.error: str | None = None
+        # A cancelled command can still exit 0.
+        self.cancelled: bool = False
 
     def attach(self, pid: int, group: int, lock: int | None, leader: bool) -> None:
         self.pid = pid
@@ -372,6 +386,7 @@ class Monitor:
             self.thread.join()
             self.thread = None
 
-    def record(self, failed: bool) -> None:
+    def record(self, status: int) -> None:
         if self.history is not None and self.history.usable and not self.blind:
+            failed = status != 0 or self.cancelled
             self.history.record(self.peak, self.elapsed, failed)
