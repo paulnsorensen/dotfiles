@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { asks, next } from '../../chezmoi/dot_t3/workflows/dotfiles/move-my-cheese.mjs'
-import { aged, approveP1, builtConsolidation, consolidatePlan, detail, keepPlanRoutes, plain, planRoutes, run, sha } from './move-my-cheese.fixtures.mjs'
+import { aged, approveP1, builtConsolidation, consolidatePlan, keepPlanRoutes, plain, planRoutes, run, sha } from './move-my-cheese.fixtures.mjs'
 
 // Answers each question in turn and records it. An answer function receives the question.
 const asker = (...answers) => {
