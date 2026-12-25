@@ -59,6 +59,15 @@ no_permission_decision() { jq -e '.hookSpecificOutput | has("permissionDecision"
     [[ "$(reason "$out")" == *'queries:[{query:"searchTargets",glob:"agents/lib/tool-reroute/search.js"}]'* ]]
 }
 
+@test "tool-reroute/search: anchor a basename hint to the checkout root" {
+    local file out
+    for file in README.md ./README.md; do
+        out=$(out_for_safe "rg foo $file")
+        [[ "$(decision "$out")" == deny ]]
+        [[ "$(reason "$out")" == *'queries:[{query:"foo",glob:"/README.md"}]'* ]]
+    done
+}
+
 @test "tool-reroute/search: keep the hint broad for multiple or unverified paths" {
     local cmd out
     ln -s ../README.md "$W/dir/link"
