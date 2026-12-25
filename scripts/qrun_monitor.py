@@ -56,11 +56,37 @@ def private_file(fd: int) -> None:
         raise OSError("unsafe history file")
 
 
+def project(cwd: str) -> list[str]:
+    """Name a directory by its Git repository and its path in the checkout.
+
+    All worktrees of a repository share one Git directory, so a new worktree
+    starts with what qrun learned in the others.
+    """
+    path = Path(cwd)
+    with suppress(OSError, ValueError):
+        for root in (path, *path.parents):
+            shared = root / ".git"
+            if shared.is_file():
+                kind, _, target = shared.read_text().strip().partition("gitdir: ")
+                if kind or not target:
+                    continue
+                # A submodule has no commondir file, and shares nothing.
+                shared = root / target
+                common = shared / "commondir"
+                if common.is_file():
+                    shared /= common.read_text().strip()
+            # A Codex sandbox mounts an empty .git for a moment, even in /tmp.
+            if (shared / "HEAD").is_file():
+                return [os.path.realpath(shared), str(path.relative_to(root))]
+    return [cwd]
+
+
 class History:
     """Keep the peak memory and run time of recent runs of one command."""
 
     def __init__(self, queue: Path, cwd: str, argv: list[str]) -> None:
-        self.key: str = hashlib.sha256(json.dumps([cwd, argv]).encode()).hexdigest()
+        identity = json.dumps([project(cwd), argv]).encode()
+        self.key: str = hashlib.sha256(identity).hexdigest()
         self.folder: Path = queue / "history"
         # Bound the directory to 4096 buckets. A different key is a cache miss.
         self.name: str = f"{self.key[:3]}.json"

@@ -28,7 +28,7 @@ class Context(NamedTuple):
     """What qrun knows about a command before it waits."""
 
     argv: list[str]
-    # The history key, a hash of the directory and the command line.
+    # The history key, a hash of the project directory and the command line.
     key: str | None
     started: float
     cost: Cost

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from scripts.qrun_capacity import capacity
+from scripts.qrun_order import Place
 
 RECORD_PREFIX = 64
 RECORD_SIZE = 128
@@ -176,6 +177,7 @@ def _try_lock(fd: int) -> bool:
 
 _STARTING = "another command is starting"
 _CONTENDED = "admission lock is busy"
+_EARLIER = "an earlier command is waiting"
 _UNRECORDED = "another wrapper has not recorded its command yet"
 
 
@@ -245,6 +247,7 @@ def _try_reserve(
     stop: AdmissionStop,
     cost: Cost,
     budget: WaitBudget,
+    place: Place,
 ) -> tuple[Admission | None, str, str]:
     """Count all slots, including those above a newly reduced limit.
 
@@ -294,6 +297,9 @@ def _try_reserve(
             if survivor is not None:
                 reason += f"; command {survivor} outlived its qrun"
             return None, reason, cause
+        # Check the order last, so a waiter names the resource when one is short.
+        if place.blocked():
+            return None, _EARLIER, _EARLIER
         if free is None:
             with _open_lock(_next_slot(queue, numbered)) as fd:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -334,6 +340,9 @@ class WaitBudget:
         self.charged: float = 0.0
         self.mark: float = time.monotonic()
         self.resumed: float = self.mark
+        # Every process reads this clock alike, so it can order them. A spawn
+        # retry keeps the arrival time, as it keeps the wait limit.
+        self.arrived: int = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
         self.reason: str = ""
         self.cause: str = ADMISSION
         self.causes: dict[str, float] = {}
@@ -372,6 +381,21 @@ class WaitBudget:
 def reserve(
     directory: Path, stop: AdmissionStop, cost: Cost, budget: WaitBudget
 ) -> Admission:
+    """Wait for a slot, and keep this command's place in the order meanwhile."""
+    place = Place(private_queue(directory), budget.arrived, cost.short)
+    try:
+        return _wait_for_slot(directory, stop, cost, budget, place)
+    finally:
+        place.leave()
+
+
+def _wait_for_slot(
+    directory: Path,
+    stop: AdmissionStop,
+    cost: Cost,
+    budget: WaitBudget,
+    place: Place,
+) -> Admission:
     # Serialize the snapshot and claim, never the sleep or the command.
     legacy: set[Path] = set()
     legacy_mtime = None
@@ -397,6 +421,7 @@ def reserve(
                         stop,
                         cost,
                         budget,
+                        place,
                     )
             if stop.pending:
                 previous = ""
@@ -415,5 +440,6 @@ def reserve(
         if reason and reason != previous:
             print(f"qrun: waiting: {reason}", file=sys.stderr, flush=True)
             previous = reason
+        place.renew()
         with stop.mask(budget):
             budget.sleep()

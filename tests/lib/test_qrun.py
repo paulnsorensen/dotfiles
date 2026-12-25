@@ -26,6 +26,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 WAITING = "qrun: waiting: 1 running, limit 1 (system load)\n"
+EARLIER = "qrun: waiting: an earlier command is waiting\n"
 CACHE = Path(".cache/codex-tmp")
 MAC_NORMAL = "1\n50\n17179869184\n"
 # A hang guard, not an expected duration. A first launch can take seconds on
@@ -1458,6 +1459,132 @@ sys.exit(child.returncode if child else 0)
         self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
         self.assertEqual(self.order(), ["entered"] * (starts + 1) + ["released"])
 
+    def git(self, repo: str, *args: str) -> None:
+        # A Git hook can run this suite with GIT_DIR set for another repository.
+        env = {key: val for key, val in os.environ.items() if key[:4] != "GIT_"}
+        env.update(HOME=str(self.home), GIT_CONFIG_NOSYSTEM="1")
+        identity = ("-c", "user.name=test", "-c", "user.email=test@example.invalid")
+        command = ["git", "-C", str(self.home / repo), *identity, *args]
+        _ = subprocess.run(command, env=env, check=True, capture_output=True)
+
+    def test_worktrees_of_one_repository_share_what_qrun_learned(self) -> None:
+        for repo in ("first repo", "second"):
+            self.git(repo, "init", "--quiet")
+            self.git(repo, "commit", "--quiet", "--allow-empty", "-m", "start")
+        self.git("first repo", "worktree", "add", "--quiet", "../linked")
+        for path in ("first repo/sub", "linked/sub"):
+            (self.home / path).mkdir()
+        for _ in range(2):
+            self.seed_history("first repo/sub", ["true"], 1024**2, 1.0)
+        holder = self.hold()
+        # The known small command skips the full queue. Others wait and give up.
+        for repo, status in (
+            ("first repo/sub", 0),
+            ("linked/sub", 0),
+            ("linked", 75),
+            ("second", 75),
+        ):
+            with self.subTest(repo=repo):
+                extra = {"QRUN_HISTORY": "1", "QRUN_MAX_WAIT": ".3"}
+                job = self.start("true", repo=repo, command="qrun", extra=extra)
+                _ = job.communicate(timeout=HANG)
+                self.assertEqual(job.returncode, status)
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+
+    def test_an_empty_git_directory_does_not_change_the_history(self) -> None:
+        # A Codex sandbox creates one for a moment, above unrelated directories.
+        for _ in range(2):
+            self.seed_history("second", ["true"], 1024**2, 1.0)
+        (self.home / ".git").mkdir()
+        holder = self.hold()
+        extra = {"QRUN_HISTORY": "1", "QRUN_MAX_WAIT": ".3"}
+        job = self.start("true", repo="second", command="qrun", extra=extra)
+        self.assertEqual(job.communicate(timeout=HANG), ("", ""))
+        self.assertEqual(job.returncode, 0)
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+
+    def test_history_survives_an_odd_git_marker(self) -> None:
+        repo = self.home / "second"
+        marker = repo / ".git"
+        for kind in ("garbage", "missing target", "binary", "fifo"):
+            with self.subTest(kind=kind):
+                if kind == "fifo":
+                    os.mkfifo(marker)
+                elif kind == "binary":
+                    _ = marker.write_bytes(b"gitdir: \xff\x00")
+                else:
+                    text = "garbage" if kind == "garbage" else "gitdir: ../gone\n"
+                    _ = marker.write_text(text)
+                extra = {"QRUN_HISTORY": "1"}
+                job = self.start("true", repo="second", command="qrun", extra=extra)
+                self.assertEqual(job.communicate(timeout=HANG), ("", ""))
+                self.assertEqual(job.returncode, 0)
+                marker.unlink()
+
+    def heavy_waiter(self) -> tuple[subprocess.Popen[str], subprocess.Popen[str]]:
+        """Start a holder, and a command that needs all four slots behind it."""
+        _ = (self.home / "load").write_text("1")
+        self.seed_history("second", ["just", "enter"], 10 * 1024**3)
+        holder = self.hold()
+        extra = {"QRUN_HISTORY": "1"}
+        heavy = self.start("enter", repo="second", extra=extra)
+        self.assertIn("1 running, needs 4, limit 4", self.first_line(heavy.stderr))
+        return holder, heavy
+
+    def waiting_files(self) -> list[Path]:
+        return list((self.home / CACHE / "qrun").glob("wait.*"))
+
+    def test_a_later_command_does_not_overtake_a_waiting_one(self) -> None:
+        holder, heavy = self.heavy_waiter()
+        later = 'echo later >> "$HOME/order"'
+        # Three slots are free, but they are kept for the earlier command.
+        light = self.start("sh", "-c", later, command="qrun")
+        self.assertEqual(self.first_line(light.stderr), EARLIER)
+        limited = {"QRUN_MAX_WAIT": "1"}
+        late = self.start("true", command="qrun", extra=limited)
+        self.assertIn(
+            "an earlier command is waiting", late.communicate(timeout=HANG)[1]
+        )
+        self.assertEqual(late.returncode, 75)
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+        self.assertEqual(heavy.communicate(timeout=HANG)[0], "entered\n")
+        _ = light.communicate(timeout=HANG)
+        self.assertEqual(light.returncode, 0)
+        self.assertEqual(self.order(), ["released", "entered", "later"])
+        self.assertEqual(self.waiting_files(), [])
+        causes = [event["qrun.wait.causes"] for event in self.events()]
+        self.assertIn(
+            "an earlier command is waiting", cast(dict[str, float], causes[0])
+        )
+
+    def test_a_short_known_command_passes_a_waiting_one(self) -> None:
+        for _ in range(2):
+            self.seed_history("first repo", ["just", "enter"], 1024**3, 20)
+        holder, heavy = self.heavy_waiter()
+        short = self.start("enter", extra={"QRUN_HISTORY": "1"})
+        self.assertEqual(short.communicate(timeout=HANG)[0], "entered\n")
+        self.assertIsNone(heavy.poll())
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+        self.assertEqual(heavy.communicate(timeout=HANG)[0], "entered\n")
+
+    def test_a_stopped_or_killed_waiter_does_not_hold_up_others(self) -> None:
+        holder, heavy = self.heavy_waiter()
+        for signum in (signal.SIGSTOP, signal.SIGKILL):
+            with self.subTest(signum=signum):
+                os.killpg(heavy.pid, signum)
+                other = self.start("true", command="qrun")
+                _ = other.communicate(timeout=HANG)
+                self.assertEqual(other.returncode, 0)
+                self.assertEqual(self.waiting_files(), [])
+                if signum == signal.SIGSTOP:
+                    # The resumed command returns to its earlier place.
+                    os.killpg(heavy.pid, signal.SIGCONT)
+                    deadline = time.monotonic() + HANG
+                    while not self.waiting_files():
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.02)
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+
     def test_a_heavy_command_takes_one_slot_per_3_gib(self) -> None:
         _ = (self.home / "load").write_text("1")
         learn = {"QRUN_HISTORY": "1"}
@@ -1671,7 +1798,8 @@ sys.exit(child.returncode if child else 0)
             reason = self.first_line(job.stderr, deadline)
             if "3 running, limit 3 (CPU quota" in reason:
                 break
-            self.assertTrue("starting" in reason or "admission lock" in reason, reason)
+            known = ("starting", "admission lock", "earlier command")
+            self.assertTrue(any(text in reason for text in known), reason)
         else:
             self.fail("waiter did not report the quota")
         assert job.stdout is not None
