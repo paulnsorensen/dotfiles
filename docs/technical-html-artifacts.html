@@ -88,7 +88,7 @@
   <div class="label">Field guide &nbsp; / &nbsp; Technical HTML</div>
   <h1>What can the reader do?</h1>
   <p>Start with a question. Try a small sketch, then follow it to two worked examples. Each example tells you where to look, what to conclude and what the page cannot prove.</p>
-  <nav aria-label="Contents"><a href="#patterns">B · 26 patterns</a><a href="#examples">A · 106 examples</a><a href="#recipes">11 playbooks</a></nav>
+  <nav aria-label="Contents"><a href="#patterns">B · 29 patterns</a><a href="#examples">A · 111 examples</a><a href="#recipes">11 playbooks</a></nav>
 </header>
 <h2 id="patterns">B / Reusable patterns</h2>
 <p>A pattern earns a place here when it helps with <b>two distinct reader tasks</b>. Two versions of one task do not count. Keep a strong one-off in A until a second use turns up.</p>
@@ -780,6 +780,98 @@
     </fieldset>
   </div>
 </details>
+<details class="pattern" id="b27">
+  <summary><span class="key">B27</span>Count what still holds a slot</summary>
+  <div class="demo">
+    <div>
+      <p>Name the limit and list everything that counts against it. Show what still takes up space after work stops or a file disappears. Show when there is room for the next item.</p>
+      <div class="pair">
+        <a href="#a103">A103 · Decide whether to start another task →</a>
+        <a href="#a107">A107 · Explain the missing disk space →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Review limit: three. Can we take another request?</legend>
+      <input type="radio" name="b27" id="b27-1" class="v1" checked><label for="b27-1">Four open</label>
+      <input type="radio" name="b27" id="b27-2" class="v2"><label for="b27-2">A leaves</label>
+      <input type="radio" name="b27" id="b27-3" class="v3"><label for="b27-3">B leaves too</label>
+      <div class="scene s1">
+        <div class="path"><b>A</b><b>B</b><b>C</b><strong>D · blocked</strong></div>
+        <p><b>4/3 · Over the limit.</b> Only three reviews are moving, but D still holds a place.</p>
+      </div>
+      <div class="scene s2">
+        <div class="path"><b>B</b><b>C</b><strong>D · blocked</strong></div>
+        <p><b>3/3 · Full.</b> A has left, but there is still no room for a new request.</p>
+      </div>
+      <div class="scene s3">
+        <div class="path"><b>C</b><strong>D · blocked</strong></div>
+        <p><b>2/3 · One free slot.</b> Now another review can start, even though D is still blocked.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b28">
+  <summary><span class="key">B28</span>Choose the version to compare against</summary>
+  <div class="demo">
+    <div>
+      <p>Keep the draft fixed and change the version you compare it with. An empty comparison can mean the draft matches an old version, not the one you last saved.</p>
+      <div class="pair">
+        <a href="#a108">A108 · Find an edit after staging it →</a>
+        <a href="#a109">A109 · Review a second settings change →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>You opened a 10-minute timer, saved 15, then typed 10 again. Is there an edit?</legend>
+      <input type="radio" name="b28" id="b28-1" class="v1" checked><label for="b28-1">Since opening</label>
+      <input type="radio" name="b28" id="b28-2" class="v2"><label for="b28-2">Since last save</label>
+      <div class="scene s1">
+        <div class="path">Opening → Draft</div>
+        <div class="path"><b>10 min → 10 min</b></div>
+        <p><b>No net change.</b> This comparison misses the intervening save.</p>
+      </div>
+      <div class="scene s2">
+        <div class="path">Saved → Draft</div>
+        <div class="path"><b>15 min → 10 min</b></div>
+        <p><b>5 minutes shorter.</b> The edit is still pending. Saving it would replace the 15-minute timer.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b29">
+  <summary><span class="key">B29</span>Check whether combining groups reverses the result</summary>
+  <div class="demo">
+    <div>
+      <p>Compare the same options within each group, then across the whole sample. If the direction flips, check how much each group contributes. Which comparison answers your question?</p>
+      <div class="pair">
+        <a href="#a110">A110 · Check the direction of a fitted line →</a>
+        <a href="#a111">A111 · Compare ads for the same audience mix →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Which parser reads more invoices correctly?</legend>
+      <input type="radio" name="b29" id="b29-1" class="v1" checked><label for="b29-1">All invoices</label>
+      <input type="radio" name="b29" id="b29-2" class="v2"><label for="b29-2">By type</label>
+      <input type="radio" name="b29" id="b29-3" class="v3"><label for="b29-3">Equal mix</label>
+      <div class="scene s1">
+        <div class="path">A · 80/100 = 80%</div>
+        <div class="path">B · 63/100 = 63%</div>
+        <p><b>A leads overall.</b> Each parser received 100 invoices. Did they get the same mix of text and scans?</p>
+      </div>
+      <div class="scene s2">
+        <div class="path"><b>Text</b> A · 72/80 = 90%</div>
+        <div class="path"><b>Text</b> B · 19/20 = 95%</div>
+        <div class="path"><b>Scan</b> A · 8/20 = 40%</div>
+        <div class="path"><b>Scan</b> B · 44/80 = 55%</div>
+        <p><b>B leads on both types.</b> But B received 80 scans and A received only 20. Both parsers struggle more with scans.</p>
+      </div>
+      <div class="scene s3">
+        <div class="path">A · (90% + 40%) / 2 = 65%</div>
+        <div class="path">B · (95% + 55%) / 2 = 75%</div>
+        <p><b>B leads by 10 percentage points</b> if each type has equal weight. That is a comparison at a chosen mix, not a new test run.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
 <div class="tracks">
   <b>Combine the patterns</b><br>
   Incident · <a href="#b06">Set the clock</a> → <a href="#b03">keep the failed rollback</a> → <a href="#b09">locate the cause</a><br>
@@ -788,17 +880,17 @@
   Report · <a href="#b14">Link the filter to the result</a> → <a href="#b17">show the denominator</a> → <a href="#b15">check the forecast</a>
 </div>
 <h2 id="examples">A / Worked examples</h2>
-<p>106 examples from 23 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
+<p>111 examples from 28 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
 <nav aria-label="Reader tasks">
   <a href="#trace">Trace a system · 20</a>
-  <a href="#explain">Explain a mechanism · 24</a>
-  <a href="#judge">Make a decision · 17</a>
-  <a href="#diagnose">Diagnose a problem · 16</a>
-  <a href="#audit">Check a claim · 21</a>
-  <a href="#return">Return a choice · 8</a>
+  <a href="#explain">Explain a mechanism · 25</a>
+  <a href="#judge">Make a decision · 18</a>
+  <a href="#diagnose">Diagnose a problem · 17</a>
+  <a href="#audit">Check a claim · 22</a>
+  <a href="#return">Return a choice · 9</a>
 </nav>
 <details id="collections">
-  <summary>Browse by collection · A95–A106 are the 12 additions</summary>
+  <summary>Browse by collection · A107–A111 are the 5 additions</summary>
   <ul>
     <li><b>Stackmap</b> · <a href="#a01">A01 ML feature platform</a> · <a href="#a02">A02 Food delivery</a> · <a href="#a43">A43 Bookshop</a> · <a href="#a44">A44 Production network</a> · <a href="#a45">A45 JSON to HTML</a> · <a href="#a59">A59 Checkout states</a></li>
     <li><b>Effective HTML</b> · <a href="#a03">A03 Workspaces</a> · <a href="#a04">A04 Member roles</a> · <a href="#a05">A05 Deployment dashboard</a> · <a href="#a06">A06 Catalog comparison</a> · <a href="#a49">A49 Plannotator review</a> · <a href="#a50">A50 Issue workspace</a> · <a href="#a51">A51 Launch quality program</a> · <a href="#a52">A52 Atlas Mobile release</a></li>
@@ -823,6 +915,11 @@
     <li><b>W3C ARIA Authoring Practices Guide</b> · <a href="#a88">A88 Address dialogs</a> · <a href="#a90">A90 Fruit picker</a></li>
     <li><b>Red Blob Games</b> · <a href="#a95">A95 Forest detour</a> · <a href="#a98">A98 Wall sweep</a> · <a href="#a99">A99 Hex map storage</a> · <a href="#a101">A101 Grid corners</a></li>
     <li><b>Can I use</b> · <a href="#a96">A96 WebGPU subgroups</a></li>
+    <li><b>NetApp</b> · <a href="#a107">A107 Snapshot space</a></li>
+    <li><b>Pro Git</b> · <a href="#a108">A108 Staging an edit</a></li>
+    <li><b>WebDevPuneet</b> · <a href="#a109">A109 Settings review</a></li>
+    <li><b>David Freeborn</b> · <a href="#a110">A110 Grouped trend lines</a></li>
+    <li><b>AdSights</b> · <a href="#a111">A111 Audience mix</a></li>
   </ul>
 </details>
 <h3 id="trace">Trace a system</h3>
@@ -1355,6 +1452,18 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a108">
+  <div>
+    <span class="key">A108</span><span class="meta">Pro Git</span>
+    <a class="source" href="https://git-scm.com/book/en/v2/Git-Tools-Reset-Demystified">Staging an edit ↗</a>
+  </div>
+  <div>
+    <h4>Where did the unstaged change go?</h4>
+    <p>Follow v2 through figures 141–143. Before staging, the working file differs from the index. After staging, those two match. Now the index differs from the last commit. Only after the commit do all three versions agree.</p>
+    <p class="limit"><b>Limit.</b> The figures follow a whole file. They do not show a file split between staged and unstaged edits.</p>
+    <div class="links"><a href="#b28">B28 · Choose the version to compare against</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="judge">Make a decision</h3>
 <article class="case" id="a04">
   <div>
@@ -1545,7 +1654,7 @@
     <h4>Does a blocked card free a slot for new work?</h4>
     <p>Count the three ordinary cards in progress, then add the blocked Postgres upgrade, AVA-118. The header confirms 4/3. The team is already one over the limit. Review has room at 2/3, but that is a different column.</p>
     <p class="limit"><b>Limit.</b> The board shows one moment. It does not show how long the upgrade has been blocked.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b27">B27 · Count what still holds a slot</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a105">
@@ -1558,6 +1667,18 @@
     <p>Find agent orchestration on the Wardley map. The dashed arrow points right from the custom-built band toward the product band. It stays at the same height. The author expects more standard options, not more visibility to the user.</p>
     <p class="limit"><b>Limit.</b> The arrow is a forecast. It does not show that a suitable product is available to buy.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a111">
+  <div>
+    <span class="key">A111</span><span class="meta">AdSights</span>
+    <a class="source" href="https://www.adsights.ai/blog/topics/creative-analytics/simpsons-paradox-in-ad-creative-testing">Audience mix ↗</a>
+  </div>
+  <div>
+    <h4>Which ad leads if both reach the same mix of people?</h4>
+    <p>Compare purchases per click. A leads 6.6% to 3% overall, but 80% of its clicks came from the warmer audience, against 20% for B. B leads within both audiences. Give each audience half the weight and B leads 5.25% to 4.5%.</p>
+    <p class="limit"><b>Limit.</b> These are illustrative counts. Reweighting them does not prove that switching ads would increase purchases.</p>
+    <div class="links"><a href="#b29">B29 · Check whether combining groups reverses the result</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <h3 id="diagnose">Diagnose a problem</h3>
@@ -1751,6 +1872,18 @@
     <p>Read both ends on the same millisecond scale. Search drops from 512 to 208 ms. Follow the one rising line across three others: Recommender climbs from 238 to 431 ms. Its 95th percentile rose by 193 ms.</p>
     <p class="limit"><b>Limit.</b> The before and after values are illustrative. They cannot show that adding the cache caused the slowdown.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a107">
+  <div>
+    <span class="key">A107</span><span class="meta">NetApp</span>
+    <a class="source" href="https://docs.netapp.com/us-en/ontap/data-protection/manage-snapshot-copy-reserve-concept.html">Snapshot space ↗</a>
+  </div>
+  <div>
+    <h4>Why did removing 3 GB of files leave only 0.5 GB free?</h4>
+    <p>Compare the two space reports. Snapshots still point to the old blocks. Their use grows from 0.5 to 3.5 GB. Only 1 GB fits in the snapshot reserve, so the other 2.5 GB still counts against the 3 GB available for active files.</p>
+    <p class="limit"><b>Limit.</b> The reports show where the space went. They do not tell you which snapshots are safe to remove.</p>
+    <div class="links"><a href="#b27">B27 · Count what still holds a slot</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <h3 id="audit">Check a claim</h3>
@@ -2006,6 +2139,18 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a110">
+  <div>
+    <span class="key">A110</span><span class="meta">David Freeborn</span>
+    <a class="source" href="https://davidfreeborn.github.io/simpsons-paradox-visualiser/">Grouped trend lines ↗</a>
+  </div>
+  <div>
+    <h4>How can every group slope up while the combined line slopes down?</h4>
+    <p>Compare the fitted lines for the separate groups with the red pooled line. Turn on the group means. Notice that the groups farther right have lower means. Reduce the vertical drop between groups and watch what happens to the pooled slope.</p>
+    <p class="limit"><b>Limit.</b> The points are synthetic. A reversal alone does not tell you which relationship is causal.</p>
+    <div class="links"><a href="#b29">B29 · Check whether combining groups reverses the result</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="return">Return a choice</h3>
 <article class="case" id="a19">
   <div>
@@ -2050,7 +2195,7 @@
   </div>
   <div>
     <h4>Is a selected comment the same as a blocker?</h4>
-    <p>Switch from desktop to mobile and inspect the note about titles. Compare the three open annotations with one selected and zero blocking. Check the outgoing count before sending.</p>
+    <p>Switch from desktop to mobile and inspect the note about titles. Compare the three open annotations with one selected and zero blocking. The send button still lists all three. Selecting one did not narrow the handoff.</p>
     <p class="limit"><b>Limit.</b> The screen uses local sample data. It does not establish that an agent received feedback.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
@@ -2101,6 +2246,18 @@
     <p>Pick a fruit. Reopen the list and move the highlight with the arrow keys. Press Escape and check that the original value remains. Repeat the move and press Enter instead. This time the field takes the highlighted fruit.</p>
     <p class="limit"><b>Limit.</b> In this example Tab also accepts the highlighted option. Do not assume every list treats leaving as cancellation.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a109">
+  <div>
+    <span class="key">A109</span><span class="meta">WebDevPuneet</span>
+    <a class="source" href="https://webdevpuneet.com/ui-snippets/form-change-diff-preview/">Settings review ↗</a>
+  </div>
+  <div>
+    <h4>What should the second review show?</h4>
+    <p>Change the role from Editor to Viewer. Review the change and confirm the save. Now select Admin and review again. The old value should be Viewer, not Editor. The confirmation updated the local copy that the form uses for comparison.</p>
+    <p class="limit"><b>Limit.</b> The example changes a local value. It does not grant permissions on a server.</p>
+    <div class="links"><a href="#b28">B28 · Choose the version to compare against</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <h2 id="recipes">Playbooks / How to build one</h2>
