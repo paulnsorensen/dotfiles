@@ -50,6 +50,27 @@ no_permission_decision() { jq -e '.hookSpecificOutput | has("permissionDecision"
     [[ "$(reason "$out")" == *'"foo"'* ]]
 }
 
+@test "tool-reroute/search: scope the hint to one verified file" {
+    local out
+    mkdir -p "$W/agents/lib/tool-reroute"
+    cp "$W/README.md" "$W/agents/lib/tool-reroute/search.js"
+    out=$(out_for_safe 'rg searchTargets agents/lib/tool-reroute/search.js')
+    [[ "$(decision "$out")" == deny ]]
+    [[ "$(reason "$out")" == *'queries:[{query:"searchTargets",glob:"agents/lib/tool-reroute/search.js"}]'* ]]
+}
+
+@test "tool-reroute/search: keep the hint broad for multiple or unverified paths" {
+    local cmd out
+    ln -s ../README.md "$W/dir/link"
+    for cmd in 'rg foo README.md small.txt' 'rg foo README.md -' 'rg foo dir' \
+        'rg foo missing' 'rg foo README.md/.' 'rg foo *.md' 'rg foo dir/../README.md' 'rg foo dir/link' \
+        'xargs rg foo README.md' 'cd dir; rg foo README.md' "rg foo $W/README.md"; do
+        out=$(out_for_safe "$cmd")
+        [[ "$(decision "$out")" == deny ]]
+        [[ "$(reason "$out")" == *'queries:[{query:"foo"}]'* ]]
+    done
+}
+
 @test "tool-reroute/search: recursive searches with no path deny (they read the cwd)" {
     local cmd
     for cmd in 'grep -rn foo' 'rg foo' 'ag baz' 'ack qux' 'egrep -R x'; do
