@@ -221,6 +221,30 @@ flowchart LR
   classDef code fill:#e5e7eb,color:#111827,stroke:#6b7280
 ```
 
+## harness-climb
+
+```mermaid
+flowchart TD
+  f["Find the thread ledger"]:::code --> |STOP, error, or no ledger on an undeclared thread| x([Ended]):::code
+  f --> a["Check for STOP"]:::code
+  a --> |STOP or error| x
+  a --> |ok or paused| r["Run one /harness-climb round<br/>opus high"]:::opus
+  r --> b["Check for STOP"]:::code
+  r --> |agent fails| e["Read the ledger state"]:::code
+  e --> x
+  b --> |STOP, pause, or error| x
+  b --> |tilth| c["Comparison due?"]:::code
+  b --> |dotfiles| n{"Another round? 5 at most"}:::code
+  c --> |due or error| x
+  c --> |not due| n
+  n --> |yes| r
+  n --> |no| y([Done]):::code
+  classDef opus fill:#7c3aed,color:#fff,stroke:#5b21b6
+  classDef code fill:#e5e7eb,color:#111827,stroke:#6b7280
+```
+
+The default is one round. A round only opens PRs; you merge them.
+
 ## Keep this page true
 
 Change the graph in the same PR as the module when a step, a model, or an effort changes. No test compares them.
