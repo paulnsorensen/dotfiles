@@ -84,6 +84,20 @@ def project(cwd: str) -> list[str]:
     return [cwd]
 
 
+def _slots(peak: int) -> int:
+    return max(1, math.ceil(peak / SLOT_BYTES))
+
+
+def _teaches(runs: list[tuple[int, float]], peak: int, seconds: float) -> bool:
+    """Report whether a failed run shows a higher cost than the known runs.
+
+    A failed run can stop at its first step, so a low figure proves nothing.
+    """
+    slots = max((_slots(known) for known, _ in runs), default=1)
+    longest = max((known for _, known in runs), default=0.0)
+    return _slots(peak) > slots or longest < SHORT_SECONDS <= seconds
+
+
 class History:
     """Keep the peak memory and run time of recent runs of one command."""
 
@@ -175,10 +189,10 @@ class History:
         ran_here = self.checkout in checkouts
         if known and ran_here and peak < SMALL_BYTES and seconds < SMALL_SECONDS:
             return Cost(0, True)
-        weight = max(1, math.ceil(peak / SLOT_BYTES))
+        weight = _slots(peak)
         return Cost(weight, known and weight == 1 and seconds < SHORT_SECONDS)
 
-    def record(self, peak: int, seconds: float) -> None:
+    def record(self, peak: int, seconds: float, failed: bool = False) -> None:
         if _sample(peak, seconds) is None:
             return
         # History is advice. A failed write must not fail the command.
@@ -199,13 +213,15 @@ class History:
                         if time.monotonic() >= deadline:
                             return
                     else:
-                        self._record(directory, peak, seconds)
+                        self._record(directory, peak, seconds, failed)
                         return
             finally:
                 os.close(lock)
 
-    def _record(self, directory: int, peak: int, seconds: float) -> None:
+    def _record(self, directory: int, peak: int, seconds: float, failed: bool) -> None:
         runs, checkouts = self._load(directory)
+        if failed and not _teaches(runs, peak, seconds):
+            return
         runs = [*runs, (peak, round(seconds, 2))][-RUNS:]
         others = [checkout for checkout in checkouts if checkout != self.checkout]
         checkouts = [*others, self.checkout][-CHECKOUTS:]
@@ -356,6 +372,6 @@ class Monitor:
             self.thread.join()
             self.thread = None
 
-    def record(self) -> None:
+    def record(self, failed: bool) -> None:
         if self.history is not None and self.history.usable and not self.blind:
-            self.history.record(self.peak, self.elapsed)
+            self.history.record(self.peak, self.elapsed, failed)

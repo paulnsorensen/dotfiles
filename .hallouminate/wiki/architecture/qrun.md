@@ -96,6 +96,8 @@ With no foreground terminal, it also forwards an interrupt sent only to the wrap
 Ctrl-Z during admission never leaves the shared admission lock held by a stopped job.
 If a job leader's command stops, the wrapper returns the terminal and resumes the command on `fg`.[^terminal]
 
+A signal that arrives before the command starts ends the wait. `qrun` removes its place in the order, adds a line to the event log and then ends by the same signal, so a shell loop stops too. A second signal ends it at once, without the log line. `SIGKILL` leaves no log line.[^cancelled]
+
 ## How a stopped script resumes
 
 A stopped script keeps one `qrun` slot. It does not block another job that fits.
@@ -124,6 +126,7 @@ Agents run arbitrary commands that nobody annotates, so `qrun` measures them. Ba
 - A command line that contains an absolute worktree path still has its own history.
 - A short hash prefix limits the number of files to 4,096. A different full hash means a cache miss. Writers take turns so a simultaneous light run cannot erase a heavy one. A finished command releases the terminal and its slot before waiting for the history lock. Otherwise a busy writer can make the next command time out.
 - Invalid history gives the command one slot. A failed sample teaches nothing, so a missing `ps` cannot make every command look small. A command that exits before the first sample still counts as a short run, even if it exits during terminal handoff. A final process scan can finish after the command exits. If the process table is valid but the job is gone, earlier peaks still count.
+- A run that fails or is cancelled can stop at its first step, so its figures are only a lower limit. `qrun` learns from such a run only if it needs more slots than the known runs, or if it is the first to reach 60 seconds. Before 2026-12-25 a failed run counted like any other. After two quick failures, `just check` looked small and the next run skipped the queue. This happened to four runs, and two of them used 5.9 and 7.6 GB. A command that always fails therefore keeps its slot.[^failed]
 - If the history contains at least two runs and all recorded runs stayed under 512 MiB and 15 seconds, the command starts at once without a slot. The command must also have run in the same checkout before. The first run in a new worktree can be much heavier, such as a build with an empty cache, so it takes a slot and other callers count it. For this check, the history keeps short hashes of the last 64 checkouts that ran the command.[^project]
 - Any other known command counts one slot per 3 GiB of its largest recent peak. An unknown command counts one slot.
 - A command can start alone even above the limit, or it would never start. A zero limit still blocks it.[^cost]
@@ -154,6 +157,7 @@ The log shows where queue time goes, so each tuned constant can be checked again
 - `qrun.memory.peak`, `qrun.sample.count` and `qrun.sample.seconds` come from the `ps` sampling. When learning is off, the peak is null and the count and seconds are 0.
 - `qrun.sample.seconds` is the elapsed time around each sample, not CPU time. One sample took about 31 ms of CPU with 880 processes on macOS, so the log records this cost too.
 - `qrun.timed_out` marks a command that gave up after its wait limit. Such a command has no run time.
+- `qrun.cancelled` marks a command whose wait a signal ended. `qrun.signal` names the signal, and `qrun.wait.seconds` leaves out the time that the job was stopped. Such a command has no run time. If a signal ends a command that already runs, `qrun.signal` is set and `qrun.cancelled` is false.
 - `qrun.error` holds the errno name, such as `ENOENT`, of a command that could not start. Such a command has no exit code and no run time.
 - The log keeps no arguments and no paths. It keeps the program name, the `just` recipe name and the history key, which is a hash of the project directory and the command line.
 - Each write is one `O_APPEND` line under 4 KiB, so concurrent wrappers do not mix lines. A failed write never changes the exit status and prints nothing, because callers read the command's own stderr.
@@ -173,7 +177,8 @@ DuckDB reads both files directly.
 SELECT "process.command" AS command, "qrun.recipe" AS recipe, count(*) AS runs,
        round(sum("qrun.wait.seconds"), 1) AS wait_s,
        round(sum("qrun.run.seconds"), 1) AS run_s,
-       count(*) FILTER ("qrun.timed_out") AS timeouts
+       count(*) FILTER ("qrun.timed_out") AS timeouts,
+       count(*) FILTER ("qrun.cancelled") AS cancelled
 FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl', ignore_errors = true)
 GROUP BY ALL ORDER BY wait_s DESC;
 
@@ -237,6 +242,8 @@ No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` o
 [^survivor]: `scripts/qrun_monitor.py#_publish`, `scripts/qrun_slots.py#live_pid`, `scripts/qrun_slots.py#_record_weight`, `tests/lib/test_qrun.py#test_slot_stays_locked_when_a_sigkill_ends_the_wrapper`.
 [^research]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/resource-aware-command-queue-prior-art/resource-aware-command-queue-prior-art.md`.
 [^cost]: `scripts/qrun_monitor.py#History`, `scripts/qrun_monitor.py#tree_memory`, `tests/lib/test_qrun.py#test_history_records_the_peak_of_the_whole_command_tree`, `tests/lib/test_qrun.py#test_a_heavy_command_takes_one_slot_per_3_gib`.
+[^failed]: `scripts/qrun_monitor.py#_teaches`, `tests/lib/test_qrun.py#test_quick_failures_do_not_make_a_command_look_small`, `tests/lib/test_qrun.py#test_a_failed_run_can_only_raise_the_learned_cost`.
+[^cancelled]: `scripts/qrun.py#Cancelled`, `scripts/qrun_events.py#_unstarted`, `tests/lib/test_qrun.py#test_events_record_a_cancelled_wait`, `tests/lib/test_qrun.py#test_a_cancelled_wait_excludes_the_stopped_time`.
 [^timeout]: `scripts/qrun_slots.py#WaitBudget`, `scripts/qrun.py#seconds`, `tests/lib/test_qrun.py#test_max_wait_gives_up_with_the_last_reason`.
 [^scope]: `scripts/qrun_order.py#blocker`, `scripts/qrun_capacity.py#own_group`, `tests/lib/test_qrun.py#test_a_group_that_admits_nothing_holds_up_only_itself`, `tests/lib/test_qrun.py#test_commands_outside_a_full_group_do_not_overtake_it`, `tests/lib/test_qrun.py#test_which_waiting_commands_hold_up_another`.
 [^events]: `scripts/qrun_events.py#record`, `scripts/qrun_events.py#describe`, `scripts/qrun_slots.py#WaitBudget`.

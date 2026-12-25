@@ -133,9 +133,12 @@ class AdmissionStop:
         budget.charge(self.pending_since)
         self.pending = False
         _ = signal.signal(signal.SIGTSTP, signal.SIG_DFL)
-        os.kill(os.getpid(), signal.SIGTSTP)
+        try:
+            os.kill(os.getpid(), signal.SIGTSTP)
+        finally:
+            # A cancellation on resume must not count the stopped time as a wait.
+            budget.reset_clock()
         _ = signal.signal(signal.SIGTSTP, self.request)
-        budget.reset_clock()
         return True
 
 

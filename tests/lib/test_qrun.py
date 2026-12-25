@@ -952,6 +952,77 @@ class QueueTest(unittest.TestCase):
         self.assertEqual((held["qrun.recipe"], held["process.exit.code"]), ("hold", 0))
         self.assertIs(held["qrun.timed_out"], False)
 
+    def test_events_record_a_cancelled_wait(self) -> None:
+        holder = self.hold()
+        for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM):
+            with self.subTest(sig=sig):
+                waiter = self.start("enter", repo="second")
+                self.assertEqual(self.first_line(waiter.stderr), WAITING)
+                time.sleep(0.6)
+                waiter.send_signal(sig)
+                # The caller still sees a death by signal, and no extra output.
+                self.assertEqual(waiter.communicate(timeout=HANG), ("", ""))
+                self.assertEqual(waiter.returncode, -sig)
+                # A later command does not wait for the place to become stale.
+                self.assertEqual(self.waiting_files(), [])
+                event = self.events()[-1]
+                self.assertEqual(event["qrun.recipe"], "enter")
+                self.assertIs(event["qrun.cancelled"], True)
+                self.assertIs(event["qrun.timed_out"], False)
+                self.assertEqual(event["qrun.signal"], sig)
+                self.assertIsNone(event["process.exit.code"])
+                self.assertIsNone(event["qrun.run.seconds"])
+                causes = cast(dict[str, float], event["qrun.wait.causes"])
+                self.assertGreater(causes["system load"], 0.5)
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+        self.assertEqual(self.order(), ["released"])
+        self.assertEqual(len(self.events()), 5)
+        self.assertIs(self.events()[-1]["qrun.cancelled"], False)
+
+    def test_a_cancelled_wait_excludes_the_stopped_time(self) -> None:
+        pressure = QUIET.replace("0.00", "12.00", 1)
+        # A job leader stops itself. In a script, the terminal stops qrun.
+        for command in (("qrun", "true"), ("sh", "-c", "qrun true; exit 7")):
+            with (
+                self.subTest(command=command),
+                self.metric("proc/pressure/memory", pressure),
+            ):
+                began = time.monotonic()
+                proc, master, _ = self.job(*command)
+                self.assertIn("memory pressure", self.first_line(proc.stderr))
+                wrapper = self.wait_for_place().name.split(".")[2]
+                _ = os.write(master, b"\x1a")
+                self.assertEqual(self.first_line(proc.stdout), "stopped job\n")
+                self.wait_until_stopped(time.monotonic() + HANG, wrapper)
+                active = time.monotonic() - began
+                time.sleep(3)
+                os.kill(int(wrapper), signal.SIGTERM)
+                resumed = time.monotonic()
+                _ = os.write(master, b"fg\n")
+                out, _ = proc.communicate(timeout=HANG)
+                active += time.monotonic() - resumed
+                status = -signal.SIGTERM if command[0] == "qrun" else 7
+                self.assertEqual(out, f"status {status}\n")
+                event = self.events()[-1]
+                self.assertIs(event["qrun.cancelled"], True)
+                self.assertLessEqual(cast(float, event["qrun.wait.seconds"]), active)
+
+    def test_a_signal_before_a_spawn_retry_records_a_cancelled_wait(self) -> None:
+        launches = self.home / "launches"
+        launches.mkdir()
+        (launches / "pause").touch()
+        proc, master, wrapper = self.pause_script_at("spawning")
+        self.wait_until_stopped(time.monotonic() + HANG, wrapper)
+        os.kill(int(wrapper), signal.SIGTERM)
+        self.resume_script(proc, master)
+        (launches / "release").touch()
+        out, _ = proc.communicate(timeout=HANG)
+        self.assertEqual(out, "after\nstatus 0\n")
+        self.assertFalse((launches / wrapper).exists())
+        (event,) = self.events()
+        self.assertIs(event["qrun.cancelled"], True)
+        self.assertEqual(event["qrun.signal"], signal.SIGTERM)
+
     def test_deadline_rejects_late_capacity(self) -> None:
         pressure = self.home / "proc/pressure/memory"
         quiet = pressure.read_text()
@@ -1215,7 +1286,7 @@ class QueueTest(unittest.TestCase):
         job = self.start(
             "sh",
             "-c",
-            "echo ready; read -r line; exit 23",
+            "echo ready; read -r line",
             command="qrun",
             extra={"QRUN_HISTORY": "1"},
         )
@@ -1240,30 +1311,36 @@ class QueueTest(unittest.TestCase):
                 self.assertEqual(job.communicate(timeout=HANG), ("", ""))
             finally:
                 os.close(fd)
-        self.assertEqual(job.returncode, 23)
+        self.assertEqual(job.returncode, 0)
         self.assertFalse(list(history.glob("*.json")))
 
     def test_thread_start_failure_preserves_child_status(self) -> None:
         (self.home / "no-monitor").touch()
-        job = self.start(
-            "sh",
-            "-c",
-            "echo ran; exit 23",
-            command="qrun",
-            extra={"QRUN_HISTORY": "1"},
-        )
-        self.assertEqual(job.communicate(timeout=HANG), ("ran\n", ""))
-        self.assertEqual(job.returncode, 23)
-        self.assertFalse(list((self.home / CACHE / "qrun" / "history").glob("*.json")))
+        history = self.home / CACHE / "qrun" / "history"
+        # Only a successful run shows that a missing monitor teaches nothing.
+        for status in (23, 0):
+            with self.subTest(status=status):
+                job = self.start(
+                    "sh",
+                    "-c",
+                    f"echo ran; exit {status}",
+                    command="qrun",
+                    extra={"QRUN_HISTORY": "1"},
+                )
+                self.assertEqual(job.communicate(timeout=HANG), ("ran\n", ""))
+                self.assertEqual(job.returncode, status)
+                self.assertFalse(list(history.glob("*.json")))
 
     def test_terminal_handoff_race_preserves_status_and_teaches_bypass(self) -> None:
         (self.home / "terminal-race").touch()
-        command = ("qrun", "sh", "-c", "echo ran; exit 23")
+        command = ("qrun", "sh", "-c", "echo ran")
         learn = {"QRUN_HISTORY": "1"}
+        proc, _, _ = self.job("qrun", "sh", "-c", "echo ran; exit 23", extra=learn)
+        self.assertEqual(proc.communicate(timeout=HANG + 5), ("ran\nstatus 23\n", ""))
         for _ in range(2):
             proc, _, _ = self.job(*command, extra=learn)
             self.assertEqual(
-                proc.communicate(timeout=HANG + 5), ("ran\nstatus 23\n", "")
+                proc.communicate(timeout=HANG + 5), ("ran\nstatus 0\n", "")
             )
         records = list((self.home / CACHE / "qrun" / "history").glob("*.json"))
         self.assertEqual(len(records), 1)
@@ -1274,7 +1351,7 @@ class QueueTest(unittest.TestCase):
 
         holder = self.hold()
         proc, _, _ = self.job(*command, extra={**learn, "QRUN_MAX_WAIT": "1"})
-        self.assertEqual(proc.communicate(timeout=HANG + 5), ("ran\nstatus 23\n", ""))
+        self.assertEqual(proc.communicate(timeout=HANG + 5), ("ran\nstatus 0\n", ""))
         self.assertIsNone(holder.poll())
         self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
 
@@ -1464,6 +1541,65 @@ sys.exit(child.returncode if child else 0)
         self.assertFalse((self.home / "slow-terminal").exists())
         self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
         self.assertEqual(self.order(), ["entered"] * (starts + 1) + ["released"])
+
+    def test_quick_failures_do_not_make_a_command_look_small(self) -> None:
+        # A gate that fails at its first step says nothing about a full run.
+        argv = ("sh", "-c", 'exit "$(cat "$HOME/status")"')
+        learn = {"QRUN_HISTORY": "1"}
+        for status, weight in ((1, 1), (0, 0)):
+            with self.subTest(status=status):
+                _ = (self.home / "status").write_text(str(status))
+                for _ in range(2):
+                    job = self.start(*argv, command="qrun", extra=learn)
+                    self.assertEqual(job.communicate(timeout=HANG), ("", ""))
+                    self.assertEqual(job.returncode, status)
+                holder = self.hold()
+                limited = {**learn, "QRUN_MAX_WAIT": ".3"}
+                job = self.start(*argv, command="qrun", extra=limited)
+                _ = job.communicate(timeout=HANG)
+                self.assertEqual(job.returncode, 75 if weight else 0)
+                self.assertEqual(self.events()[-1]["qrun.weight"], weight)
+                self.assertEqual(
+                    holder.communicate("done\n", timeout=HANG), ("done\n", "")
+                )
+
+    def test_a_failed_run_can_only_raise_the_learned_cost(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.qrun_monitor import History
+        finally:
+            _ = sys.path.pop(0)
+        light, heavy = 200 * 1024**2, 7 * 1024**3
+        good, bad = False, True
+        cases = {
+            "quick failures keep a heavy command heavy": (
+                [(heavy, 200, good), *[(light, 2, bad)] * 5],
+                (3, False),
+            ),
+            "a heavy failure adds slots": (
+                [*[(light, 2, good)] * 2, (heavy, 20, bad)],
+                (3, False),
+            ),
+            "a heavy first failure counts": ([(heavy, 20, bad)], (3, False)),
+            "a long failure ends the short status": (
+                [*[(light, 30, good)] * 2, (light, 90, bad)],
+                (1, False),
+            ),
+            "failures alone never make a command short": (
+                [(light, 30, bad)] * 5,
+                (1, False),
+            ),
+            "a small command stays small after a failure": (
+                [*[(light, 2, good)] * 2, (light, 2, bad)],
+                (0, True),
+            ),
+        }
+        for number, (name, (runs, cost)) in enumerate(cases.items()):
+            with self.subTest(name):
+                history = History(self.home, "/private/cwd", [str(number)])
+                for peak, seconds, failed in runs:
+                    history.record(peak, seconds, failed)
+                self.assertEqual(history.cost(), cost)
 
     def git(self, repo: str, *args: str) -> None:
         # A Git hook can run this suite with GIT_DIR set for another repository.
