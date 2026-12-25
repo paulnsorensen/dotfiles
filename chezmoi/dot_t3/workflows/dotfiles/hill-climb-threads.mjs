@@ -1,4 +1,4 @@
-import { WORKTREE_RE } from './runtime.mjs'
+import { WORKTREE_RE, decodeArgs, errorText } from './runtime.mjs'
 
 export const meta = {
   name: 'hill-climb-threads',
@@ -52,7 +52,7 @@ const SHA = /^[0-9a-f]{40}$/
 const COMMIT = /^[0-9a-f]{7,40}$/
 const MAX_THREADS = 8
 const MAX_ROUNDS = 12
-// Every agent names its model: an unset model uses the opus default, and climb and verify fan out across threads and rounds.
+// Climb, verify, and publish name this model: verify has no role, and an unset model without a role uses opus.
 const WORKER_MODEL = 'sonnet'
 const CARRIED_ADOPT = new Set(['wired', 'already-gated', 'skipped'])
 const USAGE = 'Start it with t3 workflow start hill-climb-threads --input \'{"project":"<checkout>","args":<args>}\' --key <unique-key>. args is a goal string, or {goal, threads?: number | [{slug, journey, metric, direction?, benchmark?}], rounds?, dryLimit?, ratchetDir?, publish?, adopt?}. To publish an earlier run without another climb, pass {...result.resume, rounds:0, publish:true} as args.'
@@ -135,21 +135,9 @@ const PUBLISH_SCHEMA = {
 // ── args ─────────────────────────────────────────────────────────────────────
 
 function coerceArgs(a) {
-  if (typeof a === 'string') {
-    if (a.trim().startsWith('{')) {
-      try {
-        return coerceArgs(JSON.parse(a))
-      } catch {
-        return { goal: a }
-      }
-    }
-    return { goal: a }
-  }
-  return a && typeof a === 'object' && !Array.isArray(a) ? a : {}
-}
-
-function errorText(e) {
-  return e && e.message ? e.message : String(e)
+  const { value } = decodeArgs(a)
+  if (typeof value === 'string') return { goal: value }
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 }
 
 function clampInt(value, fallback, max) {

@@ -1,3 +1,5 @@
+import { decodeArgs } from './runtime.mjs'
+
 export const meta = {
   name: 'deep-research',
   description: 'Deep, multi-source, fact-checked research — runs the combined brie-ground engine (dynamic wiki + Tavily fan-out, prior-research reuse, adversarial verify, cited synthesis).',
@@ -22,15 +24,9 @@ export const version = 1
 const USAGE = 'Usage: t3 workflow start deep-research --input \'{"project":"<checkout>","args":"<question>"}\' --key <unique-key>. args is the question, or { question }.'
 
 // Accepts a bare question, { question }, or that object sent as a JSON string.
+// A question that only starts with a brace stays text.
 function questionOf(input) {
-  let value = input
-  if (typeof value === 'string' && /^\s*\{/.test(value)) {
-    try {
-      value = JSON.parse(value)
-    } catch {
-      // A question that only starts with a brace stays text.
-    }
-  }
+  let { value } = decodeArgs(input)
   if (value && typeof value === 'object' && !Array.isArray(value)) value = value.question
   return typeof value === 'string' ? value.trim() : ''
 }

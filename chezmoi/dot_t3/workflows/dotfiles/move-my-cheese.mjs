@@ -1,4 +1,4 @@
-import { WORKTREE_RE } from './runtime.mjs'
+import { WORKTREE_RE, decodeArgs, errorText as reasonOf } from './runtime.mjs'
 
 export const meta = {
   name: 'move-my-cheese',
@@ -236,7 +236,7 @@ export function matchAnswers(questions, raw) {
 // viewer's comments, and a marker without full 40-hex values reads as none.
 
 // ---- Limits and closed sets: every loop has a bound in code ----
-const LIMITS = { maxPrs: 12, maxTargets: 12, maxCriteria: 24, fixRounds: 2, continuations: 3, advisorRevisions: 1, pollRounds: 6, mergePolls: 4, agentCap: 1000, revisionChars: 4000, maxResearch: 2, checksPerJudge: 8, overlapFiles: 20, descriptionChars: 500 }
+const LIMITS = { maxPrs: 12, maxTargets: 12, maxCriteria: 24, fixRounds: 2, continuations: 3, advisorRevisions: 1, pollRounds: 6, mergePolls: 4, revisionChars: 4000, maxResearch: 2, checksPerJudge: 8, overlapFiles: 20, descriptionChars: 500 }
 // Worst case for one age-fanout child: two packet attempts, two attempts for each of at most 5 planned reviewers, two reconcile attempts.
 const AGE_FANOUT_MAX_AGENTS = 14
 const MARKER_PREFIX = 'move-my-cheese:aged'
@@ -945,7 +945,7 @@ function estimateOf(plan, land) {
   }
 }
 
-// Worst-case agent count before repair rounds. A run near LIMITS.agentCap agents logs a warning.
+// Worst-case agent count before repair rounds. A run near its agent limit logs a warning.
 function agentsMax(plan, landing) {
   const build = 1 + LIMITS.continuations * 2 // first round, then a salvage and a continuation per round
   const age = 1 + AGE_FANOUT_MAX_AGENTS + 1 // fan-out prep and child, then the one-reviewer fallback
@@ -1333,10 +1333,15 @@ const cleanupPrompt = (tag, paths) => prompt(
 )
 
 // Raise when a change to the body must not replay an unfinished run.
-export const version = 1
+export const version = 2
 
 export function* body(rt) {
-  const { agent, parallel, pipeline, workflow, phase, log, args, attempt, gen } = rt
+  const { parallel, pipeline, workflow, exec, phase, log, args, attempt, orElse, gen } = rt
+  // A failed or timed-out agent becomes null, so the salvage and report paths below handle it.
+  const agent = (text, opts) => orElse(rt.agent(text, opts), (e) => {
+    log(`${opts.label}: ${reasonOf(e)}`)
+    return null
+  })
   // runTag is set once the digest exists.
   let runTag = 'unset'
   const localOf = (branch) => localRef(runTag, branch)
@@ -1552,9 +1557,12 @@ export function* body(rt) {
     return { ...r, cure, reage: reaged.value }
   }
 
+  // The head that /age read last. A later push, also one from /affinage, is not reviewed.
+  const agedHead = (r) => (r.cure && r.cure.committed ? r.cure.head_sha.trim() : r.m.head_sha)
+
   function* finalizeStage(r) {
     if (r.failure || r.stamped) return r
-    const sha = r.cure && r.cure.committed ? r.cure.head_sha.trim() : r.m.head_sha
+    const sha = agedHead(r)
     const finalized = yield* typed(finalizePrompt(r.m, sha, isDirtyChain(r)), { label: `finalize:${r.m.number}`, phase: 'Review', agentType: 'runner', model: 'haiku', effort: 'low', schema: FINALIZE_SCHEMA }, checkFinalize)
     // The marker only lets a later run skip review, so a missing marker costs a full re-age, not this PR.
     if (!finalized.value) log(`#${r.m.number}: aged marker not written (${errorText(finalized.errors)}); the next run reviews this PR in full.`)
@@ -1634,7 +1642,7 @@ export function* body(rt) {
     if (poll.verdict !== 'ready') return stop(`not ready before merge: ${poll.verdict}${poll.reason ? ` (${poll.reason})` : ''}`)
     const sha = poll.status.head_sha.trim()
     if (!FULL_SHA_RE.test(sha)) return stop('status returned no full head SHA')
-    const reviewedHead = (reviewById.get(id).status?.head_sha || '').trim()
+    const reviewedHead = agedHead(reviewById.get(id))
     const moved = sha !== reviewedHead
     if (moved) {
       log(`${id}: head moved from ${reviewedHead || 'unknown'} to ${sha} after review; checking it again.`)
@@ -1642,13 +1650,14 @@ export function* body(rt) {
       if (problem) return stop(`changed-after-verify: ${problem}`)
     }
     const merge = yield* agent(mergePrompt(MERGE_METHOD, n, sha), { label: `merge:${n}`, phase: 'Land', agentType: 'runner', model: 'haiku', effort: 'low', schema: MERGE_SCHEMA })
-    if (!merge || merge.result === 'refused') return stop(`merge refused: ${merge ? merge.note : 'no output'}`)
+    if (merge && merge.result === 'refused') return stop(`merge refused: ${merge.note}`)
+    // An agent that died can have merged the PR first, so read the state once before this run calls it a failure.
     let state = ''
-    for (let round = 1; round <= LIMITS.mergePolls && state !== 'MERGED' && state !== 'CLOSED'; round++) {
+    for (let round = 1; round <= (merge ? LIMITS.mergePolls : 1) && state !== 'MERGED' && state !== 'CLOSED'; round++) {
       const seen = yield* typed(mergedPrompt(n), { label: `merged:${n}:${round}`, phase: 'Land', agentType: 'runner', model: 'haiku', effort: 'low', schema: STATE_SCHEMA }, noCheck)
       state = seen.value ? seen.value.state : ''
     }
-    if (state !== 'MERGED') return stop(`PR did not reach MERGED (last state ${state || 'unknown'})`)
+    if (state !== 'MERGED') return stop(`${merge ? '' : 'the merge agent returned no output; '}PR did not reach MERGED (last state ${state || 'unknown'}); check it before a rerun`)
     landed.set(id, { status: 'merged', reason: moved ? 'merged after a re-check of the moved head' : '' })
     return ''
   }
@@ -1768,7 +1777,8 @@ export function* body(rt) {
   // A caller without T3 questions starts a new run with the args that a usage string names.
   const START_RUN = 't3 workflow start move-my-cheese --input \'{"project":"<checkout>","args":<args>}\' --key <unique-key>'
   phase('Recon')
-  const indexed = yield* typed(indexPrompt(), { label: 'recon:index', phase: 'Recon', agentType: 'runner', model: 'haiku', effort: 'low', schema: INDEX_SCHEMA }, checkIndex)
+  // The user can take days to approve, so each pass reads GitHub again: staleReasons compares these heads with the approved ones.
+  const indexed = yield* typed(indexPrompt(), { label: 'recon:index', phase: 'Recon', agentType: 'runner', model: 'haiku', effort: 'low', schema: INDEX_SCHEMA, fresh: true }, checkIndex)
   if (!indexed.value) return { status: 'blocked', error: `recon index failed: ${errorText(indexed.errors)}` }
   const idx = indexed.value
 
@@ -1809,7 +1819,7 @@ export function* body(rt) {
   if (wanted.length > LIMITS.maxPrs) return { status: 'blocked', error: `${wanted.length} PRs exceed the cap of ${LIMITS.maxPrs}. Pass fewer PRs or set expandStacks:false.`, skipped }
   if (!wanted.length) return { status: 'blocked', error: 'no open PR to land', skipped }
 
-  const detailed = yield* typed(detailPrompt([...wanted, ...adoptable].sort(ascending), idx.viewer), { label: 'recon:detail', phase: 'Recon', agentType: 'runner', model: 'haiku', schema: DETAIL_SCHEMA }, checkDetail)
+  const detailed = yield* typed(detailPrompt([...wanted, ...adoptable].sort(ascending), idx.viewer), { label: 'recon:detail', phase: 'Recon', agentType: 'runner', model: 'haiku', schema: DETAIL_SCHEMA, fresh: true }, checkDetail)
   if (!detailed.value) return { status: 'blocked', error: `recon detail failed: ${errorText(detailed.errors)}`, skipped }
   // The prompt asks jq for 1500 characters; code enforces the cap.
   const details = new Map(detailed.value.prs.map((p) => [p.number, { ...p, body: p.body.slice(0, 1500) }]))
@@ -2089,10 +2099,16 @@ export function* body(rt) {
   const baseBranchOf = (t) => (t.base === idx.default_branch ? t.base : targetsById.get(t.base).branch)
   const outcomes = new Map()
   // Cleanup hints only: no stage works in a directory that another agent returned.
+  // Cleanup force-removes these paths, so a path counts only when no worktree had it before this run built anything.
   const scratchWorktrees = new Set()
+  const listed = yield* attempt(exec('worktrees:before', 'git', ['worktree', 'list', '--porcelain']))
+  if (listed.error !== undefined) log(`cannot list the worktrees (${reasonOf(listed.error)}); cleanup leaves this run's worktrees to T3 storage cleanup`)
+  const worktreesBefore = listed.error === undefined
+    ? new Set(listed.value.split('\n').filter((line) => line.startsWith('worktree ')).map((line) => line.slice('worktree '.length)))
+    : null
   function noteWorktree(path) {
     const p = typeof path === 'string' ? path.trim() : ''
-    if (WORKTREE_RE.test(p) && !p.split('/').includes('..')) scratchWorktrees.add(p)
+    if (worktreesBefore && !worktreesBefore.has(p) && WORKTREE_RE.test(p) && !p.split('/').includes('..')) scratchWorktrees.add(p)
   }
   const published = new Map()
   const reviewById = new Map()
@@ -2102,7 +2118,7 @@ export function* body(rt) {
   const lastHead = new Map()
   const rebuilt = (id) => outcomes.get(id)?.local === true
   const worstCase = agentsMax(plan, LAND) + researchAgents
-  if (worstCase > LIMITS.agentCap * 0.8) log(`worst case ${worstCase} agents before repairs, near the agent cap of ${LIMITS.agentCap}; a run this large can stop early`)
+  if (worstCase > rt.maxAgents * 0.8) log(`worst case ${worstCase} agents before repairs; this run starts no agent after ${rt.maxAgents}, so raise maxAgents in the payload for a run this large`)
 
   // ---- Assemble: one barrier per dependency wave ----
   phase('Assemble')
@@ -2286,8 +2302,8 @@ export function* body(rt) {
 
 // The args object of a run. A JSON string parses; any other bare value is a PR selector.
 function argsOf(args) {
-  const parsed = typeof args === 'string' ? (() => { try { return JSON.parse(args) } catch { return args } })() : args
-  return parsed == null ? {} : (typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : { prs: parsed }
+  const { value } = decodeArgs(args)
+  return value == null ? {} : (typeof value === 'object' && !Array.isArray(value)) ? value : { prs: value }
 }
 
 // ---- T3 approval loop: ask the user, then rerun with the answer ----
@@ -2301,11 +2317,33 @@ const PLAN_ARGS = ['prs', 'pr', 'stacks', 'plan', 'approve', 'answers', 'revise'
 // T3 rejects a question title of 200 characters or more.
 const clip = (text) => (text.length < 200 ? text : `${text.slice(0, 198)}…`)
 
+const PLANNER_DECIDES = 'The user leaves this question to you. Decide it, and record the decision in the plan summary.'
+
+// Asks each open question. Returns the answers by question number, or undefined when a question times out.
+function* askQuestions(rt, questions, data) {
+  const answers = {}
+  for (const [i, question] of questions.entries()) {
+    const answer = yield* rt.ask(`input:${rt.pass}:${i + 1}`, {
+      title: clip(question),
+      kind: 'input',
+      choices: [
+        { value: 'answer', description: 'Answer as the reason', requireReason: true },
+        { value: 'skip', description: 'Let the planner decide' },
+      ],
+      data: { question, number: i + 1, of: questions.length, ...data },
+    })
+    if (answer == null) return undefined
+    answers[String(i + 1)] = answer.choice === 'answer' ? answer.reason : PLANNER_DECIDES
+  }
+  return answers
+}
+
 // Returns the args of the next pass, or undefined to finish with this result.
 export function* next(rt, result) {
   if (!result || result.status !== 'needs-approval' && result.status !== 'needs-input') return undefined
   const flags = Object.fromEntries(Object.entries(argsOf(rt.args)).filter(([key]) => !PLAN_ARGS.includes(key)))
   const rerun = (landing, digest) => ({ ...flags, prs: landing.inputs, plan: landing, approve: digest })
+  const effect = flags.land === true ? 'build this plan now, push it, and merge each PR when it is ready' : 'build this plan now and push it; merge nothing'
 
   if (result.status === 'needs-approval') {
     const prs = result.landing.inputs.map((n) => `#${n}`).join(', ')
@@ -2313,7 +2351,7 @@ export function* next(rt, result) {
       title: clip(`Approve the move-my-cheese landing plan for ${prs}?`),
       kind: 'approval',
       choices: [
-        { value: 'approve', description: 'Execute this plan now' },
+        { value: 'approve', description: `Approve: ${effect}` },
         { value: 'revise', description: 'Change the plan first; the reason is the change', requireReason: true },
         { value: 'stop', description: 'End the run without changes' },
       ],
@@ -2325,36 +2363,28 @@ export function* next(rt, result) {
   }
 
   if (result.candidates) {
+    // A plan with open questions goes through a planner and an approval first; any other pick runs at once.
+    const openOf = (c) => c.landing.plan.open_questions
     const answer = yield* rt.ask(`choose:${rt.pass}`, {
-      title: 'Pick a move-my-cheese landing plan; the advisor could not settle on one',
+      title: 'Pick and approve a move-my-cheese landing plan; the advisor could not settle on one',
       kind: 'input',
       choices: [
-        ...result.candidates.map((c) => ({ value: c.id, description: c.angle })),
+        ...result.candidates.map((c) => ({
+          value: c.id,
+          description: openOf(c).length ? `${c.angle}: answer ${openOf(c).length} open question(s), then approve the result` : `${c.angle}: approve, ${effect}`,
+        })),
         { value: 'stop', description: 'End the run without changes' },
       ],
       data: { reason: result.reason, advice: result.advice, candidates: result.candidates },
     })
     const chosen = result.candidates.find((c) => c.id === answer?.choice)
-    return chosen ? rerun(chosen.landing, chosen.digest) : undefined
+    if (!chosen) return undefined
+    if (!openOf(chosen).length) return rerun(chosen.landing, chosen.digest)
+    const answers = yield* askQuestions(rt, openOf(chosen), { landing: chosen.landing, advice: result.advice })
+    return answers && { ...rerun(chosen.landing, chosen.digest), answers }
   }
 
   if (!result.questions?.length) return undefined
-  const answers = {}
-  for (const [i, q] of result.questions.entries()) {
-    const text = typeof q === 'string' ? q : q.question
-    const options = typeof q === 'object' && Array.isArray(q.options) ? q.options.map(String) : []
-    const answer = yield* rt.ask(`input:${rt.pass}:${i + 1}`, {
-      title: clip(text),
-      kind: 'input',
-      choices: options.length
-        ? [...options.map((o) => ({ value: o, description: o })), { value: 'other', description: 'Give another answer as the reason', requireReason: true }]
-        : [{ value: 'answer', description: 'Answer as the reason', requireReason: true }, { value: 'skip', description: 'Leave this question open' }],
-      data: { question: text, number: i + 1, of: result.questions.length, landing: result.landing, advice: result.advice },
-    })
-    if (answer == null) return undefined
-    if (answer.choice === 'skip') continue
-    answers[String(i + 1)] = answer.choice === 'answer' || answer.choice === 'other' ? answer.reason : answer.choice
-  }
-  if (!Object.keys(answers).length) return undefined
-  return { ...rerun(result.landing, result.digest), answers }
+  const answers = yield* askQuestions(rt, result.questions, { landing: result.landing, advice: result.advice })
+  return answers && { ...rerun(result.landing, result.digest), answers }
 }

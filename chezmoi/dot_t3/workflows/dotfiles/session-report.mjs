@@ -1,3 +1,5 @@
+import { decodeArgs } from './runtime.mjs'
+
 export const meta = {
   name: 'session-report',
   description: 'Run the session-analytics reports as code steps, then have one agent turn the tables into ranked findings and fixes. Read-only: it edits nothing.',
@@ -58,14 +60,9 @@ const ANALYSIS_SCHEMA = {
 // Reads { focus, reports, harness, question } from a focus string, an object,
 // or an object sent as a JSON string. Returns { error } for bad input.
 export function parseArgs(input) {
-  let value = input
-  if (typeof value === 'string' && /^\s*\{/.test(value)) {
-    try {
-      value = JSON.parse(value)
-    } catch {
-      return { error: 'args looks like JSON but does not parse' }
-    }
-  }
+  const decoded = decodeArgs(input)
+  if (decoded.error) return { error: decoded.error }
+  let { value } = decoded
   if (value == null || value === '') value = {}
   if (typeof value === 'string') value = { focus: value.trim() }
   if (typeof value !== 'object' || Array.isArray(value)) return { error: 'args must be a focus string or an object' }
@@ -75,7 +72,7 @@ export function parseArgs(input) {
   const question = typeof value.question === 'string' ? value.question.trim().slice(0, 500) : ''
 
   let reports
-  let focus = 'overview'
+  let focus
   if (Array.isArray(value.reports) && value.reports.length) {
     const bad = value.reports.filter((r) => !REPORTS.includes(r))
     if (bad.length) return { error: `unknown report(s): ${bad.map(String).join(', ')}` }
@@ -90,7 +87,8 @@ export function parseArgs(input) {
 }
 
 function analyzePrompt({ focus, harness, question }, tables, failed) {
-  const blocks = tables.map((t) => `### ${t.report}\n${t.table}`)
+  // Session text can hold a tables tag, so escape it: only the prompt closes the fence.
+  const blocks = tables.map((t) => `### ${t.report}\n${t.table.replace(/<(?=\s*\/?\s*tables)/gi, '\\u003c')}`)
   return [
     'Analyze coding-agent session analytics. This is a read-only pass: do not edit files, run queries, or change any setting.',
     'Read ~/.claude/skills/session-analytics/references/calibration.md first, and apply its rules. A count is not a rate, and an empty report is not proof of no failures.',
@@ -119,7 +117,9 @@ export function* body({ args, exec, agent, attempt, parallel, log, phase }) {
   phase('Query')
   const tables = yield* parallel(cfg.reports.map((report) => function* () {
     const out = yield* exec(`report:${report}`, QUERY, [report, cfg.harness])
-    return { report, table: out.length > TABLE_CHARS ? `${out.slice(0, TABLE_CHARS)}\n[truncated at ${TABLE_CHARS} characters]` : out }
+    if (out.length <= TABLE_CHARS) return { report, table: out }
+    log(`${report}: the table is cut from ${out.length} to ${TABLE_CHARS} characters`)
+    return { report, table: `${out.slice(0, TABLE_CHARS)}\n[truncated at ${TABLE_CHARS} characters]` }
   }))
   const got = tables.filter(Boolean)
   const failed = cfg.reports.filter((r) => !got.some((t) => t.report === r))

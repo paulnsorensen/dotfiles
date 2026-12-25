@@ -28,7 +28,7 @@ A dispatch-side audit of the six surviving specialists asked: "if the skill spaw
 
 This is the constraint that governs what is even *doable* in dotfiles:
 
-- **dotfiles owns**: the agent *bodies* (`agents/agent_definitions/` + `agents/registry.yaml`), the **local** skills (`/nih-audit`, `/de-slop`, … the `skills/` tree), and the `claude/workflows/` scripts (`age-fanout`, `move-my-cheese`, …).
+- **dotfiles owns**: the agent *bodies* (`agents/agent_definitions/` + `agents/registry.yaml`), the **local** skills (`/nih-audit`, `/de-slop`, … the `skills/` tree), and the T3 workflows in `chezmoi/dot_t3/workflows/dotfiles/` (`age-fanout`, `move-my-cheese`, …).
 - **The external easy-cheese plugin owns** the pipeline skills — `/age`, `/cook`, `/press`, `/cure`, `/affinage`, `/mold`, `/cheese`, etc. These install to `~/.claude/skills/` via `npx skills add` (registry `paulnsorensen/easy-cheese`).
 
 Consequence: editing an **agent body** (scoring vocab, a bugfix, a rename) is dotfiles-local. But changing an agent's *output contract* can break a consumer **across the repo boundary** — so every "modernize" needs to confirm whether the easy-cheese consumer parses the field. And "merge agent into skill" is only doable here when the *skill* is dotfiles-local (e.g. `/nih-audit`); merging into `/age` or `/affinage` is a cross-repo (easy-cheese) change.

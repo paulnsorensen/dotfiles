@@ -177,12 +177,15 @@ export const grounded = (overrides = {}) => ({ decisions: [], prior_research: []
 // with stamp and cleanup agents, and the done advisor approves unless a test routes it first.
 const DEFAULT_ROUTES = [['ground', grounded()], ['stamp', { results: [] }], ['cleanup', { removed: [], note: '' }], ['advise:done', approveDone]]
 
+// The one command step lists the worktrees that exist before the run builds anything.
+export const WORKTREE_LIST = 'worktree /repo\nHEAD 1\nbranch refs/heads/main\n\nworktree /home/u/.t3/worktrees/repo/other-thread\nHEAD 2\ndetached\n'
+
 // child stands in for workflow(): brie-ground research and the age-fanout child.
 // ask answers the T3 questions of later passes; with ask, the run covers every pass.
-export async function run(args, routes, child = null, ask = null) {
+export async function run(args, routes, child = null, ask = null, exec = () => WORKTREE_LIST) {
   const workflow = await loadWorkflow(path)
   const { globals, trace } = createRuntime({ respond: router([...routes, ...DEFAULT_ROUTES]) })
-  const overrides = { ...globals, ...(child ? { workflow: child } : {}), args }
+  const overrides = { ...globals, exec, ...(child ? { workflow: child } : {}), args }
   const result = ask ? (await workflow.runAll({ ...overrides, ask })).result : await workflow.run(overrides)
   const labels = trace.agents.map(({ opts }) => opts.label)
   const call = (label) => trace.agents.find(({ opts }) => opts.label === label)

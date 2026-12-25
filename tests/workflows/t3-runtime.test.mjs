@@ -7,8 +7,8 @@ import { promisify } from 'node:util'
 import test from 'node:test'
 
 import {
-  AGENT_LIMIT, AGENT_POOL, CLAUDE_INSTANCE, MAX_PASSES, MODELS, WORKTREE_RE,
-  agentOptions, briefFor, hash, makeRuntime, newState, registerAll, resolveProject, runPasses, runWorkflow,
+  AGENT_LIMIT, AGENT_POOL, CLAUDE_INSTANCE, MAX_PASSES, MODELS, ROLE_DEFAULTS, WORKTREE_RE,
+  agentOptions, briefFor, decodeArgs, hash, makeRuntime, modelFor, newState, registerAll, resolveProject, runPasses, runWorkflow,
   t3Transport, toSchema,
 } from '../../chezmoi/dot_t3/workflows/dotfiles/runtime.mjs'
 import { Effect, SchemaError, Schema, WORKFLOW_DIR, createFakeT3, decode, fromPromise, runEffect } from './t3-harness.mjs'
@@ -101,10 +101,46 @@ test('an agent runs in the registered project and its brief names a linked check
   assert.doesNotMatch(same.brief, /git -C/)
 })
 
+test('a call that names only a role gets the model and effort of the role; the call can override both', () => {
+  const effort = (value) => [{ id: 'effort', value }]
+  assert.deepEqual(modelFor({ agentType: 'explorer' }), { instanceId: CLAUDE_INSTANCE, model: MODELS.sonnet, options: effort('medium') })
+  assert.deepEqual(modelFor({ agentType: 'reviewer', model: 'opus' }).options, effort('high'))
+  assert.deepEqual(modelFor({ agentType: 'runner', model: 'haiku', effort: 'low' }), { instanceId: CLAUDE_INSTANCE, model: MODELS.haiku, options: effort('low') })
+  assert.throws(() => modelFor({ agentType: 'expolrer' }), /unknown role "expolrer"/)
+})
+
+test('the role defaults match agents/registry.yaml, and every role a workflow names has one', async () => {
+  const registry = await readFile(resolve(repo, 'agents/registry.yaml'), 'utf8')
+  for (const [role, { model, effort }] of Object.entries(ROLE_DEFAULTS)) {
+    if (role === 'Plan') continue
+    const entry = registry.match(new RegExp(`^  ${role}:\\n((?:(?:    .*)?\\n)+)`, 'm'))?.[1]
+    assert.ok(entry, `${role} is not in the registry`)
+    assert.equal(entry.match(/^ {6}claude: (\S+)$/m)?.[1], model, `${role} model`)
+    assert.equal(entry.match(/^ {4}effort: (\S+)$/m)?.[1], effort, `${role} effort`)
+  }
+  const { MODULES } = await import(new URL('register.mjs', WORKFLOW_DIR).href)
+  for (const { meta } of MODULES) {
+    const source = await readFile(new URL(`${meta.name}.mjs`, WORKFLOW_DIR), 'utf8')
+    for (const [, role] of source.matchAll(/agentType: '([^']+)'/g)) assert.ok(Object.hasOwn(ROLE_DEFAULTS, role), `${meta.name}: ${role}`)
+  }
+})
+
+test('decodeArgs parses JSON text, keeps other text, and reports broken JSON', () => {
+  assert.deepEqual(decodeArgs('{"a":1}'), { value: { a: 1 } })
+  assert.deepEqual(decodeArgs('why {x}?'), { value: 'why {x}?' })
+  assert.deepEqual(decodeArgs({ a: 1 }), { value: { a: 1 } })
+  const broken = decodeArgs('{x} means what?')
+  assert.equal(broken.value, '{x} means what?')
+  assert.match(broken.error, /does not parse/)
+})
+
 test('the brief names the role contract and states the read-only limit only for read-only roles', () => {
   const explorer = briefFor('wf', 'Find X.', { agentType: 'explorer' })
   assert.match(explorer, /~\/\.claude\/agents\/explorer\.md/)
   assert.match(explorer, /read-only/)
+  // Some read-only roles write a report, so the brief bans source edits and allows the named artifacts.
+  assert.match(explorer, /Write only the artifact files that the task names/)
+  assert.doesNotMatch(explorer, /delete files/)
   assert.ok(explorer.includes('Find X.'))
   const coder = briefFor('wf', 'Fix X.', { agentType: 'coder' })
   assert.match(coder, /agents\/coder\.md/)
@@ -244,6 +280,29 @@ test('a later pass reuses agents an earlier pass ran with the same prompt and op
   assert.deepEqual(sent, ['survey', 'act', 'act~2'])
 })
 
+test('a fresh call runs again in a later pass', async () => {
+  const sent = []
+  const mod = {
+    meta: { name: 'loop' },
+    * body({ agent, args }) { return { head: yield* agent('read the head', { label: 'recon', fresh: true }), args } },
+    * next(rt, result) { return result.args === 'one' ? 'two' : undefined },
+  }
+  const transport = (name) => fromPromise(async () => { sent.push(name); return sent.length })
+  const { result } = await runEffect(runPasses({ Effect, Schema }, mod, { ...ctx, args: 'one', transport, invoke: () => Effect.succeed(null) }))
+  assert.deepEqual(result, { head: 2, args: 'two' })
+  assert.deepEqual(sent, ['recon', 'recon~2'])
+})
+
+test('a run starts no agent past its limit, and the work done so far stays', async () => {
+  const { rt, calls } = runtime((name) => name, { maxAgents: 2 })
+  const out = await go(rt, function* ({ agent, parallel }) {
+    return yield* parallel(['a', 'b', 'c'].map((label) => () => agent('', { label })))
+  })
+  assert.deepEqual(out, ['a', 'b', null])
+  assert.equal(calls.length, 2)
+  assert.ok(rt.logs.some((l) => /agent c not started: this run reached its limit of 2 agents/.test(l)))
+})
+
 test('a run stops asking for more passes at the pass limit', async () => {
   let passes = 0
   const mod = { meta: { name: 'endless' }, * body() { passes++; return passes }, * next() { return 'again' } }
@@ -291,6 +350,48 @@ test('registerAll registers every module with one payload, its version, and its 
   decode(payload, { project: '/repo' })
   decode(payload, { project: '/repo', args: { any: 'thing' }, base: 'origin/main', child: true })
   assert.throws(() => decode(payload, { args: 'q' }), SchemaError)
+})
+
+// Runs a registered workflow body the way T3 does: through its handle's payload.
+async function runRegistered(name, input, fixtures) {
+  const { register } = await import(new URL('register.mjs', WORKFLOW_DIR).href)
+  const project = { root: '/repo', project: '/repo', base: 'origin/main' }
+  const { T3, calls } = createFakeT3({ ...fixtures, step: ({ name: step }) => (step === 'project' ? project : fixtures.step(step)) })
+  register({ T3, Effect, Schema })
+  const { body, opts } = calls.workflows.find((w) => w.name === name)
+  decode(opts.payload, input)
+  return { result: await runEffect(body(input)), calls }
+}
+
+test('a registered body starts its child run through T3 and reports a child that fails', async () => {
+  const input = { project: '/repo', args: 'why?', maxAgents: 5 }
+  const good = await runRegistered('deep-research', input, { invoke: () => ({ outcome: 'completed', value: { answer: 42 } }) })
+  assert.equal(good.result.answer, 42)
+  const [child] = good.calls.invokes
+  assert.deepEqual(child.handle, { name: 'brie-ground' })
+  assert.deepEqual(child.payload, { project: '/repo', base: 'origin/main', child: true, args: 'why?', maxAgents: 5 })
+  const bad = await runRegistered('deep-research', input, { invoke: () => ({ outcome: 'failed', reason: 'cancelled' }) })
+  assert.match(bad.result.error, /brie-ground failed: brie-ground failed: cancelled/)
+  assert.equal(bad.result.question, 'why?')
+})
+
+test('a registered body keeps its code step results when its agent step fails', async () => {
+  const { result, calls } = await runRegistered('session-report', { project: '/repo', args: { reports: ['tools'] } }, {
+    step: () => '| tools |',
+    respond: () => { throw new Error('turn died') },
+  })
+  assert.match(result.error, /analysis failed/)
+  assert.deepEqual(result.tables, [{ report: 'tools', table: '| tools |' }])
+  assert.ok(result._log.some((l) => /turn died/.test(l)))
+  assert.equal(calls.agents[0].opts.model.model, MODELS.sonnet)
+})
+
+test('runWorkflow refuses a maxAgents that is not a positive integer', async () => {
+  const { T3 } = createFakeT3({ step: () => ({ root: '/repo', project: '/repo', base: 'origin/main' }) })
+  for (const maxAgents of [0, -1, 1.5]) {
+    const out = await runEffect(runWorkflow({ T3, Effect, Schema }, moduleOf(function* () { return 'never' }), { project: '/repo', maxAgents }, {}))
+    assert.deepEqual(out, { status: 'blocked', error: 'wf: maxAgents must be a positive integer' })
+  }
 })
 
 test('exec runs a command as a named code step and returns its stdout', async () => {
@@ -345,6 +446,7 @@ test('the worktree pattern matches T3 worktrees and not Claude ones', () => {
   assert.doesNotMatch('/home/u/repo/.claude/worktrees/agent-1', WORKTREE_RE)
   assert.doesNotMatch('/home/u/.t3/worktrees/dotfiles', WORKTREE_RE)
   assert.doesNotMatch('relative/worktrees/a/b', WORKTREE_RE)
+  for (const tail of ['/', '/inner', '\n/etc', ' x', ';id']) assert.doesNotMatch(`/home/u/.t3/worktrees/dotfiles/t3-1${tail}`, WORKTREE_RE, JSON.stringify(tail))
 })
 
 test('the runtime models are the T3 Claude favorites', async () => {

@@ -1,4 +1,4 @@
-import { errorText } from './runtime.mjs'
+import { decodeArgs, errorText } from './runtime.mjs'
 
 export const meta = {
   name: 'age-fanout',
@@ -257,8 +257,9 @@ Return {"status":"ok","blocked_reason":"","has_medium_plus_findings":true|false,
 export function* body(rt) {
   const { agent, attempt, log, parallel, phase } = rt
 
-  const parsed = typeof rt.args === 'string' ? (() => { try { return JSON.parse(rt.args) } catch (e) { log(`args was a string but not valid JSON (${e.message})`); return {} } })() : rt.args
-  // JSON.parse('null') and other non-object args become {}, so validation below reports them with the call shape.
+  const { value: parsed, error: argsError } = decodeArgs(rt.args)
+  if (argsError) log(argsError)
+  // Args that are not an object become {}, so validation below reports them with the call shape.
   const input = parsed && typeof parsed === 'object' ? parsed : {}
 
   const errors = []
@@ -328,7 +329,7 @@ export function* body(rt) {
   function* reviewAssignment(assignment) {
     for (const n of [1, 2]) {
       const label = n === 1 ? `review:${assignment.id}` : `review:${assignment.id}:retry`
-      const tried = yield* attempt(agent(reviewPrompt(assignment, WORKTREE_PATH, RANGE, PACKET_PATH, ROUTE_CURDS), { label, phase: 'Review', agentType: 'reviewer', model: 'opus', schema: reviewSchema(ROUTE_CURDS) }))
+      const tried = yield* attempt(agent(reviewPrompt(assignment, WORKTREE_PATH, RANGE, PACKET_PATH, ROUTE_CURDS), { label, phase: 'Review', agentType: 'reviewer', model: 'opus', effort: assignment.effort, schema: reviewSchema(ROUTE_CURDS) }))
       let result = null
       if (tried.error !== undefined) {
         log(`review:${assignment.id} attempt ${n} failed: ${errorText(tried.error)}`)

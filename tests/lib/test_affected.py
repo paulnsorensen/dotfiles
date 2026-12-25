@@ -66,6 +66,10 @@ FIXTURE = {
     "tests/workflows/b.test.mjs": (
         "const path = resolve(import.meta.dirname, '../../claude/workflows/b.js')\n"
     ),
+    "chezmoi/dot_t3/workflows/dotfiles/flow.mjs": "export const version = 1\n",
+    "tests/workflows/flow.test.mjs": "const path = workflowPath('fl' + 'ow')\n",
+    "tests/workflows/flow.land.test.mjs": "import { run } from './fixtures.mjs'\n",
+    "tests/workflows/flow-other.test.mjs": "export {}\n",
 }
 
 
@@ -257,6 +261,17 @@ class BuildPlanTest(FixtureRepo):
         self.assertEqual(
             self.plan("claude/workflows/a.js"),
             {"smoke": {"tests/workflows/a.test.mjs"}},
+        )
+
+    def test_t3_workflow_module_selects_the_tests_named_after_it(self) -> None:
+        self.assertEqual(
+            self.plan("chezmoi/dot_t3/workflows/dotfiles/flow.mjs"),
+            {
+                "smoke": {
+                    "tests/workflows/flow.test.mjs",
+                    "tests/workflows/flow.land.test.mjs",
+                }
+            },
         )
 
     def test_changed_test_file_selects_itself(self) -> None:

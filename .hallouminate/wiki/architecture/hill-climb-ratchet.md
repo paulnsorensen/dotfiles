@@ -1,6 +1,6 @@
 # Hill climb and the ratchet gate
 
-The `hill-climb` skill and the `hill-climb-threads` Claude workflow apply the method from [[sources/how-we-made-claude-ai-faster]].
+The `hill-climb` skill and the `hill-climb-threads` T3 workflow apply the method from [[sources/how-we-made-claude-ai-faster]].
 The skill runs one measured iteration per invocation. The workflow runs several narrow threads in parallel.
 
 ## Ratchet gate

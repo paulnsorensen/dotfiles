@@ -26,22 +26,40 @@ import { join } from 'node:path'
 
 // Keep these on the newest Claude models in chezmoi/.chezmoidata/t3.yaml.
 export const MODELS = {
-  opus: 'claude-opus-5-5',
-  sonnet: 'claude-sonnet-5-5',
+  opus: 'claude-opus-5-6',
+  sonnet: 'claude-sonnet-5-6',
   haiku: 'claude-haiku-5-5',
 }
-// A Claude workflow agent with no model inherited the session model, which
-// is opus in this setup. T3 would use the project default (a Codex model).
+// A Claude workflow agent with no model and no role inherited the session
+// model, which is opus in this setup. T3 would use the project default (a
+// Codex model).
 export const DEFAULT_MODEL = 'opus'
+// The model and effort of each role. A Claude subagent read them from its role
+// file; a T3 thread does not, so a call that names only the role gets them
+// here. A test keeps them equal to agents/registry.yaml. Plan pins neither.
+export const ROLE_DEFAULTS = {
+  explorer: { model: 'sonnet', effort: 'medium' },
+  researcher: { model: 'sonnet', effort: 'medium' },
+  coder: { model: 'sonnet', effort: 'medium' },
+  runner: { model: 'sonnet', effort: 'medium' },
+  formatter: { model: 'sonnet', effort: 'medium' },
+  reviewer: { model: 'opus', effort: 'high' },
+  judge: { model: 'opus', effort: 'high' },
+  Plan: {},
+}
 export const CLAUDE_INSTANCE = 'claudeAgent'
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 // One pool for every run on the server: each T3 agent is a full Claude process.
 export const AGENT_POOL = 'dotfiles-agents'
 export const AGENT_LIMIT = 8
 export const AGENT_TIMEOUT = '2 hours'
+// One run starts at most this many agents. The payload can lower or raise it
+// with maxAgents. A child run has its own count.
+export const RUN_AGENT_LIMIT = 1000
 // Roles that had no write tools as Claude subagents. A T3 thread has every
-// tool, so the brief states the limit.
-export const READ_ONLY_ROLES = ['explorer', 'reviewer', 'judge', 'researcher', 'formatter']
+// tool, and T3 has no read-only mode that runs unattended, so the brief states
+// the limit.
+export const READ_ONLY_ROLES = ['explorer', 'reviewer', 'judge', 'researcher', 'formatter', 'Plan']
 const MAX_NAME = 120
 // A worktree that a T3 agent step runs in: <T3 home>/worktrees/<project>/<name>.
 export const WORKTREE_PATH_SRC = String.raw`\/[A-Za-z0-9._/@+-]+\/worktrees\/[A-Za-z0-9._@+-]+\/[A-Za-z0-9._@+-]+`
@@ -68,6 +86,18 @@ export function errorText(e) {
     return JSON.stringify(e)
   } catch {
     return String(e)
+  }
+}
+
+// Decodes args that a caller sent as JSON text. Any other text stays as it is.
+// Text that starts like JSON but does not parse comes back with an error, so a
+// module that takes free text can use it and a strict module can refuse it.
+export function decodeArgs(input) {
+  if (typeof input !== 'string' || !/^\s*[{[]/.test(input)) return { value: input }
+  try {
+    return { value: JSON.parse(input) }
+  } catch (e) {
+    return { value: input, error: `args looks like JSON but does not parse (${e.message})` }
   }
 }
 
@@ -125,7 +155,10 @@ export function briefFor(workflowName, prompt, opts = {}, checkout = null) {
     parts.push(`Role: ${role}. First read ~/.claude/agents/${role}.md and follow it as your role contract. Its tool list and model lines do not apply here.`)
   }
   if (READ_ONLY_ROLES.includes(role)) {
-    parts.push('This role is read-only. Do not create, edit, move, or delete files. Do not commit, push, merge, or change GitHub state.')
+    parts.push('This role is read-only for source. Do not create, edit, move, or delete source files. Write only the artifact files that the task names. Do not commit, push, merge, or change GitHub state.')
+  }
+  if (role === 'runner') {
+    parts.push('This role runs commands. Run only the commands that the task names. Do not edit files and do not start other agents.')
   }
   if (checkout) {
     parts.push(`This run works on the checkout ${checkout}. Your thread starts in the main checkout of the same repository. Read files by absolute path under ${checkout}, and run git as git -C ${checkout}.`)
@@ -139,12 +172,15 @@ export function briefFor(workflowName, prompt, opts = {}, checkout = null) {
 }
 
 export function modelFor(opts = {}) {
-  const model = MODELS[opts.model ?? DEFAULT_MODEL]
+  const role = opts.agentType == null ? {} : ROLE_DEFAULTS[opts.agentType]
+  if (!role) throw new Error(`unknown role "${opts.agentType}"; add it to ROLE_DEFAULTS`)
+  const model = MODELS[opts.model ?? role.model ?? DEFAULT_MODEL]
   if (!model) throw new Error(`unknown model "${opts.model}"; use one of ${Object.keys(MODELS).join(', ')}`)
+  const effort = opts.effort ?? role.effort
   const selection = { instanceId: CLAUDE_INSTANCE, model }
-  if (opts.effort != null) {
-    if (!EFFORTS.includes(opts.effort)) throw new Error(`unknown effort "${opts.effort}"`)
-    selection.options = [{ id: 'effort', value: opts.effort }]
+  if (effort != null) {
+    if (!EFFORTS.includes(effort)) throw new Error(`unknown effort "${effort}"`)
+    selection.options = [{ id: 'effort', value: effort }]
   }
   return selection
 }
@@ -188,6 +224,7 @@ export function t3Invoke({ T3, Effect }, ctx) {
     if (!handle) return yield* Effect.fail(new Error(`unknown workflow: ${name}`))
     const payload = { project: ctx.root, base: ctx.base, child: true }
     if (args !== undefined) payload.args = args
+    if (ctx.maxAgents !== undefined) payload.maxAgents = ctx.maxAgents
     const ended = yield* T3.invoke(step, handle, payload)
     if (ended.outcome !== 'completed') return yield* Effect.fail(new Error(`${name} ${ended.outcome}: ${ended.reason}`))
     return ended.value
@@ -219,25 +256,28 @@ export function t3Exec({ T3, Effect, Schema }, ctx) {
   })
 }
 
-// The state one run shares across its passes: step names in use, the
-// results of finished agents, and the log.
+// The state one run shares across its passes: step names in use, the number
+// of agents started, the results of finished agents, and the log.
 export function newState() {
-  return { pass: 1, used: new Map(), active: new Set(), memo: new Map(), logs: [], phases: [] }
+  return { pass: 1, agents: 0, used: new Map(), active: new Set(), memo: new Map(), logs: [], phases: [] }
 }
 
-  // Builds the API a body uses. ctx: { name, args, root, project, base, handles,
-// transport?, invoke?, ask?, phase?, log? }. Tests pass their own transport,
-// invoke, and ask; production uses the T3 ones.
+// Builds the API a body uses. ctx: { name, args, root, project, base, handles,
+// maxAgents?, transport?, invoke?, ask?, phase?, log? }. Tests pass their own
+// transport, invoke, and ask; production uses the T3 ones.
 //
 // A later pass of the same run (see runWorkflow) reuses the result of an
-// agent call that an earlier pass made with the same prompt and options, as
-// a resumed Claude workflow replayed its cached agents.
+// agent call that an earlier pass made with the same prompt and options. The
+// user can take days to answer between passes, so a call that reads live state
+// passes `fresh: true` and always runs again.
 export function makeRuntime(apis, ctx, state = newState()) {
   const { Effect } = apis
   const transport = ctx.transport ?? t3Transport(apis, ctx)
   const invoke = ctx.invoke ?? t3Invoke(apis, ctx)
   const execute = ctx.exec ?? t3Exec(apis, ctx)
   const { used, active, memo } = state
+  const maxAgents = ctx.maxAgents ?? RUN_AGENT_LIMIT
+  const log = (message) => { state.logs.push(String(message)); ctx.log?.(message) }
 
   const toEffect = (v) => {
     if (isGenerator(v)) return Effect.gen(function* () { return yield* v })
@@ -249,7 +289,10 @@ export function makeRuntime(apis, ctx, state = newState()) {
     Effect.catch(toEffect(effect), (e) => toEffect(onError(e))),
     (e) => toEffect(onError(e)))
   const attempt = (effect) => recover(Effect.map(toEffect(effect), (value) => ({ value })), (error) => ({ error }))
-  const orNull = (effect) => recover(effect, () => null)
+  const orNull = (effect) => recover(effect, (e) => {
+    log(`a parallel item failed: ${errorText(e)}`)
+    return null
+  })
 
   // Names one step: the label, or label~N for a later sequential repeat.
   const claim = (label) => {
@@ -272,8 +315,10 @@ export function makeRuntime(apis, ctx, state = newState()) {
   const agent = (prompt, opts = {}) => Effect.gen(function* () {
     if (typeof opts.label !== 'string' || !opts.label) throw new Error('agent() needs a label: it names the T3 step')
     const key = JSON.stringify([String(prompt), opts])
-    const cached = memo.get(key)
+    const cached = opts.fresh ? undefined : memo.get(key)
     if (cached && cached.pass < state.pass) return cached.value
+    if (state.agents >= maxAgents) return yield* Effect.fail(new Error(`agent ${opts.label} not started: this run reached its limit of ${maxAgents} agents`))
+    state.agents += 1
     const value = yield* named(opts.label, (name) => transport(name, prompt, opts))
     if (!memo.has(key)) memo.set(key, { pass: state.pass, value })
     return value
@@ -309,6 +354,7 @@ export function makeRuntime(apis, ctx, state = newState()) {
     root: ctx.root,
     base: ctx.base,
     pass: state.pass,
+    maxAgents,
     agent,
     exec,
     workflow,
@@ -319,7 +365,7 @@ export function makeRuntime(apis, ctx, state = newState()) {
     attempt,
     orElse: recover,
     phase: (title) => { state.phases.push(title); ctx.phase?.(title) },
-    log: (message) => { state.logs.push(String(message)); ctx.log?.(message) },
+    log,
     logs: state.logs,
     phases: state.phases,
   }
@@ -361,7 +407,12 @@ export function runPasses(apis, mod, ctx) {
     for (;;) {
       const rt = makeRuntime(apis, { ...ctx, args }, state)
       const result = yield* mod.body(rt)
-      const next = typeof mod.next === 'function' && state.pass < MAX_PASSES ? yield* mod.next(rt, result) : undefined
+      if (typeof mod.next !== 'function') return { result, logs: state.logs }
+      if (state.pass >= MAX_PASSES) {
+        rt.log(`pass limit of ${MAX_PASSES} reached: the run ends with this result and asks nothing more`)
+        return { result, logs: state.logs }
+      }
+      const next = yield* mod.next(rt, result)
       if (next === undefined) return { result, logs: state.logs }
       args = next
       state.pass += 1
@@ -377,24 +428,29 @@ export function runWorkflow(apis, mod, input, handles) {
   return Effect.gen(function* () {
     const summary = typeof input.args === 'string' ? input.args : JSON.stringify(input.args ?? '')
     yield* T3.title(`${mod.meta.name}: ${summary}`.slice(0, 200))
+    const { maxAgents } = input
+    if (maxAgents !== undefined && !(Number.isInteger(maxAgents) && maxAgents > 0)) {
+      return { status: 'blocked', error: `${mod.meta.name}: maxAgents must be a positive integer` }
+    }
     const resolved = yield* T3.step.try('project', { returns: Schema.Struct({ root: Schema.String, project: Schema.String, base: Schema.String }) },
       Effect.tryPromise({ try: () => resolveProject(input.project, input.base), catch: (e) => new Error(errorText(e)) }))
     if (resolved.outcome !== 'done') {
       return { status: 'blocked', error: `${mod.meta.name}: ${errorText(resolved.reason)}` }
     }
-    const { result, logs } = yield* runPasses(apis, mod, { name: mod.meta.name, args: input.args, ...resolved.value, handles })
+    const { result, logs } = yield* runPasses(apis, mod, { name: mod.meta.name, args: input.args, ...resolved.value, handles, maxAgents })
     return !input.child && logs.length && isPlainObject(result) ? { ...result, _log: logs } : result
   })
 }
 
 // Registers each workflow module with T3. Every workflow takes the same
-// payload: { project, args?, base?, child? }.
+// payload: { project, args?, base?, maxAgents?, child? }.
 export function registerAll(apis, modules) {
   const { T3, Effect, Schema } = apis
   const payload = Schema.Struct({
     project: Schema.String,
     args: Schema.optional(Schema.Unknown),
     base: Schema.optional(Schema.String),
+    maxAgents: Schema.optional(Schema.Number),
     child: Schema.optional(Schema.Boolean),
   })
   const handles = {}

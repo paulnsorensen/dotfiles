@@ -9,7 +9,7 @@
 // createRuntime() and loadWorkflow() keep the shape of harness.mjs, so a test
 // passes promise-returning `agent` and `workflow` stubs and reads `trace`.
 
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { makeRuntime, runPasses } from '../../chezmoi/dot_t3/workflows/dotfiles/runtime.mjs'
 import { SchemaError, validate } from './harness.mjs'
@@ -17,7 +17,7 @@ import { SchemaError, validate } from './harness.mjs'
 export { SchemaError, validate }
 
 export const WORKFLOW_DIR = new URL('../../chezmoi/dot_t3/workflows/dotfiles/', import.meta.url)
-export const workflowPath = (name) => new URL(`${name}.mjs`, WORKFLOW_DIR).pathname
+export const workflowPath = (name) => fileURLToPath(new URL(`${name}.mjs`, WORKFLOW_DIR))
 
 // The payload of Effect.fail. A rejection with any other value is a defect.
 class Fail {

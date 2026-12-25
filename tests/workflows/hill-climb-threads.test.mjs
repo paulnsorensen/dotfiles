@@ -52,7 +52,7 @@ test('a bare string goal runs Survey, climbs each thread, and verifies only clai
   assert.equal(sidebar.gains, 1)
   assert.equal(sidebar.outcome, 'stopped: needs-human')
   assert.equal(result.threads.find((t) => t.slug === 'composer').outcome, 'blocked')
-  // An unset model uses the opus default, so every worker names sonnet; survey gets its model from the explorer type.
+  // A call without a role uses the opus default, so it names sonnet; survey gets sonnet from its explorer role.
   assert.deepEqual(trace.agents.filter(({ opts }) => !opts.agentType && opts.model !== 'sonnet').map(({ opts }) => opts.label), [])
 })
 

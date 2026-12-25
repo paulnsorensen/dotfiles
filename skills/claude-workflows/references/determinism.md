@@ -25,7 +25,7 @@ Each token a model spends on a mechanical step costs money and adds variance.
 Smell test: a prompt that says "count", "sort", "deduplicate", "make sure every", or "check that X is in the list" holds work for code.
 A prompt that lists `git` or `gh` steps, such as fetch, rebase, merge, push, or `gh pr merge`, holds work for the plumbing script.
 
-Evidence: the Workflow runtime has no shell and no file access. So move-my-cheese writes all git and GitHub work as English steps in agent prompts, for example `restackPrompt` in `claude/workflows/move-my-cheese.js`. Agents that followed these steps re-applied diffs instead of rebasing.
+Evidence: the Claude Workflow runtime has no shell and no file access. So move-my-cheese wrote all git and GitHub work as English steps in agent prompts, for example `restackPrompt` (now in `chezmoi/dot_t3/workflows/dotfiles/move-my-cheese.mjs`). Agents that followed these steps re-applied diffs instead of rebasing. T3 has code steps, so a T3 workflow can run such commands without an agent.
 
 ## Precompute context
 
