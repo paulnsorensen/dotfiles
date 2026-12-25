@@ -70,7 +70,9 @@ function fileGlob(file, cwd) {
     if (!fs.statSync(target).isFile()) return '';
     // A symlink can point outside the checkout or name a file Tilth won't index.
     if (fs.realpathSync(target) !== path.normalize(target)) return '';
-    return path.normalize(file);
+    // Tilth matches a bare basename at every depth. Anchor root files only.
+    const glob = path.normalize(file);
+    return glob.includes('/') ? glob : `/${glob}`;
   } catch {
     return '';
   }
