@@ -88,7 +88,7 @@
   <div class="label">Field guide &nbsp; / &nbsp; Technical HTML</div>
   <h1>What can the reader do?</h1>
   <p>Start with a question. Try a small sketch, then follow it to two worked examples. Each example tells you where to look, what to conclude and what the page cannot prove.</p>
-  <nav aria-label="Contents"><a href="#patterns">B · 18 patterns</a><a href="#examples">A · 77 examples</a><a href="#recipes">11 playbooks</a></nav>
+  <nav aria-label="Contents"><a href="#patterns">B · 20 patterns</a><a href="#examples">A · 84 examples</a><a href="#recipes">11 playbooks</a></nav>
 </header>
 <h2 id="patterns">B / Reusable patterns</h2>
 <p>A pattern earns a place here when it helps with <b>two distinct reader tasks</b>. Two versions of one task do not count. Keep a strong one-off in A until a second use turns up.</p>
@@ -446,6 +446,111 @@
     </fieldset>
   </div>
 </details>
+<details class="pattern" id="b19">
+  <summary><span class="key">B19</span>Measure how much delay fits</summary>
+  <div class="demo">
+    <div>
+      <p>Mark the latest finish that keeps the deadline. The gap between that line and the expected finish is slack. Use it up, then cross the line to show what slips.</p>
+      <div class="pair">
+        <a href="#a66">A66 · Find the last safe start for Prepare →</a>
+        <a href="#a78">A78 · Check how late a signal can arrive →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>What if Prepare starts late?</legend>
+      <p class="quiet" style="clear:both">Integration and release take three days after both tasks finish.</p>
+      <input type="radio" name="b19" id="b19-1" class="v1" checked><label for="b19-1">On time</label>
+      <input type="radio" name="b19" id="b19-2" class="v2"><label for="b19-2">1 day late</label>
+      <input type="radio" name="b19" id="b19-3" class="v3"><label for="b19-3">2 days late</label>
+      <div class="scene s1">
+        <svg width="100%" viewBox="0 0 328 94" role="img" aria-label="Build runs from day 2 to day 6. Prepare runs from day 2 to day 5. Both must finish by day 6 to keep the release date." style="display:block;max-width:24rem">
+          <g font-size="14" fill="currentColor"><text y="16">Day</text><text y="45">Build</text><text y="78">Prepare</text></g>
+          <g font-size="14" fill="var(--soft)" text-anchor="middle"><text x="86" y="16">2</text><text x="130" y="16">3</text><text x="174" y="16">4</text><text x="218" y="16">5</text><text x="262" y="16">6</text><text x="306" y="16">7</text></g>
+          <path d="M86 23V91M130 23V91M174 23V91M218 23V91M306 23V91" stroke="var(--line)"/>
+          <path d="M86 40H262" stroke="var(--soft)" stroke-width="12"/>
+          <path d="M86 73H218" stroke="var(--sea)" stroke-width="12"/>
+          <path d="M262 23V91" stroke="var(--rust)" stroke-width="2" stroke-dasharray="5 3"/>
+        </svg>
+        <p><b>Release: day 9.</b> Prepare finishes on day 5. It can slip one day while Build finishes.</p>
+      </div>
+      <div class="scene s2">
+        <svg width="100%" viewBox="0 0 328 94" role="img" aria-label="Build runs from day 2 to day 6. Prepare runs from day 3 to day 6. Both must finish by day 6 to keep the release date." style="display:block;max-width:24rem">
+          <g font-size="14" fill="currentColor"><text y="16">Day</text><text y="45">Build</text><text y="78">Prepare</text></g>
+          <g font-size="14" fill="var(--soft)" text-anchor="middle"><text x="86" y="16">2</text><text x="130" y="16">3</text><text x="174" y="16">4</text><text x="218" y="16">5</text><text x="262" y="16">6</text><text x="306" y="16">7</text></g>
+          <path d="M86 23V91M130 23V91M174 23V91M218 23V91M306 23V91" stroke="var(--line)"/>
+          <path d="M86 40H262" stroke="var(--soft)" stroke-width="12"/>
+          <path d="M130 73H262" stroke="var(--sea)" stroke-width="12"/>
+          <path d="M262 23V91" stroke="var(--rust)" stroke-width="2" stroke-dasharray="5 3"/>
+        </svg>
+        <p><b>Release: day 9.</b> Prepare finishes on day 6, just as Build ends. No slack remains.</p>
+      </div>
+      <div class="scene s3">
+        <svg width="100%" viewBox="0 0 328 94" role="img" aria-label="Build runs from day 2 to day 6. Prepare runs from day 4 to day 7. Both must finish by day 6 to keep the release date." style="display:block;max-width:24rem">
+          <g font-size="14" fill="currentColor"><text y="16">Day</text><text y="45">Build</text><text y="78">Prepare</text></g>
+          <g font-size="14" fill="var(--soft)" text-anchor="middle"><text x="86" y="16">2</text><text x="130" y="16">3</text><text x="174" y="16">4</text><text x="218" y="16">5</text><text x="262" y="16">6</text><text x="306" y="16">7</text></g>
+          <path d="M86 23V91M130 23V91M174 23V91M218 23V91M306 23V91" stroke="var(--line)"/>
+          <path d="M86 40H262" stroke="var(--soft)" stroke-width="12"/>
+          <path d="M174 73H306" stroke="var(--sea)" stroke-width="12"/>
+          <path d="M262 23V91" stroke="var(--rust)" stroke-width="2" stroke-dasharray="5 3"/>
+        </svg>
+        <p><b>Release: day 10.</b> Prepare finishes on day 7. Integrate must wait one day for it.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b20">
+  <summary><span class="key">B20</span>Rebuild a running total</summary>
+  <div class="demo">
+    <div>
+      <p>Keep the starting value in view. Add each signed change to the previous total, in the same units. Compare the net change with the last step.</p>
+      <div class="pair">
+        <a href="#a67">A67 · Check a monthly cloud budget →</a>
+        <a href="#a79">A79 · Account for a model’s prediction →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Can a $52k cut bring the monthly plan below $240k?</legend>
+      <input type="radio" name="b20" id="b20-1" class="v1" checked><label for="b20-1">Without tiering</label>
+      <input type="radio" name="b20" id="b20-2" class="v2"><label for="b20-2">With tiering</label>
+      <div class="scene s1">
+        <svg width="100%" viewBox="0 0 328 158" role="img" aria-label="Thousands of dollars per month. Start at 240. Headcount +64 gives 304. Reservations −38 gives 266. ML workloads +22 gives 288. Tiering 0 gives 288." style="display:block;max-width:24rem;font-variant-numeric:tabular-nums">
+          <g font-size="14" fill="currentColor">
+            <g fill="var(--soft)"><text y="15">$k / month</text><text x="143" y="15" text-anchor="end">Change</text><text x="325" y="15" text-anchor="end">Total</text></g>
+            <text y="45">Start</text><text x="325" y="45" text-anchor="end">240</text>
+            <g transform="translate(0 71)"><text>Headcount</text><text x="143" text-anchor="end">+64</text><text x="325" text-anchor="end">304</text></g>
+            <g transform="translate(0 97)"><text>Reservations</text><text x="143" text-anchor="end">−38</text><text x="325" text-anchor="end">266</text></g>
+            <g transform="translate(0 123)"><text>ML workloads</text><text x="143" text-anchor="end">+22</text><text x="325" text-anchor="end">288</text></g>
+            <g transform="translate(0 149)"><text>Tiering</text><text x="143" text-anchor="end">0</text><text x="325" text-anchor="end">288</text></g>
+          </g>
+          <path d="M168 40V154" stroke="var(--soft)" stroke-dasharray="3 4"/><circle cx="168" cy="40" r="4" fill="currentColor"/>
+          <path d="M168 40V66" stroke="var(--soft)"/><path d="M168 66H264" stroke="var(--rust)" stroke-width="7"/><circle cx="264" cy="66" r="4" fill="var(--rust)"/>
+          <path d="M264 66V92" stroke="var(--soft)"/><path d="M264 92H207" stroke="var(--sea)" stroke-width="7"/><circle cx="207" cy="92" r="4" fill="var(--sea)"/>
+          <path d="M207 92V118" stroke="var(--soft)"/><path d="M207 118H240" stroke="var(--rust)" stroke-width="7"/><circle cx="240" cy="118" r="4" fill="var(--rust)"/>
+          <path d="M240 118V144" stroke="var(--soft)"/><circle cx="240" cy="144" r="4" fill="currentColor"/>
+        </svg>
+        <p><b>$288k is $48k above the start.</b> Reservations cut the first increase from $64k to $26k. The new workloads add $22k.</p>
+      </div>
+      <div class="scene s2">
+        <svg width="100%" viewBox="0 0 328 158" role="img" aria-label="Thousands of dollars per month. Start at 240. Headcount +64 gives 304. Reservations −38 gives 266. ML workloads +22 gives 288. Tiering −52 gives 236." style="display:block;max-width:24rem;font-variant-numeric:tabular-nums">
+          <g font-size="14" fill="currentColor">
+            <g fill="var(--soft)"><text y="15">$k / month</text><text x="143" y="15" text-anchor="end">Change</text><text x="325" y="15" text-anchor="end">Total</text></g>
+            <text y="45">Start</text><text x="325" y="45" text-anchor="end">240</text>
+            <g transform="translate(0 71)"><text>Headcount</text><text x="143" text-anchor="end">+64</text><text x="325" text-anchor="end">304</text></g>
+            <g transform="translate(0 97)"><text>Reservations</text><text x="143" text-anchor="end">−38</text><text x="325" text-anchor="end">266</text></g>
+            <g transform="translate(0 123)"><text>ML workloads</text><text x="143" text-anchor="end">+22</text><text x="325" text-anchor="end">288</text></g>
+            <g transform="translate(0 149)"><text>Tiering</text><text x="143" text-anchor="end">−52</text><text x="325" text-anchor="end">236</text></g>
+          </g>
+          <path d="M168 40V154" stroke="var(--soft)" stroke-dasharray="3 4"/><circle cx="168" cy="40" r="4" fill="currentColor"/>
+          <path d="M168 40V66" stroke="var(--soft)"/><path d="M168 66H264" stroke="var(--rust)" stroke-width="7"/><circle cx="264" cy="66" r="4" fill="var(--rust)"/>
+          <path d="M264 66V92" stroke="var(--soft)"/><path d="M264 92H207" stroke="var(--sea)" stroke-width="7"/><circle cx="207" cy="92" r="4" fill="var(--sea)"/>
+          <path d="M207 92V118" stroke="var(--soft)"/><path d="M207 118H240" stroke="var(--rust)" stroke-width="7"/><circle cx="240" cy="118" r="4" fill="var(--rust)"/>
+          <path d="M240 118V144" stroke="var(--soft)"/><path d="M240 144H162" stroke="var(--sea)" stroke-width="7"/><circle cx="162" cy="144" r="4" fill="var(--sea)"/>
+        </svg>
+        <p><b>$236k is $4k below the start.</b> The $52k cut first cancels the $48k increase. Only $4k is a net saving.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
 <div class="tracks">
   <b>Combine the patterns</b><br>
   Incident · <a href="#b06">Set the clock</a> → <a href="#b03">keep the failed rollback</a> → <a href="#b09">locate the cause</a><br>
@@ -454,17 +559,17 @@
   Report · <a href="#b14">Link the filter to the result</a> → <a href="#b17">show the denominator</a> → <a href="#b15">check the forecast</a>
 </div>
 <h2 id="examples">A / Worked examples</h2>
-<p>77 examples from 16 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
+<p>84 examples from 18 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
 <nav aria-label="Reader tasks">
   <a href="#trace">Trace a system · 16</a>
-  <a href="#explain">Explain a mechanism · 16</a>
+  <a href="#explain">Explain a mechanism · 19</a>
   <a href="#judge">Make a decision · 13</a>
-  <a href="#diagnose">Diagnose a problem · 12</a>
-  <a href="#audit">Check a claim · 13</a>
+  <a href="#diagnose">Diagnose a problem · 13</a>
+  <a href="#audit">Check a claim · 16</a>
   <a href="#return">Return a choice · 7</a>
 </nav>
 <details id="collections">
-  <summary>Browse by collection · A56–A77 are the 22 additions</summary>
+  <summary>Browse by collection · A78–A84 are the 7 additions</summary>
   <ul>
     <li><b>Stackmap</b> · <a href="#a01">A01 ML feature platform</a> · <a href="#a02">A02 Food delivery</a> · <a href="#a43">A43 Bookshop</a> · <a href="#a44">A44 Production network</a> · <a href="#a45">A45 JSON to HTML</a> · <a href="#a59">A59 Checkout states</a></li>
     <li><b>Effective HTML</b> · <a href="#a03">A03 Workspaces</a> · <a href="#a04">A04 Member roles</a> · <a href="#a05">A05 Deployment dashboard</a> · <a href="#a06">A06 Catalog comparison</a> · <a href="#a49">A49 Plannotator review</a> · <a href="#a50">A50 Issue workspace</a> · <a href="#a51">A51 Launch quality program</a> · <a href="#a52">A52 Atlas Mobile release</a></li>
@@ -479,9 +584,11 @@
     <li><b>Simon Willison</b> · <a href="#a30">A30 Word placement</a> · <a href="#a58">A58 Pretext line wrapping</a> · <a href="#a74">A74 Manyana merge</a> · <a href="#a75">A75 Unicode lookup</a></li>
     <li><b>Alex Op</b> · <a href="#a31">A31 AstroPaper walkthrough</a></li>
     <li><b>Plotly</b> · <a href="#a56">A56 Trading calendar</a></li>
-    <li><b>Setosa</b> · <a href="#a57">A57 Image kernels</a> · <a href="#a60">A60 Two shelves</a> · <a href="#a76">A76 Rainy runs</a></li>
+    <li><b>Setosa</b> · <a href="#a57">A57 Image kernels</a> · <a href="#a60">A60 Two shelves</a> · <a href="#a76">A76 Rainy runs</a> · <a href="#a80">A80 UK food consumption</a> · <a href="#a81">A81 Two-state migration</a> · <a href="#a82">A82 Wrapping a circle</a> · <a href="#a83">A83 One turn, two waves</a> · <a href="#a84">A84 Two growth rules</a></li>
     <li><b>Distill</b> · <a href="#a72">A72 Cluster size in t-SNE</a></li>
     <li><b>Vi Hart and Nicky Case</b> · <a href="#a73">A73 Parable of the Polygons</a></li>
+    <li><b>01signal</b> · <a href="#a78">A78 Chip output timing</a></li>
+    <li><b>SHAP</b> · <a href="#a79">A79 Income model score</a></li>
   </ul>
 </details>
 <h3 id="trace">Trace a system</h3>
@@ -870,6 +977,42 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a81">
+  <div>
+    <span class="key">A81</span><span class="meta">Setosa</span>
+    <a class="source" href="https://setosa.io/ev/eigenvectors-and-eigenvalues/">Two-state migration ↗</a>
+  </div>
+  <div>
+    <h4>Can both populations stay constant while people move?</h4>
+    <p>In Steady States, choose two different, nonzero migration rates for New York and California. Hover over the animation. At equilibrium the same number of people move each way, even though the two rates differ.</p>
+    <p class="limit"><b>Limit.</b> Only these two states exchange residents. The model has no births, deaths or arrivals from elsewhere.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a83">
+  <div>
+    <span class="key">A83</span><span class="meta">Setosa</span>
+    <a class="source" href="https://setosa.io/ev/sine-and-cosine/">One turn, two waves ↗</a>
+  </div>
+  <div>
+    <h4>Why is cosine zero when sine first peaks?</h4>
+    <p>Play the unit circle through a quarter turn. At the top, the point is at (0, 1). Follow its horizontal coordinate to the zero on the cosine curve and its vertical coordinate to the peak on the sine curve.</p>
+    <p class="limit"><b>Limit.</b> The angle labels use radians. A quarter turn is π/2, not 90 on that scale.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a84">
+  <div>
+    <span class="key">A84</span><span class="meta">Setosa</span>
+    <a class="source" href="https://setosa.io/ev/exponentiation/">Two growth rules ↗</a>
+  </div>
+  <div>
+    <h4>How can you tell multiplication from repeated addition?</h4>
+    <p>Restart the linear and exponential examples. Compare equal numbers of steps, not seconds of playback. Look at what stays fixed: the amount added in one example and the factor applied in the other.</p>
+    <p class="limit"><b>Limit.</b> Playback speed changes the wait between steps. It does not change the growth rule.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="judge">Make a decision</h3>
 <article class="case" id="a04">
   <div>
@@ -1024,7 +1167,7 @@
     <h4>Can Prepare start a day late without delaying release?</h4>
     <p>Read both paths into Integrate. Build finishes on day 6. Prepare can start on day 3 instead of day 2 and still finish on day 6. Release still finishes on day 9.</p>
     <p class="limit"><b>Limit.</b> The example assumes no delay between dependent tasks. Box widths do not measure time.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b19">B19 · Measure how much delay fits</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <h3 id="diagnose">Diagnose a problem</h3>
@@ -1172,6 +1315,18 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a78">
+  <div>
+    <span class="key">A78</span><span class="meta">01signal</span>
+    <a class="source" href="https://www.01signal.com/vendor-specific/intel/quartus-timing-report-io/">Chip output timing ↗</a>
+  </div>
+  <div>
+    <h4>Why does a 20 ns clock leave only 2.651 ns to spare?</h4>
+    <p>Find the setup report for test_out. Allow 8 ns for the receiver and 0.100 ns for clock uncertainty. The signal must settle by 11.900 ns. It arrives at 9.249 ns, so another 2.651 ns of delay would use all the slack.</p>
+    <p class="limit"><b>Limit.</b> This checks the latest arrival on one path. A separate hold check tests whether the signal changes too soon.</p>
+    <div class="links"><a href="#b19">B19 · Measure how much delay fits</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="audit">Check a claim</h3>
 <article class="case" id="a15">
   <div>
@@ -1314,7 +1469,7 @@
     <h4>How can the plan cost less if two items grew?</h4>
     <p>Start at $240k per month. Follow the running changes in thousands: +64, −38, +22, −52. Storage tiering saves the most. The two cuts outweigh the increases by $4k, leaving $236k.</p>
     <p class="limit"><b>Limit.</b> This is a budget comparison, not evidence of realized savings.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b20">B20 · Rebuild a running total</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a72">
@@ -1326,6 +1481,42 @@
     <h4>Does equal area on the plot mean equal spread in the data?</h4>
     <p>In section 2, compare the two input clouds with their projections. One starts ten times as dispersed. Both take up roughly the same space after the algorithm adjusts to local density.</p>
     <p class="limit"><b>Limit.</b> The footprint is not a measure of the original spread. It is not a count of points either.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a79">
+  <div>
+    <span class="key">A79</span><span class="meta">SHAP</span>
+    <a class="source" href="https://shap.readthedocs.io/en/latest/example_notebooks/api_examples/plots/waterfall.html">Income model score ↗</a>
+  </div>
+  <div>
+    <h4>Can the feature contributions account for a score of −6.75?</h4>
+    <p>Read the first waterfall from the bottom up. Start at −2.562 and include the grouped features. The rounded changes bring the score to about −3.61 before the top row. Capital Gain contributes −3.14, bringing it to −6.75.</p>
+    <p class="limit"><b>Limit.</b> The units are log-odds, not percentage points. The chart explains one prediction. It does not show the effect of changing a person’s capital gain.</p>
+    <div class="links"><a href="#b20">B20 · Rebuild a running total</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a80">
+  <div>
+    <span class="key">A80</span><span class="meta">Setosa</span>
+    <a class="source" href="https://setosa.io/ev/principal-component-analysis/">UK food consumption ↗</a>
+  </div>
+  <div>
+    <h4>Is the outlier in the plot also unusual in the table?</h4>
+    <p>In the 17-food example, locate Northern Ireland on the first axis, then add the second. Go back to the table. More fresh potatoes and less fresh fruit help distinguish it from the other three countries.</p>
+    <p class="limit"><b>Limit.</b> The axes combine foods. Neither axis measures potato consumption alone.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a82">
+  <div>
+    <span class="key">A82</span><span class="meta">Setosa</span>
+    <a class="source" href="https://setosa.io/ev/pi/">Wrapping a circle ↗</a>
+  </div>
+  <div>
+    <h4>Does a bigger circle take more diameters to go around?</h4>
+    <p>Use Wrap to compare the distance around the circle with its diameter. Three diameters leave a small gap. Change Size and repeat. The gap still measures about 0.14 of the new diameter.</p>
+    <p class="limit"><b>Limit.</b> The drawing illustrates the ratio. It cannot give the exact value of π from a few pixels.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
