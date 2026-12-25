@@ -15,6 +15,7 @@ packages:
 
   # Core CLI not owned by the mise manifest
   - tree
+  - git                                       # newer than the OS git (Ubuntu 24.04 ships 2.43; Apple Git lags too)
   - htop
   - watch
   - parallel                                  # GNU parallel — run shell jobs concurrently
