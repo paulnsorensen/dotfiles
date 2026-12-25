@@ -4,7 +4,7 @@ model: opus
 effort: high
 context: fork
 argument-hint: "[directory to scope, or leave blank for full codebase]"
-allowed-tools: Read, Glob, Grep, Bash(ast-grep:*), Bash(git log:*), Bash(git blame:*), Bash(jq:*), Bash(yq:*), Bash(wc:*), Bash(npm audit:*), Bash(uv pip audit:*), Bash(pip-audit:*), Bash(cargo audit:*), Bash(govulncheck:*), Agent, mcp__serena__*
+allowed-tools: Read, Bash(rg --files:*), Bash(ast-grep:*), Bash(git log:*), Bash(git blame:*), Bash(jq:*), Bash(yq:*), Bash(wc:*), Bash(npm audit:*), Bash(uv pip audit:*), Bash(pip-audit:*), Bash(cargo audit:*), Bash(govulncheck:*), Agent, mcp__tilth__tilth_search, mcp__tilth__tilth_read
 description: >
   Scan for custom code that duplicates well-supported libraries, then recommend
   migrations with effort estimates. Detects hand-rolled utilities, retry logic,
@@ -13,7 +13,7 @@ description: >
   vs buy audit, says "what are we maintaining that we shouldn't be", or "should
   we just use lodash for this". Also covers dependency health — vulnerable,
   unused, overweight, or stdlib-replaceable deps. Do NOT use for code-quality
-  review (/age) or dead-code removal (/simplify or /ghostbuster).
+  review (/age) or dead-code removal (/simplify).
 ---
 
 # /nih-audit — Not Invented Here Audit
@@ -84,12 +84,14 @@ good alternative.
 
 **Goal**: Check if NIH code is intentional or if a library covers planned work too.
 
-1. **Find and read specs**: `Glob: **/specs/*.md` across the repo, not just
-   `.claude/specs/` (filter node_modules/, vendor/, .git/, build/). Read each
+1. **Find and read specs** across the repo, not just `.claude/specs/`:
+   `rg --files --hidden --no-ignore -g '**/specs/*.md' -g '!**/{node_modules,vendor,.git,build}/**'`.
+   The first two flags keep hidden and ignored spec folders in the list. Read each
    spec's first 100 lines (summary, requirements, goals sections).
 2. **Check for intentional NIH**: in specs, look for the candidate's concept +
    words like "intentionally", "we chose to build", "build vs buy", "don't
-   use", "avoid dependency on". In code, grep candidate files only for
+   use", "avoid dependency on". In code, use `tilth_search` on candidate files
+   only for
    `"intentionally|deliberately|don't use|avoid|instead of|rather than|we chose|NOTE:|DECISION:"`.
 3. **Check library-spec alignment**: a library that handles current NIH code
    AND future planned spec features is a stronger recommendation.
@@ -133,7 +135,6 @@ candidates, no threshold filtering.
 ## Gotchas
 
 - **ast-grep patterns are approximate**: A `clearTimeout` + `setTimeout` combo isn't always a debounce. The orchestrator's scoring step (Phase 4) catches generic matches via the -15 modifier.
-- **Serena cold start**: First scan in a session may miss results if the Serena MCP hasn't indexed the project yet. The nih-scanner has an availability check, but note failures.
 - **Stdlib alternatives are the highest value**: `crypto.randomUUID()` replacing a hand-rolled UUID is a no-brainer (no new dep). Always score these highest.
 - **"Already installed" is the most common false positive**: A codebase that has lodash installed but hand-rolls `deepClone` might have done so intentionally (bundle size). The spec/comment check catches this.
 - **Monorepo dep scoping**: A function in `packages/api/` might be NIH in that workspace but the library is installed in `packages/web/`. Each workspace's depManifest is independent.

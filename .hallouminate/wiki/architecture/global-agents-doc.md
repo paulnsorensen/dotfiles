@@ -110,6 +110,18 @@ This avoids paying for a worker whose only result is a missing-contract refusal.
 Instruction assertions and token budgets verify the deployed contract, not model adherence or a measured speed improvement.
 A later outcome audit must check whether agents satisfy user goals with less repeated work.
 
+The Before editing and While editing acceptance rules (PR #1328, 2026-10-14) answer one failure: agents treated green tests or an open PR as done while the live behavior stayed broken.
+The rules ask for one representative task with its exact input and real entrypoint, and an acceptance check that rejects the current broken behavior.
+That check keeps the real boundaries; mocks belong only in separate offline tests.
+Completion then needs proof that the check passes on the final artifact and fails on a broken case.[^acceptance-rules]
+Behavioral acceptance research from 2026-10-17, re-checked on 2026-12-20, supports the same shape.
+A check must fail on a known-broken case and pass on a known-working reference, and an unexpected error must not satisfy a success scenario.[^acceptance-research]
+
+[^acceptance-rules]: `agents/AGENTS.md:40-61` (Before editing, While editing); PR #1328 description.
+[^acceptance-research]: easy-cheese wiki `research/behavioral-acceptance-ears-loops.md` (<https://github.com/paulnsorensen/easy-cheese/blob/main/.hallouminate/wiki/research/behavioral-acceptance-ears-loops.md>); refresh report `~/.local/share/cheese/paulnsorensen-dotfiles/research/behavioral-acceptance-ears-loops-refresh/behavioral-acceptance-ears-loops-refresh.md`.
+
+*Source: PR #1328 and behavioral acceptance research refresh · Updated: 2026-12-20*
+
 [^outcome-verification]: `agents/AGENTS.md`, `agents/agent_definitions/coder.md`, and root `AGENTS.md`.
 [^dispatch-preflight]: `agents/preamble.md` and `tests/phase-agent-handoff.bats`.
 
@@ -124,21 +136,30 @@ One skillz e2e test made 1,012 fsyncs in 150 s; 16 xdist workers match the obser
 On ext4, each fsync also forces a journal commit for all pending small-file metadata.
 
 The rule excludes commands that write data you keep and tests that check durability or crash recovery.
-The PATH check is explicit because not every machine has `eatmydata`.
+`packages/packages.yaml` installs it on macOS and Linux as the brew formula `libeatmydata`. The PATH check stays, because a machine can lack it until its next `dots sync`.
+
+On macOS, `eatmydata` runs the command but skips almost no syncs. Two limits cause this:[^eatmydata-macos]
+
+- System Integrity Protection drops the injected library when a system program such as `/bin/sh` starts. `bin/qjust` and `bin/qrun` use `/bin/sh`, so `eatmydata qjust check` loses the library at once.
+- The library only replaces calls in programs that are linked with a flat namespace. Python and a normal C program still make real `fsync` and `F_FULLFSYNC` calls.
+
+Do not expect a faster gate on macOS, and do not read a macOS timing as evidence about `eatmydata`.
+
 The `eatmydata` wrapper treats its first argument as the program, so `eatmydata FOO=1 cmd` fails; use `FOO=1 eatmydata cmd`.
 The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stacks to match.
 
 [^eatmydata]: `agents/AGENTS.md` (While editing); `agents/instruction-budgets.toml`.
+[^eatmydata-macos]: Measured on 2026-12-23 with libeatmydata 131 on macOS 26.7.2: `fsync` on a pipe, which fails when it is real, and 200 `F_FULLFSYNC` calls. Upstream issue: <https://github.com/stewartsmith/libeatmydata/issues/34>.
 
 ## Queue heavy commands with qrun and top-level Just calls with qjust (2026-12-17)
 
 Agents use `qrun` for builds, full test suites, benchmarks and installs, and `qjust` for every top-level Just call in every repository. They run Git, lint, format and single tests directly, because the rule used to say only "large" and each agent guessed. For example, `qrun cargo build` and `qjust check` can run together. Use `VAR=value eatmydata qjust check` for a throwaway gate when available. Omit `eatmydata` for retained writes. Keep servers and watchers outside the queue. Use plain `just` inside recipes. These are agent instructions, not a shell guard.[^qrun]
 
-A `qrun: waiting:` message means the command has not started. The wrapper retries automatically. By default, after ten minutes of active waiting it gives up with exit 75 and the last reason. Never remove locks or retry unwrapped. After at least two short, low-memory runs, a command such as `qjust lint` can start without a slot. See the [qrun foreground queue](./qrun.md) for limits, learned cost, overlapping starts and slot ownership.[^qrun]
+A `qrun: waiting:` message means the command has not started. The wrapper retries automatically. By default, after ten minutes of active waiting it gives up with exit 75 and the last reason. Never remove locks or retry unwrapped. After at least two short, low-memory runs, a command such as `qjust lint` can start without a slot. A known short command can start beside one long command despite high load. See the [qrun foreground queue](./qrun.md) for limits, learned cost, overlapping starts and slot ownership.[^qrun]
 
 [^qrun]: `agents/AGENTS.md:63-65`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py#reserve`, `scripts/qrun_monitor.py#History`.
 
-*Source: agent rules and queue implementation · Updated: 2026-12-17 · Supersedes: the undefined "large commands" rule of 2026-12-16*
+*Source: agent rules and queue implementation · Updated: 2026-12-22 · Supersedes: the undefined "large commands" rule of 2026-12-16*
 
 ## Output rules for succinct and clear text (2026-12-06)
 
@@ -246,6 +267,24 @@ Claude Bash has 67 repeated failed-input groups within sessions, with 80 additio
 OMP Bash has eight such groups, with ten additional flagged failures.
 These counts support checking evidence before repeating a failed call; they do not identify every repeat as waste.
 Canonical delegation tables do not measure all harnesses equally, so they do not justify compulsory delegation.
+
+## What to remove from CLAUDE.md for newer models
+
+Anthropic's post "Rethinking Claude Code best practices" says that instruction text written for older models can work against a newer model. The post lists what to remove from `CLAUDE.md` and when a hard rule becomes a deny rule, a hook, or a CI check. The source page is [[sources/rethinking-claude-code-best-practices]].
+
+- Remove descriptions of the code such as a folder tour, "think hard" nudges, all-caps `IMPORTANT` and `MUST`, step-by-step procedures, fixes for an old model's mistake, and anything a tool can check.
+- Keep what the model cannot see in the code, and give each kept rule its reason. The reason also tells the model where the rule does not apply.
+- A "never" or "always" in an instruction file is still up to the model. A rule that must not be broken becomes a deny rule, a hook, or a CI check. One plain sentence stays in the instruction file, because auto mode and Project threads read it.
+- `/doctor prompt-audit` checks instruction files and skills against the running model. It is interactive, so the operator runs it after each model change.
+
+Audit of this repo on 2026-12-19:
+
+- `AGENTS.md`, `CLAUDE.md`, `agents/AGENTS.md`, and `agents/preamble.md` contain no all-caps emphasis and no "think hard" nudge.
+- The root `AGENTS.md` carried one folder tour, the `Layout` line. The line is removed. Its one fact that the code does not show, the frozen gate files under `harness-climb/gates/`, moved to the gotcha list.
+- All-caps emphasis remained in `agents/agent_definitions/whey-drainer.md`, `agents/agent_definitions/worktree-content-digest.md`, and `skills/tui-design/SKILL.md`. Each rule is now a plain sentence with its reason. The OMP copies of the two agents already used plain sentences.
+- In a local session, hooks and deny rules already enforce the tilth routing rule and the secret-file rule. A cloud session on this repo loads neither. See [[architecture/unattended-session-controls]]. `tests/agent-instruction-budget.bats` enforces the size ceilings.
+
+*Source: [[sources/rethinking-claude-code-best-practices]] · Updated: 2026-12-19 · Supersedes: none*
 
 ## Historical budget hypothesis
 

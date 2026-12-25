@@ -15,6 +15,7 @@ packages:
 
   # Core CLI not owned by the mise manifest
   - tree
+  - git                                       # newer than the OS git (Ubuntu 24.04 ships 2.43; Apple Git lags too)
   - htop
   - watch
   - parallel                                  # GNU parallel — run shell jobs concurrently
@@ -23,6 +24,7 @@ packages:
   - ffmpeg                                    # audio/video encoder; VHS (mise pin) records TUI demos through it
   - graphviz                                  # `dot` graph renderer
   - socat                                     # socket relay; Claude Code sandbox proxies network through it on Linux
+  - libeatmydata                              # `eatmydata CMD` skips fsync for throwaway tests; no effect on most macOS programs
 
   # Remote access (Tailscale mesh VPN → SSH bootstrap → mosh)
   - mosh                                      # resilient mobile shell (UDP 60000-61000); survives roaming/sleep
@@ -34,15 +36,12 @@ packages:
   # macOS-only
   - trash: { platform: mac }                  # Move to Trash (safer rm)
   - terminal-notifier: { platform: mac }      # macOS notifications from terminal
-  - emdash: { source: cask, platform: mac }   # Desktop UI for running coding agents in parallel
-  - grok-build-app: { source: cask, platform: mac, greedy: false } # Grok Build desktop app; self-updates in-app
   - t3-code: { source: cask, platform: mac, greedy: false } # T3 Code desktop app; self-updates
   - zed: { source: cask, platform: mac }      # Zed — code editor; Codex wired as an ACP agent (chezmoi/dot_config/zed)
   - obsidian: { source: cask, platform: mac } # Obsidian — Markdown knowledge base
   - alt-tab: { source: cask, platform: mac }  # AltTab — window switcher (prefs restored by alttab/.sync)
   - alfred: { source: cask, platform: mac }   # Alfred — launcher (sync folder wired by alfred/.sync)
   - rectangle-pro: { source: cask, platform: mac } # Rectangle Pro — window snapping
-  - rjyo/moshi/moshi-hook: { platform: mac }  # Moshi phone bridge; Linux uses Moshi's own installer
   - mas: { platform: mac }                    # Mac App Store CLI (was mise-pinned; aqua build is darwin-only)
 
   # Linux-only
@@ -57,7 +56,7 @@ packages:
 
   # AI harnesses not owned by mise
   # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
-  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.10.0", flags: ["--ignore-scripts"] }
+  - pi: { source: npm, pkg: "@earendil-works/pi-coding-agent", version: "1.11.0", flags: ["--ignore-scripts"] }
 
   # LSP servers not owned by mise
   # renovate: datasource=npm depName=@vtsls/language-server
@@ -75,17 +74,17 @@ packages:
   # renovate: datasource=npm depName=eslint
   - eslint: { source: npm, version: "10.17.0" }
   # renovate: datasource=npm depName=markdownlint-cli2
-  - markdownlint-cli2: { source: npm, version: "0.24.2" }
+  - markdownlint-cli2: { source: npm, version: "0.25.0" }
 
   # Zed external-agent adapters (ACP)
   # renovate: datasource=npm depName=@agentclientprotocol/codex-acp
-  - codex-acp: { source: npm, pkg: "@agentclientprotocol/codex-acp", version: "2.16.1", platform: mac } # runs Codex as a Zed ACP agent
+  - codex-acp: { source: npm, pkg: "@agentclientprotocol/codex-acp", version: "2.18.0", platform: mac } # runs Codex as a Zed ACP agent
 
   # uv tools (Python)
   # renovate: datasource=pypi depName=ralphify
   - ralphify: { source: uv, version: "0.3.0" }
   # renovate: datasource=pypi depName=ruff
-  - ruff: { source: uv, version: "0.17.7" } # Python linter (just lint-python)
+  - ruff: { source: uv, version: "0.17.8" } # Python linter (just lint-python)
   # renovate: datasource=pypi depName=check-jsonschema
   - check-jsonschema: { source: uv, version: "0.40.0" }
   # renovate: datasource=git-refs depName=agentskills/agentskills

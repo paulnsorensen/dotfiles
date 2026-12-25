@@ -8,6 +8,9 @@
 # shellcheck disable=SC2016  # stub bodies stay literal until the stub runs
 DISK_GUARD="${DISK_GUARD_OVERRIDE:-$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)/bin/disk-guard}"
 
+# `run !` needs 1.5.0. A bare `! cmd` cannot fail a test unless it is the last command.
+bats_require_minimum_version 1.5.0
+
 setup() {
     T=$(cd -P "$(mktemp -d "${TMPDIR:-/tmp}/diskguard.XXXXXX")" && pwd -P)
     unset SSH_AUTH_SOCK DBUS_SESSION_BUS_ADDRESS TMUX TMUX_PANE XAUTHORITY
@@ -47,17 +50,44 @@ setup() {
 
 teardown() {
     [[ -z "${BG_PID:-}" ]] || kill "$BG_PID" 2>/dev/null || true
-    local pid
-    if [[ -f "$STATE/daemon.pid" ]]; then
-        pid="$(<"$STATE/daemon.pid")"
-        if [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 ]]; then
-            if [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$T" ]] ||
-                { [[ "$OSTYPE" == darwin* ]] && /usr/sbin/lsof -a -p "$pid" -d cwd -Fn | grep -Fxq "n$T"; }; then
-                kill "$pid" 2>/dev/null || true
-            fi
-        fi
-    fi
+    stop_disk_guard
     rm -rf "$T"
+}
+
+# in_test_dir PID — the process works in this test's directory, so this test owns it.
+in_test_dir() {
+    [[ "$(readlink "/proc/$1/cwd" 2>/dev/null)" == "$T" ]] ||
+        { [[ "$OSTYPE" == darwin* ]] && /usr/sbin/lsof -a -p "$1" -d cwd -Fn | grep -Fxq "n$T"; }
+}
+
+# stop_disk_guard — stop the disk-guard processes of this test and wait until they are gone.
+# A daemon from `ensure` leads its own process group, so the group signal also stops
+# its children. A process that has not called setsid yet is still in the bats group:
+# signal that one alone.
+stop_disk_guard() {
+    local own pid pgid args target attempt alive
+    local -a targets=()
+    own="$(ps -o pgid= -p "$$")"
+    own="${own// /}"
+    for ((attempt = 0; attempt < 100; attempt++)); do
+        alive=0
+        while read -r pid pgid args; do
+            [[ "$args" == *'disk-guard daemon'* || "$args" == *'disk-guard ensure'* ]] || continue
+            in_test_dir "$pid" || continue
+            target="$pid"
+            [[ "$pgid" == "$own" ]] || target="-$pgid"
+            targets+=("$target")
+            alive=1
+        done < <(ps -A -ww -o pid=,pgid=,args=)
+        for target in ${targets[@]+"${targets[@]}"}; do
+            # kill fails when the target has already exited.
+            if kill -- "$target" 2>/dev/null; then alive=1; fi
+        done
+        ((alive)) || return 0
+        sleep 0.1
+    done
+    echo "disk-guard processes did not stop: ${targets[*]}" >&2
+    return 1
 }
 
 stub() {
@@ -438,7 +468,7 @@ wait_pid() {
     sleep 0.5
     [ "$(cat "$STATE/daemon.pid")" = "$pid" ]
     kill -0 "$pid"
-    ! flock -n "$STATE/daemon.lock" true
+    run ! flock -n "$STATE/daemon.lock" true
 }
 
 @test "concurrent ensure calls leave one daemon" {
@@ -449,7 +479,7 @@ wait_pid() {
     wait
     pid="$(wait_pid)"
     sleep 0.5
-    ! flock -n "$STATE/daemon.lock" true
+    run ! flock -n "$STATE/daemon.lock" true
     kill -0 "$pid"
 }
 
@@ -468,12 +498,13 @@ wait_pid() {
 
 @test "a second daemon exits while the first holds the lock" {
     export DISK_GUARD_CHECK_INTERVAL=1 DISK_GUARD_RUN_INTERVAL=1000
-    "$DISK_GUARD" daemon </dev/null >/dev/null 2>&1 &
+    # setsid makes the daemon a group leader, so the stop also reaches its children.
+    setsid "$DISK_GUARD" daemon </dev/null >/dev/null 2>&1 &
     first=$!
     for _ in $(seq 50); do [ -s "$STATE/daemon.pid" ] && break; sleep 0.1; done
     [ "$(cat "$STATE/daemon.pid")" = "$first" ]
     DISK_GUARD_ONCE=1 run timeout 5 "$DISK_GUARD" daemon
-    kill "$first" 2>/dev/null || true
+    stop_disk_guard
     wait "$first" 2>/dev/null || true
     [ "$status" -eq 0 ]
     [ "$(cat "$STATE/daemon.pid")" = "$first" ]

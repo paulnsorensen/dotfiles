@@ -205,6 +205,18 @@
 
 2026-12-19 · 8c979e5e7798b21d · merged · architecture/harness-climb.md · Resume Harness Climb proposals only after the recorded scope or merged field blocker clears. Audit incomplete database attempts without counting them as rounds.
 
+2026-12-19 · 89778569b093edda · new-page · sources/rethinking-claude-code-best-practices.md · Source page for Anthropic's "Rethinking Claude Code best practices" post.
+2026-12-19 · 89778569b093edda · merged · architecture/global-agents-doc.md · Added what the post removes from CLAUDE.md, when a rule becomes a deny rule, hook, or CI check, and the 2026-12-19 instruction-file audit.
+2026-12-19 · 89778569b093edda · merged · architecture/auto-mode-allow-rules.md · Added that a surviving allow rule skips the classifier, the audit of narrow rules, and the machine-local autoMode block.
+2026-12-19 · 89778569b093edda · merged · architecture/harness-permissions.md · Added what a Claude deny rule is for and what its matching does not cover.
+2026-12-19 · 89778569b093edda · new-page · architecture/unattended-session-controls.md · Control map for the sandbox, cloud sessions, acceptance checks, Stop hooks, CI and CODEOWNERS, REVIEW.md, and Projects, with the repo state for each (7 claims).
+2026-12-19 · 89778569b093edda · retrieval-warning · architecture/harness-permissions.md · Query "Is a deny rule checked before the auto mode classifier?" expects this page in the top 3; observed auto-mode-allow-rules, session-analytics-gotchas, and the source page; rank absent.
+2026-12-19 · 89778569b093edda · ingested · — · 11 claims
+
+2026-12-19 · — · findability-measure · — · 8/9
+2026-12-19 · codex-equivalents · new-page · architecture/codex-equivalents-of-claude-controls.md · Maps each Claude Code control from the post to its Codex equivalent, with the three gaps, the repo state, and the open questions.
+2026-12-19 · codex-equivalents · merged · architecture/harness-permissions.md · Added the managed Codex rules file, why it holds only forbidden rules, and the retired `untrusted` approval value.
+
 2026-12-20 · eb797daf40aa4c2e · new-page · sources/claude-code-dynamic-workflows.md · Record the Claude Code dynamic workflows page: ultracode opt-ins, token cost, runtime limits, and resume rules.
 
 2026-12-20 · eb797daf40aa4c2e · new-page · sources/t3-code-workflows.md · Record the T3 Code Workflows page: pre-defined `.ts` definitions, checkpoints, triggers, and agent-step failure handling.
@@ -219,3 +231,17 @@
 2026-12-20 · eb797daf40aa4c2e · ingested · — · 7 claims
 
 2026-12-20 · — · findability-measure · — · 9/10
+
+2026-12-20 · 6d421b1038840498 · new-page · sources/swe-ci-continuous-integration-benchmark.md · SWE-CI (arXiv 2603.03823): most of 20 models regress across long multi-round CI loops; no one-pass arm.
+2026-12-20 · 6d421b1038840498 · new-page · sources/anthropic-building-effective-agents.md · Evaluator-optimizer loops need clear criteria, environment ground truth, and stopping conditions; URL now redirects to /research/.
+2026-12-20 · 6d421b1038840498 · merged · architecture/hill-climb-ratchet.md · Added "Acceptance first, then optimization" and "Hard checks are not traded for the metric" decisions with SWE-CI evidence.
+2026-12-20 · 6d421b1038840498 · merged · architecture/global-agents-doc.md · Recorded why the PR #1328 acceptance-check rules exist and the behavioral research that supports them.
+2026-12-20 · 6d421b1038840498 · merged · architecture/saved-workflows.md · Workflow harness answers agent() from fixtures, so offline tests prove orchestration only, not live agent actions.
+2026-12-20 · 6d421b1038840498 · retrieval-warning · architecture/hill-climb-ratchet.md · Probe "Do agent loops regress tests across iterations?" ranked 4; top 3 were sources/swe-ci-continuous-integration-benchmark.md, sources/anthropic-building-effective-agents.md, operations/test-suite-performance.md.
+2026-12-20 · 6d421b1038840498 · ingested · — · 4 claims and 2 source pages from the behavioral acceptance refresh report (original report bacd6d5e7dce22d1).
+
+2026-12-20 · — · findability-measure · — · 11/12
+
+2026-12-20 · f647815b1690d879 · merged · architecture/config-drift.md · Add the stale tilth binary drift pattern: the installer checks the binary commit against the `nightly` tag without the REST API quota.
+
+2026-12-21 · 23f38d0eb9465cb4 · merged · architecture/config-drift.md · A failed tilth refresh restores the previous binary; the apply fails only when no working binary remains.

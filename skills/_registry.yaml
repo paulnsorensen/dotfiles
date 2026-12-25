@@ -2,7 +2,7 @@
 #   1. chezmoi assembly (_cz_vendor_external_skills in .sync-lib.sh): vendors
 #      skills for claude + omp on every `dots sync`.
 #   2. npx `skills add` (chezmoi/lib/install-external.sh): refreshes
-#      non-claude harnesses (SKILL_HARNESSES) on every `dots sync`.
+#      non-claude harnesses (chezmoi/lib/skill_agents.txt) on every `dots sync`.
 #
 # Each entry is a GitHub repo in OWNER/REPO format. The `skills` CLI discovers
 # `skills/<name>/SKILL.md` and `.agents/skills/<name>/SKILL.md` when the registry
@@ -21,9 +21,9 @@
 #                source: no clone, no install, no stale-skill removal.
 #
 # Installs always run with --copy (overwrite); the source repo is shallow-cloned
-# once per entry and copied into every configured harness in one invocation.
+# once per entry and copied into every selected harness in one invocation.
 #
-# Harnesses are configured in .env via SKILL_HARNESSES (space-separated).
+# The agents that leg 2 installs into come from chezmoi/lib/skill_agents.txt.
 #
 # Usage:
 #   dots sync            Vendor + deploy for claude/omp; refresh non-claude skills

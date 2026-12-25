@@ -104,7 +104,7 @@ Skipped:
 
 - Add features or expand scope — only fix anti-patterns in existing code
 - Write new tests from scratch — /press owns adversarial test generation
-- Review architecture — /age or /xray for design-level concerns
+- Review architecture — /age for design-level concerns
 - Refactor beyond removing the specific slop pattern
 
 ## Gotchas

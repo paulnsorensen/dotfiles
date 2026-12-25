@@ -38,28 +38,6 @@
 # it Claude Code disables deferred MCP loading and every MCP schema loads
 # eagerly. ToolSearch itself measured at zero added context.
 agents:
-  ghostbuster:
-    description: Forensic examination of expired cheese — finds code that's gone off, specs pointing at empty shelves, and curds that never set. Dead code detector + spec cross-referencer. Categorizes findings as DEAD, ZOMBIE, GHOST, or DORMANT with severity-tier scoring. Read-only — never modifies code. Returns a categorized findings digest (~2 KB). Dispatched by the /ghostbuster skill; referenced by /nih-audit and /steel-thread.
-    models:
-      claude: sonnet
-      codex: gpt-6.2-sol
-      opencode: gpt-6.1-sol
-    effort: medium
-    disallowedTools:
-    - Edit
-    - NotebookEdit
-    - WebSearch
-    - WebFetch
-    - AskUserQuestion
-    - Write
-    - MultiEdit
-    - mcp__tilth__tilth_write
-    - Grep
-    - Glob
-    - Skill
-    - Agent
-    autoCompactWindow: 175000
-    body_path: agents/agent_definitions/ghostbuster.md
   nih-scanner:
     description: Structural NIH pattern scanner. Uses AST search and ast-grep to find code that reinvents well-known library functionality. Returns JSON candidate list (~2 KB digest) with usage counts and categories. Does not judge — the orchestrator scores and filters. Dispatched by the /nih-audit skill's structural-scan phase.
     models:
@@ -128,7 +106,7 @@ agents:
     autoCompactWindow: 150000
     body_path: agents/agent_definitions/duckdb-expert.md
   whey-drainer:
-    description: Runs existing tests and returns only failures and summary counts (~2 KB digest). Use this agent to validate code without flooding the parent context with verbose test output. Fits easy-cheese's small/fast read-only sub-agent contract — dispatched by /xray, and callable from any skill that needs a test gate without the log. Does NOT write tests.
+    description: Runs existing tests and returns only failures and summary counts (~2 KB digest). Use this agent to validate code without flooding the parent context with verbose test output. Fits easy-cheese's small/fast read-only sub-agent contract — callable from any skill that needs a test gate without the log. Does NOT write tests.
     models:
       claude: haiku
       codex: gpt-6-luna
@@ -157,8 +135,8 @@ agents:
   # ── easy-cheese general phase agents ──────────────────────────────────────
   # Four general-purpose agents that model the easy-cheese workflow: explore
   # -> research -> review -> code. Planning stays a top-level orchestrator
-  # concern (it owns the human approval loop and can fan out these agents; a
-  # level-1 subagent cannot). Unlike the narrow specialist agents above, these
+  # concern (it owns the human approval loop and can fan out these agents; the
+  # phase agents have no Agent tool). Unlike the narrow specialist agents above, these
   # are full-phase workers an orchestrator dispatches to. Their descriptions
   # state when to use each agent, under an easy-cheese skill or any
   # user-installed skill. They route file
@@ -234,7 +212,7 @@ agents:
     # pinned on every harness (Claude sonnet, Codex Sol, OMP `@balanced`).
     # A separate agent because Codex and OMP pin the model per agent file and
     # cannot lower `reviewer` from Astra per dispatch.
-    description: Fresh-context taste-tester. Runs the seven handoff lenses (Drift, Readability, Scope, Simplify, Production path, Wired callers, Locked decision) over one diff or draft against its contract and returns one pass/revise verdict per lens. Source-read-only — never fixes; never runs the ten-dimension /age review — dispatch `reviewer` for that. Models the easy-cheese `reviewer (taste-test)` role after /cook, /cure, and the /mold fork test. Two rounds per artifact; round 3 blocks.
+    description: Fresh-context taste-tester. Runs the seven handoff lenses (Drift, Readability, Scope, Simplify, Production path, Wired callers, Locked decision) over one diff or draft against its contract and returns one pass/revise verdict per lens. Source-read-only — never fixes; never runs the full /age review — dispatch `reviewer` for that. Models the easy-cheese `reviewer (taste-test)` role after /cook, /cure, and the /mold fork test. Two rounds per artifact; round 3 blocks.
     models:
       claude: sonnet
       codex: gpt-6.2-sol
@@ -316,8 +294,8 @@ agents:
     # eager built-in tool schemas out of the spawn context, which is the bulk of
     # sub-agent spawn weight (MCP schemas are already deferred). Workspace file
     # operations route through tilth directly, so native Edit/Write/Grep/Glob/
-    # NotebookEdit are simply not granted. Agent is not granted — a dispatched
-    # coder is a level-1 subagent and cannot fan out.
+    # NotebookEdit are simply not granted. Agent is not granted, so a dispatched
+    # coder does not fan out.
     # ToolSearch MUST stay in this list: Claude Code disables deferred MCP tool
     # loading entirely when ToolSearch is absent from an agent's pool, which
     # would load every MCP schema eagerly and cost more than the allowlist saves.
@@ -349,7 +327,7 @@ agents:
   generalist:
     # Catch-all with tilth routing. Untyped spawns go to `general-purpose`,
     # which claude/agents/general-purpose.md shadows with the same compaction
-    # window. Denies Agent (a level-1 subagent cannot fan out).
+    # window. Denies Agent, so it does not fan out.
     description: General-purpose catch-all for an open-ended, multi-step task that does not fit a specialist phase agent — mixed research, code reading, and synthesis in one dispatch. The tilth-routed stand-in for the built-in general-purpose agent. Prefer a specialist when the task is cleanly one shape — explorer for "where/how/what" code questions, researcher for external/library/web facts, reviewer for checking a diff before it lands, coder for writing or changing code. Use this only as the fallback when no single specialist owns the task. Routes file I/O through the tilth MCP tools.
     models:
       claude: sonnet

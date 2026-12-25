@@ -56,7 +56,7 @@ block_sha() {
 @test "coder routes workspace file operations through tilth directly" {
     local coder="$AGENTS_DIR/agent_definitions/coder.md"
 
-    for tool in tilth_search tilth_read tilth_write tilth_diff; do
+    for tool in tilth_search tilth_read tilth_write; do
         run grep -Fq "\`$tool\`" "$coder"
         assert_success
     done
@@ -64,6 +64,22 @@ block_sha() {
         run grep -Fq "$retired" "$coder"
         assert_failure
     done
+}
+
+@test "agent and skill prompts name only the tilth tools and parameters that exist" {
+    local roots=("$AGENTS_DIR" "$REAL_DOTFILES_DIR/claude/agents" "$REAL_DOTFILES_DIR/skills")
+    local names stale
+
+    # A letter must follow `tilth_`, so an MCP name such as mcp__tilth__tilth_read yields tilth_read.
+    names=$(grep -rnoE --include='*.md' 'tilth_[a-z][[:alnum:]_]*' "${roots[@]}")
+    # A scan that finds nothing would pass without checking anything.
+    [[ "$names" == *:tilth_search* ]] || { echo "scan found no tilth tool names" >&2; return 1; }
+    # The server offers search, read, and write. An agent that calls another name fails.
+    stale=$(grep -vE ':tilth_(search|read|write)$' <<<"$names" || true)
+    [[ -z "$stale" ]] || { echo "retired tilth tools: $stale" >&2; return 1; }
+    # tilth_search takes queries and follow targets; the kind parameter is gone.
+    stale=$(grep -rnE --include='*.md' 'kind["'"'"']?[[:space:]]*[=:][[:space:]]*["'"'"'](any|callers|content|regex|symbol)["'"'"']' "${roots[@]}" || true)
+    [[ -z "$stale" ]] || { echo "retired tilth_search kind parameter: $stale" >&2; return 1; }
 }
 
 @test "phase-agent compaction windows are owned by the registry and role bodies" {
@@ -81,6 +97,9 @@ block_sha() {
     run grep -Eq '(150|175)(k|000)' "$AGENTS_DIR/agent_definitions/coder.md"
     assert_failure
     run grep -Fq 'maxTurns' "$AGENTS_DIR/agent_definitions/coder.md"
+    assert_failure
+    # Compaction handles a full context, so no role body tells its agent to stop at a token count.
+    run grep -rniE '(^|[^0-9])[0-9]{2,3}(k|,?000)([^[:alnum:]]|$)' "$AGENTS_DIR/agent_definitions"
     assert_failure
 }
 

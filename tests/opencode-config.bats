@@ -19,7 +19,7 @@ setup() {
     expected=$(yq -o=json '.opencode.config | del(.agent)' "$REGISTRY" | jq -S .)
     actual=$(jq -S 'del(.agent)' <<<"$output")
     [ "$actual" = "$expected" ]
-    [ "$(jq '.agent | length' <<<"$output")" -eq 20 ]
+    [ "$(jq '.agent | length' <<<"$output")" -eq 19 ]
 }
 
 @test "opencode config resets managed drift and keeps unknown live keys with a warning" {
@@ -46,13 +46,14 @@ JSON
     [ "$(jq -r '.mcp.servers.tilth.codemode' <<<"$output")" = "false" ]
 }
 
-@test "opencode config removes the retired checker from live state" {
+@test "opencode config removes retired agents from live state" {
     run --separate-stderr env CHEZMOI_SOURCE_DIR="$CZ_SRC" sh "$SCRIPT" <<'JSON'
-{"agent":{"wheypoint-check":{"model":"openai/gpt-6-luna"},"unknown":{"model":"kept"}}}
+{"agent":{"wheypoint-check":{"model":"openai/gpt-6-luna"},"ghostbuster":{"mode":"subagent"},"unknown":{"model":"kept"}}}
 JSON
     [ "$status" -eq 0 ]
-    jq -e '.agent["wheypoint-check"] == null and .agent.unknown.model == "kept"' <<<"$output"
+    jq -e '(.agent | has("wheypoint-check") or has("ghostbuster") | not) and .agent.unknown.model == "kept"' <<<"$output"
     [[ "$stderr" != *"wheypoint-check"* ]]
+    [[ "$stderr" != *"ghostbuster"* ]]
 }
 
 @test "opencode config replaces the complete live MCP subtree" {
@@ -228,7 +229,7 @@ TOML
     run env HOME="$TEST_HOME" chezmoi --config "$cfg" --source "$CZ_SRC" apply --force --exclude=scripts
     [ "$status" -eq 0 ]
     [ "$(jq -S 'del(.agent)' "$destination/.config/opencode/opencode.json")" = "$(yq -o=json '.opencode.config | del(.agent)' "$REGISTRY" | jq -S .)" ]
-    [ "$(jq '.agent | length' "$destination/.config/opencode/opencode.json")" -eq 20 ]
+    [ "$(jq '.agent | length' "$destination/.config/opencode/opencode.json")" -eq 19 ]
     [ "$(jq -cS . "$destination/opencode.json")" = '{"custom":{"nested":[1,false]},"model":"kept"}' ]
     cmp -s "$CZ_SRC/dot_config/opencode/cli.json" "$destination/.config/opencode/cli.json"
     [ ! -e "$destination/.config/opencode/tui.json" ]

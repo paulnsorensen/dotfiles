@@ -1,0 +1,36 @@
+# Code owners for the files that decide what passes review and CI.
+#
+# GitHub requests a review from the owner when a pull request changes one of
+# these paths. The ruleset does not require that review, so this file does
+# not block a merge. The last matching pattern wins.
+
+# CI, bots, and repository policy
+/.github/                                              @paulnsorensen
+/.coderabbit.yaml                                      @paulnsorensen
+/renovate.json5                                        @paulnsorensen
+/REVIEW.md                                             @paulnsorensen
+/AGENTS.md                                             @paulnsorensen
+/CLAUDE.md                                             @paulnsorensen
+
+# Check runners, lint configuration, and tests
+/justfile                                              @paulnsorensen
+/prek.toml                                             @paulnsorensen
+/.markdownlint-cli2.yaml                               @paulnsorensen
+/tests/                                                @paulnsorensen
+/bin/ci-soak-gate                                      @paulnsorensen
+
+# Guards, hooks, and permission sources
+/agents/hooks/                                         @paulnsorensen
+/agents/lib/                                           @paulnsorensen
+/claude/hooks/                                         @paulnsorensen
+/agents/instruction-budgets.toml                       @paulnsorensen
+/harness-climb/                                        @paulnsorensen
+/chezmoi/.chezmoidata/claude.yaml                      @paulnsorensen
+/chezmoi/.chezmoidata/codex.yaml                       @paulnsorensen
+/chezmoi/lib/claude-settings-authoritative.json        @paulnsorensen
+/chezmoi/dot_claude/modify_settings.json               @paulnsorensen
+/chezmoi/private_dot_codex/                            @paulnsorensen
+
+# Secrets
+/secrets/                                              @paulnsorensen
+/bin/vault-provision                                   @paulnsorensen

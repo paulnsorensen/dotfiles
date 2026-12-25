@@ -1,4 +1,4 @@
-"""Learn each command's memory use, and pause new jobs at critical pressure."""
+"""Learn each command's memory use and run time."""
 
 from __future__ import annotations
 
@@ -7,26 +7,26 @@ import hashlib
 import json
 import math
 import os
+import resource
 import secrets
-import signal
 import stat
 import subprocess
 import threading
 import time
-from _thread import LockType
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import cast
 
-from scripts.qrun_capacity import capacity
-from scripts.qrun_slots import RECORD_PREFIX, peer_record, slot_records
+from scripts.qrun_slots import RECORD_PREFIX, Cost
 
 # One slot stands for the 3 GiB that admission budgets for each command.
 SLOT_BYTES = 3 * 1024**3
 # A command that stayed below both limits in its recent runs skips the queue.
 SMALL_BYTES = 512 * 1024**2
 SMALL_SECONDS = 15.0
+# A one-slot command that stayed below this may start despite high load.
+SHORT_SECONDS = 60.0
 RUNS = 5
 INTERVAL = 0.5
 HISTORY_BYTES = 4096
@@ -45,7 +45,7 @@ def _sample(peak: object, seconds: object) -> tuple[int, float] | None:
     return None
 
 
-def _private_file(fd: int) -> None:
+def private_file(fd: int) -> None:
     info = os.fstat(fd)
     if (
         not stat.S_ISREG(info.st_mode)
@@ -88,7 +88,7 @@ class History:
         except FileNotFoundError:
             return []
         try:
-            _private_file(fd)
+            private_file(fd)
             encoded = os.read(fd, HISTORY_BYTES + 1)
         finally:
             os.close(fd)
@@ -118,22 +118,27 @@ class History:
             runs.append(sample)
         return runs
 
-    def weight(self) -> int:
-        """Return 0 for a known small command, else one slot per 3 GiB of peak."""
+    def cost(self) -> Cost:
+        """Return what recent runs say about the command.
+
+        A known small command needs 0 slots. Others need one per 3 GiB of peak.
+        """
         try:
             with self._directory() as directory:
                 runs = self._runs(directory)
         except OSError:
             self.usable = False
-            return 1
+            return Cost()
         if not runs:
-            return 1
+            return Cost()
         peak = max(peak for peak, _ in runs)
         seconds = max(seconds for _, seconds in runs)
         # Two runs keep one lucky sample from skipping the queue.
-        if len(runs) >= 2 and peak < SMALL_BYTES and seconds < SMALL_SECONDS:
-            return 0
-        return max(1, math.ceil(peak / SLOT_BYTES))
+        known = len(runs) >= 2
+        if known and peak < SMALL_BYTES and seconds < SMALL_SECONDS:
+            return Cost(0, True)
+        weight = max(1, math.ceil(peak / SLOT_BYTES))
+        return Cost(weight, known and weight == 1 and seconds < SHORT_SECONDS)
 
     def record(self, peak: int, seconds: float) -> None:
         if _sample(peak, seconds) is None:
@@ -143,7 +148,7 @@ class History:
             flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
             lock = os.open(".lock", flags, 0o600, dir_fd=directory)
             try:
-                _private_file(lock)
+                private_file(lock)
                 deadline = time.monotonic() + HISTORY_LOCK_WAIT
                 while True:
                     try:
@@ -224,48 +229,40 @@ def tree_memory(pid: int, group: int | None) -> tuple[int | None, bool]:
 
 
 class Monitor:
-    """Sample one command's memory and, if enabled, pause it at critical pressure."""
+    """Record a command in its slot and sample its memory."""
 
-    suspended: bool = False
-    cancelled: bool = False
-    # Wait for the wrapper to consume this stop before resuming the command.
-    stop_pending: bool = False
     # A failed sample makes the peak unknown, so the run teaches nothing.
     blind: bool = False
 
-    def __init__(
-        self, directory: Path, history: History | None, weight: int, suspend: bool
-    ) -> None:
-        self.directory: Path = directory
+    def __init__(self, history: History | None, weight: int) -> None:
         self.history: History | None = history
         self.weight: int = weight
-        self.suspend: bool = suspend
         self.peak: int = 0
         self.pid: int = 0
         self.group: int | None = None
-        self.lock: int | None = None
-        self.start: float = 0.0
         self.started: float = 0.0
         self.elapsed: float = 0.0
         self.done: threading.Event = threading.Event()
         self.thread: threading.Thread | None = None
-        self.state_lock: LockType = threading.Lock()
-        self.continuing: bool = False
-        self.continued: bool = False
-        self.user_stopped: bool = False
+        # Cost of supervision, for the event log.
+        self.samples: int = 0
+        self.sample_seconds: float = 0.0
+        self.usage: resource.struct_rusage | None = None
+        # The errno name, such as ENOENT, when the command could not start.
+        self.error: str | None = None
 
     def attach(self, pid: int, group: int, lock: int | None, leader: bool) -> None:
-        self.pid, self.lock = pid, lock
-        # Only a command in its own group can be paused without its caller.
+        self.pid = pid
+        # Only a command in its own group can be sampled without its caller.
         self.group = group if leader else None
-        self.start, self.started = time.time(), time.monotonic()
-        self.publish(group, b"r")
-        self.suspend = self.suspend and lock is not None and leader
+        self.started = time.monotonic()
+        if lock is not None:
+            self._publish(lock, group)
 
     def start_watching(self) -> None:
         if self.history is not None and not self.history.usable:
             self.history = None
-        if self.history is not None or self.suspend:
+        if self.history is not None:
             thread = threading.Thread(target=self.watch, daemon=True)
             try:
                 thread.start()
@@ -274,14 +271,13 @@ class Monitor:
                 return
             self.thread = thread
 
-    def publish(self, group: int, state: bytes) -> None:
-        if self.lock is None:
-            return
+    def _publish(self, lock: int, group: int) -> None:
         prefix = f"{self.pid} {group} {os.getsid(0)}".encode()
-        metadata = f"{self.weight} {self.start} ".encode() + state + b"\n"
+        # Wrappers from an older checkout also need the start time and state.
+        metadata = f"{self.weight} {time.time()} r\n".encode()
         record = prefix.ljust(RECORD_PREFIX) + metadata
         try:
-            if os.pwrite(self.lock, record, 0) == len(record):
+            if os.pwrite(lock, record, 0) == len(record):
                 return
         except OSError:
             # Report this like a short write and keep supervising the child.
@@ -293,118 +289,24 @@ class Monitor:
         delay = 0.1
         while not self.done.wait(delay):
             delay = INTERVAL
-            if self.suspend and self.group is not None:
-                if self.cancelled:
-                    self._continue(self.group)
-                else:
-                    self.balance(self.group)
-            if self.history is not None and not self.blind:
-                size, table_usable = tree_memory(self.pid, self.group)
-                if size is not None:
-                    self.peak = max(self.peak, size)
-                    continue
-                if table_usable and self.peak:
-                    # The supervisor may have reaped the child during ps.
-                    try:
-                        os.kill(self.pid, 0)
-                    except ProcessLookupError:
-                        return
-                    except OSError:
-                        # Other errors do not prove the child was reaped, so do not learn from this run.
-                        pass
-                self.blind = True
-
-    def _child_event_pending(self, options: int) -> bool:
-        if hasattr(os, "waitid"):
-            with suppress(OSError):
-                return (
-                    os.waitid(os.P_PID, self.pid, options | os.WNOHANG | os.WNOWAIT)
-                    is not None
-                )
-        return False
-
-    def observe_continue(self) -> None:
-        # A later stop can replace the continue event before waitpid sees it.
-        # This signal handler only saves evidence. The supervisor updates state.
-        if self.suspended and self._child_event_pending(os.WCONTINUED):
-            self.continued = True
-
-    def _clear_pressure_stop(self) -> None:
-        self.continued = False
-        self.stop_pending = False
-        self.continuing = False
-        if self.suspended and self.group is not None:
-            self.publish(self.group, b"r")
-            self.suspended = False
-
-    def consume_stop(self, signum: int) -> bool:
-        with self.state_lock:
-            if self.continued:
-                self._clear_pressure_stop()
-            elif signum == signal.SIGSTOP and self.stop_pending:
-                self.stop_pending = False
-                return True
-            self.user_stopped = True
-            return False
-
-    def consume_continue(self) -> None:
-        with self.state_lock:
-            self.user_stopped = False
-            self._clear_pressure_stop()
-
-    def _continue(self, group: int) -> None:
-        with self.state_lock:
-            if (
-                self.suspended
-                and not (self.stop_pending or self.continuing or self.user_stopped)
-                and not self.continued
-                and not (
-                    hasattr(os, "waitid")
-                    and self._child_event_pending(os.WSTOPPED | os.WCONTINUED)
-                )
-            ):
-                self.continuing = True
-                with suppress(ProcessLookupError):
-                    os.killpg(group, signal.SIGCONT)
-
-    def balance(self, group: int) -> None:
-        # Like Buck2, never pause the oldest running command, so one always
-        # finishes. Resume the oldest paused command first, when it fits again.
-        limit, _ = capacity()
-        if self.done.is_set() or self.cancelled or (limit and not self.suspended):
-            return
-        me = (self.start, self.pid)
-        others = [
-            parsed
-            for parsed in map(peer_record, slot_records(self.directory))
-            if parsed is not None and parsed[1] != self.pid
-        ]
-        running = [other for other in others if other[3] == b"r"]
-        if self.done.is_set() or self.cancelled:
-            return
-        with self.state_lock:
-            suspended = self.suspended
-            if (
-                not suspended
-                and not self.user_stopped
-                and any(other[:2] < me for other in running)
-            ):
-                self.suspended = True
-                self.publish(group, b"s")
-                self.stop_pending = True
+            began = time.monotonic()
+            size, table_usable = tree_memory(self.pid, self.group)
+            self.samples += 1
+            self.sample_seconds += time.monotonic() - began
+            if size is not None:
+                self.peak = max(self.peak, size)
+                continue
+            if table_usable and self.peak:
+                # The supervisor may have reaped the child during ps.
                 try:
-                    os.killpg(group, signal.SIGSTOP)
+                    os.kill(self.pid, 0)
                 except ProcessLookupError:
-                    self.stop_pending = False
-        if not suspended:
-            # Cancellation can arrive between the flag check and SIGSTOP.
-            if self.cancelled:
-                self._continue(group)
+                    return
+                except OSError:
+                    # Other errors do not prove the child was reaped, so do not learn from this run.
+                    pass
+            self.blind = True
             return
-        older = any(other[3] == b"s" and other[:2] < me for other in others)
-        load = sum(other[2] for other in running)
-        if not older and (not load or load + self.weight <= limit):
-            self._continue(group)
 
     def finish(self) -> None:
         self.elapsed = time.monotonic() - self.started
@@ -412,9 +314,6 @@ class Monitor:
             self.done.set()
             self.thread.join()
             self.thread = None
-            self.stop_pending = False
-            if self.group is not None:
-                self._continue(self.group)
 
     def record(self) -> None:
         if self.history is not None and self.history.usable and not self.blind:

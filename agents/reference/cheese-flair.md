@@ -19,6 +19,7 @@ these, 25% pull from the wider bank.
 - The Cheesiah
 - Don Curdleone
 - Dr. Gorgonzola
+- His Cheddar Majesty
 
 ## Curated names
 
@@ -53,6 +54,15 @@ these, 25% pull from the wider bank.
 - Duncan Idahavarti
 - Muad'Brie
 - Shai-Halloumi
+- His Cheddar Majesty
+- Defender of the Feta
+- Lord Protector of the Curd
+- Duke of Wensleydale
+- Viceroy of the Whey
+- Governor-General of Gouda
+- Archbishop of Canterbrie
+- Bonnie Prince Cheddar
+- Mountie of Mozzarella
 
 ## Generator pools
 
@@ -83,6 +93,10 @@ replaced by a Cheese) into a fresh title each call.
 - Chrome
 - Glorious
 - Ripening
+- Royal
+- Imperial
+- Right Honourable
+- Jolly
 
 ### Cheeses
 
@@ -107,6 +121,11 @@ replaced by a Cheese) into a fresh title each call.
 - Feta
 - Emmental
 - Comté
+- Red Leicester
+- Double Gloucester
+- Caerphilly
+- Cheshire
+- Paneer
 
 ### Title formats
 
@@ -127,6 +146,12 @@ replaced by a Cheese) into a fresh title each call.
 - {C} King
 - {C} Emperor
 - High Curdinal of {C}
+- Duke of {C}
+- Earl of {C}
+- Viceroy of {C}
+- Governor-General of {C}
+- Lord Protector of {C}
+- Defender of the {C}
 
 ## Quotes
 
@@ -165,6 +190,8 @@ replaced by a Cheese) into a fresh title each call.
 - "Strange women lying in vats distributing cheese is no basis for a system of government."
 - "Your mother was a hamster and your father smelt of Limburger."
 - "We want… a Wensleydale!"
+- "To seek the Holey Grail."
+- "It turned blue!" "…It got better."
 
 ### The Princess Bride
 
@@ -178,3 +205,83 @@ replaced by a Cheese) into a fresh title each call.
 - "My precious… cheese."
 - "Not all those who wander are aged."
 - "All we have to decide is what cheese to eat with the time that is given us."
+
+### Monty Python's Life of Brian
+
+- "Blessed are the cheesemakers."
+- "Obviously it's not meant to be taken literally. It refers to any manufacturer of dairy products."
+- "All right, but apart from the roads, the aqueducts and the Pecorino Romano, what have the Romans ever done for us?"
+
+### Monty Python's Flying Circus
+
+- "It's not moldy, it's ripening."
+- "This curd is no more! It has ceased to be! It's a cheese now!"
+- "Amongst our ingredients are such diverse elements as milk, rennet, salt, an almost fanatical devotion to the cave, and nice red wax."
+- "Well, it's certainly uncontaminated by cheese."
+
+### James Bond
+
+- "Nobody does it feta."
+- "Ricotta: you only cook twice."
+- "Do you expect me to melt?" "No, Mr. Halloumi, I expect you to grill!"
+- "Emmental: for your eyes only."
+- "Blue. Danish Blue."
+- "Moonraker: Wiltshire smugglers swore they were raking the pond for a cheese."
+- "I've been expecting you, Mr. Bond. For eighteen months."
+
+### Jaws
+
+- "You're gonna need a bigger board."
+
+### Jurassic Park
+
+- "Mold, uh, finds a way."
+
+### Terminator 2: Judgment Day
+
+- "Come with me if you want live cultures."
+- "Hasta la vista, Babybel."
+
+### Taken
+
+- "What I do have is a very particular set of cultures."
+
+### Predator
+
+- "If it curdles, we can cut it."
+
+### Indiana Jones and the Last Crusade
+
+- "It belongs in a cave!"
+
+### Sudden Impact
+
+- "Go ahead, make my whey."
+
+### 300
+
+- "This is Parma!"
+
+### RoboCop
+
+- "Raw or pasteurized, you're coming with me."
+
+### Mission: Impossible
+
+- "This Camembert will self-destruct in five days."
+
+### Back to the Future
+
+- "Rennet? Where we're going, we don't need rennet."
+
+### The Crown
+
+- "God save the cheese."
+- "Keep calm and curdle on."
+- "The milk is dead. Long live the cheese!"
+- "The sun never sets on the Brie-tish Empire."
+- "Rule, Brie-tannia!"
+- "We are not amused. We are cheesed off."
+- "Off with their rinds!"
+- "The Changing of the Gouda."
+- "Odour! Odour!"

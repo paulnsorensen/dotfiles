@@ -104,24 +104,12 @@ claude:
           - type: command
             command: '"$HOME/.claude/hooks/session-start-cheese-flair.sh"'
             timeout: 5
-      - hooks:
-          - type: command
-            command: moshi-hook claude-hook
-            async: true
     UserPromptSubmit:
-      - hooks:
-          - type: command
-            command: moshi-hook claude-hook
-            async: true
       - hooks:
           - type: command
             command: 'if [ -x "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" ]; then "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" working; fi'
             timeout: 5
     Stop:
-      - hooks:
-          - type: command
-            command: moshi-hook claude-hook
-            async: true
       - hooks:
           - type: command
             command: 'if [ -x "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" ]; then "$HOME/.tmux/plugins/tmux-claude-session-manager/scripts/state.sh" idle; fi'
@@ -341,6 +329,13 @@ claude:
       - "Read(**/*.secret)"
       - "Read(**/.aws/credentials)"
       - "Read(**/.env)"
+      # The guard hook covers every .env variant. A deny rule covers only the
+      # exact name, so the common variants need their own lines. With the
+      # Bash sandbox on, the operating system enforces these rules too.
+      - "Read(**/.env.development)"
+      - "Read(**/.env.local)"
+      - "Read(**/.env.production)"
+      - "Read(**/.env.staging)"
       - "Read(**/.git-credentials)"
       - "Read(**/.netrc)"
       - "Read(**/.npmrc)"
@@ -352,7 +347,21 @@ claude:
       - "Read(**/id_rsa)"
       - "Read(**/secrets.*)"
       - "Read(.env)"
+      # Token stores in the home directory. The cat, head, and tail allow
+      # rules skip the auto mode classifier, and a Read deny rule also covers
+      # those commands when they name the file. sensitive-file-guard blocks
+      # the token files in these places for every tool and for Codex.
+      - "Read(~/.aws/**)"
+      - "Read(~/.claude/.credentials.json)"
+      - "Read(~/.codex/auth.json)"
+      - "Read(~/.config/gcloud/**)"
+      - "Read(~/.config/gh/hosts.yml)"
     ask:
+      # `Bash(git commit:*)` skips the auto mode classifier, so it also lets
+      # `--no-verify` through. Ask wins over allow: the user decides each
+      # hook bypass. The short form `-n` is not matched.
+      - "Bash(git commit *--no-verify*)"
+      - "Bash(git push *--no-verify*)"
       - "Bash(rm -rf *..*)"
       - "Bash(rm -rf /Users/*)"
       - "Bash(rm -rf /home/*)"
@@ -363,14 +372,10 @@ claude:
   skills:
     - bash-shortening
     - bin-doctor
-    - claude-local
     - claude-workflows
     - de-slop
     - doop-design-system
-    - ghostbuster
     - git-hygiene
-    - git-risk
-    - grok-codebase
     - harness-climb
     - harness-doctor
     - hill-climb
@@ -380,23 +385,18 @@ claude:
     - prompt-analytics
     - python-bdd
     - python-scaffold
-    - rennet
     - session-analytics
-    - steel-thread
     - term-theme
-    - test-sandbox
     - tool-efficiency
     - tui-demo
     - tui-design
     - tui-verify
-    - version-doctor
     - wat
     - work-recovery
     - wt
     - wt-find
     - wt-git
     - wt-triage
-    - xray
 
   # ── ~/.claude/agents selection (agents/agent_definitions/) ─────────────────
   # Frontmatter is rendered from agents/registry.yaml metadata at assembly time.
@@ -406,7 +406,6 @@ claude:
     - explorer
     - formatter
     - generalist
-    - ghostbuster
     - judge
     - nih-scanner
     - researcher

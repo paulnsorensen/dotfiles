@@ -1546,6 +1546,12 @@ YAML
     local omp_path="$TEST_HOME/.local/bin/omp" ready="$BATS_TEST_TMPDIR/holder-ready"
     mkdir -p "$TEST_HOME/.local/bin"
     cp "$(command -v bash)" "$omp_path"
+    # macOS kills a copied arm64e platform binary (/bin/bash) at exec, so give
+    # the copy its own ad-hoc signature first.
+    # PATH carries a mock codesign here, so call the system one by path.
+    if [[ -x /usr/bin/codesign ]]; then
+        /usr/bin/codesign -f -s - "$omp_path" >/dev/null 2>&1
+    fi
     write_test_yaml
 
     # The redirect creates an empty file before exec. Wait for the running
@@ -2590,10 +2596,16 @@ MOCKMISE
     grep -q 'aqua:example/tool' "$MISE_CONFIG_FILE"
 }
 
-@test "manifest uses Grok Build without either Cursor cask" {
-    grep -q 'grok-build-app: { source: cask, platform: mac, greedy: false }' "$REAL_DOTFILES_DIR/packages/packages.yaml"
-    run grep -E '^[[:space:]]*-[[:space:]]+cursor(-cli)?:' "$REAL_DOTFILES_DIR/packages/packages.yaml"
-    [[ $status -eq 1 ]]
+@test "manifest has no retired desktop app cask" {
+    local names name
+    names=$(yq -r '.packages[] | select(kind == "map") | to_entries[0] | .key' "$REAL_DOTFILES_DIR/packages/packages.yaml")
+    [[ -n "$names" ]]
+    for name in cursor cursor-cli grok-build-app emdash; do
+        if grep -qxF "$name" <<< "$names"; then
+            echo "retired cask remains in packages.yaml: $name" >&2
+            return 1
+        fi
+    done
 }
 
 @test "retired harness cleanup reports mise inspection failures" {

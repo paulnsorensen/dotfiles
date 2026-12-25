@@ -11,9 +11,8 @@ description: >
 
 # wt-triage
 
-Runs inline, not as a sub-agent — it fans out sub-agents itself and only one
-nesting level exists (ADR-348-A). It recommends only: never remove, commit,
-stash, or push.
+Runs inline, not as a sub-agent, because it fans out sub-agents itself
+(ADR-348-A). It recommends only: never remove, commit, stash, or push.
 
 1. `<skill-dir>/scripts/snapshot.sh [--path DIR]` — WARN/DIRTY worktrees with
    reasons, a `path:` line, and nested-child warnings. The snapshot covers

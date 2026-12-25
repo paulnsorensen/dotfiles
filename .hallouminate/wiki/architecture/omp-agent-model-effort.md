@@ -10,7 +10,7 @@ This policy records the user's September 28, 2026 decision, not a permanent vend
 |---|---|---|---|
 | `reviewer` | GPT-6.3 Astra | `high` | `xhigh` |
 | `judge` (advise mode) | GPT-6.3 Astra | `high` | `high` |
-| `ghostbuster`, `researcher` | GPT-6.2 Sol | `medium` | `high` |
+| `researcher` | GPT-6.2 Sol | `medium` | `high` |
 | `taste-tester` | GPT-6.2 Sol | `medium` | `medium` |
 | `generalist`, `coder` | GPT-6.2 Sol | `medium` | `xhigh` |
 | `explorer` | GPT-6.2 Sol | `medium` | `high` |

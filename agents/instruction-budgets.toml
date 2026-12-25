@@ -60,12 +60,6 @@ max_tokens = 300
 glob = "skills/*/SKILL.md"
 max_tokens = 5000
 
-# Follow-up shrink target: xray sits above the family cap today. Trim it under
-# 5000 tokens, then delete this override.
-
-[family.overrides]
-"skills/xray/SKILL.md" = 5800
-
 # 1060: parallel-call batching and read-section handoff rules (2026-09-28).
 # 1120: preamble tilth_write and no-redirect rules (2026-10-01).
 # 1310: global AGENTS.md acceptance-check lifecycle rules (2026-10-14).

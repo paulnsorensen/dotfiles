@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import fcntl
-import math
 import os
 import re
 import signal
@@ -12,13 +11,35 @@ import subprocess
 import sys
 import time
 from collections.abc import Generator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from pathlib import Path
+from typing import NamedTuple
 
 from scripts.qrun_capacity import capacity
 
 RECORD_PREFIX = 64
 RECORD_SIZE = 128
+# Waiting that no named reason causes: probing, claiming and starting.
+ADMISSION = "admission checks"
+
+
+class Cost(NamedTuple):
+    """What a command needs. The defaults are for an unknown command."""
+
+    # The number of slots. A known small command needs none.
+    weight: int = 1
+    # Known to be short, so CPU limits do not hold it behind one command.
+    short: bool = False
+
+
+class Admission(NamedTuple):
+    """A claimed slot and the load that admission compared with its limit."""
+
+    slot: int
+    limit: int
+    active: int
+    # The resource that set the limit, such as "memory headroom in host".
+    reason: str
 
 
 def live_pid(fields: list[bytes]) -> int | None:
@@ -96,12 +117,12 @@ class AdmissionStop:
         if self.sampling:
             raise _StopAdmission
 
-    def sample(self, budget: WaitBudget) -> tuple[int, str]:
+    def sample(self, budget: WaitBudget, floor: int) -> tuple[int, str]:
         try:
             self.sampling = True
             if self.pending:
                 raise _StopAdmission
-            return capacity(budget.cap_timeout)
+            return capacity(budget.cap_timeout, floor)
         finally:
             self.sampling = False
 
@@ -172,34 +193,16 @@ def _stopped(pid: int, budget: WaitBudget) -> bool:
     return state.lstrip().startswith(b"T")
 
 
-def _record_metadata(record: bytes) -> tuple[int, float, bytes] | None:
+def _record_weight(record: bytes) -> int | None:
     if len(record) <= RECORD_PREFIX or not record.endswith(b"\n"):
         return None
     prefix = record[:RECORD_PREFIX].split()
     fields = record[RECORD_PREFIX:].split()
     if len(prefix) != 3 or not all(field.isdigit() for field in prefix):
         return None
-    if len(fields) != 3 or fields[2] not in (b"r", b"s"):
+    if len(fields) != 3 or not fields[0].isdigit():
         return None
-    try:
-        weight, start = int(fields[0]), float(fields[1])
-    except ValueError:
-        return None
-    if weight < 1 or not math.isfinite(start) or start <= 0:
-        return None
-    return weight, start, fields[2]
-
-
-def peer_record(record: bytes) -> tuple[float, int, int, bytes] | None:
-    """Return the start time, PID, weight and state of a running command."""
-    metadata = _record_metadata(record)
-    if metadata is None:
-        return None
-    weight, start, state = metadata
-    if start > time.time():
-        return None
-    pid = live_pid(record[:RECORD_PREFIX].split())
-    return (start, pid, weight, state) if pid is not None else None
+    return int(fields[0]) or None
 
 
 def _probe_slot(fd: int, budget: WaitBudget) -> tuple[int | None, str, int] | None:
@@ -221,9 +224,9 @@ def _probe_slot(fd: int, budget: WaitBudget) -> tuple[int | None, str, int] | No
         if info.st_size and 0 <= time.time() - info.st_mtime < 1:
             return pid, _STARTING, 1
         return pid, "", 1
-    metadata = _record_metadata(record)
-    if metadata is not None:
-        return pid, "", metadata[0]
+    weight = _record_weight(record)
+    if weight is not None:
+        return pid, "", weight
     fields = record.split()
     if (
         len(record) < RECORD_PREFIX
@@ -240,12 +243,15 @@ def _try_reserve(
     queue: Path,
     legacy: set[Path],
     stop: AdmissionStop,
-    weight: int,
+    cost: Cost,
     budget: WaitBudget,
-) -> tuple[int | None, str]:
-    """Count all slots, including those above a newly reduced limit."""
+) -> tuple[Admission | None, str, str]:
+    """Count all slots, including those above a newly reduced limit.
+
+    Return the admission, or the reason to wait and its cause without counts.
+    """
     numbered = _numbered_slots(queue)
-    active = 0
+    active = commands = 0
     free = None
     survivor = None
     starting = False
@@ -262,25 +268,32 @@ def _try_reserve(
                     if pid is not None:
                         survivor = pid
                     active += used
+                    commands += 1
                     if reason == _UNRECORDED:
-                        return None, reason
+                        return None, reason, reason
                     starting |= reason == _STARTING
             except FileNotFoundError:
                 if path not in legacy:
                     raise
 
         if starting:
-            return None, _STARTING
-        limit, reason = stop.sample(budget)
+            return None, _STARTING, _STARTING
+        weight = cost.weight
+        # A CPU limit would hold a short command for as long as a long one runs.
+        # Let one start beside a single other command. Memory limits still apply.
+        floor = active + weight if cost.short and commands == 1 else 1
+        limit, reason = stop.sample(budget, floor)
         # A heavy command can start alone even above the limit, or it would
         # never start. A zero limit still stops every new command.
         if limit == 0 or (active and active + weight > limit):
+            # Drop the scope, such as "in host", so causes add up across groups.
+            cause = reason.split(" in ", 1)[0]
             if limit:
                 need = f", needs {weight}" if weight != 1 else ""
                 reason = f"{active} running{need}, limit {limit} ({reason})"
             if survivor is not None:
                 reason += f"; command {survivor} outlived its qrun"
-            return None, reason
+            return None, reason, cause
         if free is None:
             with _open_lock(_next_slot(queue, numbered)) as fd:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -291,28 +304,10 @@ def _try_reserve(
             # than a command record and does not count as an orphan.
             _ = os.write(free, b"\0" + os.getpid().to_bytes(4, "big"))
         slot, free = free, None
-        return slot, ""
+        return Admission(slot, limit, active, reason), "", ""
     finally:
         if free is not None:
             os.close(free)
-
-
-def slot_records(directory: Path) -> list[bytes]:
-    """Read every command record without taking a lock."""
-    queue = directory / "qrun"
-    paths = [directory / "qrun.lock"]
-    for parent in (queue, directory):
-        with suppress(OSError):
-            paths.extend(sorted(_numbered_slots(parent)))
-    records: list[bytes] = []
-    for path in paths:
-        with suppress(OSError):
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            try:
-                records.append(os.pread(fd, RECORD_SIZE, 0))
-            finally:
-                os.close(fd)
-    return records
 
 
 def _refresh_legacy(
@@ -332,7 +327,7 @@ class QueueTimeout(Exception):
 
 
 class WaitBudget:
-    """Count active waiting across admission and spawn retries."""
+    """Count active waiting across admission and spawn retries, by cause."""
 
     def __init__(self, max_wait: float) -> None:
         self.max_wait: float = max_wait
@@ -340,18 +335,25 @@ class WaitBudget:
         self.mark: float = time.monotonic()
         self.resumed: float = self.mark
         self.reason: str = ""
+        self.cause: str = ADMISSION
+        self.causes: dict[str, float] = {}
 
     def charge(self, now: float) -> None:
-        self.charged += max(0.0, now - max(self.mark, self.resumed))
+        spent = max(0.0, now - max(self.mark, self.resumed))
+        self.charged += spent
+        self.causes[self.cause] = self.causes.get(self.cause, 0.0) + spent
         self.mark = now
 
     def reset_clock(self) -> None:
         # Keep the resume mark separate because SIGCONT can interrupt charge().
         self.resumed = time.monotonic()
 
-    def check(self, reason: str = "") -> None:
+    def check(self, reason: str = "", cause: str | None = None) -> None:
         self.reason = reason or self.reason
         self.charge(time.monotonic())
+        # Charge the time until the next check to this cause.
+        if cause is not None:
+            self.cause = cause or ADMISSION
         if self.max_wait and self.charged >= self.max_wait:
             raise QueueTimeout(self.reason)
 
@@ -368,8 +370,8 @@ class WaitBudget:
 
 
 def reserve(
-    directory: Path, stop: AdmissionStop, weight: int, budget: WaitBudget
-) -> int:
+    directory: Path, stop: AdmissionStop, cost: Cost, budget: WaitBudget
+) -> Admission:
     # Serialize the snapshot and claim, never the sleep or the command.
     legacy: set[Path] = set()
     legacy_mtime = None
@@ -378,35 +380,36 @@ def reserve(
     while True:
         if stop.pause_if_pending(budget):
             previous = ""
-        budget.check()
-        slot = None
-        reason = _CONTENDED
+        # Charge the sleep to the last cause. The scan below is admission work.
+        budget.check(cause=ADMISSION)
+        admission = None
+        reason = cause = _CONTENDED
         try:
             with stop.mask(budget), _open_lock(directory / "qrun.admit.lock") as gate:
                 if _try_lock(gate):
                     legacy, legacy_mtime, missing = _refresh_legacy(
                         directory, legacy, legacy_mtime, missing
                     )
-                    slot, reason = _try_reserve(
+                    admission, reason, cause = _try_reserve(
                         directory,
                         private_queue(directory),
                         legacy,
                         stop,
-                        weight,
+                        cost,
                         budget,
                     )
             if stop.pending:
                 previous = ""
                 continue
-            budget.check(reason)
-            if slot is not None:
-                claimed, slot = slot, None
+            budget.check(reason, cause)
+            if admission is not None:
+                claimed, admission = admission, None
                 return claimed
         except _StopAdmission:
             continue
         finally:
-            if slot is not None:
-                os.close(slot)
+            if admission is not None:
+                os.close(admission.slot)
         if reason in (_CONTENDED, _STARTING) and budget.charged < 1.5:
             reason = ""
         if reason and reason != previous:

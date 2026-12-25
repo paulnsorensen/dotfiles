@@ -308,7 +308,7 @@ EOF
     [[ -n "$names" ]]
     while IFS= read -r name; do
         case "$name" in
-            duckdb-expert|formatter|ghostbuster|judge|nih-scanner|runner|whey-drainer|worktree-content-digest)
+            duckdb-expert|formatter|judge|nih-scanner|runner|whey-drainer|worktree-content-digest)
                 expected=read-only ;;
             # These agents can write, including through tilth even when native edits are denied.
             coder|explorer|generalist|researcher|reviewer|roquefort-wrecker|taste-tester)
@@ -328,10 +328,10 @@ EOF
 @test "read-only Codex agents receive an explicit no-edit prompt, but writers do not" {
     source "$REAL_DOTFILES_DIR/.sync-lib.sh"
     local reg="$REAL_DOTFILES_DIR/agents/registry.yaml"
-    _cz_render_codex_agent "$reg" ghostbuster "$REAL_DOTFILES_DIR" "$TEST_HOME/ghostbuster.toml"
+    _cz_render_codex_agent "$reg" nih-scanner "$REAL_DOTFILES_DIR" "$TEST_HOME/nih-scanner.toml"
     _cz_render_codex_agent "$reg" coder "$REAL_DOTFILES_DIR" "$TEST_HOME/coder.toml"
     local read_only_body writer_body
-    read_only_body=$(yq -p=toml -oy -r '.developer_instructions' "$TEST_HOME/ghostbuster.toml")
+    read_only_body=$(yq -p=toml -oy -r '.developer_instructions' "$TEST_HOME/nih-scanner.toml")
     writer_body=$(yq -p=toml -oy -r '.developer_instructions' "$TEST_HOME/coder.toml")
     [[ "$read_only_body" == *"Do not edit files or cause side effects"* ]]
     [[ "$read_only_body" == *"isolated temporary scratch"* ]]

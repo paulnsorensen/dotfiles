@@ -54,7 +54,14 @@ LEGS = (
 )
 
 # Files that change how the gate selects or runs work: run every leg.
-GATE_FILES = frozenset({"justfile", "tests/check-affected.sh", "tests/lib/affected.py"})
+GATE_FILES = frozenset(
+    {
+        "justfile",
+        "tests/check-affected.sh",
+        "tests/lib/affected.py",
+        "tests/lib/leg-log.sh",
+    }
+)
 # Shared Bats infrastructure.
 BATS_ALL = frozenset(
     {
