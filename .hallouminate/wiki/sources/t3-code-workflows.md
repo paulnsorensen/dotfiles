@@ -39,6 +39,6 @@ Failed code steps retry after 5, 20, and 80 minutes. Failed or timed-out agent s
 
 ## Project relevance
 
-The routines repo runs its nine scheduled workflows on this runtime. The comparison with Claude dynamic workflows and ultracode is in [[architecture/workflow-runtime-choice]].
+The routines repo runs its nine scheduled workflows on this runtime. Dotfiles runs its six saved multi-agent workflows on it too ([[architecture/dotfiles-t3-workflows]]). The comparison with Claude dynamic workflows and ultracode is in [[architecture/workflow-runtime-choice]].
 
 _Source: <https://t3.codes/docs/workflows> · Updated: 2026-12-20_

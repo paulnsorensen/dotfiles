@@ -1,6 +1,6 @@
 # Hill climb and the ratchet gate
 
-The `hill-climb` skill and the `hill-climb-threads` Claude workflow apply the method from [[sources/how-we-made-claude-ai-faster]].
+The `hill-climb` skill and the `hill-climb-threads` T3 workflow apply the method from [[sources/how-we-made-claude-ai-faster]].
 The skill runs one measured iteration per invocation. The workflow runs several narrow threads in parallel.
 
 ## Ratchet gate
@@ -46,7 +46,7 @@ Exit codes match the git-gouda `ci-optimize` helper (`ci_optimize.py`): 0 pass, 
 ## Deployment
 
 The skill lives in `skills/hill-climb/`. Claude selects it through `claude.skills` in `chezmoi/.chezmoidata/claude.yaml`. Codex and Pi receive the local skill tree through `~/.agents/skills`.
-The workflow lives in `claude/workflows/hill-climb-threads.js` and is Claude-only. Tests: `tests/hill-climb.bats` (wraps `tests/hill_climb/`) and `tests/workflows/hill-climb-threads.test.mjs`.
+The workflow lives in `chezmoi/dot_t3/workflows/dotfiles/hill-climb-threads.mjs` and runs on T3 Code since 2026-12-20 ([[architecture/dotfiles-t3-workflows]]). Start it with `t3 workflow start hill-climb-threads --input '{"project":"<checkout>","args":{"goal":"<goal>"}}' --key <unique-key>`. Its threads are T3 worktrees, so a `worktree_path` must sit under the T3 worktrees directory. Tests: `tests/hill-climb.bats` (wraps `tests/hill_climb/`) and `tests/workflows/hill-climb-threads.test.mjs`.
 
 For the comparison with RRSI and the reason a harness-improvement loop cannot use hill climb alone, see [[hill-climb-vs-rrsi]].
 

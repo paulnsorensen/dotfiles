@@ -27,6 +27,10 @@ The `latency` report is not a Codex inference-speed measurement.
 Codex native inference timing stays omitted. Canonical `user_turns` includes real Codex prompts.
 The ingest keeps `token_count` events and `cli_version`. Codex `tool_calls` and `stop_reason` are NULL.
 
+To run reports and get ranked findings without a chat, start the `session-report` T3 workflow:
+`t3 workflow start session-report --input '{"project":"<checkout>","args":"permissions"}' --key <unique-key>`.
+The args are a focus (`overview`, `permissions`, `cost`, `all`) or `{reports, harness, question}`.
+
 Anything not covered: `scripts/query.sh sql "SELECT ..."` with the canonical
 schema. Chain queries; aim to answer within 5-8, then present intermediate
 findings and ask before going deeper.

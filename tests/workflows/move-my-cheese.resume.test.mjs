@@ -96,14 +96,12 @@ test('a revise on an approval that already started blocks before any planner run
   assert.deepEqual(labels, ['recon:index', 'recon:detail'])
 })
 
-test('a budget floor after publish still stamps the published head', async () => {
+test('a review failure after publish still stamps the published head', async () => {
   const { first, args } = await approve(planRoutes())
-  let spent = 0
-  const budget = { total: 1e6, spent: () => spent, remaining: () => 1e6 - spent }
-  const routes = builtConsolidation([['publish', () => { spent = 1e6 - 1000; return published('T-1', 10, sha(50)) }]])
-  const { result, labels, call } = await run(args, routes, budget)
+  const routes = builtConsolidation([['age:10', () => { throw new Error('reviewer down') }]])
+  const { result, labels, call } = await run(args, routes)
   assert.equal(result.status, 'partial')
-  assert.equal(labels.some((l) => l.startsWith('age:')), false)
+  assert.equal(labels.some((l) => l.startsWith('finalize:')), false)
   assert.ok(call('stamp')?.prompt.includes(`move-my-cheese:landing digest=${first.result.digest} head=${sha(50)}`))
 })
 
@@ -111,7 +109,7 @@ test('a poll that throws mid-loop still stamps the head its last status saw', as
   const { first, args } = await approve(planRoutes())
   const routes = builtConsolidation([
     ['review:10:status', ready(10, { ci: 'fail', head_sha: sha(50, 3) })],
-    ['review:10:affinage', () => { throw new Error('budget spent') }],
+    ['review:10:affinage', () => { throw new Error('agent step failed') }],
   ])
   const { call } = await run(args, routes)
   assert.ok(call('stamp')?.prompt.includes(`move-my-cheese:landing digest=${first.result.digest} head=${sha(50, 3)}`))

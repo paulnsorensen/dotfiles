@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createRuntime, loadWorkflow } from './harness.mjs'
+import { createRuntime, loadWorkflow } from './t3-harness.mjs'
 import { ground, issue, labels, path, plain, pr, readData, responder, verify } from './triage-sweep.fixtures.mjs'
 
 test('triage-sweep coerces a repo string, batches Ground, and verifies only close-worthy verdicts', async () => {
@@ -224,7 +224,7 @@ test('triage-sweep blocks bad args before any agent and returns the call shape',
     const { globals, trace } = createRuntime({ respond: () => ({ items: [] }) })
     const result = await workflow.run({ ...globals, args })
     assert.equal(result.status, 'blocked', JSON.stringify(args))
-    assert.match(result.reason, /Call triage-sweep with args \{repo\?: 'owner\/name'/, JSON.stringify(args))
+    assert.match(result.reason, /t3 workflow start triage-sweep .*args is \{repo\?: 'owner\/name'/, JSON.stringify(args))
     assert.equal(trace.agents.length, 0, JSON.stringify(args))
   }
 })

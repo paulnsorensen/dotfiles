@@ -79,7 +79,7 @@ test('a ground failure is a gap: the plan still runs, and the result names the g
 
 test('a settled research answer reaches the planner and the landing', async () => {
   const { calls, child } = childFor((q) => answer(q))
-  const { result, trace } = await run({ prs: [1, 2], research: true }, planRoutes([researching(['Is gh 2.60 current?'])]), null, child)
+  const { result, trace } = await run({ prs: [1, 2], research: true }, planRoutes([researching(['Is gh 2.60 current?'])]), child)
   assert.deepEqual(calls, [{ name: 'brie-ground', q: 'Is gh 2.60 current?' }])
   assert.deepEqual(dataOf(call(trace, 'plan:minimal').prompt, 'context').research, [found('Is gh 2.60 current?')])
   assert.deepEqual(plain(result.landing.grounding.research), [found('Is gh 2.60 current?')])
@@ -88,7 +88,7 @@ test('a settled research answer reaches the planner and the landing', async () =
 
 test('an unsettled answer becomes an open question even when the planner drops it', async () => {
   const { child } = childFor(() => answer('x', { confidence: 'dont_know', open_questions: ['Which gh?'] }))
-  const { result, trace } = await run({ prs: [1, 2], research: true }, planRoutes([researching(['Is gh 2.60 current?'])]), null, child)
+  const { result, trace } = await run({ prs: [1, 2], research: true }, planRoutes([researching(['Is gh 2.60 current?'])]), child)
   assert.deepEqual(dataOf(call(trace, 'plan:minimal').prompt, 'context').unsettled_research, ['Is gh 2.60 current?', 'Which gh?'])
   assert.equal(result.status, 'needs-input')
   assert.deepEqual(plain(result.questions), ['Is gh 2.60 current?', 'Which gh?'])
@@ -97,7 +97,7 @@ test('an unsettled answer becomes an open question even when the planner drops i
 
 test('questions over the cap run no child and become open questions; repeats run once', async () => {
   const { calls, child } = childFor((q) => answer(q))
-  const { result } = await run({ prs: [1, 2], research: true }, planRoutes([researching(['q1', ' q1 ', 'q2', 'q3'])]), null, child)
+  const { result } = await run({ prs: [1, 2], research: true }, planRoutes([researching(['q1', ' q1 ', 'q2', 'q3'])]), child)
   assert.deepEqual(calls.map((c) => c.q), ['q1', 'q2'])
   assert.equal(result.status, 'needs-input')
   assert.deepEqual(plain(result.questions), ['q3'])
@@ -105,7 +105,7 @@ test('questions over the cap run no child and become open questions; repeats run
 
 test('a failed research child blocks the run before any planner', async () => {
   const { child } = childFor(() => { throw new Error('tavily down') })
-  const { result, labels } = await run({ prs: [1, 2], research: true }, planRoutes([researching(['Is gh 2.60 current?'])]), null, child)
+  const { result, labels } = await run({ prs: [1, 2], research: true }, planRoutes([researching(['Is gh 2.60 current?'])]), child)
   assert.equal(result.status, 'blocked')
   assert.equal(result.error, 'research failed: Is gh 2.60 current?')
   assert.equal(labels.some((l) => l.startsWith('plan:')), false)
@@ -113,7 +113,7 @@ test('a failed research child blocks the run before any planner', async () => {
 
 test('without research:true, a run that stops at a human gate sends questions to the user and starts no brie-ground child', async () => {
   const { calls, child } = childFor((q) => answer(q))
-  const { result, trace } = await run({ prs: [1, 2] }, planRoutes([researching(['Is gh 2.60 current?'])]), null, child)
+  const { result, trace } = await run({ prs: [1, 2] }, planRoutes([researching(['Is gh 2.60 current?'])]), child)
   assert.deepEqual(calls, [])
   assert.equal(result.status, 'needs-input')
   assert.deepEqual(plain(result.questions), ['Is gh 2.60 current?'])
@@ -122,7 +122,7 @@ test('without research:true, a run that stops at a human gate sends questions to
 
 test('auto on the viewer\'s own PRs has no human gate, so research runs without research:true', async () => {
   const { calls, child } = childFor((q) => answer(q))
-  await run({ prs: [1, 2], auto: true }, planRoutes([researching(['Is gh 2.60 current?'])]), null, child)
+  await run({ prs: [1, 2], auto: true }, planRoutes([researching(['Is gh 2.60 current?'])]), child)
   assert.deepEqual(calls, [{ name: 'brie-ground', q: 'Is gh 2.60 current?' }])
 })
 
@@ -158,7 +158,7 @@ test('a fold planner gets the landing grounding in its context', async () => {
 
 test('when the advisor cannot settle, each candidate landing still carries the unsettled question', async () => {
   const { child } = childFor(() => answer('x', { confidence: 'dont_know', open_questions: [] }))
-  const { result } = await run({ prs: [1, 2] }, planRoutes([researching(['Is gh 2.60 current?']), ['advise:plan:0', null]]), null, child)
+  const { result } = await run({ prs: [1, 2] }, planRoutes([researching(['Is gh 2.60 current?']), ['advise:plan:0', null]]), child)
   assert.equal(result.status, 'needs-input')
   assert.ok(result.candidates.length >= 1)
   for (const c of plain(result.candidates)) assert.deepEqual(c.landing.plan.open_questions, ['Is gh 2.60 current?'])
@@ -166,7 +166,7 @@ test('when the advisor cannot settle, each candidate landing still carries the u
 
 test('a planner copy that differs only in case or spacing is not added twice', async () => {
   const { child } = childFor(() => answer('x', { confidence: 'dont_know', open_questions: [] }))
-  const { result } = await run({ prs: [1, 2] }, planRoutes([researching(['Is gh 2.60 current?']), ['plan:minimal', consolidatePlan({ open_questions: ['  is GH 2.60   current? '] })]]), null, child)
+  const { result } = await run({ prs: [1, 2] }, planRoutes([researching(['Is gh 2.60 current?']), ['plan:minimal', consolidatePlan({ open_questions: ['  is GH 2.60   current? '] })]]), child)
   assert.equal(result.status, 'needs-input')
   assert.deepEqual(plain(result.questions), ['  is GH 2.60   current? '])
 })

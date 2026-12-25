@@ -1,16 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { runInNewContext } from 'node:vm'
 
-const repo = fileURLToPath(new URL('../../', import.meta.url))
-const read = (rel) => readFileSync(`${repo}${rel}`, 'utf8')
-const WORKFLOWS = ['claude/workflows/move-my-cheese.js']
-const sandbox = runInNewContext(`${read('claude/workflow-prelude/prelude.js')}\n({ stable, digestOf, matchAnswers })`, {})
-const { stable, digestOf } = sandbox
-// The sandbox has its own Array prototype, so a JSON round trip makes deepEqual comparable.
-const matchAnswers = (...args) => JSON.parse(JSON.stringify(sandbox.matchAnswers(...args)))
+import { digestOf, matchAnswers, stable } from '../../chezmoi/dot_t3/workflows/dotfiles/move-my-cheese.mjs'
+import { workflowPath } from './t3-harness.mjs'
 
 const questions = [
   { id: 'S-1', question: 'Keep IN-1 in the spec lane?' },
@@ -47,16 +40,10 @@ test('matchAnswers reports unknown keys, blank answers, duplicates, and empty or
   assert.match(matchAnswers(questions, null).errors[0], /must be an object/)
 })
 
-test('move-my-cheese carries the protocol only inside the prelude block', () => {
-  for (const file of WORKFLOWS) {
-    const text = read(file)
-    const begin = text.indexOf('// BEGIN shared prelude')
-    const end = text.indexOf('// END shared prelude')
-    const block = text.slice(begin, end)
-    const rest = text.slice(0, begin) + text.slice(end)
-    for (const name of ['stable', 'digestOf', 'matchAnswers']) {
-      assert.match(block, new RegExp(`^function ${name}\\b`, 'm'), `${file} block ${name}`)
-      assert.doesNotMatch(rest, new RegExp(`^function ${name}\\b`, 'm'), `${file} local ${name}`)
-    }
+test('move-my-cheese defines each protocol function once, as an export', () => {
+  const text = readFileSync(workflowPath('move-my-cheese'), 'utf8')
+  for (const name of ['stable', 'digestOf', 'matchAnswers']) {
+    assert.equal(text.match(new RegExp(`^export function ${name}\\b`, 'gm'))?.length, 1, `export ${name}`)
+    assert.doesNotMatch(text, new RegExp(`^\\s*(const|function) ${name}\\b`, 'm'), `local ${name}`)
   }
 })

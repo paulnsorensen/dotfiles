@@ -1,6 +1,6 @@
-import { resolve } from 'node:path'
+import { workflowPath } from './t3-harness.mjs'
 
-export const path = resolve(import.meta.dirname, '../../claude/workflows/triage-sweep.js')
+export const path = workflowPath('triage-sweep')
 
 export const issue = (number, title = `issue ${number}`) => ({ number, kind: 'issue', title, url: `https://github.com/owner/name/issues/${number}` })
 export const pr = (number, title = `pr ${number}`) => ({ number, kind: 'pr', title, url: `https://github.com/owner/name/pull/${number}` })

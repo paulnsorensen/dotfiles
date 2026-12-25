@@ -83,7 +83,7 @@ _Code_: skills/hill-climb/scripts/ratchet.py (`check`, `tighten`)
 
 **Hill-climb thread** — one narrow optimization loop over one journey and one deterministic metric, with state in `.hill-climb/<thread>/` and a `STOP` file that ends any loop driver.
 _Avoid_: perf task, optimization ticket
-_Code_: skills/hill-climb/SKILL.md; claude/workflows/hill-climb-threads.js
+_Code_: skills/hill-climb/SKILL.md; chezmoi/dot_t3/workflows/dotfiles/hill-climb-threads.mjs
 
 **Field gate** — the post-merge evaluator of a harness-climb candidate: an unpaired Welch 2·SE test of the targeted metric, a fixed guard composite, and a token-cost rule over the windows before and after the first sync that deployed the merge.
 _Avoid_: A/B test, canary

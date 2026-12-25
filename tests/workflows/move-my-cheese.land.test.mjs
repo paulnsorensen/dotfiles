@@ -54,6 +54,25 @@ test('a moved head with new findings stops landing before it merges', async () =
   assert.match(child.reason, /changed-after-verify: new medium\+ findings/)
 })
 
+test('a head that /affinage pushed after the review is reviewed again before it merges', async () => {
+  const fixed = ready(1, { head_sha: sha(1, 7) })
+  const { result, labels } = await run({ prs: [1], auto: true, land: true }, [
+    ...reconRoutes([openPr(1)], [aged(1)]),
+    ['survey', survey],
+    ['tensions', noTensions],
+    ['review:1:status:1', ready(1, { ci: 'fail' })],
+    ['review:1:affinage', { status: 'ok', pushed: true, worktree_path: '/tmp/wt-a', note: '' }],
+    ['review:1:status', fixed],
+    ['land:1:status', fixed],
+    ['recheck-age:1', ageFull(1)],
+    ['merge:1', merged],
+    ['merged:1', stateMerged],
+  ])
+  assert.equal(result.status, 'landed')
+  assert.ok(labels.includes('recheck-age:1'))
+  assert.ok(labels.indexOf('recheck-age:1') < labels.indexOf('merge:1'))
+})
+
 test('land is skipped when the advisor does not approve', async () => {
   const { result, labels } = await run({ prs: [1], auto: true, land: true }, [
     ...reconRoutes([openPr(1)], [aged(1)]),

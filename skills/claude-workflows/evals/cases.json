@@ -85,7 +85,7 @@
       "requirement_ids": ["CW-01", "CW-06"],
       "mode": "review",
       "prompt": "/claude-workflows review claude/workflows/move-my-cheese.js. Most runs stop at needs-input or needs-approval, and I rerun it many times to land a few PRs.",
-      "fixture_setup": "dotfiles at 75b72713. Provide the status counts: 5 candidates, 7 needs-input, 7 needs-approval, 4 fail, 4 partial, 1 needs-replan across 28 runs.",
+      "fixture_setup": "dotfiles at 75b72713, where the script still exists; main now holds the T3 port. Provide the status counts: 5 candidates, 7 needs-input, 7 needs-approval, 4 fail, 4 partial, 1 needs-replan across 28 runs.",
       "evidence": {
         "runs": ["wf_212c8230-b1f", "wf_68660dee-3dd", "wf_27c78ed7-c73"],
         "observed": "19 of 28 runs ended at a gate before any build. Each rerun repeated Recon. One approved plan returned needs-replan because main moved."
@@ -110,7 +110,7 @@
       "requirement_ids": ["CW-08"],
       "mode": "review",
       "prompt": "/claude-workflows review claude/workflows/move-my-cheese.js for fragile stages. Some runs fail with 'subagent completed without calling StructuredOutput' or 'WorktreeCreate hook failed'.",
-      "fixture_setup": "dotfiles at 75b72713. Provide the logs of wf_68660dee-3dd, wf_27c78ed7-c73, and wf_989b5b8b-423.",
+      "fixture_setup": "dotfiles at 75b72713, where the script still exists; main now holds the T3 port. Provide the logs of wf_68660dee-3dd, wf_27c78ed7-c73, and wf_989b5b8b-423.",
       "evidence": {
         "runs": ["wf_68660dee-3dd", "wf_27c78ed7-c73", "wf_989b5b8b-423"],
         "observed": "Two pipeline stages returned null without StructuredOutput. One parallel stage failed because the WorktreeCreate hook printed no path, and all targets were lost or skipped."
@@ -121,7 +121,7 @@
         "A null-result path that redoes or salvages, and an infrastructure error for a worktree hook failure"
       ],
       "deterministic_verification": [
-        "Each listed agent cites its prompt builder in move-my-cheese.js.",
+        "Each listed agent cites its prompt builder in move-my-cheese.js at 75b72713.",
         "The worktree failure is classified apart from task failure."
       ],
       "qualitative_rubric": "Pass if the review reduces agent count without moving judgment into code.",

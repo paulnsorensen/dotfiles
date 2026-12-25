@@ -96,7 +96,7 @@ A met target is not a stop condition. Report it and continue.
 
 Claude Code, self-paced: `/loop /hill-climb <thread>`.
 Claude Code, fixed interval: `/loop 30m /hill-climb <thread>`.
-Claude Code, parallel threads: run the `hill-climb-threads` workflow.
+T3 Code, parallel threads: start the `hill-climb-threads` T3 workflow with `t3 workflow start hill-climb-threads --input '{"project":"<checkout>","args":{"goal":"<goal>"}}' --key <unique-key>`.
 
 Codex has no loop command. Drive it from the shell:
 

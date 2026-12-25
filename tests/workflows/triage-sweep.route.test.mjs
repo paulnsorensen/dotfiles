@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createRuntime, loadWorkflow } from './harness.mjs'
+import { createRuntime, loadWorkflow } from './t3-harness.mjs'
 import { ground, issue, labels, path, plain, pr, readData, responder, verify } from './triage-sweep.fixtures.mjs'
 
 const routeEntry = (number, route, rank, extra = {}) => ({
@@ -123,33 +123,6 @@ test('a crashed Route returns the grounded results as partial instead of rejecti
   assert.equal(result.status, 'partial')
   assert.equal(result.grounded.length, 2)
   assert.ok(result.gaps.some((gap) => /Route/.test(gap)), JSON.stringify(result.gaps))
-})
-
-test('a budget below the floor blocks the run before the first agent', async () => {
-  const workflow = await loadWorkflow(path)
-  const { globals, trace } = createRuntime({ respond: responder({ gather: [issue(1)] }), budgetTotal: 100000, budgetSpent: 60000 })
-
-  const result = await workflow.run({ ...globals, args: 'owner/name' })
-
-  assert.equal(result.status, 'blocked')
-  assert.match(result.reason, /budget/)
-  assert.equal(trace.agents.length, 0)
-})
-
-test('a budget that drops below the floor mid-run skips Map and Route and keeps the grounded results', async () => {
-  const workflow = await loadWorkflow(path)
-  const { globals, trace } = createRuntime({ respond: responder({ gather: [issue(1), issue(2)] }) })
-  const total = 1000000
-  const spent = () => (trace.agents.length >= 2 ? 990000 : 0)
-  const budget = { total, spent, remaining: () => Math.max(0, total - spent()) }
-
-  const result = await workflow.run({ ...globals, budget, args: 'owner/name' })
-
-  assert.deepEqual(labels(trace), ['gather', 'ground:b1'])
-  assert.equal(result.status, 'partial')
-  assert.equal(result.grounded.length, 2)
-  assert.equal(result.routing, null)
-  assert.ok(result.gaps.some((gap) => /budget/.test(gap)), JSON.stringify(result.gaps))
 })
 
 test('map:false skips Map, and Map reads at most 60 still-open items with the rest logged', async () => {
