@@ -88,7 +88,7 @@
   <div class="label">Field guide &nbsp; / &nbsp; Technical HTML</div>
   <h1>What can the reader do?</h1>
   <p>Start with a question. Try a small sketch, then follow it to two worked examples. Each example tells you where to look, what to conclude and what the page cannot prove.</p>
-  <nav aria-label="Contents"><a href="#patterns">B · 12 patterns</a><a href="#examples">A · 55 examples</a><a href="#recipes">11 playbooks</a></nav>
+  <nav aria-label="Contents"><a href="#patterns">B · 18 patterns</a><a href="#examples">A · 77 examples</a><a href="#recipes">11 playbooks</a></nav>
 </header>
 <h2 id="patterns">B / Reusable patterns</h2>
 <p>A pattern earns a place here when it helps with <b>two distinct reader tasks</b>. Two versions of one task do not count. Keep a strong one-off in A until a second use turns up.</p>
@@ -332,37 +332,156 @@
     </fieldset>
   </div>
 </details>
+<details class="pattern" id="b13">
+  <summary><span class="key">B13</span>Mark what the scale skips</summary>
+  <div class="demo">
+    <div>
+      <p>Mark the break at the gap and name the missing interval. Let the reader restore the full scale before measuring distance or time.</p>
+      <div class="pair">
+        <a href="#a33">A33 · Measure the gap between stops →</a>
+        <a href="#a56">A56 · Count days between market observations →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>How far apart are 24 and 28 December 2015?</legend>
+      <input type="radio" name="b13" id="b13-1" class="v1" checked><label for="b13-1">Calendar</label>
+      <input type="radio" name="b13" id="b13-2" class="v2"><label for="b13-2">Trading days</label>
+      <div class="scene s1"><svg width="100%" viewBox="0 0 300 59" aria-hidden="true" style="display:block;max-width:22rem"><path d="M30 14H270" fill="none" stroke="currentColor" stroke-width="2"/><g fill="var(--sea)"><circle cx="30" cy="14" r="6"/><text x="30" y="41" text-anchor="middle" font-size="15" font-weight="bold">24</text></g><g fill="var(--soft)"><circle cx="90" cy="14" r="3"/><text x="90" y="41" text-anchor="middle" font-size="15">25</text></g><g fill="var(--soft)"><circle cx="150" cy="14" r="3"/><text x="150" y="41" text-anchor="middle" font-size="15">26</text></g><g fill="var(--soft)"><circle cx="210" cy="14" r="3"/><text x="210" y="41" text-anchor="middle" font-size="15">27</text></g><g fill="var(--sea)"><circle cx="270" cy="14" r="6"/><text x="270" y="41" text-anchor="middle" font-size="15" font-weight="bold">28</text></g></svg><p><b>Four calendar days.</b> Count the intervals from Thursday 24 to Monday 28, not the labels.</p></div>
+      <div class="scene s2"><svg width="100%" viewBox="0 0 300 59" aria-hidden="true" style="display:block;max-width:22rem"><path d="M120 14H143M157 14H180M144 20l6 -12M150 20l6 -12" fill="none" stroke="currentColor" stroke-width="2"/><g fill="var(--sea)"><circle cx="120" cy="14" r="6"/><text x="120" y="41" text-anchor="middle" font-size="15" font-weight="bold">24</text></g><g fill="var(--sea)"><circle cx="180" cy="14" r="6"/><text x="180" y="41" text-anchor="middle" font-size="15" font-weight="bold">28</text></g></svg><p><b>One trading interval, still four days.</b> The break omits Friday 25 and the weekend of 26–27 December.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b14">
+  <summary><span class="key">B14</span>Link the selection across views</summary>
+  <div class="demo">
+    <div>
+      <p>Let one selection drive the highlighted inputs, the calculation and the caption. Repeat the selected name so a stale result is easy to spot.</p>
+      <div class="pair">
+        <a href="#a15">A15 · Check the scope of a revenue claim →</a>
+        <a href="#a57">A57 · Explain one pixel’s brightness →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Where did the build time go?</legend>
+      <input type="radio" name="b14" id="b14-1" class="v1" checked><label for="b14-1">Build A</label>
+      <input type="radio" name="b14" id="b14-2" class="v2"><label for="b14-2">Build B</label>
+      <div class="scene s1"><div class="path"><b>A · 3 + 5</b><span class="quiet">B · 2 + 4</span></div><div class="bars"><span style="--w:100%">A · 8 min</span></div><p>Build A spent 3 minutes compiling and 5 running tests.</p></div>
+      <div class="scene s2"><div class="path"><span class="quiet">A · 3 + 5</span><b>B · 2 + 4</b></div><div class="bars"><span style="--w:75%">B · 6 min</span></div><p>Build B spent 2 minutes compiling and 4 running tests.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b15">
+  <summary><span class="key">B15</span>Check the model against a measurement</summary>
+  <div class="demo">
+    <div>
+      <p>Keep the estimate visible. Put an independent observation beside it for the same input and unit. Show the size and direction of the error.</p>
+      <div class="pair">
+        <a href="#a27">A27 · Check a forecast against the annual count →</a>
+        <a href="#a58">A58 · Verify a line wrap against browser layout →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>How close was the 2018 launch forecast?</legend>
+      <input type="radio" name="b15" id="b15-1" class="v1" checked><label for="b15-1">China</label>
+      <input type="radio" name="b15" id="b15-2" class="v2"><label for="b15-2">United States</label>
+      <div class="scene s1"><div class="bars"><span style="--w:84%">Forecast · 33.6</span><span style="--w:97.5%">Recorded · 39</span></div><p>China · 28 launches in ten months × 12/10. The projection falls <b>5.4 launches short</b>.</p></div>
+      <div class="scene s2"><div class="bars"><span style="--w:81%">Forecast · 32.4</span><span style="--w:85%">Recorded · 34</span></div><p>United States · 27 launches in ten months × 12/10. The projection falls <b>1.6 launches short</b>. The forecast got the order right, not the totals.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b16">
+  <summary><span class="key">B16</span>Separate retry from stop</summary>
+  <div class="demo">
+    <div>
+      <p>Start at the failure. Draw a return path only when another attempt is allowed. Otherwise name the stopping state and who, if anyone, can act next.</p>
+      <div class="pair">
+        <a href="#a40">A40 · Review the mail worker’s retry limit →</a>
+        <a href="#a59">A59 · Check whether the order still accepts payment →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>What can the worker do after a failed send?</legend>
+      <input type="radio" name="b16" id="b16-1" class="v1" checked><label for="b16-1">Retry available</label>
+      <input type="radio" name="b16" id="b16-2" class="v2"><label for="b16-2">Limit reached</label>
+      <div class="scene s1"><div class="path">Job 42 → <strong>failed</strong> ↷ <b>queue 42 again</b></div><p>The worker keeps the same job. A retry is scheduled, not a confirmed delivery.</p></div>
+      <div class="scene s2"><div class="path">Job 42 → <strong>failed</strong> → <b>park 42</b></div><p>Automatic retries stop. An operator can inspect the parked job before deciding what to do.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b17">
+  <summary><span class="key">B17</span>Show what the count is out of</summary>
+  <div class="demo">
+    <div>
+      <p>Keep the hits in sight. Name the whole group, then let the reader change which items qualify for the denominator. Recompute the share in place.</p>
+      <div class="pair">
+        <a href="#a28">A28 · Compare releases with catalogue share →</a>
+        <a href="#a60">A60 · Reverse a conditional probability →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Two requests timed out. What fraction is that?</legend>
+      <input type="radio" name="b17" id="b17-1" class="v1" checked><label for="b17-1">All requests</label>
+      <input type="radio" name="b17" id="b17-2" class="v2"><label for="b17-2">Uploads only</label>
+      <div class="scene s1"><div class="path"><span aria-hidden="true"><strong>● ●</strong> ○ ○ ○ ○ ○ ○</span> <b>2 / 8 = 25%</b></div><p>Of eight requests, two timed out. Both were uploads.</p></div>
+      <div class="scene s2"><div class="path"><span aria-hidden="true"><strong>● ●</strong> ○ ○</span> <b>2 / 4 = 50%</b></div><p>Only four requests were uploads. The same two timeouts now account for half of this group.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b18">
+  <summary><span class="key">B18</span>Try one edit on several cases</summary>
+  <div class="demo">
+    <div>
+      <p>Apply one change to a fixed set of examples. Include an awkward case. Show which example breaks before the reader takes the edit away.</p>
+      <div class="pair">
+        <a href="#a61">A61 · Compare spacing across card layouts →</a>
+        <a href="#a62">A62 · Check a template against three tickets →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Is this greeting ready for all three tickets?</legend>
+      <input type="radio" name="b18" id="b18-1" class="v1" checked><label for="b18-1">Name required</label>
+      <input type="radio" name="b18" id="b18-2" class="v2"><label for="b18-2">With fallback</label>
+      <div class="scene s1"><div class="path"><b>Hi Ada,</b> <b>Hi Jo,</b> <strong>Hi ,</strong></div><p>The third ticket has no name. A preview of the first ticket alone would hide the stray space.</p></div>
+      <div class="scene s2"><div class="path"><b>Hi Ada,</b> <b>Hi Jo,</b> <b>Hello,</b></div><p>Use “Hello,” when the name is missing. The first two greetings still include their names.</p></div>
+    </fieldset>
+  </div>
+</details>
 <div class="tracks">
   <b>Combine the patterns</b><br>
   Incident · <a href="#b06">Set the clock</a> → <a href="#b03">keep the failed rollback</a> → <a href="#b09">locate the cause</a><br>
   Masked token · <a href="#b07">Predict its weight</a> → <a href="#b05">switch the mask</a> → <a href="#b02">find the split</a><br>
-  Merge · <a href="#b01">Trace the branch</a> → <a href="#b09">pin the blocker</a> → <a href="#b10">return a finding</a>
+  Merge · <a href="#b01">Trace the branch</a> → <a href="#b09">pin the blocker</a> → <a href="#b10">return a finding</a><br>
+  Report · <a href="#b14">Link the filter to the result</a> → <a href="#b17">show the denominator</a> → <a href="#b15">check the forecast</a>
 </div>
 <h2 id="examples">A / Worked examples</h2>
-<p>55 examples from 12 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
+<p>77 examples from 16 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
 <nav aria-label="Reader tasks">
-  <a href="#trace">Trace a system · 11</a>
-  <a href="#explain">Explain a mechanism · 11</a>
-  <a href="#judge">Make a decision · 10</a>
-  <a href="#diagnose">Diagnose a problem · 9</a>
-  <a href="#audit">Check a claim · 9</a>
-  <a href="#return">Return a choice · 5</a>
+  <a href="#trace">Trace a system · 16</a>
+  <a href="#explain">Explain a mechanism · 16</a>
+  <a href="#judge">Make a decision · 13</a>
+  <a href="#diagnose">Diagnose a problem · 12</a>
+  <a href="#audit">Check a claim · 13</a>
+  <a href="#return">Return a choice · 7</a>
 </nav>
 <details id="collections">
-  <summary>Browse by collection · A32–A55 are the 24 additions</summary>
+  <summary>Browse by collection · A56–A77 are the 22 additions</summary>
   <ul>
-    <li><b>Stackmap</b> · <a href="#a01">A01 ML feature platform</a> · <a href="#a02">A02 Food delivery</a> · <a href="#a43">A43 Bookshop</a> · <a href="#a44">A44 Production network</a> · <a href="#a45">A45 JSON to HTML</a></li>
+    <li><b>Stackmap</b> · <a href="#a01">A01 ML feature platform</a> · <a href="#a02">A02 Food delivery</a> · <a href="#a43">A43 Bookshop</a> · <a href="#a44">A44 Production network</a> · <a href="#a45">A45 JSON to HTML</a> · <a href="#a59">A59 Checkout states</a></li>
     <li><b>Effective HTML</b> · <a href="#a03">A03 Workspaces</a> · <a href="#a04">A04 Member roles</a> · <a href="#a05">A05 Deployment dashboard</a> · <a href="#a06">A06 Catalog comparison</a> · <a href="#a49">A49 Plannotator review</a> · <a href="#a50">A50 Issue workspace</a> · <a href="#a51">A51 Launch quality program</a> · <a href="#a52">A52 Atlas Mobile release</a></li>
-    <li><b>Diagram Design</b> · <a href="#a07">A07 Policy trace</a> · <a href="#a08">A08 Bounded queue</a> · <a href="#a09">A09 Reopened cases</a> · <a href="#a32">A32 Order fulfilment delta</a> · <a href="#a33">A33 North corridor</a> · <a href="#a34">A34 Fulfillment floor</a></li>
+    <li><b>Diagram Design</b> · <a href="#a07">A07 Policy trace</a> · <a href="#a08">A08 Bounded queue</a> · <a href="#a09">A09 Reopened cases</a> · <a href="#a32">A32 Order fulfilment delta</a> · <a href="#a33">A33 North corridor</a> · <a href="#a34">A34 Fulfillment floor</a> · <a href="#a65">A65 Packet layout</a> · <a href="#a66">A66 Release schedule</a> · <a href="#a67">A67 Cloud budget</a> · <a href="#a68">A68 Exploded phone</a></li>
     <li><b>Teachable Figures</b> · <a href="#a10">A10 Masked attention</a> · <a href="#a11">A11 Cone slices</a> · <a href="#a12">A12 Ship of Theseus</a> · <a href="#a13">A13 Workshop</a> · <a href="#a35">A35 Dynamic equilibrium</a> · <a href="#a36">A36 Rent ceiling</a> · <a href="#a37">A37 Four-stroke engine</a></li>
-    <li><b>HTML Artifact</b> · <a href="#a14">A14 Checkout profile</a> · <a href="#a15">A15 Regional revenue</a> · <a href="#a16">A16 Live data proposal</a> · <a href="#a46">A46 Billing schema</a> · <a href="#a47">A47 Refund changes</a> · <a href="#a48">A48 Checkout reliability</a></li>
+    <li><b>HTML Artifact</b> · <a href="#a14">A14 Checkout profile</a> · <a href="#a15">A15 Regional revenue</a> · <a href="#a16">A16 Live data proposal</a> · <a href="#a46">A46 Billing schema</a> · <a href="#a47">A47 Refund changes</a> · <a href="#a48">A48 Checkout reliability</a> · <a href="#a69">A69 Checkout sequence</a> · <a href="#a70">A70 Checkout network</a> · <a href="#a71">A71 Checkout latency</a></li>
     <li><b>Artifacture</b> · <a href="#a17">A17 Splat deck</a></li>
-    <li><b>HTML Effectiveness</b> · <a href="#a18">A18 Debounced search</a> · <a href="#a19">A19 Ticket triage</a> · <a href="#a20">A20 Feature flags</a> · <a href="#a21">A21 Optimistic writes</a> · <a href="#a22">A22 Task sync incident</a> · <a href="#a23">A23 Comment threads</a> · <a href="#a40">A40 Notification delivery</a> · <a href="#a41">A41 Consistent hashing</a> · <a href="#a42">A42 Completion feedback</a></li>
+    <li><b>HTML Effectiveness</b> · <a href="#a18">A18 Debounced search</a> · <a href="#a19">A19 Ticket triage</a> · <a href="#a20">A20 Feature flags</a> · <a href="#a21">A21 Optimistic writes</a> · <a href="#a22">A22 Task sync incident</a> · <a href="#a23">A23 Comment threads</a> · <a href="#a40">A40 Notification delivery</a> · <a href="#a41">A41 Consistent hashing</a> · <a href="#a42">A42 Completion feedback</a> · <a href="#a61">A61 Card variants</a> · <a href="#a62">A62 Support prompt tuner</a> · <a href="#a63">A63 Sidebar reorder</a> · <a href="#a64">A64 Deploy trigger</a> · <a href="#a77">A77 Background job figures</a></li>
     <li><b>Kiriaze</b> · <a href="#a24">A24 Merge review</a> · <a href="#a25">A25 File sync alternatives</a> · <a href="#a26">A26 Acme architecture</a> · <a href="#a38">A38 File change processing</a> · <a href="#a39">A39 Three-way merge</a></li>
     <li><b>Data2Story</b> · <a href="#a27">A27 Launch counts</a> · <a href="#a28">A28 LEGO releases</a> · <a href="#a53">A53 Rerunnable forecast</a> · <a href="#a54">A54 Sixteen climates</a> · <a href="#a55">A55 A day in 1,440 minutes</a></li>
     <li><b>Visual Explainer</b> · <a href="#a29">A29 Two workers, five jobs</a></li>
-    <li><b>Simon Willison</b> · <a href="#a30">A30 Word placement</a></li>
+    <li><b>Simon Willison</b> · <a href="#a30">A30 Word placement</a> · <a href="#a58">A58 Pretext line wrapping</a> · <a href="#a74">A74 Manyana merge</a> · <a href="#a75">A75 Unicode lookup</a></li>
     <li><b>Alex Op</b> · <a href="#a31">A31 AstroPaper walkthrough</a></li>
+    <li><b>Plotly</b> · <a href="#a56">A56 Trading calendar</a></li>
+    <li><b>Setosa</b> · <a href="#a57">A57 Image kernels</a> · <a href="#a60">A60 Two shelves</a> · <a href="#a76">A76 Rainy runs</a></li>
+    <li><b>Distill</b> · <a href="#a72">A72 Cluster size in t-SNE</a></li>
+    <li><b>Vi Hart and Nicky Case</b> · <a href="#a73">A73 Parable of the Polygons</a></li>
   </ul>
 </details>
 <h3 id="trace">Trace a system</h3>
@@ -498,6 +617,66 @@
     <div class="links"><a href="https://github.com/omsimos/stackmap/blob/main/site/content/examples/repo-architecture.json#L258-L349">Model ↗</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a59">
+  <div>
+    <span class="key">A59</span><span class="meta">Stackmap</span>
+    <a class="source" href="https://github.com/omsimos/stackmap/blob/main/site/content/checkout/lifecycle.json">Checkout states ↗</a>
+  </div>
+  <div>
+    <h4>Can the customer try again on this order?</h4>
+    <p>From Awaiting payment, follow a decline to Payment failed. The retry arrow returns to Awaiting payment. A timeout instead reaches Cancelled, with no outgoing arrow. In the workflow, the retry returns to the customer’s Pay step.</p>
+    <p class="limit"><b>Limit.</b> The model gives neither a timeout duration nor a retry limit.</p>
+    <div class="links"><a href="#b16">B16 · Separate retry from stop</a><a href="https://github.com/omsimos/stackmap/blob/main/site/content/checkout/workflow.json">Workflow ↗</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a64">
+  <div>
+    <span class="key">A64</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/13-flowchart-diagram.html">Deploy trigger ↗</a>
+  </div>
+  <div>
+    <h4>Does a successful branch build deploy the app?</h4>
+    <p>Read the first step and its branch filter. A push to main enters the deployment workflow. Other branches stop after continuous integration, before the image build.</p>
+    <p class="limit"><b>Limit.</b> A trigger permits the workflow to start. It does not prove a deployment succeeded.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a65">
+  <div>
+    <span class="key">A65</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-packet-structure.html#L25-L89">Packet layout ↗</a>
+  </div>
+  <div>
+    <h4>Does the second row start a new packet?</h4>
+    <p>Read the offsets across the row break. The Kind field ends at bit 31 and Sequence spans bits 32–63. The two rows describe one continuous 64-bit frame. No bits are missing.</p>
+    <p class="limit"><b>Limit.</b> The fields belong to an illustrative format, not a protocol specification.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a68">
+  <div>
+    <span class="key">A68</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-exploded-phone.html#L63-L77">Exploded phone ↗</a>
+  </div>
+  <div>
+    <h4>Where does the logic board sit under the display?</h4>
+    <p>Follow the dashed guides from the lifted display to the housing. Locate the board and battery against that same frame. They sit inside the housing, not in the gap above it.</p>
+    <p class="limit"><b>Limit.</b> The drawing separates parts to reveal them. It does not specify assembly clearance.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a70">
+  <div>
+    <span class="key">A70</span><span class="meta">HTML Artifact</span>
+    <a class="source" href="https://github.com/aasimsani/html-artifact/blob/main/docs/demo/p4-zones.src.html#L17-L53">Checkout network ↗</a>
+  </div>
+  <div>
+    <h4>Which connection still needs a protocol review?</h4>
+    <p>In the virtual private cloud view, compare the HTTPS 443 ingress label with the Aurora writer-to-reader arrow. Replication is flagged for review, with no protocol or port on that edge.</p>
+    <p class="limit"><b>Limit.</b> A database node’s port label does not document the replication link.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="explain">Explain a mechanism</h3>
 <article class="case" id="a07">
   <div>
@@ -631,6 +810,66 @@
     <div class="links"><a href="#b12">B12 · Show what stays put</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a57">
+  <div>
+    <span class="key">A57</span><span class="meta">Setosa</span>
+    <a class="source" href="https://setosa.io/ev/image-kernels/">Image kernels ↗</a>
+  </div>
+  <div>
+    <h4>Which pixels made this one bright?</h4>
+    <p>Choose the identity filter. Hover over an interior pixel and match the highlighted 3 × 3 patch to the multiplication below it. Only the centre has weight one. The output keeps that pixel’s brightness.</p>
+    <p class="limit"><b>Limit.</b> The demo paints the border black. That is a choice about missing neighbours, not an effect of the identity filter.</p>
+    <div class="links"><a href="#b14">B14 · Link the selection across views</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a60">
+  <div>
+    <span class="key">A60</span><span class="meta">Setosa</span>
+    <a class="source" href="https://setosa.io/ev/conditional-probability/">Two shelves ↗</a>
+  </div>
+  <div>
+    <h4>Does reversing a conditional probability change it?</h4>
+    <p>Set different probabilities for red and blue with a nonzero overlap. Switch between P(B|A) and P(A|B). The numerator counts hits on both shelves. One view divides by red hits, the other by blue hits.</p>
+    <p class="limit"><b>Limit.</b> Compare expected values first. The observed counts vary as balls fall.</p>
+    <div class="links"><a href="#b17">B17 · Show what the count is out of</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a73">
+  <div>
+    <span class="key">A73</span><span class="meta">Vi Hart and Nicky Case</span>
+    <a class="source" href="https://ncase.me/polygons/">Parable of the Polygons ↗</a>
+  </div>
+  <div>
+    <h4>Does removing a rule undo the pattern it created?</h4>
+    <p>Start with the already separated shapes. Lower the minimum share of similar neighbours to zero. No one needs to move. Now try the rule that also rejects more than 90% similar neighbours. That creates moves even in a uniform block.</p>
+    <p class="limit"><b>Limit.</b> The model isolates a rule and a starting state. It does not predict outcomes for real neighbourhoods.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a75">
+  <div>
+    <span class="key">A75</span><span class="meta">Simon Willison</span>
+    <a class="source" href="https://tools.simonwillison.net/unicode-binary-search">Unicode lookup ↗</a>
+  </div>
+  <div>
+    <h4>How does the search choose its next record?</h4>
+    <p>Look up ♥ (U+2665) twice, once with interpolation off and once with it on. Compare record numbers in the Network Log. Binary search halves the interval. Interpolation estimates a position from the target value.</p>
+    <p class="limit"><b>Limit.</b> Compare the probes, not just elapsed time. One character cannot establish which method is faster.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a76">
+  <div>
+    <span class="key">A76</span><span class="meta">Setosa</span>
+    <a class="source" href="https://setosa.io/ev/markov-chains/">Rainy runs ↗</a>
+  </div>
+  <div>
+    <h4>Can two models predict the same share of rain but different lengths of rainy spells?</h4>
+    <p>Compare independent days with a 50% chance of rain to the two-state chain. In the chain, yesterday’s weather repeats with probability 0.9 for both rain and sun. The long-run shares match, but the chain favours longer runs.</p>
+    <p class="limit"><b>Limit.</b> A short simulation need not spend half its days in each state.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="judge">Make a decision</h3>
 <article class="case" id="a04">
   <div>
@@ -752,6 +991,42 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a61">
+  <div>
+    <span class="key">A61</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/06-component-variants.html">Card variants ↗</a>
+  </div>
+  <div>
+    <h4>Which card still works in a narrow list?</h4>
+    <p>Change padding for all six Weekly planning cards. Compare the flat card with the horizontal one, then hover to inspect their properties. Both carry the same task count and due date, but the horizontal version groups them into a compact row.</p>
+    <p class="limit"><b>Limit.</b> The sample uses one title. It does not test long text or a translated label.</p>
+    <div class="links"><a href="#b18">B18 · Try one edit on several cases</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a63">
+  <div>
+    <span class="key">A63</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/08-prototype-interaction.html">Sidebar reorder ↗</a>
+  </div>
+  <div>
+    <h4>When should the drop indicator move?</h4>
+    <p>Drag a row slowly across the middle of the next row. The insertion mark jumps to the next gap only after the midpoint. The faded row keeps the starting position visible.</p>
+    <p class="limit"><b>Limit.</b> The prototype leaves keyboard movement open. A drag test cannot settle it.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a66">
+  <div>
+    <span class="key">A66</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-schedule-network.html#L15">Release schedule ↗</a>
+  </div>
+  <div>
+    <h4>Can Prepare start a day late without delaying release?</h4>
+    <p>Read both paths into Integrate. Build finishes on day 6. Prepare can start on day 3 instead of day 2 and still finish on day 6. Release still finishes on day 9.</p>
+    <p class="limit"><b>Limit.</b> The example assumes no delay between dependent tasks. Box widths do not measure time.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="diagnose">Diagnose a problem</h3>
 <article class="case" id="a09">
   <div>
@@ -834,7 +1109,7 @@
     <h4>Where might the queue duplicate or lose mail?</h4>
     <p>Compare inline sends with queued delivery. In the worker, find the choice between retrying and parking a job. Inspect the enqueue key separately for duplicate prevention.</p>
     <p class="limit"><b>Limit.</b> The latency result comes from staging. A planned mail-server failure test is not a result.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b16">B16 · Separate retry from stop</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a47">
@@ -861,6 +1136,42 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a69">
+  <div>
+    <span class="key">A69</span><span class="meta">HTML Artifact</span>
+    <a class="source" href="https://github.com/aasimsani/html-artifact/blob/main/docs/demo/p3-sequence.src.html#L67-L92">Checkout sequence ↗</a>
+  </div>
+  <div>
+    <h4>What if the charge succeeds but the stock reservation fails?</h4>
+    <p>Trace the two parallel branches to the response. Both return success before order 9913 gets a 201. The text allows either branch to fail first, but neither branch shows how to undo a lone success.</p>
+    <p class="limit"><b>Limit.</b> A shared idempotency key is not a compensation plan. The diagram leaves the mixed outcome open.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a71">
+  <div>
+    <span class="key">A71</span><span class="meta">HTML Artifact</span>
+    <a class="source" href="https://github.com/aasimsani/html-artifact/blob/main/docs/demo/p6-charts.src.html#L50-L56">Checkout latency ↗</a>
+  </div>
+  <div>
+    <h4>Would a median-only dashboard have caught the breach?</h4>
+    <p>Compare the line with the top of the p99 band against the 500 ms target. The median moves only 40 ms. The 99th percentile crosses the target after deployment and falls back after rollback.</p>
+    <p class="limit"><b>Limit.</b> The source lists synthetic exports. The order of events alone would not prove the cause.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a74">
+  <div>
+    <span class="key">A74</span><span class="meta">Simon Willison</span>
+    <a class="source" href="https://tools.simonwillison.net/manyana">Manyana merge ↗</a>
+  </div>
+  <div>
+    <h4>Why did a deleted line come back?</h4>
+    <p>Choose the re-add scenario and merge A and B. Compare the state entries with the visible lines. Generation 3 beats the deletion at generation 2. The higher count is odd, so the line appears again.</p>
+    <p class="limit"><b>Limit.</b> The example uses this merge engine’s counting rule. It needs a Python runtime in the browser.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="audit">Check a claim</h3>
 <article class="case" id="a15">
   <div>
@@ -871,7 +1182,7 @@
     <h4>Is the four-day decline shared across regions?</h4>
     <p>Select the EU region and compare it with the broader view. Check that the query, figures and written conclusion all refer to the same filtered window.</p>
     <p class="limit"><b>Limit.</b> Inspect the data source. A changing filter need not imply a live query.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b14">B14 · Link the selection across views</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a27">
@@ -883,7 +1194,7 @@
     <h4>Would the lead survive the last two months?</h4>
     <p>Read China and US counts through October 2018: 28 and 27. A straight-line estimate gives 33.6 and 32.4. Compare with the annual counts of 39 and 34. The order holds, not the forecast.</p>
     <p class="limit"><b>Limit.</b> The estimate assumes a uniform pace.</p>
-    <div class="links"><a href="#b05">B05 · Test the assumption</a><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b05">B05 · Test the assumption</a><a href="#b15">B15 · Check the model against a measurement</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a28">
@@ -895,7 +1206,7 @@
     <h4>Does a larger series mean a larger share?</h4>
     <p>Follow Star Wars releases by year. Compare the count with the share of all sets in the same year. A larger catalogue can lift the count without lifting the share.</p>
     <p class="limit"><b>Limit.</b> Set releases do not measure sales.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b17">B17 · Show what the count is out of</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a33">
@@ -907,7 +1218,7 @@
     <h4>How far apart are the stops that look adjacent?</h4>
     <p>Read the distance axis between D and E. A labelled break omits 1,587 m. Now use the legend: the drop at 440 m is an estimate, unlike the markers at 160 and 2,643 m.</p>
     <p class="limit"><b>Limit.</b> The strip is not a map to scale.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b13">B13 · Mark what the scale skips</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a36">
@@ -970,6 +1281,54 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a56">
+  <div>
+    <span class="key">A56</span><span class="meta">Plotly</span>
+    <a class="source" href="https://plotly.com/python/time-series/">Trading calendar ↗</a>
+  </div>
+  <div>
+    <h4>Do two neighbouring dots mean one day passed?</h4>
+    <p>In “Hiding Weekends and Holidays”, compare the two plots. Find 24 and 28 December 2015 in the source dates. The second plot removes Christmas Day and the weekend. The observations are consecutive, but four calendar days apart.</p>
+    <p class="limit"><b>Limit.</b> The chart changes the spacing, not the dates. Use the full calendar to measure elapsed time.</p>
+    <div class="links"><a href="#b13">B13 · Mark what the scale skips</a><a href="https://raw.githubusercontent.com/plotly/datasets/master/finance-charts-apple.csv">Source dates ↗</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a58">
+  <div>
+    <span class="key">A58</span><span class="meta">Simon Willison</span>
+    <a class="source" href="https://tools.simonwillison.net/pretext-explainer">Pretext line wrapping ↗</a>
+  </div>
+  <div>
+    <h4>Does the calculated text height match the browser?</h4>
+    <p>Put two spaces between alpha and beta. Find the single space after normalization. Change Max Width. In Verification, compare the calculated height with the browser’s measurement at that same width.</p>
+    <p class="limit"><b>Limit.</b> Agreement on one string and font does not establish a match for every layout.</p>
+    <div class="links"><a href="#b15">B15 · Check the model against a measurement</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a67">
+  <div>
+    <span class="key">A67</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-waterfall.html#L45-L124">Cloud budget ↗</a>
+  </div>
+  <div>
+    <h4>How can the plan cost less if two items grew?</h4>
+    <p>Start at $240k per month. Follow the running changes in thousands: +64, −38, +22, −52. Storage tiering saves the most. The two cuts outweigh the increases by $4k, leaving $236k.</p>
+    <p class="limit"><b>Limit.</b> This is a budget comparison, not evidence of realized savings.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a72">
+  <div>
+    <span class="key">A72</span><span class="meta">Distill</span>
+    <a class="source" href="https://distill.pub/2016/misread-tsne/">Cluster size in t-SNE ↗</a>
+  </div>
+  <div>
+    <h4>Does equal area on the plot mean equal spread in the data?</h4>
+    <p>In section 2, compare the two input clouds with their projections. One starts ten times as dispersed. Both take up roughly the same space after the algorithm adjusts to local density.</p>
+    <p class="limit"><b>Limit.</b> The footprint is not a measure of the original spread. It is not a count of points either.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="return">Return a choice</h3>
 <article class="case" id="a19">
   <div>
@@ -1028,6 +1387,30 @@
     <h4>Can a reviewer recover from a failed evidence save?</h4>
     <p>Open the failed iOS checkout. Enter a passing rerun and evidence ID. Force one save failure, inspect the retained entries and retry. The model can reach Ready without deploying anything.</p>
     <p class="limit"><b>Limit.</b> Authorization, a fresh check and a deployment call sit outside the prototype.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a62">
+  <div>
+    <span class="key">A62</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/20-editor-prompt-tuner.html">Support prompt tuner ↗</a>
+  </div>
+  <div>
+    <h4>Will a new field reach all three draft replies?</h4>
+    <p>Add a placeholder that is absent from Available slots. Inspect all three ticket previews for the dashed underline and the unfilled field. Replace it with a listed field before you copy the template.</p>
+    <p class="limit"><b>Limit.</b> The preview substitutes ticket data. It does not show what a model will write.</p>
+    <div class="links"><a href="#b18">B18 · Try one edit on several cases</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a77">
+  <div>
+    <span class="key">A77</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/10-svg-illustrations.html">Background job figures ↗</a>
+  </div>
+  <div>
+    <h4>What should travel with a diagram copied into another document?</h4>
+    <p>Choose the retry figure rather than the queue overview. Compare its download button with the palette rules below. Each drawing carries its own styles, so the recipient can take one SVG without the whole sheet.</p>
+    <p class="limit"><b>Limit.</b> The figure illustrates a policy. It does not specify the delay or retry count to configure.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
