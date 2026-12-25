@@ -88,7 +88,7 @@
   <div class="label">Field guide &nbsp; / &nbsp; Technical HTML</div>
   <h1>What can the reader do?</h1>
   <p>Start with a question. Try a small sketch, then follow it to two worked examples. Each example tells you where to look, what to conclude and what the page cannot prove.</p>
-  <nav aria-label="Contents"><a href="#patterns">B · 20 patterns</a><a href="#examples">A · 84 examples</a><a href="#recipes">11 playbooks</a></nav>
+  <nav aria-label="Contents"><a href="#patterns">B · 24 patterns</a><a href="#examples">A · 94 examples</a><a href="#recipes">11 playbooks</a></nav>
 </header>
 <h2 id="patterns">B / Reusable patterns</h2>
 <p>A pattern earns a place here when it helps with <b>two distinct reader tasks</b>. Two versions of one task do not count. Keep a strong one-off in A until a second use turns up.</p>
@@ -551,6 +551,155 @@
     </fieldset>
   </div>
 </details>
+<details class="pattern" id="b21">
+  <summary><span class="key">B21</span>Swap the order, keep both inputs</summary>
+  <div class="demo">
+    <div>
+      <p>Keep the starting state and both inputs fixed. Compare A followed by B with B followed by A. Which part of the result depends on what came last?</p>
+      <div class="pair">
+        <a href="#a21">A21 · Check if a late response hides an edit →</a>
+        <a href="#a86">A86 · Predict the color of an overlap →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Does the top layer change the overlap?</legend>
+      <input type="radio" name="b21" id="b21-1" class="v1" checked><label for="b21-1">A in front</label>
+      <input type="radio" name="b21" id="b21-2" class="v2"><label for="b21-2">B in front</label>
+      <div class="scene s1">
+        <svg width="100%" viewBox="0 0 320 146" role="img" aria-label="Layer A in front of B. Both layers have 50% opacity." style="display:block;max-width:24rem">
+          <circle cx="204" cy="73" r="68" fill="var(--rust)" fill-opacity=".5"/>
+          <circle cx="116" cy="73" r="68" fill="var(--sea)" fill-opacity=".5"/>
+          <g text-anchor="middle" fill="currentColor" font-size="17" font-weight="bold"><text x="25" y="79">A</text><text x="295" y="79">B</text></g>
+          <path d="M41 73H96M224 73H279" stroke="currentColor"/>
+        </svg>
+        <p><b>A contributes 50%, B 25%.</b> The front layer lets half of the rear layer through. The overlap has 75% opacity.</p>
+      </div>
+      <div class="scene s2">
+        <svg width="100%" viewBox="0 0 320 146" role="img" aria-label="Layer B in front of A. Both layers have 50% opacity." style="display:block;max-width:24rem">
+          <circle cx="116" cy="73" r="68" fill="var(--sea)" fill-opacity=".5"/>
+          <circle cx="204" cy="73" r="68" fill="var(--rust)" fill-opacity=".5"/>
+          <g text-anchor="middle" fill="currentColor" font-size="17" font-weight="bold"><text x="25" y="79">A</text><text x="295" y="79">B</text></g>
+          <path d="M41 73H96M224 73H279" stroke="currentColor"/>
+        </svg>
+        <p><b>B contributes 50%, A 25%.</b> The overlap still has 75% opacity. Its color changes because B now has twice the weight of A.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b22">
+  <summary><span class="key">B22</span>Keep the summary, change the shape</summary>
+  <div class="demo">
+    <div>
+      <p>Find two cases that agree on the reported number. Show the individual values or their sequence. Ask which decision the summary alone would get wrong.</p>
+      <div class="pair">
+        <a href="#a76">A76 · Compare the length of rainy spells →</a>
+        <a href="#a87">A87 · Tell a circle from a cloud →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Do these six requests all meet a 100 ms limit?</legend>
+      <input type="radio" name="b22" id="b22-1" class="v1" checked><label for="b22-1">Tight cluster</label>
+      <input type="radio" name="b22" id="b22-2" class="v2"><label for="b22-2">Wide spread</label>
+      <div class="scene s1">
+        <svg width="100%" viewBox="0 0 320 117" role="img" aria-label="Six response times in milliseconds: 40, 50, 60, 60, 70, 80. The limit is 100." style="display:block;max-width:24rem">
+          <path d="M16 84H304M16 84V90M160 84V90M304 84V90" stroke="currentColor"/>
+          <path d="M256 25V89" stroke="var(--rust)" stroke-dasharray="4 3"/>
+          <g text-anchor="middle" font-size="14" fill="currentColor"><text x="16" y="109">0</text><text x="160" y="109">60</text><text x="294" y="109">120 ms</text><text x="256" y="16" fill="var(--rust)">100 ms limit</text></g>
+          <circle cx="112" cy="67" r="8" fill="var(--sea)"/>
+          <circle cx="136" cy="67" r="8" fill="var(--sea)"/>
+          <circle cx="160" cy="67" r="8" fill="var(--sea)"/>
+          <circle cx="160" cy="42" r="8" fill="var(--sea)"/>
+          <circle cx="184" cy="67" r="8" fill="var(--sea)"/>
+          <circle cx="208" cy="67" r="8" fill="var(--sea)"/>
+        </svg>
+        <p><b>Mean and median: 60 ms.</b> 0 of 6 requests exceed 100 ms. Even the slowest reply takes only 80 ms.</p>
+      </div>
+      <div class="scene s2">
+        <svg width="100%" viewBox="0 0 320 117" role="img" aria-label="Six response times in milliseconds: 10, 10, 60, 60, 110, 110. The limit is 100." style="display:block;max-width:24rem">
+          <path d="M16 84H304M16 84V90M160 84V90M304 84V90" stroke="currentColor"/>
+          <path d="M256 25V89" stroke="var(--rust)" stroke-dasharray="4 3"/>
+          <g text-anchor="middle" font-size="14" fill="currentColor"><text x="16" y="109">0</text><text x="160" y="109">60</text><text x="294" y="109">120 ms</text><text x="256" y="16" fill="var(--rust)">100 ms limit</text></g>
+          <circle cx="40" cy="67" r="8" fill="var(--sea)"/>
+          <circle cx="40" cy="42" r="8" fill="var(--sea)"/>
+          <circle cx="160" cy="67" r="8" fill="var(--sea)"/>
+          <circle cx="160" cy="42" r="8" fill="var(--sea)"/>
+          <circle cx="280" cy="67" r="8" fill="var(--rust)"/>
+          <circle cx="280" cy="42" r="8" fill="var(--rust)"/>
+        </svg>
+        <p><b>Mean and median: 60 ms.</b> 2 of 6 requests exceed 100 ms. Two very fast replies offset the two slow ones in the mean.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b23">
+  <summary><span class="key">B23</span>Check what undo leaves behind</summary>
+  <div class="demo">
+    <div>
+      <p>Name the state you want back. After an apparent reversal, compare the actual state with that target. Show what it takes to close the gap.</p>
+      <div class="pair">
+        <a href="#a22">A22 · Recover a worker pool →</a>
+        <a href="#a73">A73 · Break up a separated neighborhood →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Which rollback restores the 64-connection limit?</legend>
+      <input type="radio" name="b23" id="b23-1" class="v1" checked><label for="b23-1">Fault</label>
+      <input type="radio" name="b23" id="b23-2" class="v2"><label for="b23-2">App rollback</label>
+      <input type="radio" name="b23" id="b23-3" class="v3"><label for="b23-3">Config restored</label>
+      <div class="scene s1">
+        <div class="path">Pool limit <b>8 of 64</b></div>
+        <svg width="100%" viewBox="0 0 320 28" role="img" aria-label="The pool limit is one eighth of its original value." style="display:block;max-width:24rem">
+          <path d="M0 14H320" stroke="var(--line)" stroke-width="12"/>
+          <path d="M0 14H40" stroke="var(--sea)" stroke-width="12"/>
+        </svg>
+        <p>A configuration change cuts the worker pool limit from 64 to 8.</p>
+      </div>
+      <div class="scene s2">
+        <div class="path">Pool limit <b>8 of 64</b></div>
+        <svg width="100%" viewBox="0 0 320 28" role="img" aria-label="The pool limit is one eighth of its original value." style="display:block;max-width:24rem">
+          <path d="M0 14H320" stroke="var(--line)" stroke-width="12"/>
+          <path d="M0 14H40" stroke="var(--sea)" stroke-width="12"/>
+        </svg>
+        <p>Rolling back two app releases leaves the worker configuration untouched. The limit stays at 8.</p>
+      </div>
+      <div class="scene s3">
+        <div class="path">Pool limit <b>64 of 64</b></div>
+        <svg width="100%" viewBox="0 0 320 28" role="img" aria-label="The pool limit is back at its original value." style="display:block;max-width:24rem">
+          <path d="M0 14H320" stroke="var(--line)" stroke-width="12"/>
+          <path d="M0 14H320" stroke="var(--sea)" stroke-width="12"/>
+        </svg>
+        <p>The team reverts the configuration and restarts the workers. The limit returns to 64. The report does not isolate the effect of the restart.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b24">
+  <summary><span class="key">B24</span>Keep parallel outcomes separate</summary>
+  <div class="demo">
+    <div>
+      <p>Label each branch with the work it covers. Look at the results side by side before reporting a single outcome. If one succeeds and one fails, what still needs attention?</p>
+      <div class="pair">
+        <a href="#a08">A08 · Reconcile 429 and 200 in one queue →</a>
+        <a href="#a69">A69 · Find the missing step after a charge →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Is a successful charge enough to confirm an order?</legend>
+      <input type="radio" name="b24" id="b24-1" class="v1" checked><label for="b24-1">Both succeed</label>
+      <input type="radio" name="b24" id="b24-2" class="v2"><label for="b24-2">Stock fails</label>
+      <div class="scene s1">
+        <div class="path">Payment → <b>charged</b></div>
+        <div class="path">Stock → <b>reserved</b></div>
+        <p><b>201 · Order created.</b> The diagram shows both replies arriving before checkout confirms the order.</p>
+      </div>
+      <div class="scene s2">
+        <div class="path">Payment → <b>charged</b></div>
+        <div class="path">Stock → <strong>failed</strong></div>
+        <p><b>The charge succeeded, not the order.</b> If the charge goes through but stock runs out, who issues a refund? The diagram gives no answer.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
 <div class="tracks">
   <b>Combine the patterns</b><br>
   Incident · <a href="#b06">Set the clock</a> → <a href="#b03">keep the failed rollback</a> → <a href="#b09">locate the cause</a><br>
@@ -559,36 +708,39 @@
   Report · <a href="#b14">Link the filter to the result</a> → <a href="#b17">show the denominator</a> → <a href="#b15">check the forecast</a>
 </div>
 <h2 id="examples">A / Worked examples</h2>
-<p>84 examples from 18 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
+<p>94 examples from 21 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
 <nav aria-label="Reader tasks">
-  <a href="#trace">Trace a system · 16</a>
-  <a href="#explain">Explain a mechanism · 19</a>
-  <a href="#judge">Make a decision · 13</a>
-  <a href="#diagnose">Diagnose a problem · 13</a>
-  <a href="#audit">Check a claim · 16</a>
-  <a href="#return">Return a choice · 7</a>
+  <a href="#trace">Trace a system · 18</a>
+  <a href="#explain">Explain a mechanism · 21</a>
+  <a href="#judge">Make a decision · 14</a>
+  <a href="#diagnose">Diagnose a problem · 14</a>
+  <a href="#audit">Check a claim · 19</a>
+  <a href="#return">Return a choice · 8</a>
 </nav>
 <details id="collections">
-  <summary>Browse by collection · A78–A84 are the 7 additions</summary>
+  <summary>Browse by collection · A85–A94 are the 10 additions</summary>
   <ul>
     <li><b>Stackmap</b> · <a href="#a01">A01 ML feature platform</a> · <a href="#a02">A02 Food delivery</a> · <a href="#a43">A43 Bookshop</a> · <a href="#a44">A44 Production network</a> · <a href="#a45">A45 JSON to HTML</a> · <a href="#a59">A59 Checkout states</a></li>
     <li><b>Effective HTML</b> · <a href="#a03">A03 Workspaces</a> · <a href="#a04">A04 Member roles</a> · <a href="#a05">A05 Deployment dashboard</a> · <a href="#a06">A06 Catalog comparison</a> · <a href="#a49">A49 Plannotator review</a> · <a href="#a50">A50 Issue workspace</a> · <a href="#a51">A51 Launch quality program</a> · <a href="#a52">A52 Atlas Mobile release</a></li>
-    <li><b>Diagram Design</b> · <a href="#a07">A07 Policy trace</a> · <a href="#a08">A08 Bounded queue</a> · <a href="#a09">A09 Reopened cases</a> · <a href="#a32">A32 Order fulfilment delta</a> · <a href="#a33">A33 North corridor</a> · <a href="#a34">A34 Fulfillment floor</a> · <a href="#a65">A65 Packet layout</a> · <a href="#a66">A66 Release schedule</a> · <a href="#a67">A67 Cloud budget</a> · <a href="#a68">A68 Exploded phone</a></li>
+    <li><b>Diagram Design</b> · <a href="#a07">A07 Policy trace</a> · <a href="#a08">A08 Bounded queue</a> · <a href="#a09">A09 Reopened cases</a> · <a href="#a32">A32 Order fulfilment delta</a> · <a href="#a33">A33 North corridor</a> · <a href="#a34">A34 Fulfillment floor</a> · <a href="#a65">A65 Packet layout</a> · <a href="#a66">A66 Release schedule</a> · <a href="#a67">A67 Cloud budget</a> · <a href="#a68">A68 Exploded phone</a> · <a href="#a91">A91 Requirement coverage</a> · <a href="#a92">A92 Review events</a> · <a href="#a93">A93 Trial payment timeout</a> · <a href="#a94">A94 Build minutes</a></li>
     <li><b>Teachable Figures</b> · <a href="#a10">A10 Masked attention</a> · <a href="#a11">A11 Cone slices</a> · <a href="#a12">A12 Ship of Theseus</a> · <a href="#a13">A13 Workshop</a> · <a href="#a35">A35 Dynamic equilibrium</a> · <a href="#a36">A36 Rent ceiling</a> · <a href="#a37">A37 Four-stroke engine</a></li>
     <li><b>HTML Artifact</b> · <a href="#a14">A14 Checkout profile</a> · <a href="#a15">A15 Regional revenue</a> · <a href="#a16">A16 Live data proposal</a> · <a href="#a46">A46 Billing schema</a> · <a href="#a47">A47 Refund changes</a> · <a href="#a48">A48 Checkout reliability</a> · <a href="#a69">A69 Checkout sequence</a> · <a href="#a70">A70 Checkout network</a> · <a href="#a71">A71 Checkout latency</a></li>
     <li><b>Artifacture</b> · <a href="#a17">A17 Splat deck</a></li>
-    <li><b>HTML Effectiveness</b> · <a href="#a18">A18 Debounced search</a> · <a href="#a19">A19 Ticket triage</a> · <a href="#a20">A20 Feature flags</a> · <a href="#a21">A21 Optimistic writes</a> · <a href="#a22">A22 Task sync incident</a> · <a href="#a23">A23 Comment threads</a> · <a href="#a40">A40 Notification delivery</a> · <a href="#a41">A41 Consistent hashing</a> · <a href="#a42">A42 Completion feedback</a> · <a href="#a61">A61 Card variants</a> · <a href="#a62">A62 Support prompt tuner</a> · <a href="#a63">A63 Sidebar reorder</a> · <a href="#a64">A64 Deploy trigger</a> · <a href="#a77">A77 Background job figures</a></li>
+    <li><b>HTML Effectiveness</b> · <a href="#a18">A18 Debounced search</a> · <a href="#a19">A19 Ticket triage</a> · <a href="#a20">A20 Feature flags</a> · <a href="#a21">A21 Optimistic writes</a> · <a href="#a22">A22 Task sync incident</a> · <a href="#a23">A23 Comment threads</a> · <a href="#a40">A40 Notification delivery</a> · <a href="#a41">A41 Consistent hashing</a> · <a href="#a42">A42 Completion feedback</a> · <a href="#a61">A61 Card variants</a> · <a href="#a62">A62 Support prompt tuner</a> · <a href="#a63">A63 Sidebar reorder</a> · <a href="#a64">A64 Deploy trigger</a> · <a href="#a77">A77 Background job figures</a> · <a href="#a89">A89 Friday release decision</a></li>
     <li><b>Kiriaze</b> · <a href="#a24">A24 Merge review</a> · <a href="#a25">A25 File sync alternatives</a> · <a href="#a26">A26 Acme architecture</a> · <a href="#a38">A38 File change processing</a> · <a href="#a39">A39 Three-way merge</a></li>
     <li><b>Data2Story</b> · <a href="#a27">A27 Launch counts</a> · <a href="#a28">A28 LEGO releases</a> · <a href="#a53">A53 Rerunnable forecast</a> · <a href="#a54">A54 Sixteen climates</a> · <a href="#a55">A55 A day in 1,440 minutes</a></li>
     <li><b>Visual Explainer</b> · <a href="#a29">A29 Two workers, five jobs</a></li>
     <li><b>Simon Willison</b> · <a href="#a30">A30 Word placement</a> · <a href="#a58">A58 Pretext line wrapping</a> · <a href="#a74">A74 Manyana merge</a> · <a href="#a75">A75 Unicode lookup</a></li>
     <li><b>Alex Op</b> · <a href="#a31">A31 AstroPaper walkthrough</a></li>
     <li><b>Plotly</b> · <a href="#a56">A56 Trading calendar</a></li>
-    <li><b>Setosa</b> · <a href="#a57">A57 Image kernels</a> · <a href="#a60">A60 Two shelves</a> · <a href="#a76">A76 Rainy runs</a> · <a href="#a80">A80 UK food consumption</a> · <a href="#a81">A81 Two-state migration</a> · <a href="#a82">A82 Wrapping a circle</a> · <a href="#a83">A83 One turn, two waves</a> · <a href="#a84">A84 Two growth rules</a></li>
+    <li><b>Setosa</b> · <a href="#a57">A57 Image kernels</a> · <a href="#a60">A60 Two shelves</a> · <a href="#a76">A76 Rainy runs</a> · <a href="#a80">A80 UK food consumption</a> · <a href="#a81">A81 Two-state migration</a> · <a href="#a82">A82 Wrapping a circle</a> · <a href="#a83">A83 One turn, two waves</a> · <a href="#a84">A84 Two growth rules</a> · <a href="#a85">A85 Fitting a line</a></li>
     <li><b>Distill</b> · <a href="#a72">A72 Cluster size in t-SNE</a></li>
     <li><b>Vi Hart and Nicky Case</b> · <a href="#a73">A73 Parable of the Polygons</a></li>
     <li><b>01signal</b> · <a href="#a78">A78 Chip output timing</a></li>
     <li><b>SHAP</b> · <a href="#a79">A79 Income model score</a></li>
+    <li><b>Bartosz Ciechanowski</b> · <a href="#a86">A86 Layer order</a></li>
+    <li><b>Autodesk Research</b> · <a href="#a87">A87 Same stats, different graphs</a></li>
+    <li><b>W3C ARIA Authoring Practices Guide</b> · <a href="#a88">A88 Address dialogs</a> · <a href="#a90">A90 Fruit picker</a></li>
   </ul>
 </details>
 <h3 id="trace">Trace a system</h3>
@@ -784,6 +936,30 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a88">
+  <div>
+    <span class="key">A88</span><span class="meta">W3C ARIA Authoring Practices Guide</span>
+    <a class="source" href="https://w3c.github.io/wai-website/ARIA/apg/patterns/dialog-modal/examples/dialog/">Address dialogs ↗</a>
+  </div>
+  <div>
+    <h4>Where does keyboard focus go when the original dialog is gone?</h4>
+    <p>Open Add Delivery Address, choose Verify Address and close the child dialog. Focus returns to Verify Address. Now choose Add. The confirmation replaces the form, so closing it returns focus to the original Add Delivery Address button outside the form.</p>
+    <p class="limit"><b>Limit.</b> The confirmation keeps a reference to the original button. The example does not establish support across browsers and assistive tools.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a92">
+  <div>
+    <span class="key">A92</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-event-modeling.html#L24-L42">Review events ↗</a>
+  </div>
+  <div>
+    <h4>What changes the list of published reviews?</h4>
+    <p>Read the middle column from top to bottom. Publish review is the command. ReviewPublished records what happened. Follow the arrow from that event to VIEW-02, the list of published reviews, rather than across to the next command.</p>
+    <p class="limit"><b>Limit.</b> The diagram shows which event feeds the list, not when the updated list becomes visible.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="explain">Explain a mechanism</h3>
 <article class="case" id="a07">
   <div>
@@ -806,7 +982,7 @@
     <h4>How can 429 and 200 happen together?</h4>
     <p>Step to a full buffer. A new request gets 429 while a worker finishes older work with 200. Track admissions and completions separately.</p>
     <p class="limit"><b>Limit.</b> The illustrated rates are not capacity measurements.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b24">B24 · Keep parallel outcomes separate</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a10">
@@ -950,7 +1126,7 @@
     <h4>Does removing a rule undo the pattern it created?</h4>
     <p>Start with the already separated shapes. Lower the minimum share of similar neighbours to zero. No one needs to move. Now try the rule that also rejects more than 90% similar neighbours. That creates moves even in a uniform block.</p>
     <p class="limit"><b>Limit.</b> The model isolates a rule and a starting state. It does not predict outcomes for real neighbourhoods.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b23">B23 · Check what undo leaves behind</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a75">
@@ -974,7 +1150,7 @@
     <h4>Can two models predict the same share of rain but different lengths of rainy spells?</h4>
     <p>Compare independent days with a 50% chance of rain to the two-state chain. In the chain, yesterday’s weather repeats with probability 0.9 for both rain and sun. The long-run shares match, but the chain favours longer runs.</p>
     <p class="limit"><b>Limit.</b> A short simulation need not spend half its days in each state.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b22">B22 · Keep the summary, change the shape</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a81">
@@ -1011,6 +1187,30 @@
     <p>Restart the linear and exponential examples. Compare equal numbers of steps, not seconds of playback. Look at what stays fixed: the amount added in one example and the factor applied in the other.</p>
     <p class="limit"><b>Limit.</b> Playback speed changes the wait between steps. It does not change the growth rule.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a85">
+  <div>
+    <span class="key">A85</span><span class="meta">Setosa</span>
+    <a class="source" href="https://setosa.io/ev/ordinary-least-squares-regression/">Fitting a line ↗</a>
+  </div>
+  <div>
+    <h4>Which line fits the same set of points better?</h4>
+    <p>Leave the points fixed and turn the intercept and slope dials. Each vertical miss forms the side of a square. Compare the total area of the squares, not the number of points the line touches. The least-squares fit has the smallest total area.</p>
+    <p class="limit"><b>Limit.</b> A smaller error on this sample does not tell you how well the line predicts a new observation.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a86">
+  <div>
+    <span class="key">A86</span><span class="meta">Bartosz Ciechanowski</span>
+    <a class="source" href="https://ciechanow.ski/alpha-compositing/">Layer order ↗</a>
+  </div>
+  <div>
+    <h4>What changes if two translucent layers trade places?</h4>
+    <p>In the equations for combining layers, give each color 50% opacity. The front layer contributes half the pixel and the rear one a quarter. Swap the layers. The overlap still has 75% opacity, but the other color now contributes more.</p>
+    <p class="limit"><b>Limit.</b> Reversing the order is different from grouping layers into intermediate buffers without moving them.</p>
+    <div class="links"><a href="#b21">B21 · Swap the order, keep both inputs</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <h3 id="judge">Make a decision</h3>
@@ -1170,6 +1370,18 @@
     <div class="links"><a href="#b19">B19 · Measure how much delay fits</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a89">
+  <div>
+    <span class="key">A89</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/09-slide-deck.html">Friday release decision ↗</a>
+  </div>
+  <div>
+    <h4>Is Friday access for partners worth maintaining two code paths?</h4>
+    <p>Find recurring tasks at about 70% in the progress report. Read the remaining time zone work, then jump to the decision slide. A workspace flag gets the feature to partners on Friday but keeps two code paths for about two weeks. Waiting a week keeps one.</p>
+    <p class="limit"><b>Limit.</b> The deck asks for a decision. It does not record a vote or a rollout.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="diagnose">Diagnose a problem</h3>
 <article class="case" id="a09">
   <div>
@@ -1202,9 +1414,9 @@
   </div>
   <div>
     <h4>Can an older response overwrite a newer edit?</h4>
-    <p>Start at the risk map. Match the optimistic update to the background refetch in the annotated diff. Use that order of events to specify the missing race check.</p>
+    <p>Find the missing cancellation in the annotated diff. If an old response lands before the local edit, the edit wins. If it lands just after the edit but before the server confirms it, the old value can briefly replace the new one.</p>
     <p class="limit"><b>Limit.</b> A plausible interleaving is not a reproduced failure.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b21">B21 · Swap the order, keep both inputs</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a22">
@@ -1214,9 +1426,9 @@
   </div>
   <div>
     <h4>What does “47 minutes” measure?</h4>
-    <p>Compare rollout at 14:02, first errors at 14:06 and closure at 14:49. The app rollback did not reverse the pool change from 64 to 8. Mitigation at 14:44 preceded closure.</p>
+    <p>Compare rollout at 14:02, first errors at 14:06 and closure at 14:49. Rolling back the app left the worker pool limit at 8 instead of 64. At 14:44 the team reverted the configuration and restarted the workers.</p>
     <p class="limit"><b>Limit.</b> From first errors to closure is 43 minutes. Neither interval proves continuous downtime.</p>
-    <div class="links"><a href="#b06">B06 · Name the clock</a><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b06">B06 · Name the clock</a><a href="#b23">B23 · Check what undo leaves behind</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a24">
@@ -1288,7 +1500,7 @@
     <h4>What if the charge succeeds but the stock reservation fails?</h4>
     <p>Trace the two parallel branches to the response. Both return success before order 9913 gets a 201. The text allows either branch to fail first, but neither branch shows how to undo a lone success.</p>
     <p class="limit"><b>Limit.</b> A shared idempotency key is not a compensation plan. The diagram leaves the mixed outcome open.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b24">B24 · Keep parallel outcomes separate</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a71">
@@ -1325,6 +1537,18 @@
     <p>Find the setup report for test_out. Allow 8 ns for the receiver and 0.100 ns for clock uncertainty. The signal must settle by 11.900 ns. It arrives at 9.249 ns, so another 2.651 ns of delay would use all the slack.</p>
     <p class="limit"><b>Limit.</b> This checks the latest arrival on one path. A separate hold check tests whether the signal changes too soon.</p>
     <div class="links"><a href="#b19">B19 · Measure how much delay fits</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a93">
+  <div>
+    <span class="key">A93</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-service-blueprint.html#L100-L167">Trial payment timeout ↗</a>
+  </div>
+  <div>
+    <h4>Which hidden job should I inspect when a customer retries payment?</h4>
+    <p>Stay in the Hit the limit column. Move down from the customer’s retry past the payment dialog and across the line of visibility. The highlighted timeout belongs to the background job labeled dunning-job, not the card processor listed below it.</p>
+    <p class="limit"><b>Limit.</b> The blueprint locates the timeout. It contains no trace showing why the job timed out.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <h3 id="audit">Check a claim</h3>
@@ -1520,6 +1744,42 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a87">
+  <div>
+    <span class="key">A87</span><span class="meta">Autodesk Research</span>
+    <a class="source" href="https://www.research.autodesk.com/publications/same-stats-different-graphs/">Same stats, different graphs ↗</a>
+  </div>
+  <div>
+    <h4>Can a table of statistics distinguish a cloud from a circle?</h4>
+    <p>Watch the points form a circle in Figure 4. Then compare the plots in Figure 2. The means, standard deviations and Pearson correlations agree to two decimal places even when the shapes look nothing alike.</p>
+    <p class="limit"><b>Limit.</b> The figures match selected statistics at a stated precision. They do not show identical distributions.</p>
+    <div class="links"><a href="#b22">B22 · Keep the summary, change the shape</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a91">
+  <div>
+    <span class="key">A91</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-requirement-traceability.html#L64-L117">Requirement coverage ↗</a>
+  </div>
+  <div>
+    <h4>Which requirement has a design but no linked check?</h4>
+    <p>Follow the second row from REQ-02 to its test, TST-02. Then take the same path for REQ-03. The export design exists at DES-03, but the last column marks a gap where the verification link should be.</p>
+    <p class="limit"><b>Limit.</b> A missing link is not a failed test. A linked test is not a passing result either.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a94">
+  <div>
+    <span class="key">A94</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-sankey.html#L72-L131">Build minutes ↗</a>
+  </div>
+  <div>
+    <h4>What share of the monthly test and build budget goes to flaky reruns?</h4>
+    <p>Follow the two highlighted bands from unit and end-to-end tests into Flaked. They meet at 1,000 of 12,000 minutes, or about 8.3%. Check the totals in minutes: 9,400 passed + 1,600 failed + 1,000 flaked = 12,000.</p>
+    <p class="limit"><b>Limit.</b> The bands measure time, not test counts. They cannot tell you what fraction of tests were flaky.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="return">Return a choice</h3>
 <article class="case" id="a19">
   <div>
@@ -1602,6 +1862,18 @@
     <h4>What should travel with a diagram copied into another document?</h4>
     <p>Choose the retry figure rather than the queue overview. Compare its download button with the palette rules below. Each drawing carries its own styles, so the recipient can take one SVG without the whole sheet.</p>
     <p class="limit"><b>Limit.</b> The figure illustrates a policy. It does not specify the delay or retry count to configure.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a90">
+  <div>
+    <span class="key">A90</span><span class="meta">W3C ARIA Authoring Practices Guide</span>
+    <a class="source" href="https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/">Fruit picker ↗</a>
+  </div>
+  <div>
+    <h4>Can I explore another option without replacing my choice?</h4>
+    <p>Pick a fruit. Reopen the list and move the highlight with the arrow keys. Press Escape and check that the original value remains. Repeat the move and press Enter instead. This time the field takes the highlighted fruit.</p>
+    <p class="limit"><b>Limit.</b> In this example Tab also accepts the highlighted option. Do not assume every list treats leaving as cancellation.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
