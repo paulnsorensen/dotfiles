@@ -1,3 +1,5 @@
+import { WORKTREE_RE, decodeArgs, errorText } from './runtime.mjs'
+
 export const meta = {
   name: 'hill-climb-threads',
   description: 'Run several narrow /hill-climb threads in parallel worktrees: each thread iterates measure -> change -> verify -> ratchet until diminishing returns, then optionally opens one draft PR per thread',
@@ -10,6 +12,9 @@ export const meta = {
     { title: 'Publish', detail: 'only when publish=true: one agent opens one draft PR per thread with a verified gain, via /plate' },
   ],
 }
+
+// Raise when a change to the body must not replay an unfinished run.
+export const version = 1
 
 // Source: 'How we made claude.ai 3x faster' (Anthropic, 2026-09-23). The
 // article ran 150+ narrow threads at once, one benchmark each, and ratcheted
@@ -30,23 +35,27 @@ export const meta = {
 // Each thread climbs in its own loop, so no barrier holds a fast thread
 // behind a slow one. Each thread writes its own ratchet file
 // (<ratchetDir>/<slug>.json), so thread branches do not conflict on one JSON
-// file. Every round is isolated, because the worktree guard denies writes
-// outside the own worktree of an agent. A round never checks out the thread
-// branch, because git refuses a second checkout of one branch. It detaches at
-// the head the workflow recorded and moves the branch with git update-ref.
+// file. Every round is isolated: T3 runs it in its own worktree at
+// <T3 home>/worktrees/<project>/<name>, and the worktree guard denies writes
+// outside the own worktree of an agent. T3 starts a worktree from the origin
+// default branch, not from the session HEAD. A round never checks out the
+// thread branch, because git refuses a second checkout of one branch. It
+// detaches at the head the workflow recorded and moves the branch with git
+// update-ref.
 // Adopt runs once before Climb, in its own worktree and branch, so CI wiring
 // never touches a thread branch. Verify keeps the default agent type: the
 // judge verify mode runs one check only (deferred to agents/registry.yaml).
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,40}$/
 const SAFE_PATH = /^[A-Za-z0-9._/-]+$/
-const WORKTREE = /^\/[A-Za-z0-9._/-]+$/
 const SHA = /^[0-9a-f]{40}$/
 const COMMIT = /^[0-9a-f]{7,40}$/
 const MAX_THREADS = 8
 const MAX_ROUNDS = 12
+// Climb, verify, and publish name this model: verify has no role, and an unset model without a role uses opus.
+const WORKER_MODEL = 'sonnet'
 const CARRIED_ADOPT = new Set(['wired', 'already-gated', 'skipped'])
-const USAGE = 'Pass a goal string, or {goal, threads?: number | [{slug, journey, metric, direction?, benchmark?}], rounds?, dryLimit?, ratchetDir?, publish?, adopt?}. To publish an earlier run without another climb, pass {...result.resume, rounds:0, publish:true}.'
+const USAGE = 'Start it with t3 workflow start hill-climb-threads --input \'{"project":"<checkout>","args":<args>}\' --key <unique-key>. args is a goal string, or {goal, threads?: number | [{slug, journey, metric, direction?, benchmark?}], rounds?, dryLimit?, ratchetDir?, publish?, adopt?}. To publish an earlier run without another climb, pass {...result.resume, rounds:0, publish:true} as args.'
 
 const THREAD_SCHEMA = {
   type: 'object',
@@ -126,21 +135,9 @@ const PUBLISH_SCHEMA = {
 // ── args ─────────────────────────────────────────────────────────────────────
 
 function coerceArgs(a) {
-  if (typeof a === 'string') {
-    if (a.trim().startsWith('{')) {
-      try {
-        return coerceArgs(JSON.parse(a))
-      } catch {
-        return { goal: a }
-      }
-    }
-    return { goal: a }
-  }
-  return a && typeof a === 'object' && !Array.isArray(a) ? a : {}
-}
-
-function errorText(e) {
-  return e && e.message ? e.message : String(e)
+  const { value } = decodeArgs(a)
+  if (typeof value === 'string') return { goal: value }
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 }
 
 function clampInt(value, fallback, max) {
@@ -148,6 +145,7 @@ function clampInt(value, fallback, max) {
 }
 
 const isCommit = (c) => typeof c === 'string' && COMMIT.test(c)
+const sameCommit = (a, b) => a && b && (a.startsWith(b) || b.startsWith(a))
 
 function cleanGains(list) {
   return (Array.isArray(list) ? list : [])
@@ -157,7 +155,7 @@ function cleanGains(list) {
 
 // A carried head that the earlier run did not verify can hold unverified
 // commits, so pendingCarry blocks publish until round 1 verifies the branch.
-function cleanThreads(list, cap) {
+function cleanThreads(list, cap, log) {
   const seen = new Set()
   const kept = []
   for (const t of list) {
@@ -192,23 +190,11 @@ function cleanAdopt(a) {
   return null
 }
 
-const opts = coerceArgs(args)
-const goal = typeof opts.goal === 'string' ? opts.goal.trim() : ''
-const explicit = Array.isArray(opts.threads) ? opts.threads : null
-const threadCount = clampInt(opts.threads, 3, MAX_THREADS)
-const rounds = opts.rounds === 0 ? 0 : clampInt(opts.rounds, 4, MAX_ROUNDS)
-const dryLimit = clampInt(opts.dryLimit, 3, MAX_ROUNDS)
-const ratchetDir = typeof opts.ratchetDir === 'string' && SAFE_PATH.test(opts.ratchetDir) && !opts.ratchetDir.startsWith('/') && !opts.ratchetDir.includes('..')
-  ? opts.ratchetDir.replace(/\/+$/, '')
-  : 'perf/ratchet'
-const publish = opts.publish === true
-const carriedAdopt = cleanAdopt(opts.adopt)
-
 // ── prompts ──────────────────────────────────────────────────────────────────────
 
 const code = (s) => '`' + s + '`'
 
-function surveyPrompt() {
+function surveyPrompt({ goal, threadCount }) {
   return [
     'Split a performance goal into narrow hill-climb threads. This is a read-only pass. Do not edit files.',
     '',
@@ -223,7 +209,7 @@ function surveyPrompt() {
   ].join('\n')
 }
 
-function threadContext(t) {
+function threadContext(t, { goal, ratchetDir }) {
   return [
     `Thread: ${t.slug}`,
     `Journey: ${t.journey}`,
@@ -238,7 +224,8 @@ function threadContext(t) {
 // verified the carried head.
 const listsExisting = (t, round) => round === 1 && !(t.head && !t.pendingCarry)
 
-function climbPrompt(t, round) {
+function climbPrompt(t, round, cfg) {
+  const { adopt, dryLimit } = cfg
   const branch = `hill-climb/${t.slug}`
   const start = t.head
     ? [
@@ -273,7 +260,7 @@ function climbPrompt(t, round) {
   return [
     `You run round ${round} of a /hill-climb thread inside the hill-climb-threads workflow.`,
     '',
-    threadContext(t),
+    threadContext(t, cfg),
     'The worktree is fresh. Treat the thread fields above as thread.md and the round list below as the ledger.',
     '',
     ...where,
@@ -296,12 +283,13 @@ function climbPrompt(t, round) {
   ].join('\n')
 }
 
-function verifyPrompt(t, claim) {
+function verifyPrompt(t, claim, cfg) {
+  const { ratchetDir } = cfg
   return [
     'You are a skeptic. Re-check a claimed hill-climb gain. Default to confirmed=false when the evidence is unclear.',
     'Do not edit, commit, or revert anything.',
     '',
-    threadContext(t),
+    threadContext(t, cfg),
     `Worktree: ${t.worktree}. Set your working directory there first.`,
     `Confirm ${code(`git -C ${t.worktree} rev-parse HEAD`)} prints ${t.head}. Set confirmed=false when it does not.`,
     `Claimed: ${claim.before} -> ${claim.after} in commit(s) ${claim.commit}: ${claim.change}`,
@@ -316,7 +304,7 @@ function verifyPrompt(t, claim) {
   ].join('\n')
 }
 
-function adoptPrompt() {
+function adoptPrompt({ ratchetDir }) {
   return [
     'Wire the hill-climb ratchet gate into CI. Do this once for the whole run.',
     '',
@@ -332,7 +320,7 @@ function adoptPrompt() {
   ].join('\n')
 }
 
-function publishPrompt(list) {
+function publishPrompt(list, { ratchetDir }) {
   const blocks = list.flatMap((t) => [
     `Thread ${t.slug}: branch hill-climb/${t.slug}, head ${t.head}, metric ${t.metric} (better = ${t.direction}), ratchet file ${ratchetDir}/${t.slug}.json.`,
     'Verified gains:',
@@ -353,234 +341,240 @@ function publishPrompt(list) {
   ].join('\n')
 }
 
-// ── run ───────────────────────────────────────────────────────────────────────
+export function* body(rt) {
+  const { agent, log, orElse, parallel, phase } = rt
 
-if (!goal && !explicit) {
-  log(`No goal and no threads given. ${USAGE}`)
-  return { error: 'missing goal', usage: USAGE, threads: [] }
-}
-if (rounds === 0 && !(explicit && publish)) {
-  log(`rounds 0 only publishes carried threads. ${USAGE}`)
-  return { error: 'rounds 0 needs explicit threads and publish:true', usage: USAGE, threads: [] }
-}
+  const opts = coerceArgs(rt.args)
+  const goal = typeof opts.goal === 'string' ? opts.goal.trim() : ''
+  const explicit = Array.isArray(opts.threads) ? opts.threads : null
+  const threadCount = clampInt(opts.threads, 3, MAX_THREADS)
+  const rounds = opts.rounds === 0 ? 0 : clampInt(opts.rounds, 4, MAX_ROUNDS)
+  const dryLimit = clampInt(opts.dryLimit, 3, MAX_ROUNDS)
+  const ratchetDir = typeof opts.ratchetDir === 'string' && SAFE_PATH.test(opts.ratchetDir) && !opts.ratchetDir.startsWith('/') && !opts.ratchetDir.includes('..')
+    ? opts.ratchetDir.replace(/\/+$/, '')
+    : 'perf/ratchet'
+  const publish = opts.publish === true
+  const carriedAdopt = cleanAdopt(opts.adopt)
+  // The prompt builders read these settings. cfg.adopt is set once Adopt is known.
+  const cfg = { goal, threadCount, dryLimit, ratchetDir, adopt: null }
 
-let threads
-if (explicit) {
-  threads = cleanThreads(explicit, MAX_THREADS)
-} else {
-  phase('Survey')
-  const survey = await agent(surveyPrompt(), { label: 'survey', phase: 'Survey', agentType: 'explorer', schema: SURVEY_SCHEMA })
-    .catch((e) => {
+  // ── run ───────────────────────────────────────────────────────────────────────
+
+  if (!goal && !explicit) {
+    log(`No goal and no threads given. ${USAGE}`)
+    return { error: 'missing goal', usage: USAGE, threads: [] }
+  }
+  if (rounds === 0 && !(explicit && publish)) {
+    log(`rounds 0 only publishes carried threads. ${USAGE}`)
+    return { error: 'rounds 0 needs explicit threads and publish:true', usage: USAGE, threads: [] }
+  }
+
+  let threads
+  if (explicit) {
+    threads = cleanThreads(explicit, MAX_THREADS, log)
+  } else {
+    phase('Survey')
+    const survey = yield* orElse(agent(surveyPrompt(cfg), { label: 'survey', phase: 'Survey', agentType: 'explorer', schema: SURVEY_SCHEMA }), (e) => {
       log(`Survey failed: ${errorText(e)}`)
       return null
     })
-  threads = cleanThreads((survey && survey.threads) || [], threadCount)
-}
+    threads = cleanThreads((survey && survey.threads) || [], threadCount, log)
+  }
 
-if (!threads.length) {
-  log('No usable threads. Nothing to climb.')
-  return { goal, threads: [] }
-}
-log(rounds
-  ? `Climbing ${threads.length} thread(s), up to ${rounds} round(s) each, stop after ${dryLimit} dry round(s).`
-  : `rounds 0: publishing the verified threads of ${threads.length} carried thread(s) without a climb.`)
+  if (!threads.length) {
+    log('No usable threads. Nothing to climb.')
+    return { goal, threads: [] }
+  }
+  log(rounds
+    ? `Climbing ${threads.length} thread(s), up to ${rounds} round(s) each, stop after ${dryLimit} dry round(s).`
+    : `rounds 0: publishing the verified threads of ${threads.length} carried thread(s) without a climb.`)
 
-// Every agent names its model: an unset model inherits the parent model (often opus), and climb and verify fan out across threads and rounds.
-const WORKER_MODEL = 'sonnet'
-let adopt = carriedAdopt
-if (adopt) {
-  log(`Adopt: carried ${adopt.status}; no Adopt agent runs.`)
-} else if (rounds === 0) {
-  adopt = { status: 'skipped', branch: '', note: 'rounds 0 publishes only' }
-} else {
-  phase('Adopt')
-  adopt = (await agent(adoptPrompt(), { label: 'adopt', phase: 'Adopt', agentType: 'coder', model: WORKER_MODEL, isolation: 'worktree', schema: ADOPT_SCHEMA })
-    .catch((e) => {
+  let adopt = carriedAdopt
+  if (adopt) {
+    log(`Adopt: carried ${adopt.status}; no Adopt agent runs.`)
+  } else if (rounds === 0) {
+    adopt = { status: 'skipped', branch: '', note: 'rounds 0 publishes only' }
+  } else {
+    phase('Adopt')
+    adopt = (yield* orElse(agent(adoptPrompt(cfg), { label: 'adopt', phase: 'Adopt', agentType: 'coder', model: WORKER_MODEL, isolation: 'worktree', schema: ADOPT_SCHEMA }), (e) => {
       log(`Adopt failed: ${errorText(e)}`)
       return { status: 'failed', branch: '', note: errorText(e) }
     })) || { status: 'failed', branch: '', note: 'adopt agent returned nothing' }
-  log(`Adopt: ${adopt.status} — ${adopt.note}`)
-}
+    log(`Adopt: ${adopt.status} — ${adopt.note}`)
+  }
+  cfg.adopt = adopt
 
-for (const t of threads) Object.assign(t, { worktree: null, dry: 0, history: [], refuted: [], outcome: rounds ? 'rounds-exhausted' : 'carried' })
+  for (const t of threads) Object.assign(t, { worktree: null, dry: 0, history: [], refuted: [], outcome: rounds ? 'rounds-exhausted' : 'carried' })
 
-const sameCommit = (a, b) => a && b && (a.startsWith(b) || b.startsWith(a))
-
-async function verify(t, claim, label) {
-  return agent(verifyPrompt(t, claim), { label, phase: 'Verify', model: WORKER_MODEL, schema: VERIFY_SCHEMA })
-    .catch((e) => {
+  function* verify(t, claim, label) {
+    return yield* orElse(agent(verifyPrompt(t, claim, cfg), { label, phase: 'Verify', model: WORKER_MODEL, schema: VERIFY_SCHEMA }), (e) => {
       log(`${t.slug}: verify agent ${label} failed: ${errorText(e)}`)
       return null
     })
-}
+  }
 
-async function climb(t) {
-  for (let round = 1; round <= rounds; round++) {
-    if (budget.total && budget.remaining() < 50_000) {
-      t.outcome = 'budget'
-      log(`${t.slug}: budget low, stopping before round ${round}.`)
-      return t
-    }
-    const listed = listsExisting(t, round)
-    const result = await agent(climbPrompt(t, round), {
-      label: `climb:${t.slug}#${round}`,
-      phase: 'Climb',
-      agentType: 'coder',
-      model: WORKER_MODEL,
-      isolation: 'worktree',
-      schema: CLIMB_SCHEMA,
-    }).catch((e) => {
-      log(`${t.slug}: climb agent failed in round ${round}: ${errorText(e)}`)
-      return null
-    })
-    if (!result) {
-      t.outcome = 'agent-failed'
-      return t
-    }
-    if (result.status === 'blocked') {
-      t.history.push({ round, status: 'blocked', change: result.change, before: result.before, after: result.after, commit: '' })
-      t.outcome = result.stop_reason ? `blocked: ${result.stop_reason}` : 'blocked'
-      log(`${t.slug} round ${round}: blocked${result.stop_reason ? ` — ${result.stop_reason}` : ''}`)
-      return t
-    }
-    if (typeof result.worktree_path !== 'string' || !WORKTREE.test(result.worktree_path)) {
-      t.outcome = 'blocked: invalid worktree path'
-      log(`${t.slug}: climb returned an invalid worktree path ${JSON.stringify(result.worktree_path)}; stopping thread.`)
-      return t
-    }
-    if (typeof result.head !== 'string' || !SHA.test(result.head)) {
-      t.outcome = 'blocked: invalid head'
-      log(`${t.slug}: climb returned an invalid head ${JSON.stringify(result.head)}; stopping thread.`)
-      return t
-    }
-    const prevHead = t.head
-    t.worktree = result.worktree_path
-    t.head = result.head
+  function* climb(t) {
+    for (let round = 1; round <= rounds; round++) {
+      const listed = listsExisting(t, round)
+      const result = yield* orElse(agent(climbPrompt(t, round, cfg), {
+        label: `climb:${t.slug}#${round}`,
+        phase: 'Climb',
+        agentType: 'coder',
+        model: WORKER_MODEL,
+        isolation: 'worktree',
+        schema: CLIMB_SCHEMA,
+      }), (e) => {
+        log(`${t.slug}: climb agent failed in round ${round}: ${errorText(e)}`)
+        return null
+      })
+      if (!result) {
+        t.outcome = 'agent-failed'
+        return t
+      }
+      if (result.status === 'blocked') {
+        t.history.push({ round, status: 'blocked', change: result.change, before: result.before, after: result.after, commit: '' })
+        t.outcome = result.stop_reason ? `blocked: ${result.stop_reason}` : 'blocked'
+        log(`${t.slug} round ${round}: blocked${result.stop_reason ? ` — ${result.stop_reason}` : ''}`)
+        return t
+      }
+      if (typeof result.worktree_path !== 'string' || !WORKTREE_RE.test(result.worktree_path)) {
+        t.outcome = 'blocked: invalid worktree path'
+        log(`${t.slug}: climb returned an invalid worktree path ${JSON.stringify(result.worktree_path)}; stopping thread.`)
+        return t
+      }
+      if (typeof result.head !== 'string' || !SHA.test(result.head)) {
+        t.outcome = 'blocked: invalid head'
+        log(`${t.slug}: climb returned an invalid head ${JSON.stringify(result.head)}; stopping thread.`)
+        return t
+      }
+      const prevHead = t.head
+      t.worktree = result.worktree_path
+      t.head = result.head
 
-    const existing = listed && Array.isArray(result.existing_commits) ? result.existing_commits.filter(isCommit) : []
-    if (existing.length) {
-      const verdict = await verify(t, {
-        before: '(base)',
-        after: '(branch head)',
-        commit: existing.join(' '),
-        change: 'commits from an earlier run of this thread',
-      }, `verify-existing:${t.slug}`)
-      if (verdict && verdict.confirmed) {
-        log(`${t.slug}: the verifier confirmed ${existing.length} commit(s) from an earlier run.`)
-      } else {
-        // Carried gains describe the refuted commits, so they cannot survive a later revert.
-        if (t.gains.length) log(`${t.slug}: dropped ${t.gains.length} carried gain(s) because the verifier refuted the commits behind them.`)
-        t.gains = []
-        for (const commit of existing) {
-          if (!t.refuted.some((r) => sameCommit(r.commit, commit))) {
-            t.refuted.push({ commit, note: `it predates this run and the verifier refuted it: ${verdict ? verdict.note : 'verifier failed to return'}` })
+      const existing = listed && Array.isArray(result.existing_commits) ? result.existing_commits.filter(isCommit) : []
+      if (existing.length) {
+        const verdict = yield* verify(t, {
+          before: '(base)',
+          after: '(branch head)',
+          commit: existing.join(' '),
+          change: 'commits from an earlier run of this thread',
+        }, `verify-existing:${t.slug}`)
+        if (verdict && verdict.confirmed) {
+          log(`${t.slug}: the verifier confirmed ${existing.length} commit(s) from an earlier run.`)
+        } else {
+          // Carried gains describe the refuted commits, so they cannot survive a later revert.
+          if (t.gains.length) log(`${t.slug}: dropped ${t.gains.length} carried gain(s) because the verifier refuted the commits behind them.`)
+          t.gains = []
+          for (const commit of existing) {
+            if (!t.refuted.some((r) => sameCommit(r.commit, commit))) {
+              t.refuted.push({ commit, note: `it predates this run and the verifier refuted it: ${verdict ? verdict.note : 'verifier failed to return'}` })
+            }
           }
         }
       }
-    }
-    if (listed) t.pendingCarry = false
-    if (Array.isArray(result.reverted_commits)) {
-      const reverted = result.reverted_commits.filter(isCommit)
-      t.refuted = t.refuted.filter((r) => !reverted.some((c) => sameCommit(r.commit, c)))
-    }
-    if (typeof result.benchmark === 'string' && result.benchmark.trim()) t.benchmark = result.benchmark.trim()
-
-    let status = result.status
-    let commit = isCommit(result.commit) ? result.commit : ''
-    if (status === 'improved' && !commit) {
-      if (t.head !== prevHead) {
-        commit = t.head
-      } else {
-        status = 'no-gain'
-        log(`${t.slug} round ${round}: a claimed gain names no commit and the head did not move; counted as no-gain.`)
+      if (listed) t.pendingCarry = false
+      if (Array.isArray(result.reverted_commits)) {
+        const reverted = result.reverted_commits.filter(isCommit)
+        t.refuted = t.refuted.filter((r) => !reverted.some((c) => sameCommit(r.commit, c)))
       }
-    }
-    if (status === 'improved' && t.refuted.length) {
-      status = 'refuted'
-      t.refuted.push({ commit, note: 'the workflow did not verify it because an earlier unverified commit is still on the branch' })
-    } else if (status === 'improved') {
-      const verdict = await verify(t, { ...result, commit }, `verify:${t.slug}#${round}`)
-      if (verdict && verdict.confirmed) {
-        t.gains.push({ change: String(result.change || ''), before: result.before, after: result.after })
-      } else {
+      if (typeof result.benchmark === 'string' && result.benchmark.trim()) t.benchmark = result.benchmark.trim()
+
+      let status = result.status
+      let commit = isCommit(result.commit) ? result.commit : ''
+      if (status === 'improved' && !commit) {
+        if (t.head !== prevHead) {
+          commit = t.head
+        } else {
+          status = 'no-gain'
+          log(`${t.slug} round ${round}: a claimed gain names no commit and the head did not move; counted as no-gain.`)
+        }
+      }
+      if (status === 'improved' && t.refuted.length) {
         status = 'refuted'
-        t.refuted.push({ commit, note: `the verifier refuted it: ${verdict ? verdict.note : 'verifier failed to return'}` })
+        t.refuted.push({ commit, note: 'the workflow did not verify it because an earlier unverified commit is still on the branch' })
+      } else if (status === 'improved') {
+        const verdict = yield* verify(t, { ...result, commit }, `verify:${t.slug}#${round}`)
+        if (verdict && verdict.confirmed) {
+          t.gains.push({ change: String(result.change || ''), before: result.before, after: result.after })
+        } else {
+          status = 'refuted'
+          t.refuted.push({ commit, note: `the verifier refuted it: ${verdict ? verdict.note : 'verifier failed to return'}` })
+        }
+      }
+      t.history.push({ round, status, change: result.change, before: result.before, after: result.after, commit })
+      log(`${t.slug} round ${round}: ${status}${result.change ? ` — ${result.change}` : ''}`)
+
+      if (status === 'stopped') {
+        t.outcome = result.stop_reason ? `stopped: ${result.stop_reason}` : 'stopped'
+        return t
+      }
+      t.dry = status === 'improved' ? 0 : t.dry + 1
+      if (t.dry >= dryLimit) {
+        t.outcome = 'diminishing-returns'
+        return t
       }
     }
-    t.history.push({ round, status, change: result.change, before: result.before, after: result.after, commit })
-    log(`${t.slug} round ${round}: ${status}${result.change ? ` — ${result.change}` : ''}`)
-
-    if (status === 'stopped') {
-      t.outcome = result.stop_reason ? `stopped: ${result.stop_reason}` : 'stopped'
-      return t
-    }
-    t.dry = status === 'improved' ? 0 : t.dry + 1
-    if (t.dry >= dryLimit) {
-      t.outcome = 'diminishing-returns'
-      return t
-    }
+    return t
   }
-  return t
-}
 
-if (rounds) await parallel(threads.map((t) => () => climb(t)))
+  if (rounds) yield* parallel(threads.map((t) => () => climb(t)))
 
-// A refuted commit, or an unverified commit from an earlier run, stays on the
-// branch until a later round lists it in reverted_commits. Nothing reverts it
-// automatically. A thread with any pending commit is never published.
-const verified = (t) => Boolean(t.head) && !t.refuted.length && !t.pendingCarry && t.gains.length > 0
-const publishable = threads.filter(verified)
-const skipped = threads.filter((t) => !publishable.includes(t))
-if (skipped.length) log(`Not publishable (no verified gain or a pending refutation): ${skipped.map((t) => t.slug).join(', ')}`)
+  // A refuted commit, or an unverified commit from an earlier run, stays on the
+  // branch until a later round lists it in reverted_commits. Nothing reverts it
+  // automatically. A thread with any pending commit is never published.
+  const verified = (t) => Boolean(t.head) && !t.refuted.length && !t.pendingCarry && t.gains.length > 0
+  const publishable = threads.filter(verified)
+  const skipped = threads.filter((t) => !publishable.includes(t))
+  if (skipped.length) log(`Not publishable (no verified gain or a pending refutation): ${skipped.map((t) => t.slug).join(', ')}`)
 
-const published = {}
-if (publish && publishable.length) {
-  phase('Publish')
-  const reply = await agent(publishPrompt(publishable), { label: 'publish', phase: 'Publish', model: WORKER_MODEL, isolation: 'worktree', schema: PUBLISH_SCHEMA })
-    .catch((e) => {
+  const published = {}
+  if (publish && publishable.length) {
+    phase('Publish')
+    const reply = yield* orElse(agent(publishPrompt(publishable, cfg), { label: 'publish', phase: 'Publish', model: WORKER_MODEL, isolation: 'worktree', schema: PUBLISH_SCHEMA }), (e) => {
       log(`Publish agent failed: ${errorText(e)}`)
       return { error: errorText(e) }
     })
-  const results = reply && Array.isArray(reply.results) ? reply.results : []
-  for (const t of publishable) {
-    const r = results.find((x) => x && x.slug === t.slug)
-    const missing = !reply ? 'publish agent returned nothing' : reply.error || 'publish agent did not report this thread'
-    published[t.slug] = r
-      ? { status: r.status, pr_url: String(r.pr_url || ''), note: String(r.note || '') }
-      : { status: 'failed', pr_url: '', note: missing }
+    const results = reply && Array.isArray(reply.results) ? reply.results : []
+    for (const t of publishable) {
+      const r = results.find((x) => x && x.slug === t.slug)
+      const missing = !reply ? 'publish agent returned nothing' : reply.error || 'publish agent did not report this thread'
+      published[t.slug] = r
+        ? { status: r.status, pr_url: String(r.pr_url || ''), note: String(r.note || '') }
+        : { status: 'failed', pr_url: '', note: missing }
+    }
   }
-}
 
-return {
-  goal,
-  ratchetDir,
-  adopt,
-  threads: threads.map((t) => ({
-    slug: t.slug,
-    metric: t.metric,
-    branch: `hill-climb/${t.slug}`,
-    worktree: t.worktree,
-    head: t.head,
-    outcome: t.outcome,
-    gains: t.gains.length,
-    pendingRefutation: t.refuted.length > 0 || t.pendingCarry,
-    history: t.history,
-    publish: published[t.slug] || null,
-  })),
-  // Pass resume back as args to skip Survey and Adopt; add rounds:0 and publish:true to publish without a climb.
-  resume: {
+  return {
     goal,
     ratchetDir,
     adopt,
     threads: threads.map((t) => ({
       slug: t.slug,
-      journey: t.journey,
       metric: t.metric,
-      direction: t.direction,
-      benchmark: t.benchmark,
+      branch: `hill-climb/${t.slug}`,
+      worktree: t.worktree,
       head: t.head,
-      verified: verified(t),
-      gains: t.gains,
+      outcome: t.outcome,
+      gains: t.gains.length,
+      pendingRefutation: t.refuted.length > 0 || t.pendingCarry,
+      history: t.history,
+      publish: published[t.slug] || null,
     })),
-  },
+    // Pass resume back as args to skip Survey and Adopt; add rounds:0 and publish:true to publish without a climb.
+    resume: {
+      goal,
+      ratchetDir,
+      adopt,
+      threads: threads.map((t) => ({
+        slug: t.slug,
+        journey: t.journey,
+        metric: t.metric,
+        direction: t.direction,
+        benchmark: t.benchmark,
+        head: t.head,
+        verified: verified(t),
+        gains: t.gains,
+      })),
+    },
+  }
 }

@@ -225,6 +225,9 @@
 
 2026-12-20 · eb797daf40aa4c2e · merged · architecture/index.md · Link the workflow runtime choice page from the routing doctrine list.
 
+2026-12-20 · eb797daf40aa4c2e · new-page · architecture/dotfiles-t3-workflows.md · Record the move of the six saved Claude workflows to T3 Code: layout, runtime mapping, start command, and gotchas.
+
+2026-12-20 · eb797daf40aa4c2e · merged · architecture/workflow-runtime-choice.md, architecture/saved-workflows.md, architecture/index.md, sources/claude-code-dynamic-workflows.md, sources/t3-code-workflows.md · Change the runtime decision: saved multi-agent jobs now run on T3, and dotfiles manages `~/.t3/workflows/dotfiles.ts`.
 2026-12-20 · eb797daf40aa4c2e · ingested · — · 7 claims
 
 2026-12-20 · — · findability-measure · — · 9/10
@@ -242,3 +245,6 @@
 2026-12-20 · f647815b1690d879 · merged · architecture/config-drift.md · Add the stale tilth binary drift pattern: the installer checks the binary commit against the `nightly` tag without the REST API quota.
 
 2026-12-21 · 23f38d0eb9465cb4 · merged · architecture/config-drift.md · A failed tilth refresh restores the previous binary; the apply fails only when no working binary remains.
+
+2026-12-25 · 3f9e705ba89542f8 · new-page · architecture/t3-workflow-diagrams.md · One state graph per dotfiles T3 workflow, with the model and effort of each step.
+2026-12-25 · 3f9e705ba89542f8 · merged · architecture/dotfiles-t3-workflows.md, architecture/move-my-cheese-workflow.md, architecture/workflow-fanout-caps.md · Record the PR #1915 review fixes: role defaults, fresh recon, the agent limit, failed-agent handling, and the cleanup rule.

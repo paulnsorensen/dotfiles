@@ -82,15 +82,30 @@ test('without land, the done advisor gates the draft conversions and the ready v
   assert.equal(labels.includes('cleanup'), false)
 })
 
-test('an error during land still returns a report', async () => {
-  const { result } = await run({ prs: [1], auto: true, land: true }, [
-    ...reconRoutes([openPr(1)], [aged(1)]),
-    ['survey', survey],
-    ['tensions', noTensions],
+for (const [state, status, land] of [['OPEN', 'partial', 'failed'], ['MERGED', 'landed', 'merged']]) {
+  test(`a merge agent that fails is judged by the PR state: ${state}`, async () => {
+    const { result, labels } = await run({ prs: [1], auto: true, land: true }, [
+      ...reconRoutes([openPr(1)], [aged(1)]),
+      ['survey', survey],
+      ['tensions', noTensions],
+      ['review:1:status', ready(1)],
+      ['land:1:status', ready(1)],
+      ['merge:1', () => { throw new Error('agent step failed') }],
+      ['merged:1', { state }],
+    ])
+    assert.equal(result.status, status)
+    assert.equal(result.targets[0].land, land)
+    assert.deepEqual(labels.filter((l) => l.startsWith('merged:')), ['merged:1:1'])
+    if (state === 'OPEN') assert.match(result.note, /merge agent returned no output; PR did not reach MERGED \(last state OPEN\); check it/)
+  })
+}
+
+test('a failed marker agent costs the marker, not the PR', async () => {
+  const { result, trace } = await run({ prs: [1], auto: true }, singleReview([
+    ['age:1', cleanAge()],
+    ['finalize:1', () => { throw new Error('timed out') }],
     ['review:1:status', ready(1)],
-    ['land:1:status', ready(1)],
-    ['merge:1', () => { throw new Error('budget spent') }],
-  ])
-  assert.equal(result.status, 'partial')
-  assert.match(result.note, /land stopped by an error: budget spent/)
+  ]))
+  assert.equal(result.status, 'ready')
+  assert.ok(trace.logs.some((l) => /finalize:1: timed out/.test(l)))
 })

@@ -4,16 +4,16 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
-// Deployed-file contract pin for age-fanout.js's dimension-parsing contract.
+// Deployed-file contract pin for age-fanout.mjs's dimension-parsing contract.
 // The age skill is vendored from an external repo; CI won't have it, so this
 // test skips (never fails) when the file is absent.
 const DIMENSIONS_PATH = join(homedir(), '.claude/skills/age/references/dimensions.md')
 
-// Must match age-fanout.js's DIM_SLUG_PATTERN verbatim -- workflow scripts
-// can't be imported here, so the pattern is inlined.
+// Must match age-fanout.mjs's DIM_SLUG_PATTERN verbatim. The pattern is inlined
+// so this test does not depend on the module.
 const DIM_SLUG_RE = /^[a-z][a-z-]*$/
 
-test('deployed age skill: dimensions.md has the headings age-fanout.js parses', (t) => {
+test('deployed age skill: dimensions.md has the headings age-fanout.mjs parses', (t) => {
   if (!existsSync(DIMENSIONS_PATH)) {
     t.skip('deployed age skill not present — contract unpinned')
     return

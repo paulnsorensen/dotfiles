@@ -43,6 +43,18 @@ test('a successful run removes every recorded scratch worktree and its run refs'
   assert.equal(sweep.opts.isolation, undefined)
 })
 
+test('cleanup never lists a worktree that existed before the run, or any worktree when the list fails', async () => {
+  const other = '/home/u/.t3/worktrees/repo/other-thread'
+  const routes = [['age:1', ageFull(1, { worktree_path: other, has_medium_plus_findings: true })], ...curedReviewRoutes(pushedCure)]
+  const listed = (await run({ prs: [1], auto: true }, routes)).call('cleanup').prompt
+  assert.equal(listed.includes(other), false)
+  assert.ok(listed.includes(wt('cure')))
+  const failed = await run({ prs: [1], auto: true }, routes, null, null, () => { throw new Error('no git') })
+  assert.equal(failed.result.status, 'ready')
+  assert.equal(failed.trace.logs.some((l) => /cannot list the worktrees \(no git\)/.test(l)), true)
+  assert.equal(failed.call('cleanup')?.prompt.includes(wt('cure')) ?? false, false)
+})
+
 test('a failed run keeps its worktrees for inspection', async () => {
   const { result, labels } = await run({ prs: [1], auto: true }, curedReviewRoutes({ ...pushedCure, status: 'blocked', pushed: false }))
   assert.equal(result.status, 'partial')
@@ -74,4 +86,22 @@ test('a target build continuation resumes in a fresh isolated worktree from the 
   assert.doesNotMatch(resume.prompt, /\bcd \//)
   const sweep = call('cleanup').prompt
   assert.ok(sweep.includes(wt('t1')) && sweep.includes(wt('t1-c1')))
+})
+
+test('a builder that fails after a commit is salvaged and continued', async () => {
+  const { args } = await approve(planRoutes())
+  const { result, labels } = await run(args, builtConsolidation([
+    ['target:T-1:c1', { status: 'done', completed: ['a', 'b'], remaining: [], checkpoint: sha(50), head_sha: sha(50), worktree_path: wt('t1-c1'), note: '' }],
+    ['target:T-1', () => { throw new Error('agent target:T-1 failed: timeout') }],
+    ['salvage:T-1', { found: true, checkpoint: sha(40), completed: ['a'], remaining: ['b'] }],
+  ]))
+  assert.equal(result.status, 'ready')
+  assert.ok(labels.includes('salvage:T-1') && labels.includes('target:T-1:c1'))
+})
+
+test('a failed publish agent still returns a report that names the remote state to check', async () => {
+  const { args } = await approve(planRoutes())
+  const { result } = await run(args, builtConsolidation([['publish', () => { throw new Error('turn died') }]]))
+  assert.equal(result.status, 'fail')
+  assert.match(result.note, /check the remote branches and PRs/)
 })

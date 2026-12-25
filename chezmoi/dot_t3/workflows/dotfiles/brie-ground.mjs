@@ -12,15 +12,15 @@ export const meta = {
   ],
 }
 
-// Tracked source: claude/workflows/brie-ground.js in the dotfiles repo.
-// Deployed to ~/.claude/workflows/ as a chezmoi exact_ copy by the claude
-// asset install (see .sync-lib.sh). Invoked as `/brie-ground <question>`;
-// `args` is the question string, or { question }. Also the engine behind
-// `/deep-research` — the sibling deep-research.js shim shadows the bundled
-// deep-research workflow and delegates here, so there is ONE research
+// Tracked source: chezmoi/dot_t3/workflows/dotfiles/brie-ground.mjs in the
+// dotfiles repo. Deployed to the T3 workflows directory by dots sync. Start it
+// with `t3 workflow start brie-ground --input
+// '{"project":"<checkout>","args":"<question>"}' --key <unique-key>`;
+// `args` is the question string, or { question }. Also the engine behind the
+// deep-research workflow, which delegates here, so there is ONE research
 // implementation.
 //
-// This workflow ABSORBS the bundled deep-research pipeline (Scope → Search →
+// This workflow ABSORBS the former deep-research pipeline (Scope → Search →
 // Fetch → Verify → Synthesize) as a per-sub-question "deep" escalation,
 // instead of always paying its ~97-agent fixed cost. All web I/O is hard-coded
 // to the Tavily MCP (tavily_search / tavily_extract), matching /briesearch —
@@ -30,10 +30,13 @@ export const meta = {
 // siblings share only about 7k prefix tokens. So each fan-out batches its small
 // items (search angles, source URLs, claims to refute) into few agents, and
 // code does the dedup, sort, and caps. Mechanical and read-only stages use the
-// narrow `explorer` type, not the default workflow agent. Web sub-questions
-// use `researcher`. Both types ship in the global agent registry.
+// narrow `explorer` type, not the default agent. Web sub-questions use
+// `researcher`. Both types ship in the global agent registry.
 
-// Same command as the workflow prelude: it resolves the durable artifact store.
+// Raise when a change to the body must not replay an unfinished run.
+export const version = 1
+
+// This command resolves the durable artifact store.
 const MOLD = 'python3 ~/.claude/skills/mold/scripts/mold.pyz'
 
 const CONFIDENCE = ['certain', 'speculating', 'dont_know']
@@ -68,24 +71,20 @@ const DEEP = {
 // ── Fan-out caps, agent types, and worker model ─────────────────────────────
 // Verify starts one refute agent per sub-question. VERIFY_MAX_CLAIMS bounds the
 // claims in that batch; claims past the cap stay unchecked. An agent() call
-// with no model inherits the parent model (often opus), so every fan-out worker
-// names its model.
+// with no model uses the T3 default (opus), so every fan-out worker names its
+// model.
 // Worst case with these caps is 35 agents: recall 1 + its verify 1, plan 1 +
 // redo 1, 3 deep mixed x 7 (wiki, search, 3 extract batches, code, verify),
 // 2 shallow mixed x 3 (wiki, web, verify), synthesis 1 + redo 1, prototype 2.
-// Callers reserve BRIE_GROUND_MAX_AGENTS = 35 for one child (workflow-prelude);
-// a prelude test pins it to this worst case.
+// The T3 agent pool limits how many of them run at once.
 const MAX_SUBQUESTIONS = 5
 const VERIFY_MAX_CLAIMS = 4
 const WORKER_MODEL = 'sonnet'
 // The read-only type with MCP access through ToolSearch. Its startup prompt is
-// about 16k to 21k tokens, against about 25k for the default workflow agent.
+// about 16k to 21k tokens, against about 25k for the default agent.
 const READER = 'explorer'
 // A null plan or synthesis gets one redo: all earlier work is already paid for.
 const REDO_ROUNDS = 1
-// Output-token floors under a user budget (budget.total). Below a floor, the run
-// skips deep escalation or the prototype and logs it. An unset budget skips no work.
-const MIN_BUDGET = { deep: 50000, prototype: 20000 }
 
 const EVIDENCE_SCHEMA = {
   type: 'object',
@@ -536,8 +535,7 @@ function mergeEvidence(sq, lanes, parts) {
   return { sub_question_id: sq.id, route: 'mixed', claims, gaps, sources_unavailable: unavailable }
 }
 
-// The workflow sandbox is a bare ECMAScript realm — no URL global. This is a
-// dedup key only (never rendered), so a lax normalizer is fine: drop scheme,
+// A dedup key only (never rendered), so a lax normalizer is fine: drop scheme,
 // leading www., trailing slashes, and any query/fragment.
 const normUrl = (u) =>
   String(u || '')
@@ -564,326 +562,337 @@ function webClaimToEvidence(c, src, quality) {
 
 const chunk = (items, size) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
 
-// Deep web engine, hard-coded to Tavily: one search agent (angles + searches) →
-// code caps, URL dedup, and relevance sort → batched extract agents. Returns
-// EVIDENCE-shaped claims for the shared Verify pass.
-async function deepWebEngine(sq) {
-  const search = await agent(deepSearchPrompt(sq), { schema: DEEP_SEARCH_SCHEMA, phase: 'Ground', label: `deep-search:${sq.id}`, agentType: READER, model: WORKER_MODEL })
-  const allAngles = search && Array.isArray(search.angles) ? search.angles : []
-  const angles = allAngles.slice(0, DEEP.MAX_ANGLES)
-  if (allAngles.length > angles.length) log(`deep[${sq.id}]: kept ${angles.length} of ${allAngles.length} angles (cap ${DEEP.MAX_ANGLES}).`)
-
-  const results = []
-  let trimmed = 0
-  for (const a of angles) {
-    const rs = Array.isArray(a.results) ? a.results : []
-    trimmed += Math.max(0, rs.length - DEEP.MAX_RESULTS_PER_ANGLE)
-    for (const r of rs.slice(0, DEEP.MAX_RESULTS_PER_ANGLE)) results.push({ ...r, angle: a.label })
-  }
-  if (trimmed) log(`deep[${sq.id}]: dropped ${trimmed} search result(s) past ${DEEP.MAX_RESULTS_PER_ANGLE} per angle.`)
-
-  const seen = new Set()
-  const novel = []
-  for (const r of results.sort((a, b) => (REL_RANK[a.relevance] ?? 1) - (REL_RANK[b.relevance] ?? 1))) {
-    const key = normUrl(r.url)
-    if (!key || seen.has(key)) continue
-    seen.add(key)
-    novel.push(r)
-  }
-
-  const toFetch = novel.slice(0, DEEP.MAX_FETCH).map((src, i) => ({ ...src, id: `S-${i + 1}` }))
-  log(`deep[${sq.id}]: ${angles.length} angles → ${novel.length} novel sources → fetching ${toFetch.length}${novel.length > toFetch.length ? ` (${novel.length - toFetch.length} past the cap of ${DEEP.MAX_FETCH})` : ''}`)
-  if (!toFetch.length) {
-    return {
-      sub_question_id: sq.id,
-      route: 'web',
-      claims: [],
-      gaps: [`deep web search surfaced no usable sources for ${sq.id}`],
-      sources_unavailable: search ? [] : [`deep search agent returned nothing for ${sq.id}`],
-    }
-  }
-
-  const batches = chunk(toFetch, DEEP.EXTRACT_BATCH)
-  const extracts = await parallel(
-    batches.map((batch, b) => () =>
-      agent(deepExtractPrompt(sq, batch), { schema: EXTRACT_SCHEMA, phase: 'Ground', label: `deep-extract:${sq.id}:${b + 1}`, agentType: READER, model: WORKER_MODEL }),
-    ),
-  )
-  const claims = []
-  const unavailable = []
-  let extraClaims = 0
-  extracts.forEach((e, b) => {
-    // Code matches each returned source to a requested id; an unknown or repeated id is ignored.
-    const byId = new Map()
-    for (const s of e && Array.isArray(e.sources) ? e.sources : []) if (s && !byId.has(s.id)) byId.set(s.id, s)
-    for (const src of batches[b]) {
-      const s = byId.get(src.id)
-      if (!s) {
-        unavailable.push(src.url)
-        continue
-      }
-      const cs = Array.isArray(s.claims) ? s.claims : []
-      extraClaims += Math.max(0, cs.length - DEEP.EXTRACT_MAX_CLAIMS)
-      for (const c of cs.slice(0, DEEP.EXTRACT_MAX_CLAIMS)) claims.push(webClaimToEvidence(c, src, s.sourceQuality))
-    }
-  })
-  if (unavailable.length) log(`deep[${sq.id}]: ${unavailable.length} source(s) returned no extract.`)
-  if (extraClaims) log(`deep[${sq.id}]: dropped ${extraClaims} claim(s) past ${DEEP.EXTRACT_MAX_CLAIMS} per source.`)
-  return {
-    sub_question_id: sq.id,
-    route: 'web',
-    claims,
-    gaps: claims.length ? [] : [`deep web fan-out extracted no claims for ${sq.id}`],
-    sources_unavailable: unavailable,
-  }
-}
-
-async function groundOne(sq) {
-  const base = { schema: EVIDENCE_SCHEMA, phase: 'Ground' }
-  const wiki = () => agent(wikiPrompt(sq), { ...base, label: `wiki:${sq.id}`, agentType: READER, model: WORKER_MODEL })
-  const code = () => agent(codePrompt(sq), { ...base, label: `code:${sq.id}`, agentType: READER })
-  const web = () => agent(webPrompt(sq), { ...base, label: `web:${sq.id}`, agentType: 'researcher' })
-
-  if (sq.depth === 'deep' && sq.route !== 'code') {
-    // Deep escalation: wiki grounding + Tavily web fan-out in parallel, merged.
-    // (A pure-code sub-question never goes deep — it has no web/wiki surface.)
-    const lanes = sq.route === 'mixed' ? ['wiki', 'deep-web', 'code'] : ['wiki', 'deep-web']
-    const thunks = [wiki, () => deepWebEngine(sq), code].slice(0, lanes.length)
-    return mergeEvidence(sq, lanes, await parallel(thunks))
-  }
-
-  // Shallow (default) — one targeted searcher per route.
-  if (sq.route === 'web') return web()
-  if (sq.route === 'code') return code()
-  if (sq.route === 'wiki') return wiki()
-  // mixed — gather internal + external in parallel, then merge claim tables.
-  return mergeEvidence(sq, ['wiki', 'web'], await parallel([wiki, web]))
-}
-
-// A refute agent re-reads one citation, so a repeat must match both the claim and its citation.
+// A repeated claim check must match both the claim and its citation, because a refute agent re-reads one citation.
 const claimKey = (c) => `${String(c.claim || '').toLowerCase().replace(/\s+/g, ' ').trim()}\n${String(c.citation || '').trim()}`
 const needsCheck = (c) => c.decision_critical && c.confidence !== 'certain'
 // A speculating claim can still move the answer; a dont_know claim already counts as unknown.
 const CHECK_RANK = { speculating: 0, dont_know: 1 }
 
-// Maps a batched verdict list to the requested claim keys. Code checks the ids:
-// an unknown or repeated id is ignored, and a claim with no verdict stays unchecked.
-function matchVerdicts(out, items, sq) {
-  const byId = new Map(items.map((it) => [it.id, it.key]))
-  const verdictOf = new Map()
-  let ignored = 0
-  for (const v of out && Array.isArray(out.verdicts) ? out.verdicts : []) {
-    const key = v && byId.get(v.id)
-    if (!key || verdictOf.has(key)) ignored++
-    else verdictOf.set(key, v)
-  }
-  if (ignored) log(`verify[${sq.id}]: ignored ${ignored} verdict(s) with an unknown or repeated id.`)
-  const missing = items.length - verdictOf.size
-  if (missing) log(`verify[${sq.id}]: ${missing} of ${items.length} claim(s) got no verdict and stay unchecked.`)
-  return verdictOf
-}
+const USAGE = 'Usage: t3 workflow start brie-ground --input \'{"project":"<checkout>","args":"<question>"}\' --key <unique-key>. Pass args as the question string, or as { question: "<question>" }.'
 
-async function verifyEvidence(ev, sq) {
-  if (!ev || !Array.isArray(ev.claims)) return ev
-  // Repeated claims share one check.
-  const distinct = new Map()
-  for (const c of ev.claims) if (needsCheck(c) && !distinct.has(claimKey(c))) distinct.set(claimKey(c), c)
-  const ranked = [...distinct].sort(([, a], [, b]) => (CHECK_RANK[a.confidence] ?? 0) - (CHECK_RANK[b.confidence] ?? 0))
-  const toVerify = ranked.slice(0, VERIFY_MAX_CLAIMS).map(([key, c], i) => ({ id: `C-${i + 1}`, key, c }))
-  if (ranked.length > toVerify.length) log(`verify[${sq.id}]: checking ${toVerify.length} of ${ranked.length} distinct decision-critical claims (cap ${VERIFY_MAX_CLAIMS}).`)
-  if (!toVerify.length) return ev
-  let out = null
-  try {
-    out = await agent(refutePrompt(toVerify, sq), { schema: VERDICTS_SCHEMA, phase: 'Verify', label: `verify:${sq.id}`, agentType: READER, model: WORKER_MODEL })
-  } catch (e) {
-    log(`verify[${sq.id}]: refute agent failed: ${e && e.message}`)
-  }
-  const verdictOf = matchVerdicts(out, toVerify, sq)
-  ev.claims = ev.claims.map((c) => {
-    if (!needsCheck(c)) return c
-    const v = verdictOf.get(claimKey(c))
-    // A claim past the cap, or one the refute agent left out, is unverified, so it counts as unchecked.
-    if (!v) return { ...c, unchecked: true }
-    if (v.verdict === 'refuted') return { ...c, confidence: 'dont_know', refuted: true, note: v.corrected_claim || v.note }
-    if (v.verdict === 'uncertain') return { ...c, confidence: 'speculating', note: v.note }
-    return { ...c, verified: true }
-  })
-  return ev
-}
+export function* body(rt) {
+  const { agent, parallel, pipeline, phase, log, args, attempt, orElse } = rt
 
-// One bounded redo for a null result from an expensive single stage.
-async function withRedo(prompt, opts) {
-  for (let round = 0; round <= REDO_ROUNDS; round++) {
-    const out = await agent(prompt, round ? { ...opts, label: `${opts.label}:redo${round}` } : opts)
-    if (out) return out
-    log(`${opts.label}: no result${round < REDO_ROUNDS ? '; redoing once' : ''}.`)
-  }
-  return null
-}
+  // A failed agent reads as null, so each stage decides what a missing result means.
+  const tryAgent = (prompt, opts) => orElse(agent(prompt, opts), () => null)
 
-const lowBudget = (floor) => !!budget.total && budget.remaining() < floor
+  // Deep web engine, hard-coded to Tavily: one search agent (angles + searches) →
+  // code caps, URL dedup, and relevance sort → batched extract agents. Returns
+  // EVIDENCE-shaped claims for the shared Verify pass.
+  function* deepWebEngine(sq) {
+    const search = yield* tryAgent(deepSearchPrompt(sq), { schema: DEEP_SEARCH_SCHEMA, phase: 'Ground', label: `deep-search:${sq.id}`, agentType: READER, model: WORKER_MODEL })
+    const allAngles = search && Array.isArray(search.angles) ? search.angles : []
+    const angles = allAngles.slice(0, DEEP.MAX_ANGLES)
+    if (allAngles.length > angles.length) log(`deep[${sq.id}]: kept ${angles.length} of ${allAngles.length} angles (cap ${DEEP.MAX_ANGLES}).`)
 
-// ── run ───────────────────────────────────────────────────────────────────
+    const results = []
+    let trimmed = 0
+    for (const a of angles) {
+      const rs = Array.isArray(a.results) ? a.results : []
+      trimmed += Math.max(0, rs.length - DEEP.MAX_RESULTS_PER_ANGLE)
+      for (const r of rs.slice(0, DEEP.MAX_RESULTS_PER_ANGLE)) results.push({ ...r, angle: a.label })
+    }
+    if (trimmed) log(`deep[${sq.id}]: dropped ${trimmed} search result(s) past ${DEEP.MAX_RESULTS_PER_ANGLE} per angle.`)
 
-const USAGE = 'Usage: /brie-ground <question>. Pass args as the question string, or as { question: "<question>" }.'
-const rawQ =
-  typeof args === 'string'
-    ? args
-    : args && typeof args === 'object' && !Array.isArray(args) && typeof args.question === 'string'
-      ? args.question
-      : ''
-const question = rawQ.trim()
+    const seen = new Set()
+    const novel = []
+    for (const r of results.sort((a, b) => (REL_RANK[a.relevance] ?? 1) - (REL_RANK[b.relevance] ?? 1))) {
+      const key = normUrl(r.url)
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      novel.push(r)
+    }
 
-if (!question) {
-  log(`No question provided. ${USAGE}`)
-  return { error: `No question provided. ${USAGE}` }
-}
+    const toFetch = novel.slice(0, DEEP.MAX_FETCH).map((src, i) => ({ ...src, id: `S-${i + 1}` }))
+    log(`deep[${sq.id}]: ${angles.length} angles → ${novel.length} novel sources → fetching ${toFetch.length}${novel.length > toFetch.length ? ` (${novel.length - toFetch.length} past the cap of ${DEEP.MAX_FETCH})` : ''}`)
+    if (!toFetch.length) {
+      return {
+        sub_question_id: sq.id,
+        route: 'web',
+        claims: [],
+        gaps: [`deep web search surfaced no usable sources for ${sq.id}`],
+        sources_unavailable: search ? [] : [`deep search agent returned nothing for ${sq.id}`],
+      }
+    }
 
-// ── Recall: reuse prior research on disk before spending on fresh grounding ──
-phase('Recall')
-const recall = await agent(recallPrompt(question), { schema: RECALL_SCHEMA, phase: 'Recall', label: 'recall', agentType: READER })
-const recallClaims =
-  recall && Array.isArray(recall.reusable_claims)
-    ? recall.reusable_claims
-        .filter((c) => c && c.claim && c.citation)
-        .map((c) => ({
-          claim: c.claim,
-          source_kind: 'research',
-          citation: c.citation,
-          confidence: CONFIDENCE.includes(c.confidence) ? c.confidence : 'speculating',
-          decision_critical: !!c.decision_critical,
-        }))
-    : []
-if (recallClaims.length) log(`Recall: reused ${recallClaims.length} claim(s) from ${((recall && recall.docs) || []).length} prior doc(s).`)
-else log('Recall: no reusable prior research on disk.')
-
-// Re-verify decision-critical reused claims — prior research can go stale. The
-// check starts now. Plan waits for it only when the cache may answer alone;
-// otherwise only Synthesize reads it, so it runs beside Plan and Ground.
-const recallCheck = recallClaims.length
-  ? verifyEvidence({ sub_question_id: 'recall', route: 'cache', claims: recallClaims, gaps: [], sources_unavailable: [] }, { id: 'recall', question })
-  : Promise.resolve(null)
-// A decision-critical cached claim that adversarial re-check knocked down means
-// the cache is stale — don't trust "fully answers", fall through to fresh research.
-// A decision-critical claim past the check cap is unverified, so it cannot hold the cache either.
-const recallHolds = (ev) => !!ev && !ev.claims.some((c) => c.decision_critical && (c.refuted || c.unchecked))
-
-let plan
-let subs = []
-let droppedSubs = []
-let failedSubs = []
-let evidence = null
-
-if (recall && recall.fully_answers && recallClaims.length) {
-  const checked = await recallCheck
-  if (recallHolds(checked)) {
-    // Durable-cache short-circuit: prior research already answers the question and
-    // survived re-verification — skip Plan/Ground entirely and synthesize from it.
-    log('Recall fully answers the question and survived re-verification — skipping fresh grounding.')
-    plan = { restated_question: question, loaded_assumptions: [] }
-    evidence = [checked]
-  }
-}
-
-if (!evidence) {
-  phase('Plan')
-  log(`Planning research for: ${question}`)
-  plan = await withRedo(planPrompt(question, recall), { schema: PLAN_SCHEMA, label: 'plan' })
-  if (!plan) return { error: 'Planning failed — no plan produced.' }
-
-  const proposed = Array.isArray(plan.sub_questions) ? plan.sub_questions.filter((s) => s && typeof s.question === 'string' && s.question.trim()) : []
-  if (proposed.length > MAX_SUBQUESTIONS) {
-    droppedSubs = proposed.slice(MAX_SUBQUESTIONS).map((s) => s.question)
-    log(`Sub-question cap: grounding ${MAX_SUBQUESTIONS} of ${proposed.length} sub-questions.`)
-  }
-  // Code assigns the ids, so labels stay unique and stable whatever the planner returns.
-  subs = (proposed.length ? proposed.slice(0, MAX_SUBQUESTIONS) : [{ question, route: 'mixed', why: 'whole question' }]).map((s, i) => ({
-    ...s,
-    id: `q${i + 1}`,
-    route: ROUTES.includes(s.route) ? s.route : 'mixed',
-    depth: s.depth === 'deep' ? 'deep' : 'shallow',
-  }))
-
-  // Enforce the deep-escalation ceiling in code, not just prompt wording.
-  const deepFloor = lowBudget(MIN_BUDGET.deep)
-  let deepBudget = deepFloor ? 0 : DEEP.MAX_DEEP_SUBQUESTIONS
-  for (const s of subs) {
-    if (s.depth !== 'deep') continue
-    if (deepBudget > 0) deepBudget--
-    else {
-      s.depth = 'shallow'
-      log(
-        deepFloor
-          ? `Budget floor: ${s.id} downgraded deep→shallow (under ${MIN_BUDGET.deep} output tokens left).`
-          : `Depth cap: ${s.id} downgraded deep→shallow (max ${DEEP.MAX_DEEP_SUBQUESTIONS} deep per plan).`,
-      )
+    const batches = chunk(toFetch, DEEP.EXTRACT_BATCH)
+    const extracts = yield* parallel(
+      batches.map((batch, b) => () =>
+        agent(deepExtractPrompt(sq, batch), { schema: EXTRACT_SCHEMA, phase: 'Ground', label: `deep-extract:${sq.id}:${b + 1}`, agentType: READER, model: WORKER_MODEL }),
+      ),
+    )
+    const claims = []
+    const unavailable = []
+    let extraClaims = 0
+    extracts.forEach((e, b) => {
+      // Code matches each returned source to a requested id; an unknown or repeated id is ignored.
+      const byId = new Map()
+      for (const s of e && Array.isArray(e.sources) ? e.sources : []) if (s && !byId.has(s.id)) byId.set(s.id, s)
+      for (const src of batches[b]) {
+        const s = byId.get(src.id)
+        if (!s) {
+          unavailable.push(src.url)
+          continue
+        }
+        const cs = Array.isArray(s.claims) ? s.claims : []
+        extraClaims += Math.max(0, cs.length - DEEP.EXTRACT_MAX_CLAIMS)
+        for (const c of cs.slice(0, DEEP.EXTRACT_MAX_CLAIMS)) claims.push(webClaimToEvidence(c, src, s.sourceQuality))
+      }
+    })
+    if (unavailable.length) log(`deep[${sq.id}]: ${unavailable.length} source(s) returned no extract.`)
+    if (extraClaims) log(`deep[${sq.id}]: dropped ${extraClaims} claim(s) past ${DEEP.EXTRACT_MAX_CLAIMS} per source.`)
+    return {
+      sub_question_id: sq.id,
+      route: 'web',
+      claims,
+      gaps: claims.length ? [] : [`deep web fan-out extracted no claims for ${sq.id}`],
+      sources_unavailable: unavailable,
     }
   }
-  log(`Grounding ${subs.length} sub-question(s): ${subs.map((s) => `${s.id}=${s.route}/${s.depth}`).join(', ')}`)
 
-  const grounded = await pipeline(
-    subs,
-    (sq) => groundOne(sq),
-    (ev, sq) => verifyEvidence(ev, sq),
-  )
-  // A sub-question with no evidence is not grounded. It goes to open_questions, never silently away.
-  failedSubs = subs.filter((s, i) => !grounded[i]).map((s) => s.question)
-  if (failedSubs.length) log(`Ground: no evidence came back for ${failedSubs.length} sub-question(s): ${failedSubs.join(' | ')}`)
-  const checkedRecall = await recallCheck
-  evidence = [...(checkedRecall ? [checkedRecall] : []), ...grounded.filter(Boolean)]
-  log(`Collected evidence for ${grounded.filter(Boolean).length}/${subs.length} sub-question(s)${recallClaims.length ? ` + ${recallClaims.length} reused claim(s)` : ''}.`)
-}
+  function* groundOne(sq) {
+    const opts = { schema: EVIDENCE_SCHEMA, phase: 'Ground' }
+    const wiki = () => agent(wikiPrompt(sq), { ...opts, label: `wiki:${sq.id}`, agentType: READER, model: WORKER_MODEL })
+    const code = () => agent(codePrompt(sq), { ...opts, label: `code:${sq.id}`, agentType: READER })
+    const web = () => agent(webPrompt(sq), { ...opts, label: `web:${sq.id}`, agentType: 'researcher' })
 
-const ungrounded = [...droppedSubs, ...failedSubs]
+    if (sq.depth === 'deep' && sq.route !== 'code') {
+      // Deep escalation: wiki grounding + Tavily web fan-out in parallel, merged.
+      // (A pure-code sub-question never goes deep — it has no web/wiki surface.)
+      const lanes = sq.route === 'mixed' ? ['wiki', 'deep-web', 'code'] : ['wiki', 'deep-web']
+      const thunks = [wiki, () => deepWebEngine(sq), code].slice(0, lanes.length)
+      return mergeEvidence(sq, lanes, yield* parallel(thunks))
+    }
 
-phase('Synthesize')
-const synth = await withRedo(synthPrompt(question, plan, evidence, ungrounded), { schema: SYNTHESIS_SCHEMA, label: 'synthesize' })
-if (!synth) return { error: 'Synthesis failed.', evidence }
+    // Shallow (default) — one targeted searcher per route.
+    if (sq.route === 'web') return yield* web()
+    if (sq.route === 'code') return yield* code()
+    if (sq.route === 'wiki') return yield* wiki()
+    // mixed — gather internal + external in parallel, then merge claim tables.
+    return mergeEvidence(sq, ['wiki', 'web'], yield* parallel([wiki, web]))
+  }
 
-let prototype = null
-const decision = synth.prototype_decision || {}
-if (decision.warranted && decision.spec && decision.spec.what_to_build) {
-  if (lowBudget(MIN_BUDGET.prototype)) {
-    log(`Prototype warranted but skipped: under ${MIN_BUDGET.prototype} output tokens left.`)
+  // Maps a batched verdict list to the requested claim keys. Code checks the ids:
+  // an unknown or repeated id is ignored, and a claim with no verdict stays unchecked.
+  function matchVerdicts(out, items, sq) {
+    const byId = new Map(items.map((it) => [it.id, it.key]))
+    const verdictOf = new Map()
+    let ignored = 0
+    for (const v of out && Array.isArray(out.verdicts) ? out.verdicts : []) {
+      const key = v && byId.get(v.id)
+      if (!key || verdictOf.has(key)) ignored++
+      else verdictOf.set(key, v)
+    }
+    if (ignored) log(`verify[${sq.id}]: ignored ${ignored} verdict(s) with an unknown or repeated id.`)
+    const missing = items.length - verdictOf.size
+    if (missing) log(`verify[${sq.id}]: ${missing} of ${items.length} claim(s) got no verdict and stay unchecked.`)
+    return verdictOf
+  }
+
+  function* verifyEvidence(ev, sq) {
+    if (!ev || !Array.isArray(ev.claims)) return ev
+    // Repeated claims share one check.
+    const distinct = new Map()
+    for (const c of ev.claims) if (needsCheck(c) && !distinct.has(claimKey(c))) distinct.set(claimKey(c), c)
+    const ranked = [...distinct].sort(([, a], [, b]) => (CHECK_RANK[a.confidence] ?? 0) - (CHECK_RANK[b.confidence] ?? 0))
+    const toVerify = ranked.slice(0, VERIFY_MAX_CLAIMS).map(([key, c], i) => ({ id: `C-${i + 1}`, key, c }))
+    if (ranked.length > toVerify.length) log(`verify[${sq.id}]: checking ${toVerify.length} of ${ranked.length} distinct decision-critical claims (cap ${VERIFY_MAX_CLAIMS}).`)
+    if (!toVerify.length) return ev
+    let out = null
+    const checked = yield* attempt(agent(refutePrompt(toVerify, sq), { schema: VERDICTS_SCHEMA, phase: 'Verify', label: `verify:${sq.id}`, agentType: READER, model: WORKER_MODEL }))
+    if (checked.error !== undefined) log(`verify[${sq.id}]: refute agent failed: ${checked.error && checked.error.message}`)
+    else out = checked.value
+    const verdictOf = matchVerdicts(out, toVerify, sq)
+    ev.claims = ev.claims.map((c) => {
+      if (!needsCheck(c)) return c
+      const v = verdictOf.get(claimKey(c))
+      // A claim past the cap, or one the refute agent left out, is unverified, so it counts as unchecked.
+      if (!v) return { ...c, unchecked: true }
+      if (v.verdict === 'refuted') return { ...c, confidence: 'dont_know', refuted: true, note: v.corrected_claim || v.note }
+      if (v.verdict === 'uncertain') return { ...c, confidence: 'speculating', note: v.note }
+      return { ...c, verified: true }
+    })
+    return ev
+  }
+
+  // One bounded redo for a null result from an expensive single stage.
+  function* withRedo(prompt, opts) {
+    for (let round = 0; round <= REDO_ROUNDS; round++) {
+      const out = yield* tryAgent(prompt, round ? { ...opts, label: `${opts.label}:redo${round}` } : opts)
+      if (out) return out
+      log(`${opts.label}: no result${round < REDO_ROUNDS ? '; redoing once' : ''}.`)
+    }
+    return null
+  }
+
+  // Plans, then grounds and verifies each sub-question. Returns { error } when
+  // planning fails, else the plan and the grounding results.
+  function* planAndGround(question, recall, recallClaims) {
+    phase('Plan')
+    log(`Planning research for: ${question}`)
+    const plan = yield* withRedo(planPrompt(question, recall), { schema: PLAN_SCHEMA, label: 'plan' })
+    if (!plan) return { error: 'Planning failed — no plan produced.' }
+
+    const proposed = Array.isArray(plan.sub_questions) ? plan.sub_questions.filter((s) => s && typeof s.question === 'string' && s.question.trim()) : []
+    let droppedSubs = []
+    if (proposed.length > MAX_SUBQUESTIONS) {
+      droppedSubs = proposed.slice(MAX_SUBQUESTIONS).map((s) => s.question)
+      log(`Sub-question cap: grounding ${MAX_SUBQUESTIONS} of ${proposed.length} sub-questions.`)
+    }
+    // Code assigns the ids, so labels stay unique and stable whatever the planner returns.
+    const subs = (proposed.length ? proposed.slice(0, MAX_SUBQUESTIONS) : [{ question, route: 'mixed', why: 'whole question' }]).map((s, i) => ({
+      ...s,
+      id: `q${i + 1}`,
+      route: ROUTES.includes(s.route) ? s.route : 'mixed',
+      depth: s.depth === 'deep' ? 'deep' : 'shallow',
+    }))
+
+    // Enforce the deep-escalation ceiling in code, not just prompt wording.
+    let deepLeft = DEEP.MAX_DEEP_SUBQUESTIONS
+    for (const s of subs) {
+      if (s.depth !== 'deep') continue
+      if (deepLeft > 0) deepLeft--
+      else {
+        s.depth = 'shallow'
+        log(`Depth cap: ${s.id} downgraded deep→shallow (max ${DEEP.MAX_DEEP_SUBQUESTIONS} deep per plan).`)
+      }
+    }
+    log(`Grounding ${subs.length} sub-question(s): ${subs.map((s) => `${s.id}=${s.route}/${s.depth}`).join(', ')}`)
+
+    const grounded = yield* pipeline(
+      subs,
+      (sq) => groundOne(sq),
+      (ev, sq) => verifyEvidence(ev, sq),
+    )
+    // A sub-question with no evidence is not grounded. It goes to open_questions, never silently away.
+    const failedSubs = subs.filter((s, i) => !grounded[i]).map((s) => s.question)
+    if (failedSubs.length) log(`Ground: no evidence came back for ${failedSubs.length} sub-question(s): ${failedSubs.join(' | ')}`)
+    log(`Collected evidence for ${grounded.filter(Boolean).length}/${subs.length} sub-question(s)${recallClaims.length ? ` + ${recallClaims.length} reused claim(s)` : ''}.`)
+    return { plan, subs, droppedSubs, failedSubs, grounded }
+  }
+
+  const rawQ =
+    typeof args === 'string'
+      ? args
+      : args && typeof args === 'object' && !Array.isArray(args) && typeof args.question === 'string'
+        ? args.question
+        : ''
+  const question = rawQ.trim()
+
+  if (!question) {
+    log(`No question provided. ${USAGE}`)
+    return { error: `No question provided. ${USAGE}` }
+  }
+
+  // ── Recall: reuse prior research on disk before spending on fresh grounding ──
+  phase('Recall')
+  const recall = yield* tryAgent(recallPrompt(question), { schema: RECALL_SCHEMA, phase: 'Recall', label: 'recall', agentType: READER })
+  const recallClaims =
+    recall && Array.isArray(recall.reusable_claims)
+      ? recall.reusable_claims
+          .filter((c) => c && c.claim && c.citation)
+          .map((c) => ({
+            claim: c.claim,
+            source_kind: 'research',
+            citation: c.citation,
+            confidence: CONFIDENCE.includes(c.confidence) ? c.confidence : 'speculating',
+            decision_critical: !!c.decision_critical,
+          }))
+      : []
+  if (recallClaims.length) log(`Recall: reused ${recallClaims.length} claim(s) from ${((recall && recall.docs) || []).length} prior doc(s).`)
+  else log('Recall: no reusable prior research on disk.')
+
+  // Re-verify decision-critical reused claims — prior research can go stale.
+  // Plan waits for the check only when the cache may answer alone; otherwise
+  // only Synthesize reads it, so it runs beside Plan and Ground.
+  const recallCheck = () => verifyEvidence({ sub_question_id: 'recall', route: 'cache', claims: recallClaims, gaps: [], sources_unavailable: [] }, { id: 'recall', question })
+  // A decision-critical cached claim that adversarial re-check knocked down means
+  // the cache is stale — don't trust "fully answers", fall through to fresh research.
+  // A decision-critical claim past the check cap is unverified, so it cannot hold the cache either.
+  const recallHolds = (ev) => !!ev && !ev.claims.some((c) => c.decision_critical && (c.refuted || c.unchecked))
+
+  let plan
+  let subs = []
+  let droppedSubs = []
+  let failedSubs = []
+  let evidence = null
+
+  if (recall && recall.fully_answers && recallClaims.length) {
+    const checked = yield* recallCheck()
+    if (recallHolds(checked)) {
+      // Durable-cache short-circuit: prior research already answers the question and
+      // survived re-verification — skip Plan/Ground entirely and synthesize from it.
+      log('Recall fully answers the question and survived re-verification — skipping fresh grounding.')
+      plan = { restated_question: question, loaded_assumptions: [] }
+      evidence = [checked]
+    } else {
+      const run = yield* planAndGround(question, recall, recallClaims)
+      if (run.error) return { error: run.error }
+      ;({ plan, subs, droppedSubs, failedSubs } = run)
+      evidence = [checked, ...run.grounded.filter(Boolean)]
+    }
   } else {
+    let checkedRecall = null
+    let run
+    if (recallClaims.length) {
+      const both = yield* parallel([recallCheck, () => planAndGround(question, recall, recallClaims)])
+      checkedRecall = both[0]
+      run = both[1] || { error: 'Planning and grounding failed.' }
+    } else {
+      run = yield* planAndGround(question, recall, recallClaims)
+    }
+    if (run.error) return { error: run.error }
+    ;({ plan, subs, droppedSubs, failedSubs } = run)
+    evidence = [...(checkedRecall ? [checkedRecall] : []), ...run.grounded.filter(Boolean)]
+  }
+
+  const ungrounded = [...droppedSubs, ...failedSubs]
+
+  phase('Synthesize')
+  const synth = yield* withRedo(synthPrompt(question, plan, evidence, ungrounded), { schema: SYNTHESIS_SCHEMA, label: 'synthesize' })
+  if (!synth) return { error: 'Synthesis failed.', evidence }
+
+  let prototype = null
+  const decision = synth.prototype_decision || {}
+  if (decision.warranted && decision.spec && decision.spec.what_to_build) {
     phase('Prototype')
     log(`Prototype warranted: ${decision.rationale || decision.spec.goal || ''}`)
-    prototype = await agent(protoPrompt(decision.spec, question), { schema: PROTOTYPE_SCHEMA, label: 'prototype' })
+    prototype = yield* tryAgent(protoPrompt(decision.spec, question), { schema: PROTOTYPE_SCHEMA, label: 'prototype' })
     if (prototype && prototype.built) {
-      const check = await agent(protoVerifyPrompt(decision.spec, prototype), { schema: PROTO_CHECK_SCHEMA, label: 'prototype-verify', agentType: READER, model: WORKER_MODEL })
+      const check = yield* tryAgent(protoVerifyPrompt(decision.spec, prototype), { schema: PROTO_CHECK_SCHEMA, label: 'prototype-verify', agentType: READER, model: WORKER_MODEL })
       if (check) prototype.verification = check
     }
+  } else {
+    log('No prototype needed — grounding settled the question.')
   }
-} else {
-  log('No prototype needed — grounding settled the question.')
-}
 
-// Code, not the synthesizer, keeps the answer below certain when a sub-question
-// went ungrounded or a decision-critical claim is neither certain nor verified.
-const allClaims = evidence.flatMap((e) => (e && Array.isArray(e.claims) ? e.claims : []))
-const weakCritical = allClaims.filter((c) => c.decision_critical && !c.verified && c.confidence !== 'certain').length
-let confidence = synth.confidence
-if (confidence === 'certain' && (ungrounded.length || weakCritical)) {
-  confidence = 'speculating'
-  log(`Confidence capped at speculating: ${ungrounded.length} ungrounded sub-question(s), ${weakCritical} decision-critical claim(s) not certain.`)
-}
+  // Code, not the synthesizer, keeps the answer below certain when a sub-question
+  // went ungrounded or a decision-critical claim is neither certain nor verified.
+  const allClaims = evidence.flatMap((e) => (e && Array.isArray(e.claims) ? e.claims : []))
+  const weakCritical = allClaims.filter((c) => c.decision_critical && !c.verified && c.confidence !== 'certain').length
+  let confidence = synth.confidence
+  if (confidence === 'certain' && (ungrounded.length || weakCritical)) {
+    confidence = 'speculating'
+    log(`Confidence capped at speculating: ${ungrounded.length} ungrounded sub-question(s), ${weakCritical} decision-critical claim(s) not certain.`)
+  }
 
-return {
-  question,
-  answer: synth.answer,
-  confidence,
-  confidence_justification: synth.confidence_justification || '',
-  evidence_table: synth.evidence_table || [],
-  conflicts: synth.conflicts || [],
-  open_questions: [...new Set([...(synth.open_questions || []), ...ungrounded])],
-  report_path: synth.report_path || '',
-  recommended_next_step: synth.recommended_next_step || '',
-  prototype,
-  sub_questions: subs.length,
-  deep_sub_questions: subs.filter((s) => s.depth === 'deep').length,
-  reused_claims: recallClaims.length,
-  // Coverage the caps or failures dropped: questions never grounded, and decision-critical claims never checked.
-  dropped_sub_questions: droppedSubs,
-  failed_sub_questions: failedSubs,
-  unchecked_claims: allClaims.filter((c) => c.unchecked).length,
+  return {
+    question,
+    answer: synth.answer,
+    confidence,
+    confidence_justification: synth.confidence_justification || '',
+    evidence_table: synth.evidence_table || [],
+    conflicts: synth.conflicts || [],
+    open_questions: [...new Set([...(synth.open_questions || []), ...ungrounded])],
+    report_path: synth.report_path || '',
+    recommended_next_step: synth.recommended_next_step || '',
+    prototype,
+    sub_questions: subs.length,
+    deep_sub_questions: subs.filter((s) => s.depth === 'deep').length,
+    reused_claims: recallClaims.length,
+    // Coverage the caps or failures dropped: questions never grounded, and decision-critical claims never checked.
+    dropped_sub_questions: droppedSubs,
+    failed_sub_questions: failedSubs,
+    unchecked_claims: allClaims.filter((c) => c.unchecked).length,
+  }
 }

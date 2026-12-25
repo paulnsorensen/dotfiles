@@ -1,7 +1,8 @@
 # Workflow fan-out caps and model pins
 
-Every fan-out in `claude/workflows/*.js` has a count cap in code and a named model.
+Every fan-out in the saved multi-agent workflows has a count cap in code and a named model. Since 2026-12-20 these workflows run on T3 from `chezmoi/dot_t3/workflows/dotfiles/*.mjs` ([[architecture/dotfiles-t3-workflows]]); before that they were `claude/workflows/*.js`.
 A schema `maxItems` or a prompt limit is not a cap, because the runtime or the agent can ignore it.
+The caps matter more on T3: each agent step is a full Claude thread, and T3 has no token budget. The runtime stops a run at 1000 agents, or at the `maxAgents` value of the payload. That limit is a last guard, not a replacement for a cap on each fan-out.
 
 ## Why
 
@@ -13,10 +14,10 @@ A deep sub-question can extract 12 sources × 4 claims, so 46 agents was a norma
 
 ## Rules
 
-- An `agent()` call with no `model` and no model-pinned `agentType` uses the parent model. Set `model` on each fan-out worker.
+- An `agent()` call with no `model` and no `agentType` runs on opus. A call with only an `agentType` gets the model and effort of that role from `ROLE_DEFAULTS` in `runtime.mjs`. Set `model` or `agentType` on each fan-out worker.
 - Cap each fan-out whose item count comes from agent output. Use a `slice`, a `LIMITS` value, or a check that blocks the run.
 - Remove repeats before the fan-out, not after it. A repeat shares the verdict of the first copy only when the verifier read the same thing: brie-ground keys on claim and citation.
-- Keep a child workflow's worst case under the budget its callers reserve. brie-ground's worst case is 35 agents, and `BRIE_GROUND_MAX_AGENTS = 35` reserves exactly that; a prelude test computes the worst case from the brie-ground caps and pins the reservation to it.
+- Know a child workflow's worst case. brie-ground's worst case is 35 agents. On Claude, callers reserved that budget with `BRIE_GROUND_MAX_AGENTS = 35`. T3 has no token budget, so the T3 port dropped the reservation.
 - Log the number of items that the cap drops. Report capped items as unverified, not as checked.
 - Batch items into one agent when each item needs only a short check. Each agent start costs its startup context, so one agent per item multiplies that cost.
 
@@ -55,19 +56,15 @@ A dropped sub-question goes to `open_questions`.
 Code lowers `certain` to `speculating` when a sub-question is ungrounded or a decision-critical claim is not verified.
 The result reports `dropped_sub_questions` and `unchecked_claims`.
 
-### Prelude reservation (PR #1356, open)
+### Prelude reservation (retired 2026-12-20)
 
-`claude/workflow-prelude/prelude.js` reserves `BRIE_GROUND_MAX_AGENTS` for each brie-ground child.
-Main still reserves 100, which over-reserves by 65.
-PR #1356 lowers the value to 35 in the prelude and in its copies in `cheese-board.js`, `cheese-factory.js`, and `move-my-cheese.js`.
-A prelude test computes the worst case from the brie-ground caps and pins the reservation to it.
-The PR also logs and returns the count of follow-up questions and citation rows that a capped child drops.
+The workflow prelude `claude/workflow-prelude/prelude.js` reserved `BRIE_GROUND_MAX_AGENTS` of the Claude token budget for each brie-ground child. T3 has no token budget, so the T3 port dropped the reservation and folded the prelude into move-my-cheese.
 
 ### triage-sweep (PR #1337, merged)
 
 At `limit` 200, the worst case is 302 agents, not about 800; a test checks the count.
 `limit` defaults to 30 and has a maximum of 200 per kind.
-A 50k token floor runs before the first agent, before Map, and before Route.
+A 50k token floor ran before the first agent, before Map, and before Route, until the T3 port removed token budgets. The `maxAgents` limit now bounds a run.
 Code moves each unconfirmed close to needs-human, so the close rule does not depend on the prompt.
 PR #1359 sets Gather to the `runner` type and Route to the `formatter` type. It is stacked on PR #1358, which adds those agent types, so it is pending its base.
 

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
 import test from 'node:test'
 
-import { createRuntime, loadWorkflow, validate } from './harness.mjs'
+import { createRuntime, loadWorkflow, validate, workflowPath } from './t3-harness.mjs'
 
-const path = resolve(import.meta.dirname, '../../claude/workflows/age-fanout.js')
+const path = workflowPath('age-fanout')
 
 const BASE_ARGS = { worktree_path: '/tmp/worktrees/parent', range: 'origin/main...HEAD', slug: 'parent' }
 const DIMS = ['correctness', 'security', 'deslop']
@@ -82,7 +81,7 @@ test('relative worktree_path and worktree_path with a .. segment are rejected', 
 
 test('worktree_path with @ or + characters is accepted', async () => {
   const workflow = await loadWorkflow(path)
-  for (const good of ['/home/me+dev/@scope/repo/.claude/worktrees/a+b@c']) {
+  for (const good of ['/home/me+dev/@scope/.t3/worktrees/repo/a+b@c']) {
     const { globals, trace } = createRuntime({ respond: respondHappy() })
 
     const result = await workflow.run({ ...globals, args: { ...BASE_ARGS, worktree_path: good } })
@@ -515,8 +514,8 @@ test('packet returns a non-slug assignment: ends blocked/failed with zero review
 
   const result = await workflow.run({ ...globals, args: BASE_ARGS })
 
-  // The harness's schema `pattern` may reject the bad dimension at the agent() wrapper
-  // (surfaced through the packet phase's try/catch) or the in-script invalidDimensions
+  // The runtime's schema `pattern` filter may reject the bad dimension at the agent() call
+  // (surfaced through the packet phase's attempt) or the in-script invalidIds
   // guard may catch it first -- either outcome is acceptable; what matters is the
   // end-to-end property: blocked, with zero reviewer dispatches.
   assert.equal(result.status, 'blocked')

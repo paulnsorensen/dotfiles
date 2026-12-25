@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
 import test from 'node:test'
 
-import { createRuntime, loadWorkflow } from './harness.mjs'
+import { createRuntime, loadWorkflow, workflowPath } from './t3-harness.mjs'
 import { cached, claim, dataItems, evidence, plan, prototype, recall, respondWith, sub, synth, verdicts, warranted } from './brie-ground.fixtures.mjs'
 
-const path = resolve(import.meta.dirname, '../../claude/workflows/brie-ground.js')
+const path = workflowPath('brie-ground')
 
 const labeled = (trace, re) => trace.agents.filter(({ opts }) => re.test(opts.label))
 const promptOf = (trace, label) => trace.agents.find(({ opts }) => opts.label === label).prompt
@@ -182,15 +181,6 @@ test('a null plan or synthesis gets one bounded redo', async () => {
   const nullSynth = await run((call) => (call.opts.label.startsWith('synthesize') ? null : base(call)))
   assert.equal(nullSynth.result.error, 'Synthesis failed.')
   assert.deepEqual(labeled(nullSynth.trace, /^synthesize/).map(({ opts }) => opts.label), ['synthesize', 'synthesize:redo1'])
-})
-
-test('under the budget floor the run skips deep escalation and the prototype', async () => {
-  const base = respondWith({ subs: [sub(1, { depth: 'deep' })], synthOut: synth({ prototype_decision: warranted }) })
-  const { trace } = await run(base, { budgetTotal: 100000, budgetSpent: 90000 })
-
-  assert.deepEqual(labeled(trace, /^(deep-|prototype)/).map(({ opts }) => opts.label), [])
-  assert.ok(trace.logs.some((l) => /Budget floor: q1 downgraded/.test(l)))
-  assert.ok(trace.logs.some((l) => /Prototype warranted but skipped/.test(l)))
 })
 
 test('the worst-case run starts 33 agents, with explorer and sonnet on every mechanical stage', async () => {
