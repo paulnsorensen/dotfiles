@@ -88,7 +88,7 @@
   <div class="label">Field guide &nbsp; / &nbsp; Technical HTML</div>
   <h1>What can the reader do?</h1>
   <p>Start with a question. Try a small sketch, then follow it to two worked examples. Each example tells you where to look, what to conclude and what the page cannot prove.</p>
-  <nav aria-label="Contents"><a href="#patterns">B · 24 patterns</a><a href="#examples">A · 94 examples</a><a href="#recipes">11 playbooks</a></nav>
+  <nav aria-label="Contents"><a href="#patterns">B · 26 patterns</a><a href="#examples">A · 106 examples</a><a href="#recipes">11 playbooks</a></nav>
 </header>
 <h2 id="patterns">B / Reusable patterns</h2>
 <p>A pattern earns a place here when it helps with <b>two distinct reader tasks</b>. Two versions of one task do not count. Keep a strong one-off in A until a second use turns up.</p>
@@ -700,6 +700,86 @@
     </fieldset>
   </div>
 </details>
+<details class="pattern" id="b25">
+  <summary><span class="key">B25</span>Compare total cost, not counts</summary>
+  <div class="demo">
+    <div>
+      <p>Keep the problem fixed. Show what each miss or step costs, then add those costs for each option. One large miss can outweigh several small ones. A detour can cost less than a shortcut.</p>
+      <div class="pair">
+        <a href="#a85">A85 · Fit a line to fixed points →</a>
+        <a href="#a95">A95 · Choose a route through costly terrain →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Which line has less squared error?</legend>
+      <input type="radio" name="b25" id="b25-1" class="v1" checked><label for="b25-1">Line at 1</label>
+      <input type="radio" name="b25" id="b25-2" class="v2"><label for="b25-2">Line at 2</label>
+      <div class="scene s1">
+        <svg width="100%" viewBox="0 0 320 136" role="img" aria-label="The line at 1 hits both outside points. The middle point at 4 leaves a gap of 3, a square of area 9." style="display:block;max-width:24rem">
+          <path d="M32 26H304 M32 56H304 M32 86H304 M32 116H304" stroke="var(--line)"/>
+          <g fill="currentColor" text-anchor="middle" font-size="14">
+            <text x="12" y="31">4</text><text x="12" y="61">3</text><text x="12" y="91">2</text><text x="12" y="121">1</text>
+          </g>
+          <rect x="156" y="26" width="90" height="90" fill="var(--mark)" stroke="var(--sea)"/>
+          <text x="201" y="76" fill="currentColor" text-anchor="middle">9</text>
+          <line x1="32" y1="116" x2="304" y2="116" stroke="var(--rust)" stroke-width="3"/>
+          <g fill="currentColor"><circle cx="52" cy="116" r="4"/><circle cx="156" cy="26" r="4"/><circle cx="260" cy="116" r="4"/></g>
+        </svg>
+        <p><b>2 exact hits · 0² + 3² + 0² = 9.</b> Each vertical gap sets the side of a square. The middle point accounts for all the area.</p>
+      </div>
+      <div class="scene s2">
+        <svg width="100%" viewBox="0 0 320 136" role="img" aria-label="The line at 2 misses the same three points by 1, 2 and 1. The squares have areas 1, 4 and 1." style="display:block;max-width:24rem">
+          <path d="M32 26H304 M32 56H304 M32 86H304 M32 116H304" stroke="var(--line)"/>
+          <g fill="currentColor" text-anchor="middle" font-size="14">
+            <text x="12" y="31">4</text><text x="12" y="61">3</text><text x="12" y="91">2</text><text x="12" y="121">1</text>
+          </g>
+          <g fill="var(--mark)" stroke="var(--sea)">
+            <rect x="52" y="86" width="30" height="30"/><rect x="156" y="26" width="60" height="60"/><rect x="260" y="86" width="30" height="30"/>
+          </g>
+          <g fill="currentColor" text-anchor="middle">
+            <text x="67" y="106">1</text><text x="186" y="61">4</text><text x="275" y="106">1</text>
+          </g>
+          <line x1="32" y1="86" x2="304" y2="86" stroke="var(--rust)" stroke-width="3"/>
+          <g fill="currentColor"><circle cx="52" cy="116" r="4"/><circle cx="156" cy="26" r="4"/><circle cx="260" cy="116" r="4"/></g>
+        </svg>
+        <p><b>0 exact hits · 1² + 2² + 1² = 6.</b> Raising the line cuts the middle square from 9 to 4. The two new squares cost only 2 together.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b26">
+  <summary><span class="key">B26</span>Separate missing evidence from failure</summary>
+  <div class="demo">
+    <div>
+      <p>Show what you checked and what you found in separate fields. Name the missing evidence. Give the reader a different next step for an unknown result and a known failure.</p>
+      <div class="pair">
+        <a href="#a91">A91 · Audit a requirement’s test coverage →</a>
+        <a href="#a96">A96 · Decide which browser needs a check →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Did the receipt show the required $3 tax?</legend>
+      <input type="radio" name="b26" id="b26-1" class="v1" checked><label for="b26-1">No link</label>
+      <input type="radio" name="b26" id="b26-2" class="v2"><label for="b26-2">Test linked</label>
+      <input type="radio" name="b26" id="b26-3" class="v3"><label for="b26-3">Run attached</label>
+      <div class="scene s1">
+        <div class="path">Test → <b>no link</b></div>
+        <div class="path">Result → <b>unknown</b></div>
+        <p><b>Ask for the test link.</b> The gap does not tell you whether a test exists.</p>
+      </div>
+      <div class="scene s2">
+        <div class="path">Test → <b>T-17</b></div>
+        <div class="path">Result → <b>unknown</b></div>
+        <p><b>Find the run for this build.</b> The link tells you which test checks the receipt, not how it turned out.</p>
+      </div>
+      <div class="scene s3">
+        <div class="path">Test → <b>T-17</b></div>
+        <div class="path">Result → <strong>run 42 · failed</strong></div>
+        <p><b>Investigate the mismatch.</b> The test expected $3 in tax. The receipt showed $0.</p>
+      </div>
+    </fieldset>
+  </div>
+</details>
 <div class="tracks">
   <b>Combine the patterns</b><br>
   Incident · <a href="#b06">Set the clock</a> → <a href="#b03">keep the failed rollback</a> → <a href="#b09">locate the cause</a><br>
@@ -708,21 +788,21 @@
   Report · <a href="#b14">Link the filter to the result</a> → <a href="#b17">show the denominator</a> → <a href="#b15">check the forecast</a>
 </div>
 <h2 id="examples">A / Worked examples</h2>
-<p>94 examples from 21 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
+<p>106 examples from 23 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
 <nav aria-label="Reader tasks">
-  <a href="#trace">Trace a system · 18</a>
-  <a href="#explain">Explain a mechanism · 21</a>
-  <a href="#judge">Make a decision · 14</a>
-  <a href="#diagnose">Diagnose a problem · 14</a>
-  <a href="#audit">Check a claim · 19</a>
+  <a href="#trace">Trace a system · 20</a>
+  <a href="#explain">Explain a mechanism · 24</a>
+  <a href="#judge">Make a decision · 17</a>
+  <a href="#diagnose">Diagnose a problem · 16</a>
+  <a href="#audit">Check a claim · 21</a>
   <a href="#return">Return a choice · 8</a>
 </nav>
 <details id="collections">
-  <summary>Browse by collection · A85–A94 are the 10 additions</summary>
+  <summary>Browse by collection · A95–A106 are the 12 additions</summary>
   <ul>
     <li><b>Stackmap</b> · <a href="#a01">A01 ML feature platform</a> · <a href="#a02">A02 Food delivery</a> · <a href="#a43">A43 Bookshop</a> · <a href="#a44">A44 Production network</a> · <a href="#a45">A45 JSON to HTML</a> · <a href="#a59">A59 Checkout states</a></li>
     <li><b>Effective HTML</b> · <a href="#a03">A03 Workspaces</a> · <a href="#a04">A04 Member roles</a> · <a href="#a05">A05 Deployment dashboard</a> · <a href="#a06">A06 Catalog comparison</a> · <a href="#a49">A49 Plannotator review</a> · <a href="#a50">A50 Issue workspace</a> · <a href="#a51">A51 Launch quality program</a> · <a href="#a52">A52 Atlas Mobile release</a></li>
-    <li><b>Diagram Design</b> · <a href="#a07">A07 Policy trace</a> · <a href="#a08">A08 Bounded queue</a> · <a href="#a09">A09 Reopened cases</a> · <a href="#a32">A32 Order fulfilment delta</a> · <a href="#a33">A33 North corridor</a> · <a href="#a34">A34 Fulfillment floor</a> · <a href="#a65">A65 Packet layout</a> · <a href="#a66">A66 Release schedule</a> · <a href="#a67">A67 Cloud budget</a> · <a href="#a68">A68 Exploded phone</a> · <a href="#a91">A91 Requirement coverage</a> · <a href="#a92">A92 Review events</a> · <a href="#a93">A93 Trial payment timeout</a> · <a href="#a94">A94 Build minutes</a></li>
+    <li><b>Diagram Design</b> · <a href="#a07">A07 Policy trace</a> · <a href="#a08">A08 Bounded queue</a> · <a href="#a09">A09 Reopened cases</a> · <a href="#a32">A32 Order fulfilment delta</a> · <a href="#a33">A33 North corridor</a> · <a href="#a34">A34 Fulfillment floor</a> · <a href="#a65">A65 Packet layout</a> · <a href="#a66">A66 Release schedule</a> · <a href="#a67">A67 Cloud budget</a> · <a href="#a68">A68 Exploded phone</a> · <a href="#a91">A91 Requirement coverage</a> · <a href="#a92">A92 Review events</a> · <a href="#a93">A93 Trial payment timeout</a> · <a href="#a94">A94 Build minutes</a> · <a href="#a102">A102 Release ancestry</a> · <a href="#a103">A103 Blocked upgrade</a> · <a href="#a104">A104 Checkout fishbone</a> · <a href="#a105">A105 Assistant components</a> · <a href="#a106">A106 Service response times</a></li>
     <li><b>Teachable Figures</b> · <a href="#a10">A10 Masked attention</a> · <a href="#a11">A11 Cone slices</a> · <a href="#a12">A12 Ship of Theseus</a> · <a href="#a13">A13 Workshop</a> · <a href="#a35">A35 Dynamic equilibrium</a> · <a href="#a36">A36 Rent ceiling</a> · <a href="#a37">A37 Four-stroke engine</a></li>
     <li><b>HTML Artifact</b> · <a href="#a14">A14 Checkout profile</a> · <a href="#a15">A15 Regional revenue</a> · <a href="#a16">A16 Live data proposal</a> · <a href="#a46">A46 Billing schema</a> · <a href="#a47">A47 Refund changes</a> · <a href="#a48">A48 Checkout reliability</a> · <a href="#a69">A69 Checkout sequence</a> · <a href="#a70">A70 Checkout network</a> · <a href="#a71">A71 Checkout latency</a></li>
     <li><b>Artifacture</b> · <a href="#a17">A17 Splat deck</a></li>
@@ -738,9 +818,11 @@
     <li><b>Vi Hart and Nicky Case</b> · <a href="#a73">A73 Parable of the Polygons</a></li>
     <li><b>01signal</b> · <a href="#a78">A78 Chip output timing</a></li>
     <li><b>SHAP</b> · <a href="#a79">A79 Income model score</a></li>
-    <li><b>Bartosz Ciechanowski</b> · <a href="#a86">A86 Layer order</a></li>
+    <li><b>Bartosz Ciechanowski</b> · <a href="#a86">A86 Layer order</a> · <a href="#a97">A97 Idler gear</a> · <a href="#a100">A100 Painted tire</a></li>
     <li><b>Autodesk Research</b> · <a href="#a87">A87 Same stats, different graphs</a></li>
     <li><b>W3C ARIA Authoring Practices Guide</b> · <a href="#a88">A88 Address dialogs</a> · <a href="#a90">A90 Fruit picker</a></li>
+    <li><b>Red Blob Games</b> · <a href="#a95">A95 Forest detour</a> · <a href="#a98">A98 Wall sweep</a> · <a href="#a99">A99 Hex map storage</a> · <a href="#a101">A101 Grid corners</a></li>
+    <li><b>Can I use</b> · <a href="#a96">A96 WebGPU subgroups</a></li>
   </ul>
 </details>
 <h3 id="trace">Trace a system</h3>
@@ -957,6 +1039,30 @@
     <h4>What changes the list of published reviews?</h4>
     <p>Read the middle column from top to bottom. Publish review is the command. ReviewPublished records what happened. Follow the arrow from that event to VIEW-02, the list of published reviews, rather than across to the next command.</p>
     <p class="limit"><b>Limit.</b> The diagram shows which event feeds the list, not when the updated list becomes visible.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a98">
+  <div>
+    <span class="key">A98</span><span class="meta">Red Blob Games</span>
+    <a class="source" href="https://www.redblobgames.com/articles/visibility/">Wall sweep ↗</a>
+  </div>
+  <div>
+    <h4>Which wall endpoints change what you can see?</h4>
+    <p>Move the sweep ray past a wall endpoint. Follow the nearest wall, shown in white. If a wall behind it ends, the visible boundary stays put. If the white wall ends or a closer wall starts, the diagram closes a triangle of visible space.</p>
+    <p class="limit"><b>Limit.</b> This finds the area visible from one point. It does not calculate how bright each surface looks.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a102">
+  <div>
+    <span class="key">A102</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-git-graph.html#L27-L87">Release ancestry ↗</a>
+  </div>
+  <div>
+    <h4>Did the timeout fix make it into v1.2.0?</h4>
+    <p>Trace the tag back along release/1.2. The hotfix is already on that branch. Continue back to the branch point: main had advanced one commit past the billing merge. The merge back to main comes after the tag.</p>
+    <p class="limit"><b>Limit.</b> The graph shows which changes the tag includes. It does not show what reached production.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
@@ -1198,7 +1304,7 @@
     <h4>Which line fits the same set of points better?</h4>
     <p>Leave the points fixed and turn the intercept and slope dials. Each vertical miss forms the side of a square. Compare the total area of the squares, not the number of points the line touches. The least-squares fit has the smallest total area.</p>
     <p class="limit"><b>Limit.</b> A smaller error on this sample does not tell you how well the line predicts a new observation.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b25">B25 · Compare total cost, not counts</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a86">
@@ -1211,6 +1317,42 @@
     <p>In the equations for combining layers, give each color 50% opacity. The front layer contributes half the pixel and the rear one a quarter. Swap the layers. The overlap still has 75% opacity, but the other color now contributes more.</p>
     <p class="limit"><b>Limit.</b> Reversing the order is different from grouping layers into intermediate buffers without moving them.</p>
     <div class="links"><a href="#b21">B21 · Swap the order, keep both inputs</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a97">
+  <div>
+    <span class="key">A97</span><span class="meta">Bartosz Ciechanowski</span>
+    <a class="source" href="https://ciechanow.ski/gears/">Idler gear ↗</a>
+  </div>
+  <div>
+    <h4>What changes when a third gear joins the train?</h4>
+    <p>Watch the first and last gears. With two gears they turn in opposite directions. With three, the two reversals cancel. Multiply the two tooth ratios: (N₁ / N₂) × (N₂ / N₃) = N₁ / N₃. The middle gear, or idler, drops out of the speed ratio.</p>
+    <p class="limit"><b>Limit.</b> In the next train, two different gears share a shaft. Their tooth counts need not cancel.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a100">
+  <div>
+    <span class="key">A100</span><span class="meta">Bartosz Ciechanowski</span>
+    <a class="source" href="https://ciechanow.ski/bicycle/">Painted tire ↗</a>
+  </div>
+  <div>
+    <h4>How can you tell when a wheel rolls without sliding?</h4>
+    <p>Adjust forward speed and spin separately. Compare the white paint marks on the road with those on the tire. Their lengths nearly match when the wheel rolls freely. Scrub the next view and watch the inner and outer tire markers stay in step at the road.</p>
+    <p class="limit"><b>Limit.</b> The marks show relative motion. They do not measure the grip of a real tire.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a101">
+  <div>
+    <span class="key">A101</span><span class="meta">Red Blob Games</span>
+    <a class="source" href="https://www.redblobgames.com/grids/line-drawing/">Grid corners ↗</a>
+  </div>
+  <div>
+    <h4>When can one step change both grid coordinates?</h4>
+    <p>Compare Grid movement with Supercover where the line passes exactly through a corner. The first rule permits only horizontal and vertical steps. The second advances both coordinates in a single diagonal step. At an ordinary edge it still changes just one.</p>
+    <p class="limit"><b>Limit.</b> The drawing rule does not decide whether a game lets a player squeeze between two blocked cells.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <h3 id="judge">Make a decision</h3>
@@ -1382,6 +1524,42 @@
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
+<article class="case" id="a95">
+  <div>
+    <span class="key">A95</span><span class="meta">Red Blob Games</span>
+    <a class="source" href="https://www.redblobgames.com/pathfinding/a-star/introduction.html">Forest detour ↗</a>
+  </div>
+  <div>
+    <h4>When is the longer route cheaper?</h4>
+    <p>In Movement costs, compare the two searches on the same map. Breadth-first search takes the fewest steps, straight through the forest. Dijkstra’s algorithm adds the cost of entering each tile. The detour wins because it trades expensive forest steps for more cheap steps.</p>
+    <p class="limit"><b>Limit.</b> The cost belongs to the traveler. It does not tell you which search takes less time to run.</p>
+    <div class="links"><a href="#b25">B25 · Compare total cost, not counts</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a103">
+  <div>
+    <span class="key">A103</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-kanban.html#L80-L162">Blocked upgrade ↗</a>
+  </div>
+  <div>
+    <h4>Does a blocked card free a slot for new work?</h4>
+    <p>Count the three ordinary cards in progress, then add the blocked Postgres upgrade, AVA-118. The header confirms 4/3. The team is already one over the limit. Review has room at 2/3, but that is a different column.</p>
+    <p class="limit"><b>Limit.</b> The board shows one moment. It does not show how long the upgrade has been blocked.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a105">
+  <div>
+    <span class="key">A105</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-wardley.html#L63-L149">Assistant components ↗</a>
+  </div>
+  <div>
+    <h4>Which custom component should the team watch for a product alternative?</h4>
+    <p>Find agent orchestration on the Wardley map. The dashed arrow points right from the custom-built band toward the product band. It stays at the same height. The author expects more standard options, not more visibility to the user.</p>
+    <p class="limit"><b>Limit.</b> The arrow is a forecast. It does not show that a suitable product is available to buy.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
 <h3 id="diagnose">Diagnose a problem</h3>
 <article class="case" id="a09">
   <div>
@@ -1548,6 +1726,30 @@
     <h4>Which hidden job should I inspect when a customer retries payment?</h4>
     <p>Stay in the Hit the limit column. Move down from the customer’s retry past the payment dialog and across the line of visibility. The highlighted timeout belongs to the background job labeled dunning-job, not the card processor listed below it.</p>
     <p class="limit"><b>Limit.</b> The blueprint locates the timeout. It contains no trace showing why the job timed out.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a104">
+  <div>
+    <span class="key">A104</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-fishbone.html#L63-L142">Checkout fishbone ↗</a>
+  </div>
+  <div>
+    <h4>Which suspected cause does the incident report mark as confirmed?</h4>
+    <p>Start at the fourfold rise in checkout’s 99th percentile response time. The legend singles out Data among five branches. Two suspects sit there: a missing index and a larger table than expected. The diagram’s text description names the missing index on orders.created_at.</p>
+    <p class="limit"><b>Limit.</b> The diagram reports a conclusion. It does not include a query plan or a timing comparison to verify it.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a106">
+  <div>
+    <span class="key">A106</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-slopegraph.html#L56-L112">Service response times ↗</a>
+  </div>
+  <div>
+    <h4>Which service got slower while the other four improved?</h4>
+    <p>Read both ends on the same millisecond scale. Search drops from 512 to 208 ms. Follow the one rising line across three others: Recommender climbs from 238 to 431 ms. Its 95th percentile rose by 193 ms.</p>
+    <p class="limit"><b>Limit.</b> The before and after values are illustrative. They cannot show that adding the cache caused the slowdown.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
@@ -1765,7 +1967,7 @@
     <h4>Which requirement has a design but no linked check?</h4>
     <p>Follow the second row from REQ-02 to its test, TST-02. Then take the same path for REQ-03. The export design exists at DES-03, but the last column marks a gap where the verification link should be.</p>
     <p class="limit"><b>Limit.</b> A missing link is not a failed test. A linked test is not a passing result either.</p>
-    <div class="links"><a href="#examples">All tasks ↑</a></div>
+    <div class="links"><a href="#b26">B26 · Separate missing evidence from failure</a><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
 <article class="case" id="a94">
@@ -1777,6 +1979,30 @@
     <h4>What share of the monthly test and build budget goes to flaky reruns?</h4>
     <p>Follow the two highlighted bands from unit and end-to-end tests into Flaked. They meet at 1,000 of 12,000 minutes, or about 8.3%. Check the totals in minutes: 9,400 passed + 1,600 failed + 1,000 flaked = 12,000.</p>
     <p class="limit"><b>Limit.</b> The bands measure time, not test counts. They cannot tell you what fraction of tests were flaky.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a96">
+  <div>
+    <span class="key">A96</span><span class="meta">Can I use</span>
+    <a class="source" href="https://caniuse.com/mdn-api_gpusupportedfeatures_feature_subgroups">WebGPU subgroups ↗</a>
+  </div>
+  <div>
+    <h4>Which browser needs more evidence before you rule out support?</h4>
+    <p>Read the legend, then compare Chrome 133 with Opera Mini. The cross rules out support in Chrome 133. The question mark leaves Opera Mini open. Chrome 134–143 has a third answer: partial support, not a gap in the table.</p>
+    <p class="limit"><b>Limit.</b> A browser entry does not tell you whether a particular device exposes the feature.</p>
+    <div class="links"><a href="#b26">B26 · Separate missing evidence from failure</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a99">
+  <div>
+    <span class="key">A99</span><span class="meta">Red Blob Games</span>
+    <a class="source" href="https://www.redblobgames.com/grids/hexagons/">Hex map storage ↗</a>
+  </div>
+  <div>
+    <h4>Which map fills every slot in a rectangular array?</h4>
+    <p>Find the diagrams for map storage in axial coordinates. Read one row at a time. The triangular and hexagonal maps leave unused slots at the row ends. The rhombus fills the array. The gaps belong to the storage layout, not to obstacles on the map.</p>
+    <p class="limit"><b>Limit.</b> The diagrams show unused slots. They do not measure memory use or lookup speed.</p>
     <div class="links"><a href="#examples">All tasks ↑</a></div>
   </div>
 </article>
