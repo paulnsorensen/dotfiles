@@ -10,7 +10,7 @@ buildlock is a Bash script that queues heavy commands for one user on Linux or W
 - **Admission:** it checks slots, load, CPU, I/O and memory pressure, free memory, and what recently started jobs can still use.
 - **Learned cost:** it records peak memory and run time for each repository and command. All worktrees of one repository share the history. It uses the history from the third run.
 - **Order:** jobs wait in arrival order in two lanes, heavy and light.
-- **Overtaking:** a heavy command that is known to finish within two minutes can pass one that waits for memory. After one minute, the waiting job is protected.
+- **Overtaking:** a heavy command that is known to finish within two minutes can pass one that waits for memory. After one minute, the waiting job is protected, and light jobs also keep memory free for it. A light job that is known to finish within two minutes can still start while the heavy job would not fit even without any light jobs.
 - **Ctrl-Z:** a waiter that stops lets the jobs behind it go first.
 - **Nesting:** a nested call runs straight through. qrun rejects it.
 

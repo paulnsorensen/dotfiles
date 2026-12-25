@@ -17,8 +17,9 @@ This keeps free slots for a heavy command, so some capacity can stay unused for 
 
 - A command with a known short run time passes earlier long commands. It yields only to earlier short ones. Otherwise a ten-second command would wait as long as a heavy one. A steady stream of short commands can therefore still delay a heavy command.
 - A known small command needs no slot, so the order does not apply to it.
-- Each waiter renews a file named `wait.<arrival>.<pid>.<short or long>` in the private `qrun/` directory, about twice a second. A file older than three seconds does not count, and the next waiter that finds a free slot removes it. A stopped or killed waiter can therefore delay others for only three seconds.
+- Each waiter keeps a file named `wait.<arrival>.<pid>.<short or long>` in the private `qrun/` directory. It renews the file under the admission lock after each failed try, about twice a second. A file older than three seconds does not count, and the next waiter that finds a free slot removes it. A stopped or killed waiter can therefore delay others for only three seconds.
 - A command that you resume with `fg` returns to its earlier place, because the file name keeps the arrival time.
+- On Linux, a cgroup that is out of memory or under memory pressure admits no command at all. A command that waits for this holds up only later commands in the same cgroup, because its file names that cgroup. Any other limit of a cgroup holds up every caller. The limit counts all running commands, so a later command from another cgroup would keep the earlier one waiting.[^scope]
 - A wrapper from an older checkout writes no file and ignores the order.[^order]
 
 ## When a command waits
@@ -114,7 +115,7 @@ A kill between launch and recording the PID can still free the slot early.[^surv
 
 ## Learned cost
 
-Agents run arbitrary commands that nobody annotates, so `qrun` measures them. Bazel, ninja and task-spooler use declared weights, and GNU parallel uses fixed thresholds. Two newer tools for coding agents, turnstile and buildlock, also learn cost.[^research]
+Agents run arbitrary commands that nobody annotates, so `qrun` measures them. Bazel, ninja and task-spooler use declared weights, and GNU parallel uses fixed thresholds. Some newer tools also learn cost. [[architecture/qrun-alternatives]] lists them.[^research]
 
 - A background thread sums the resident memory of the command, its descendants and its process group with `/bin/ps` every half second. `getrusage` reports only the largest child, so it misses parallel workers.[^cost]
 - History keeps the last five peaks and run times under `~/.cache/codex-tmp/qrun/history/`. It stores a hash of the project directory and command line, not the arguments, which can contain credentials.
@@ -123,7 +124,7 @@ Agents run arbitrary commands that nobody annotates, so `qrun` measures them. Ba
 - A command line that contains an absolute worktree path still has its own history.
 - A short hash prefix limits the number of files to 4,096. A different full hash means a cache miss. Writers take turns so a simultaneous light run cannot erase a heavy one. A finished command releases the terminal and its slot before waiting for the history lock. Otherwise a busy writer can make the next command time out.
 - Invalid history gives the command one slot. A failed sample teaches nothing, so a missing `ps` cannot make every command look small. A command that exits before the first sample still counts as a short run, even if it exits during terminal handoff. A final process scan can finish after the command exits. If the process table is valid but the job is gone, earlier peaks still count.
-- If the history contains at least two runs and all recorded runs stayed under 512 MiB and 15 seconds, the command starts at once without a slot.
+- If the history contains at least two runs and all recorded runs stayed under 512 MiB and 15 seconds, the command starts at once without a slot. The command must also have run in the same checkout before. The first run in a new worktree can be much heavier, such as a build with an empty cache, so it takes a slot and other callers count it. For this check, the history keeps short hashes of the last 64 checkouts that ran the command.[^project]
 - Any other known command counts one slot per 3 GiB of its largest recent peak. An unknown command counts one slot.
 - A command can start alone even above the limit, or it would never start. A zero limit still blocks it.[^cost]
 - A command is known to be short if the history contains at least two runs, all under 60 seconds, and it needs one slot. No CPU limit blocks a short command when exactly one other command runs. This covers load, CPU count, affinity, quota and CPU stalls. Without this rule, a ten-second command waits as long as the long one runs. Memory limits still apply, and a second short command waits.[^short]
@@ -237,6 +238,7 @@ No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` o
 [^research]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/resource-aware-command-queue-prior-art/resource-aware-command-queue-prior-art.md`.
 [^cost]: `scripts/qrun_monitor.py#History`, `scripts/qrun_monitor.py#tree_memory`, `tests/lib/test_qrun.py#test_history_records_the_peak_of_the_whole_command_tree`, `tests/lib/test_qrun.py#test_a_heavy_command_takes_one_slot_per_3_gib`.
 [^timeout]: `scripts/qrun_slots.py#WaitBudget`, `scripts/qrun.py#seconds`, `tests/lib/test_qrun.py#test_max_wait_gives_up_with_the_last_reason`.
+[^scope]: `scripts/qrun_order.py#blocker`, `scripts/qrun_capacity.py#own_group`, `tests/lib/test_qrun.py#test_a_group_that_admits_nothing_holds_up_only_itself`, `tests/lib/test_qrun.py#test_commands_outside_a_full_group_do_not_overtake_it`, `tests/lib/test_qrun.py#test_which_waiting_commands_hold_up_another`.
 [^events]: `scripts/qrun_events.py#record`, `scripts/qrun_events.py#describe`, `scripts/qrun_slots.py#WaitBudget`.
 [^legs]: `tests/check-affected.sh:68`, `tests/check-affected.bats:108`.
 

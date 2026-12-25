@@ -26,6 +26,8 @@ Native chezmoi sources deploy shared agent configuration.
 - [[chezmoi-authoritative-codex]] — the Codex counterpart to the Claude ADR series: `~/.codex` converges on `dots sync` from `codex.yaml` + `private_dot_codex/`, why `config.toml` is *merged* (the CLI writes its own runtime state into the same file) while `mcp_servers` is replaced wholesale, and the chezmoi attribute-order / `private_` gotchas.
 - [[t3-code-launch]] — the T3 Code counterpart: T3 launches Claude through the Agent SDK with `bypassPermissions` by default, which makes Claude Code inject a Bash-over-file-tools preamble that pulls agents off tilth; chezmoi merges `providers.claudeAgent.launchArgs` into `~/.t3/userdata/settings.json` and ships a T3-only `--settings` file that disables claude.ai connectors. Also records the stale `~/.cargo/bin/hallouminate` 0.4.1 timeout that looked like a T3 MCP failure.
 - [[t3-server-settings]] — the T3 server-behavior keys that `t3.yaml` owns: the sparse per-environment model, the `settings_by_os` split, favorites and the live model catalogs, the guarded `t3 service protect` step, and why chezmoi does not manage `~/.t3/service.env`.
+- [[qrun]] — the per-user queue for heavy commands: start order, limits from load and memory, learned cost, the wait limit, and the event log with its queries.
+- [[qrun-alternatives]] — six build queue tools compared with `qrun`, and when to compare them again.
 
 ## Routing and orchestration doctrine
 

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import NamedTuple, cast
 
 GIB = 1024**3
+CGROUPS = Path("/sys/fs/cgroup")
 
 
 class Limit(NamedTuple):
@@ -232,15 +233,24 @@ def _host_limits() -> Iterator[Limit]:
     yield from _pressure(Path("/proc/pressure/memory"), "host")
 
 
+def own_group() -> Path | None:
+    """Return this process's cgroup directory, or None if it is not known."""
+    if sys.platform != "linux":
+        return None
+    match = re.search(r"^0::/(.*)$", _read(Path("/proc/self/cgroup")), re.MULTILINE)
+    if not match or ".." in Path(match[1]).parts:
+        return None
+    return CGROUPS / match[1].lstrip("/")
+
+
 def _cgroup_limits() -> Iterator[Limit]:
     # A leaf can be unlimited while an ancestor such as user-1000.slice is
     # nearly full. Inspect each group's own usage against its own limits.
-    match = re.search(r"^0::/(.*)$", _read(Path("/proc/self/cgroup")), re.MULTILINE)
-    if not match or ".." in Path(match[1]).parts:
+    root = CGROUPS
+    group = leaf = own_group()
+    if group is None:
         yield UNKNOWN
         return
-    root = Path("/sys/fs/cgroup")
-    group = leaf = root / match[1].lstrip("/")
     while True:
         yield from _group_limits(group, host_root=group == root and group != leaf)
         if group == root:

@@ -14,7 +14,7 @@ This table compares each tool with what qrun needs: measured admission, learned 
 | [buildlock](../sources/buildlock.md) | no | yes | yes | arrival, with limited overtaking | no |
 | [turnstile](../sources/turnstile.md) | 26 or later | no | yes | people before agents | yes |
 | [Agent Slots](../sources/agent-slots.md) | yes | yes | no, run time only | set for each pool | no |
-| [slot](../sources/slot-build-pool.md) | no binaries | yes | yes | arrival, with short jobs first | yes |
+| [slot](../sources/slot-build-pool.md) | no binaries | yes | yes | priority, then arrival; short jobs pass for a limited time | yes |
 | [loadmaster](../sources/loadmaster.md) | yes | yes | no, declared weights | arrival | not checked |
 | [Pueue](../sources/pueue.md) | yes | yes | no | fixed count for each group | yes |
 
@@ -29,7 +29,7 @@ Reading these tools improved qrun, even though none replaced it:
 - The swap-growth rule for macOS memory warnings comes from turnstile.
 - Arrival order, and one history for all worktrees of a repository, come from buildlock.
 
-Two ideas are not in qrun. buildlock protects a job after one minute, so that short jobs cannot delay it without limit. slot shares one compiler-job pool between builds, which limits the work inside a job and not only its start.
+Two ideas are not in qrun. buildlock protects a heavy job after it waits one minute for memory, so light jobs then keep memory free for it, with one exception for short jobs. slot shares one compiler-job pool between builds, which limits the work inside a job and not only its start.
 
 ## When to check the alternatives again
 
