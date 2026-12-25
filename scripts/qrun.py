@@ -83,6 +83,30 @@ class ScriptResume:
             os.close(self.permits.pop())
 
 
+class Cancelled(Exception):
+    """A signal ended the wait before the command started."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum: int = signum
+
+
+def signal_pipe() -> int:
+    """Return a pipe that gets a byte for each caught signal and child change.
+
+    Python runs a handler only between bytecodes. A signal that arrives just
+    before a blocking wait4 would stay unhandled until the command ends. A byte
+    in this pipe makes the next read return at once instead.
+    """
+    reader, writer = os.pipe()
+    os.set_blocking(writer, False)
+    _ = signal.set_wakeup_fd(writer, warn_on_full_buffer=False)
+    _ = signal.signal(signal.SIGCHLD, lambda _signum, _frame: None)
+    # A caller can pass on a mask that blocks SIGCHLD.
+    _ = signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGCHLD})
+    return reader
+
+
 def run(
     command: list[str],
     lock: int | None,
@@ -111,6 +135,7 @@ def run(
 
     def forward(signum: int, _frame: object) -> None:
         nonlocal pending
+        monitor.cancelled = True
         if child is None:
             pending = signum
         elif leader or signum in (signal.SIGHUP, signal.SIGTERM) or terminal() is None:
@@ -119,9 +144,7 @@ def run(
         # the command in this group already has the signal.
 
     # A signal that the caller ignores stays ignored, so the command inherits it.
-    for sig in CANCEL:
-        if sig not in ignored:
-            _ = signal.signal(sig, forward)
+    waiting = {sig: signal.signal(sig, forward) for sig in CANCEL if sig not in ignored}
 
     # posix_spawnp sets the group atomically, including on macOS Python 3.9.
     args = (command[0], command, os.environ)
@@ -157,9 +180,8 @@ def run(
             resume.close()
         if pid is None:
             # There is no command to forward to. Restore waiting cancellation.
-            for sig in CANCEL:
-                if sig not in ignored:
-                    _ = signal.signal(sig, signal.SIG_DFL)
+            for sig, handler in waiting.items():
+                _ = signal.signal(sig, handler)
             if pending is not None:
                 os.kill(os.getpid(), pending)
             return None
@@ -197,12 +219,17 @@ def run(
                     send(pid, signal.SIGTSTP)
             if pending is not None:
                 send(pid, pending)
-        wait_options = os.WUNTRACED if leader else 0
+        signals = signal_pipe()
+        wait_options = os.WNOHANG | (os.WUNTRACED if leader else 0)
         while result is None:
             # wait4 also reports the CPU time of the command and the children
             # it waited for.
-            _, result, usage = os.wait4(pid, wait_options)
-            if not os.WIFSTOPPED(result):
+            changed, status, usage = os.wait4(pid, wait_options)
+            if not changed:
+                _ = os.read(signals, 512)
+                continue
+            if not os.WIFSTOPPED(status):
+                result = status
                 monitor.usage = usage
                 break
             # Ctrl-Z or a background terminal read stopped the command. Stop this
@@ -225,7 +252,7 @@ def run(
 
 
 def exit_status(status: int, monitor: Monitor) -> int:
-    monitor.record()
+    monitor.record(status)
     if status < 0:
         sig = -status
         if sig != signal.SIGKILL:
@@ -336,33 +363,59 @@ def main() -> int:
         assert status is not None
         report(status, None, monitor)
         return exit_status(status, monitor)
+
+    def stop_catching() -> None:
+        for sig in CANCEL:
+            if sig not in ignored:
+                _ = signal.signal(sig, signal.SIG_DFL)
+
+    def cancel(signum: int, _frame: object) -> None:
+        # A second signal ends qrun at once, even during the log entry.
+        stop_catching()
+        raise Cancelled(signum)
+
+    def queue() -> int:
+        try:
+            while True:
+                if resume is not None:
+                    resume.stale = False
+                admission = reserve(directory, stop, cost, budget)
+                try:
+                    if resume is not None and resume.stale:
+                        continue
+                    if not stop.pending:
+                        monitor = Monitor(history, cost.weight)
+                        status = start(admission, monitor)
+                        if status is not None:
+                            break
+                finally:
+                    os.close(admission.slot)
+                _ = stop.pause_if_pending(budget)
+            report(status, admission, monitor)
+            return exit_status(status, monitor)
+        except QueueTimeout as error:
+            # The wait is over, so a signal can no longer cancel it.
+            stop_catching()
+            reason = str(error) or "no free slot"
+            print(
+                f"qrun: gave up after {max_wait:g}s waiting: {reason}",
+                file=sys.stderr,
+                flush=True,
+            )
+            report(TIMEOUT_STATUS, None, None)
+            return TIMEOUT_STATUS
+
     try:
-        while True:
-            if resume is not None:
-                resume.stale = False
-            admission = reserve(directory, stop, cost, budget)
-            try:
-                if resume is not None and resume.stale:
-                    continue
-                if not stop.pending:
-                    monitor = Monitor(history, cost.weight)
-                    status = start(admission, monitor)
-                    if status is not None:
-                        break
-            finally:
-                os.close(admission.slot)
-            _ = stop.pause_if_pending(budget)
-        report(status, admission, monitor)
-        return exit_status(status, monitor)
-    except QueueTimeout as error:
-        reason = str(error) or "no free slot"
-        print(
-            f"qrun: gave up after {max_wait:g}s waiting: {reason}",
-            file=sys.stderr,
-            flush=True,
-        )
-        report(TIMEOUT_STATUS, None, None)
-        return TIMEOUT_STATUS
+        for sig in CANCEL:
+            if sig not in ignored:
+                _ = signal.signal(sig, cancel)
+        return queue()
+    except Cancelled as cancelled:
+        budget.charge(time.monotonic())
+        report(-cancelled.signum, None, None)
+        # End by the same signal, so a shell loop stops as well.
+        os.kill(os.getpid(), cancelled.signum)
+        return 128 + cancelled.signum
 
 
 if __name__ == "__main__":
