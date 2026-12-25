@@ -63,7 +63,7 @@ no_permission_decision() { jq -e '.hookSpecificOutput | has("permissionDecision"
     local cmd out
     ln -s ../README.md "$W/dir/link"
     for cmd in 'rg foo README.md small.txt' 'rg foo README.md -' 'rg foo dir' \
-        'rg foo missing' 'rg foo *.md' 'rg foo dir/../README.md' 'rg foo dir/link' \
+        'rg foo missing' 'rg foo README.md/.' 'rg foo *.md' 'rg foo dir/../README.md' 'rg foo dir/link' \
         'xargs rg foo README.md' 'cd dir; rg foo README.md' "rg foo $W/README.md"; do
         out=$(out_for_safe "$cmd")
         [[ "$(decision "$out")" == deny ]]

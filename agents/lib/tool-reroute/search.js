@@ -65,9 +65,11 @@ function fileGlob(file, cwd) {
   if (!cwd || !isLiteralPath(file) || path.isAbsolute(file) || file.includes('\\')) return '';
   try {
     const root = fs.realpathSync(cwd);
-    const target = path.join(root, file);
+    // Check the literal operand first. Normalizing file/. would hide ENOTDIR.
+    const target = `${root}/${file}`;
+    if (!fs.statSync(target).isFile()) return '';
     // A symlink can point outside the checkout or name a file Tilth won't index.
-    if (!fs.statSync(target).isFile() || fs.realpathSync(target) !== target) return '';
+    if (fs.realpathSync(target) !== path.normalize(target)) return '';
     return path.normalize(file);
   } catch {
     return '';
