@@ -14,4 +14,5 @@
 - [rethinking-claude-code-best-practices](./rethinking-claude-code-best-practices.md) — Rethinking Claude Code best practices
 - [swe-ci-continuous-integration-benchmark](./swe-ci-continuous-integration-benchmark.md) — SWE-CI: Evaluating Agent Capabilities in Maintaining Codebases via Continuous Integration
 - [t3-code-workflows](./t3-code-workflows.md) — Workflows - T3 Code Docs
+- [the-unreasonable-effectiveness-of-html](./the-unreasonable-effectiveness-of-html.md) — Using Claude Code: The unreasonable effectiveness of HTML
 <!-- HALLOUMINATE:INDEX-END -->

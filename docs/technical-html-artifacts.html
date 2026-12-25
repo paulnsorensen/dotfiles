@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technical HTML · A field guide to reader tasks</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: light-dark(#182f32, #e6eeec);
+    --soft: light-dark(#465e60, #b1c4c3);
+    --line: light-dark(#cbd8d4, #3e5554);
+    --wash: light-dark(#f1f6f3, #1c302e);
+    --mark: light-dark(#d3eae3, #25483f);
+    --sea: light-dark(#00635c, #82dfc4);
+    --rust: light-dark(#953d1b, #ffb18b);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; color: var(--ink); font: 1rem/1.52 system-ui, sans-serif; overflow-wrap: anywhere; }
+  main { max-width: 64rem; width: 94%; margin: 1.6rem auto 5rem; }
+  h1, h2, h3, h4, p, fieldset { margin: 0; }
+  h1, h2, h3 { font-family: Georgia, serif; font-weight: 500; line-height: 1.1; }
+  h1 { margin: .7rem 0; font-size: clamp(2.3rem, 6vw, 4.5rem); letter-spacing: -.045em; }
+  h2 { font-size: clamp(1.85rem, 4vw, 2.6rem); margin: 2.8rem 0 .6rem; }
+  h3 { font-size: 1.65rem; margin-top: 2.2rem; padding-bottom: .65rem; border-bottom: 2px solid var(--ink); }
+  h4 { line-height: 1.32; font-size: 1.12rem; }
+  p { max-width: 72ch; }
+  a { color: var(--sea); text-underline-offset: .2em; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 3px solid var(--rust); outline-offset: 3px; }
+  [id] { scroll-margin-block-start: .8rem; }
+  :target { box-shadow: -3px 0 var(--rust); padding-inline-start: .7rem; }
+  .key, .label { font: bold .79rem/1.5 ui-monospace, monospace; color: var(--rust); letter-spacing: .06em; }
+  .key { display: inline-block; margin-right: .6rem; }
+  .label { text-transform: uppercase; }
+  nav, .pair, .links { display: flex; flex-wrap: wrap; gap: .45rem 1.3rem; }
+  nav { border-block: 1px solid var(--line); margin-top: 1.4rem; padding: .8rem 0; font-weight: 600; }
+  .links, .pair, .limit, .meta, footer { color: var(--soft); font-size: .91rem; }
+  .links, .pair { margin-top: .65rem; }
+  .pattern { border-top: 1px solid var(--line); }
+  .pattern:first-of-type { margin-top: 1.2rem; }
+  summary { font-weight: 650; cursor: pointer; padding-block: .9rem; }
+  summary::marker { color: var(--sea); }
+  .demo, article { display: grid; gap: 1rem 2rem; align-items: start; }
+  .demo { grid-template-columns: 2fr 3fr; padding: 0 0 1.25rem; }
+  .pair { flex-direction: column; }
+  fieldset { min-width: 0; border: 0; padding: 1rem; background: var(--wash); border-radius: .65rem; }
+  legend { float: left; width: 100%; font-weight: 650; margin: 0 0 .5rem; padding: 0; }
+  input { accent-color: var(--sea); margin: 0; }
+  label { display: inline-block; padding: .4rem .6rem .4rem .25rem; cursor: pointer; font-size: .93rem; }
+  input:checked + label { color: var(--sea); font-weight: bold; }
+  .scene { display: none; clear: both; border-top: 1px solid var(--line); padding-top: .9rem; margin-top: .4rem; }
+  input.v1:checked ~ .s1, input.v2:checked ~ .s2, input.v3:checked ~ .s3 { display: block; }
+  .scene p { font-size: .92rem; margin-top: .6rem; }
+  .path { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; font: .94rem/1.6 ui-monospace, monospace; }
+  .path + .path { margin-top: .5rem; }
+  .quiet { color: var(--soft); }
+  .path b, .bars span { background: var(--mark); padding: .14rem .4rem; border-radius: .25rem; }
+  .path strong { color: var(--rust); }
+  .bars span { display: block; width: var(--w); margin: .35rem 0; border-left: 3px solid var(--sea); font-variant-numeric: tabular-nums; }
+  .tracks { padding: 1rem 1.2rem; background: var(--wash); border-radius: .65rem; line-height: 1.9; }
+  article { grid-template-columns: 15rem 1fr; padding-block: 1.1rem; border-bottom: 1px solid var(--line); }
+  article h4 + p, .limit { margin-top: .45rem; }
+  article .source { display: block; font-weight: 600; }
+  ol { padding-left: 1.6rem; }
+  li { margin-bottom: .65rem; padding-left: .25rem; }
+  footer { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+  footer p + p { margin-top: .7rem; }
+  @media (max-width: 46rem) {
+    .demo, article { grid-template-columns: 1fr; gap: .6rem; }
+    article .source { display: inline; margin-right: .5rem; }
+    article .meta { display: inline; }
+    .pair { gap: .3rem; }
+    .path { font-size: .84rem; }
+  }
+  @media print {
+    :root { color-scheme: light; }
+    article, .demo { break-inside: avoid; }
+    details::details-content { display: block; content-visibility: visible; }
+    input, label { display: none; }
+    .scene { display: block; }
+  }
+</style>
+</head>
+<body>
+<main>
+<header id="top">
+  <div class="label">Field guide &nbsp; / &nbsp; Technical HTML</div>
+  <h1>What can the reader do?</h1>
+  <p>Start with a question. Try a small sketch, then follow it to two worked examples. Each example tells you where to look, what to conclude and what the page cannot prove.</p>
+  <nav aria-label="Contents"><a href="#patterns">B · 10 patterns</a><a href="#examples">A · 31 examples</a><a href="#playbooks">11 playbooks</a></nav>
+</header>
+<h2 id="patterns">B / Reusable patterns</h2>
+<p>A pattern earns a place here when it helps with <b>two distinct reader tasks</b>. Two versions of one task do not count. Keep a strong one-off in A until a second use turns up.</p>
+<details class="pattern" id="b01" open>
+  <summary><span class="key">B01</span>Trace one route</summary>
+  <div class="demo">
+    <div>
+      <p>Keep the map fixed. Highlight only the steps that one input takes. Name the result at the far end.</p>
+      <div class="pair">
+        <a href="#a01">A01 · Find a prediction’s inputs →</a>
+        <a href="#a03">A03 · Check what a read bypasses →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>What enters the prediction service?</legend>
+      <input type="radio" name="b01" id="b01-1" class="v1" checked><label for="b01-1">Features</label>
+      <input type="radio" name="b01" id="b01-2" class="v2"><label for="b01-2">Model</label>
+      <div class="scene s1"><div class="path"><b>Events</b> → <b>Flink</b> → <b>Redis</b> → <strong>Predict</strong></div><div class="path quiet">History → Train → MLflow → Predict</div><p>Redis supplies the current feature values.</p></div>
+      <div class="scene s2"><div class="path quiet">Events → Flink → Redis → Predict</div><div class="path"><b>History</b> → <b>Train</b> → <b>MLflow</b> → <strong>Predict</strong></div><p>MLflow supplies the trained model.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b02">
+  <summary><span class="key">B02</span>Find the first split</summary>
+  <div class="demo">
+    <div>
+      <p>Align the same checkpoints in both runs. Show which check changed the result and which checks never ran.</p>
+      <div class="pair">
+        <a href="#a07">A07 · Locate a policy denial →</a>
+        <a href="#a10">A10 · Explain a zero attention weight →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Which check decides the request?</legend>
+      <input type="radio" name="b02" id="b02-1" class="v1" checked><label for="b02-1">Request A</label>
+      <input type="radio" name="b02" id="b02-2" class="v2"><label for="b02-2">Request B</label>
+      <div class="scene s1"><div class="path"><b>ID ✓</b> → <b>Audience ✓</b> → <b>Class ✓</b></div><p>Allowed. No human approval needed.</p></div>
+      <div class="scene s2"><div class="path"><b>ID ✓</b> → <b>Audience ✓</b> → <strong>Class ✕</strong></div><p>Denied at rule 3. The approval step never ran.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b03">
+  <summary><span class="key">B03</span>Keep the failed attempt</summary>
+  <div class="demo">
+    <div>
+      <p>Keep one identity visible across attempts. Let the reader rewind from a successful ending to the failure that explains it.</p>
+      <div class="pair">
+        <a href="#a29">A29 · Reconstruct a late retry →</a>
+        <a href="#a30">A30 · Explain a spatial gap →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Where is J2?</legend>
+      <input type="radio" name="b03" id="b03-1" class="v1" checked><label for="b03-1">Timeout</label>
+      <input type="radio" name="b03" id="b03-2" class="v2"><label for="b03-2">Two seconds later</label>
+      <input type="radio" name="b03" id="b03-3" class="v3"><label for="b03-3">Finish</label>
+      <div class="scene s1"><div class="path"><strong>J2 timed out</strong> · J3 running</div><p>Waiting: J4 → J5. J2 is still in backoff.</p></div>
+      <div class="scene s2"><div class="path">J4 → J5 → <strong>J2</strong></div><p>The retry goes to the back, not the front.</p></div>
+      <div class="scene s3"><div class="path"><b>5 / 5 complete</b></div><p>Rewind to see why the second job was late.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b04">
+  <summary><span class="key">B04</span>Keep the scene in view</summary>
+  <div class="demo">
+    <div>
+      <p>Carry one landmark through a change of focus so the reader can place a detail back in its surroundings.</p>
+      <div class="pair">
+        <a href="#a17">A17 · Follow a camera crossing →</a>
+        <a href="#a14">A14 · Place a hot frame inside checkout →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Which side of the portal are we on?</legend>
+      <input type="radio" name="b04" id="b04-1" class="v1" checked><label for="b04-1">Forest</label>
+      <input type="radio" name="b04" id="b04-2" class="v2"><label for="b04-2">Crossing</label>
+      <input type="radio" name="b04" id="b04-3" class="v3"><label for="b04-3">Canyon</label>
+      <div class="scene s1"><div class="path"><strong>Forest</strong> ── ◉ ── Canyon</div><p>The camera starts in the forest. Both worlds are loaded.</p></div>
+      <div class="scene s2"><div class="path">Forest ── <strong>◉</strong> ── Canyon</div><p>At the lens, the destination fills the opening.</p></div>
+      <div class="scene s3"><div class="path">Forest ── ◉ ── <strong>Canyon</strong></div><p>Reverse the crossing. The lens is still the reference point.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b05">
+  <summary><span class="key">B05</span>Test the assumption</summary>
+  <div class="demo">
+    <div>
+      <p>Hold the evidence still and change one premise. State which conclusion survives the change.</p>
+      <div class="pair">
+        <a href="#a27">A27 · Check a partial-year ranking →</a>
+        <a href="#a12">A12 · Test a definition of identity →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Who leads in 2018?</legend>
+      <input type="radio" name="b05" id="b05-1" class="v1" checked><label for="b05-1">Through October</label>
+      <input type="radio" name="b05" id="b05-2" class="v2"><label for="b05-2">Projected</label>
+      <input type="radio" name="b05" id="b05-3" class="v3"><label for="b05-3">Full year</label>
+      <div class="scene s1"><div class="bars"><span style="--w:70%">China · 28</span><span style="--w:67.5%">US · 27</span></div><p>Ten observed months. One launch separates them.</p></div>
+      <div class="scene s2"><div class="bars"><span style="--w:84%">China · 33.6</span><span style="--w:81%">US · 32.4</span></div><p>Multiply by 12/10. This assumes the same pace.</p></div>
+      <div class="scene s3"><div class="bars"><span style="--w:97.5%">China · 39</span><span style="--w:85%">US · 34</span></div><p>Same leader. The estimate missed the size of the gap.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b06">
+  <summary><span class="key">B06</span>Name the clock</summary>
+  <div class="demo">
+    <div>
+      <p>Put a unit and boundaries next to every number. Make the reader choose which interval or population they mean.</p>
+      <div class="pair">
+        <a href="#a22">A22 · Time the incident →</a>
+        <a href="#a14">A14 · Separate latency from CPU cost →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>When does the clock start?</legend>
+      <input type="radio" name="b06" id="b06-1" class="v1" checked><label for="b06-1">Rollout</label>
+      <input type="radio" name="b06" id="b06-2" class="v2"><label for="b06-2">First errors</label>
+      <div class="scene s1"><div class="path">14:02 → 14:49 <strong>47 min</strong></div><p>From config rollout to incident closure.</p></div>
+      <div class="scene s2"><div class="path">14:06 → 14:49 <strong>43 min</strong></div><p>From the first errors to closure. Mitigation came five minutes before closure.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b07">
+  <summary><span class="key">B07</span>Predict, then check</summary>
+  <div class="demo">
+    <div>
+      <p>Ask for a prediction before revealing the result. Make the reader change one thing, not the whole setup.</p>
+      <div class="pair">
+        <a href="#a11">A11 · Predict slice area →</a>
+        <a href="#a13">A13 · Catch a missing verification step →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Double the depth. Double the area?</legend>
+      <input type="radio" name="b07" id="b07-1" class="v1" checked><label for="b07-1">2 cm</label>
+      <input type="radio" name="b07" id="b07-2" class="v2"><label for="b07-2">4 cm</label>
+      <input type="radio" name="b07" id="b07-3" class="v3"><label for="b07-3">6 cm</label>
+      <div class="scene s1"><div class="path"><svg width="78" height="62" viewBox="0 0 78 62" aria-hidden="true"><path d="M39 2 9 56H69Z" fill="none" stroke="currentColor"/><ellipse cx="39" cy="20" rx="10" ry="2" fill="currentColor"/></svg><strong>π cm²</strong></div><p>Radius 1 cm. Predict the next area before changing depth.</p></div>
+      <div class="scene s2"><div class="path"><svg width="78" height="62" viewBox="0 0 78 62" aria-hidden="true"><path d="M39 2 9 56H69Z" fill="none" stroke="currentColor"/><ellipse cx="39" cy="38" rx="20" ry="4" fill="currentColor"/></svg><strong>4π cm²</strong></div><p>Radius 2 cm. That is 4 times the first area.</p></div>
+      <div class="scene s3"><div class="path"><svg width="78" height="62" viewBox="0 0 78 62" aria-hidden="true"><path d="M39 2 9 56H69Z" fill="none" stroke="currentColor"/><ellipse cx="39" cy="56" rx="30" ry="6" fill="currentColor"/></svg><strong>9π cm²</strong></div><p>Radius 3 cm. That is 9 times the first area.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b08">
+  <summary><span class="key">B08</span>Say when to reconsider</summary>
+  <div class="demo">
+    <div>
+      <p>Show a recommendation beside the condition that would change it. Let the reader switch the condition.</p>
+      <div class="pair">
+        <a href="#a18">A18 · Decide when to add a dependency →</a>
+        <a href="#a16">A16 · Choose between a snapshot and fresh data →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>What does search need?</legend>
+      <input type="radio" name="b08" id="b08-1" class="v1" checked><label for="b08-1">One input</label>
+      <input type="radio" name="b08" id="b08-2" class="v2"><label for="b08-2">Three callers</label>
+      <input type="radio" name="b08" id="b08-3" class="v3"><label for="b08-3">Must flush</label>
+      <div class="scene s1"><div class="path"><b>Local timer</b></div><p>Keep a single use near its caller.</p></div>
+      <div class="scene s2"><div class="path"><b>Shared hook</b></div><p>Reuse the cleanup behaviour without adding a package.</p></div>
+      <div class="scene s3"><div class="path"><strong>Revisit the package</strong></div><p>A caller must run pending work immediately. Now compare flush semantics.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b09">
+  <summary><span class="key">B09</span>Pin the blocker to its cause</summary>
+  <div class="demo">
+    <div>
+      <p>Put the finding next to the step that makes it inevitable. Change the order to show what a fix must preserve.</p>
+      <div class="pair">
+        <a href="#a24">A24 · Recover a missing log entry →</a>
+        <a href="#a04">A04 · Explain why a role edit is blocked →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>Can the conflict be audited?</legend>
+      <input type="radio" name="b09" id="b09-1" class="v1" checked><label for="b09-1">As reviewed</label>
+      <input type="radio" name="b09" id="b09-2" class="v2"><label for="b09-2">Proposed order</label>
+      <div class="scene s1"><div class="path">Conflict → <strong>Return</strong> <s>Write log</s></div><p>Control leaves before the write. There is no record.</p></div>
+      <div class="scene s2"><div class="path">Conflict → <b>Write log</b> → Return</div><p>Test the conflict branch for one record. This is a proposed change, not a patch.</p></div>
+    </fieldset>
+  </div>
+</details>
+<details class="pattern" id="b10">
+  <summary><span class="key">B10</span>Hand back the edit</summary>
+  <div class="demo">
+    <div>
+      <p>Show exactly what the recipient receives. Separate a dependency warning from an accepted change.</p>
+      <div class="pair">
+        <a href="#a20">A20 · Send a configuration diff →</a>
+        <a href="#a19">A19 · Return a prioritized backlog →</a>
+      </div>
+    </div>
+    <fieldset>
+      <legend>What would go back to the agent?</legend>
+      <input type="radio" name="b10" id="b10-1" class="v1" checked><label for="b10-1">Banner only</label>
+      <input type="radio" name="b10" id="b10-2" class="v2"><label for="b10-2">Include dependency</label>
+      <div class="scene s1"><div class="path"><code>+ conflict_banner</code></div><p>Incomplete. Enable the offline queue first.</p></div>
+      <div class="scene s2"><div class="path"><code>+ offline_queue_v2<br>+ conflict_banner</code></div><p>Two changed keys. Nothing is deployed.</p></div>
+    </fieldset>
+  </div>
+</details>
+<div class="tracks">
+  <b>Combine the patterns</b><br>
+  Incident · <a href="#b06">Set the clock</a> → <a href="#b03">keep the failed rollback</a> → <a href="#b09">locate the cause</a><br>
+  Masked token · <a href="#b07">Predict its weight</a> → <a href="#b05">switch the mask</a> → <a href="#b02">find the split</a><br>
+  Merge · <a href="#b01">Trace the branch</a> → <a href="#b09">pin the blocker</a> → <a href="#b10">return a finding</a>
+</div>
+<h2 id="examples">A / Worked examples</h2>
+<p>31 examples from 12 collections, grouped by reader task. Numbers stay with the example as the collection grows. Follow a title to the publisher’s page or source. The notes describe what the example shows, not a test of the publisher’s software.</p>
+<nav aria-label="Reader tasks">
+  <a href="#trace">Trace a system · 5</a>
+  <a href="#explain">Explain a mechanism · 7</a>
+  <a href="#judge">Make a decision · 7</a>
+  <a href="#diagnose">Diagnose a problem · 6</a>
+  <a href="#audit">Check a claim · 3</a>
+  <a href="#return">Return a choice · 3</a>
+</nav>
+<h3 id="trace">Trace a system</h3>
+<article class="case" id="a01">
+  <div>
+    <span class="key">A01</span><span class="meta">Stackmap</span>
+    <a class="source" href="https://stackmap.omsimos.com/examples/ml-feature-platform">ML feature platform ↗</a>
+  </div>
+  <div>
+    <h4>Where does a prediction get its two inputs?</h4>
+    <p>Follow the fresh features through Flink and Redis. Then follow offline training through MLflow. The two paths meet at prediction time, but model versions and current values arrive separately.</p>
+    <p class="limit"><b>Limit.</b> The edges describe a design, not a recorded request.</p>
+    <div class="links"><a href="#b01">B01 · Trace one route</a><a href="https://github.com/omsimos/stackmap/blob/main/site/content/examples/ml-feature-platform.json#L162-L275">Model ↗</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a02">
+  <div>
+    <span class="key">A02</span><span class="meta">Stackmap</span>
+    <a class="source" href="https://stackmap.omsimos.com/examples/food-delivery">Food delivery ↗</a>
+  </div>
+  <div>
+    <h4>Which work can outlive checkout?</h4>
+    <p>Start at the order. Compare the payment call to Stripe with dispatch over Kafka. Follow the notification path out to Firebase and Twilio. A paid order and a delivered message are different events.</p>
+    <p class="limit"><b>Limit.</b> The model gives no delivery guarantee.</p>
+    <div class="links"><a href="https://github.com/omsimos/stackmap/blob/main/site/content/examples/food-delivery.json#L193-L318">Model ↗</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a03">
+  <div>
+    <span class="key">A03</span><span class="meta">Effective HTML</span>
+    <a class="source" href="https://www.effectivehtml.com/catalog/featured/workspaces-architecture.html">Workspaces ↗</a>
+  </div>
+  <div>
+    <h4>Does a public read take the same path as an agent edit?</h4>
+    <p>Select Agent edit, then Public read. Inspect the highlighted steps and click a node. The surrounding services stay put, so you can identify which ones the read bypasses.</p>
+    <p class="limit"><b>Limit.</b> These are six authored routes, not a trace explorer.</p>
+    <div class="links"><a href="#b01">B01 · Trace one route</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a26">
+  <div>
+    <span class="key">A26</span><span class="meta">Kiriaze</span>
+    <a class="source" href="https://kiriaze.github.io/html-artifacts/examples/architecture-diagram.html">Acme architecture ↗</a>
+  </div>
+  <div>
+    <h4>Where should I look first for a missed edit?</h4>
+    <p>Open Watcher, then Diff Engine. Compare responsibility, file labels and the follow-up prompts. Separate noticing a file change from computing its difference.</p>
+    <p class="limit"><b>Limit.</b> A labelled file is a starting point, not proof of a call.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a31">
+  <div>
+    <span class="key">A31</span><span class="meta">Alex Op</span>
+    <a class="source" href="https://alexop.dev/walkthrough-project-overview.html">AstroPaper walkthrough ↗</a>
+  </div>
+  <div>
+    <h4>Where would I change how a post appears?</h4>
+    <p>Compare the content collections with the presentation layer in the project overview. Open each responsibility and follow the file references to separate content from rendering.</p>
+    <p class="limit"><b>Limit.</b> The original uses external scripts. Check the files against the version you are editing.</p>
+    <div class="links"><a href="https://alexop.dev/posts/building-walkthrough-skill-claude-code/">Author notes ↗</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<h3 id="explain">Explain a mechanism</h3>
+<article class="case" id="a07">
+  <div>
+    <span class="key">A07</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-policy-trace-animated.html#L212-L255">Policy trace ↗</a>
+  </div>
+  <div>
+    <h4>Why does only one request pass?</h4>
+    <p>Read both traces through identity and audience. Rule 3 accepts A’s data class but rejects B’s. At rule 4, distinguish a check that A can skip from one B never reaches.</p>
+    <p class="limit"><b>Limit.</b> A scripted path cannot answer new policy inputs.</p>
+    <div class="links"><a href="#b02">B02 · Find the first split</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a08">
+  <div>
+    <span class="key">A08</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-queue-animated.html#L248-L327">Bounded queue ↗</a>
+  </div>
+  <div>
+    <h4>How can 429 and 200 happen together?</h4>
+    <p>Step to a full buffer. A new request gets 429 while a worker finishes older work with 200. Track admissions and completions separately.</p>
+    <p class="limit"><b>Limit.</b> The illustrated rates are not capacity measurements.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a10">
+  <div>
+    <span class="key">A10</span><span class="meta">Teachable Figures</span>
+    <a class="source" href="https://ywedai.github.io/teachable-figures/transformer-flow.html">Masked attention ↗</a>
+  </div>
+  <div>
+    <h4>Can “see” read the next word?</h4>
+    <p>Select “see” in “I see stars”. Compare its weights with and without the mask. The weight on “stars” goes to zero under the mask. The final token can still read the whole prefix.</p>
+    <p class="limit"><b>Limit.</b> Small demonstration weights do not describe a deployed model.</p>
+    <div class="links"><a href="#b02">B02 · Find the first split</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a11">
+  <div>
+    <span class="key">A11</span><span class="meta">Teachable Figures</span>
+    <a class="source" href="https://ywedai.github.io/teachable-figures/geometry-slices.html">Cone slices ↗</a>
+  </div>
+  <div>
+    <h4>Does doubling the depth double the area?</h4>
+    <p>Predict a slice at 4 cm below the tip, then compare 2, 4 and 6 cm. The areas are π, 4π and 9π cm². Rotate the view to separate apparent width from area.</p>
+    <p class="limit"><b>Limit.</b> The radius equals half the depth for this cone.</p>
+    <div class="links"><a href="#b07">B07 · Predict, then check</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a13">
+  <div>
+    <span class="key">A13</span><span class="meta">Teachable Figures</span>
+    <a class="source" href="https://ywedai.github.io/teachable-figures/how-it-works.html">Workshop ↗</a>
+  </div>
+  <div>
+    <h4>Could an apparently finished lesson still be wrong?</h4>
+    <p>Predict what happens if you omit Verify, then remove it and compare the scripted failure with the complete path. The visible result alone does not establish that the checks ran.</p>
+    <p class="limit"><b>Limit.</b> This is a demonstration, not an audit of a generated lesson.</p>
+    <div class="links"><a href="#b07">B07 · Predict, then check</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a17">
+  <div>
+    <span class="key">A17</span><span class="meta">Artifacture</span>
+    <a class="source" href="https://playground.claytonkim.com/splat-deck/">Splat deck ↗</a>
+  </div>
+  <div>
+    <h4>Did the scene reload when the camera crossed the portal?</h4>
+    <p>Follow the forest through the lens into the canyon. Replay the lens and reverse the crossing. The slide notes describe two worlds loaded together, not a cut between screenshots.</p>
+    <p class="limit"><b>Limit.</b> The live deck needs a capable graphics device. The slide source explains the transition.</p>
+    <div class="links"><a href="#b04">B04 · Keep the scene in view</a><a href="https://github.com/theclaymethod/artifacture/blob/main/playground/splat-vfx/deck/slides.ts#L159-L273">Slide source ↗</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a30">
+  <div>
+    <span class="key">A30</span><span class="meta">Simon Willison</span>
+    <a class="source" href="https://tools.simonwillison.net/animated-word-cloud">Word placement ↗</a>
+  </div>
+  <div>
+    <h4>Why did this word land so far from the centre?</h4>
+    <p>Rewind to the placements before the word landed. Inspect rejected boxes against occupied space, then compare the accepted position. The failures explain the gap.</p>
+    <p class="limit"><b>Limit.</b> The replay samples rejected boxes. Frame count is not attempt count.</p>
+    <div class="links"><a href="#b03">B03 · Keep the failed attempt</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<h3 id="judge">Make a decision</h3>
+<article class="case" id="a04">
+  <div>
+    <span class="key">A04</span><span class="meta">Effective HTML</span>
+    <a class="source" href="https://www.effectivehtml.com/examples/product-design/product-change-review-mockup.html">Member roles ↗</a>
+  </div>
+  <div>
+    <h4>Can an owner change their own role inline?</h4>
+    <p>Compare the menu with the proposed inline control. Try the owner row before recording a preference. Ownership has to move to another member first.</p>
+    <p class="limit"><b>Limit.</b> A disabled control describes policy. It does not enforce it on a server.</p>
+    <div class="links"><a href="#b09">B09 · Pin the blocker to its cause</a><a href="https://www.effectivehtml.com/examples/product-design/product-change-review-wireframe.html">Wireframe ↗</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a05">
+  <div>
+    <span class="key">A05</span><span class="meta">Effective HTML</span>
+    <a class="source" href="https://www.effectivehtml.com/examples/product-studies/vercel-deployment-dashboard.html">Deployment dashboard ↗</a>
+  </div>
+  <div>
+    <h4>Which preview could I promote?</h4>
+    <p>Expand the ready billing preview. Read its five checks and find Promote. Now inspect a build in progress: Cancel makes sense there, not Promote.</p>
+    <p class="limit"><b>Limit.</b> The study uses synthetic deployments.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a06">
+  <div>
+    <span class="key">A06</span><span class="meta">Effective HTML</span>
+    <a class="source" href="https://www.effectivehtml.com/examples/product-design/effective-html-compare-wireframe.html">Catalog comparison ↗</a>
+  </div>
+  <div>
+    <h4>What should stay visible on a phone?</h4>
+    <p>Compare the split layout with the stacked view. Narrow the page and look for titles and controls. Check the finished mockup to see which choices survived.</p>
+    <p class="limit"><b>Limit.</b> The two pages explore one decision, not two independent use cases.</p>
+    <div class="links"><a href="https://www.effectivehtml.com/examples/product-design/effective-html-compare-mockup.html">Mockup ↗</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a12">
+  <div>
+    <span class="key">A12</span><span class="meta">Teachable Figures</span>
+    <a class="source" href="https://ywedai.github.io/teachable-figures/ship-of-theseus.html">Ship of Theseus ↗</a>
+  </div>
+  <div>
+    <h4>Which ship is the original?</h4>
+    <p>Keep the reconstruction fixed and switch the criterion. Original material favours B. Continuity favours A. The original design fits both.</p>
+    <p class="limit"><b>Limit.</b> Changing the criterion explains disagreement. It cannot settle the premise.</p>
+    <div class="links"><a href="#b05">B05 · Test the assumption</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a16">
+  <div>
+    <span class="key">A16</span><span class="meta">HTML Artifact</span>
+    <a class="source" href="https://github.com/aasimsani/html-artifact/blob/main/docs/proposals/proposal_live-data-components.src.html">Live data proposal ↗</a>
+  </div>
+  <div>
+    <h4>Should a review use saved data or refresh on open?</h4>
+    <p>Compare the proposed default with live mode and inspect failure cases. A snapshot lets two reviewers see the same values. Refreshing can answer a different question about current state.</p>
+    <p class="limit"><b>Limit.</b> This is a proposal, not a guarantee about the shipped tool.</p>
+    <div class="links"><a href="#b08">B08 · Say when to reconsider</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a18">
+  <div>
+    <span class="key">A18</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/01-exploration-code-approaches.html">Debounced search ↗</a>
+  </div>
+  <div>
+    <h4>When is a dependency worth adding?</h4>
+    <p>Compare a local timer, a shared hook and a package. Three callers favour a shared hook. A requirement to flush pending work would reopen the package choice.</p>
+    <p class="limit"><b>Limit.</b> The trigger matters more than the number of lines.</p>
+    <div class="links"><a href="#b08">B08 · Say when to reconsider</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a25">
+  <div>
+    <span class="key">A25</span><span class="meta">Kiriaze</span>
+    <a class="source" href="https://kiriaze.github.io/html-artifacts/examples/comparison-board.html">File sync alternatives ↗</a>
+  </div>
+  <div>
+    <h4>Which option suits an automatic local workflow?</h4>
+    <p>Read the feature matrix, then place the candidates on the local–cloud and manual–automatic axes. Eliminate a mismatch before weighing the remaining differences.</p>
+    <p class="limit"><b>Limit.</b> The positions are editorial judgments, not benchmark scores.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<h3 id="diagnose">Diagnose a problem</h3>
+<article class="case" id="a09">
+  <div>
+    <span class="key">A09</span><span class="meta">Diagram Design</span>
+    <a class="source" href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/assets/example-problem-investigation.html#L58-L63">Reopened cases ↗</a>
+  </div>
+  <div>
+    <h4>What should we investigate before changing support policy?</h4>
+    <p>Start with cases reopened within a week. Follow the definition, handoff and customer-reason questions in parallel. Where they meet, choose a test that can separate the explanations.</p>
+    <p class="limit"><b>Limit.</b> The branches are hypotheses, not established causes.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a14">
+  <div>
+    <span class="key">A14</span><span class="meta">HTML Artifact</span>
+    <a class="source" href="https://github.com/aasimsani/html-artifact/blob/main/docs/demo/p8-perf.src.html">Checkout profile ↗</a>
+  </div>
+  <div>
+    <h4>Should we reduce retries or optimize the receipt?</h4>
+    <p>Find both charge attempts in the 412 ms trace. Together they take 268 ms. Locate receipt rendering under checkout in the CPU profile: 23% of samples. The trace points to retries for latency.</p>
+    <p class="limit"><b>Limit.</b> A share of CPU samples is not elapsed time. Do not add the two.</p>
+    <div class="links"><a href="#b04">B04 · Keep the scene in view</a><a href="#b06">B06 · Name the clock</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a21">
+  <div>
+    <span class="key">A21</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/03-code-review-pr.html">Optimistic writes ↗</a>
+  </div>
+  <div>
+    <h4>Can an older response overwrite a newer edit?</h4>
+    <p>Start at the risk map. Match the optimistic update to the background refetch in the annotated diff. Use that order of events to specify the missing race check.</p>
+    <p class="limit"><b>Limit.</b> A plausible interleaving is not a reproduced failure.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a22">
+  <div>
+    <span class="key">A22</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/12-incident-report.html">Task sync incident ↗</a>
+  </div>
+  <div>
+    <h4>What does “47 minutes” measure?</h4>
+    <p>Compare rollout at 14:02, first errors at 14:06 and closure at 14:49. The app rollback did not reverse the pool change from 64 to 8. Mitigation at 14:44 preceded closure.</p>
+    <p class="limit"><b>Limit.</b> From first errors to closure is 43 minutes. Neither interval proves continuous downtime.</p>
+    <div class="links"><a href="#b06">B06 · Name the clock</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a24">
+  <div>
+    <span class="key">A24</span><span class="meta">Kiriaze</span>
+    <a class="source" href="https://kiriaze.github.io/html-artifacts/examples/code-review.html">Merge review ↗</a>
+  </div>
+  <div>
+    <h4>Why is the conflict record missing?</h4>
+    <p>Open the blocking comment. Follow the early return before the log write, then inspect the exported finding. The reviewer can ask for the write and a check on that exact branch.</p>
+    <p class="limit"><b>Limit.</b> The Acme diff is a fictional review exercise.</p>
+    <div class="links"><a href="#b09">B09 · Pin the blocker to its cause</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a29">
+  <div>
+    <span class="key">A29</span><span class="meta">Visual Explainer</span>
+    <a class="source" href="https://github.com/nicobailon/visual-explainer/blob/main/examples/replay-job-queue.html">Two workers, five jobs ↗</a>
+  </div>
+  <div>
+    <h4>Why did the second job finish late?</h4>
+    <p>Rewind to J2 timing out. After a two-second wait it rejoins behind J4 and J5 while J3 runs. All jobs finish, so the last frame alone hides the retry.</p>
+    <p class="limit"><b>Limit.</b> An authored replay illustrates scheduling, not production telemetry.</p>
+    <div class="links"><a href="#b03">B03 · Keep the failed attempt</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<h3 id="audit">Check a claim</h3>
+<article class="case" id="a15">
+  <div>
+    <span class="key">A15</span><span class="meta">HTML Artifact</span>
+    <a class="source" href="https://github.com/aasimsani/html-artifact/blob/main/docs/demo/data-stack.src.html">Regional revenue ↗</a>
+  </div>
+  <div>
+    <h4>Is the four-day decline shared across regions?</h4>
+    <p>Select the EU region and compare it with the broader view. Check that the query, figures and written conclusion all refer to the same filtered window.</p>
+    <p class="limit"><b>Limit.</b> Inspect the data source. A changing filter need not imply a live query.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a27">
+  <div>
+    <span class="key">A27</span><span class="meta">Data2Story</span>
+    <a class="source" href="https://data2story.github.io/flagship/space-launches/index.html">Launch counts ↗</a>
+  </div>
+  <div>
+    <h4>Would the lead survive the last two months?</h4>
+    <p>Read China and US counts through October 2018: 28 and 27. A straight-line estimate gives 33.6 and 32.4. Compare with the annual counts of 39 and 34. The order holds, not the forecast.</p>
+    <p class="limit"><b>Limit.</b> The estimate assumes a uniform pace.</p>
+    <div class="links"><a href="#b05">B05 · Test the assumption</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a28">
+  <div>
+    <span class="key">A28</span><span class="meta">Data2Story</span>
+    <a class="source" href="https://data2story.github.io/new2/How%20LEGO%20grew%20up/sample/viewer.html">LEGO releases ↗</a>
+  </div>
+  <div>
+    <h4>Does a larger series mean a larger share?</h4>
+    <p>Follow Star Wars releases by year. Compare the count with the share of all sets in the same year. A larger catalogue can lift the count without lifting the share.</p>
+    <p class="limit"><b>Limit.</b> Set releases do not measure sales.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<h3 id="return">Return a choice</h3>
+<article class="case" id="a19">
+  <div>
+    <span class="key">A19</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/18-editor-triage-board.html">Ticket triage ↗</a>
+  </div>
+  <div>
+    <h4>How do I turn a priority call into a handoff?</h4>
+    <p>Move one of the 24 tickets between Now, Next, Later and Cut. Inspect the grouped Markdown before handing it back. A reviewer can spot both the move and the work left out.</p>
+    <p class="limit"><b>Limit.</b> The populated board, not the gallery blurb, supplies the count. Export does not update a tracker.</p>
+    <div class="links"><a href="#b10">B10 · Hand back the edit</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a20">
+  <div>
+    <span class="key">A20</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/19-editor-feature-flags.html">Feature flags ↗</a>
+  </div>
+  <div>
+    <h4>What exactly should change in configuration?</h4>
+    <p>Enable conflict_banner without offline_queue_v2. Read the dependency warning, resolve it and inspect the diff. Only changed keys belong in the handoff.</p>
+    <p class="limit"><b>Limit.</b> The warning is not server validation, and copying does not deploy.</p>
+    <div class="links"><a href="#b10">B10 · Hand back the edit</a><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<article class="case" id="a23">
+  <div>
+    <span class="key">A23</span><span class="meta">HTML Effectiveness</span>
+    <a class="source" href="https://thariqs.github.io/html-effectiveness/16-implementation-plan.html">Comment threads ↗</a>
+  </div>
+  <div>
+    <h4>Which question blocks the next slice?</h4>
+    <p>Walk the four slices and find the editing decision required before the second. Read its owner and due date, then hand back the decision rather than the whole plan.</p>
+    <p class="limit"><b>Limit.</b> A scheduled slice is not evidence of delivery.</p>
+    <div class="links"><a href="#examples">All tasks ↑</a></div>
+  </div>
+</article>
+<h2 id="recipes">Playbooks / How to build one</h2>
+<p>These are reading pairs, not claims that one tool produced the other author’s example. Read the recipe first, then inspect the decision in the linked case.</p>
+<ol id="playbooks">
+  <li><a href="https://github.com/julianoczkowski/html/blob/main/skills/html/patterns/options.md">Options</a> → <a href="#a18">A18 · Debounced search</a>. Put alternatives beside the constraint that changes the recommendation.</li>
+  <li><a href="https://github.com/julianoczkowski/html/blob/main/skills/html/patterns/editor.md">Editor</a> → <a href="#a19">A19 · Ticket triage</a>. Start from the handoff format and give each edit a place in it.</li>
+  <li><a href="https://github.com/anthropics/claude-plugins-official/blob/main/plugins/playground/skills/playground/templates/diff-review.md">Diff review</a> → <a href="#a24">A24 · Merge review</a>. Anchor a comment to a line and return it with enough context to act.</li>
+  <li><a href="https://stackmap.omsimos.com/docs/schema">Stackmap schema</a> → <a href="#a01">A01 · ML feature platform</a>. Name nodes and connections before selecting the path to show.</li>
+  <li><a href="https://www.effectivehtml.com/examples/product-design/product-change-review-wireframe.html">Product change wireframe</a> → <a href="#a04">A04 · Member roles</a>. Decide what to compare before styling the controls.</li>
+  <li><a href="https://github.com/cathrynlavery/diagram-design">Diagram Design</a> → <a href="#a07">A07 · Policy trace</a>. Choose the diagram by what the reader must distinguish.</li>
+  <li><a href="https://github.com/ywEdAi/teachable-figures">Teachable Figures</a> → <a href="#a11">A11 · Cone slices</a>. Ask for a prediction and include the limits of the model.</li>
+  <li><a href="https://github.com/aasimsani/html-artifact">HTML Artifact</a> → <a href="#a14">A14 · Checkout profile</a>. Use a trace for elapsed time and a profile for CPU cost.</li>
+  <li><a href="https://github.com/zarazhangrui/frontend-slides#what-this-does">Frontend Slides</a> → <a href="#a17">A17 · Splat deck</a>. Choose a visual direction before building a deck. A recording shows the result but cannot replace a navigable example.</li>
+  <li><a href="https://github.com/theclaymethod/artifacture/blob/main/templates/explainer/src/content/explainer.mdx#L6-L98">Artifacture explainer</a> → <a href="#a17">A17 · Splat deck</a>. Provide a still and a written explanation when live rendering needs special hardware.</li>
+  <li><a href="https://simonwillison.net/guides/agentic-engineering-patterns/interactive-explanations/">Interactive explanations</a> → <a href="#a30">A30 · Word placement</a>. Reveal intermediate states that the finished output hides.</li>
+</ol>
+<footer>
+  <p><b>What counts.</b> A finished example can be a published page or its inspectable source. A template, prompt, paper or recording is a lead. A wireframe and a mockup of the same decision count once. A gallery that links to another author’s page is not a second example.</p>
+  <p><b>Other leads.</b> Compare the <a href="https://github.com/zarazhangrui/beautiful-html-templates/blob/main/templates/cobalt-grid/template.html">Cobalt Grid</a> and <a href="https://github.com/zarazhangrui/beautiful-html-templates/blob/main/templates/retro-windows/template.html">Retro Windows</a> presentation templates. For authoring inputs, see the <a href="https://github.com/QingYunA/answer-me-with-html/blob/main/examples/tcp.en.md">TCP handshake draft</a> and the <a href="https://github.com/anthropics/skills/blob/main/skills/web-artifacts-builder/SKILL.md">web artifact builder</a>.</p>
+  <p><b>Further reading.</b> <a href="https://claude.dev/blog/using-claude-code-the-unreasonable-effectiveness-of-html/">Shihipar’s HTML playbook</a>, <a href="https://distill.pub/2020/communicating-with-interactive-articles/">Communicating with Interactive Articles</a> and the <a href="https://aclanthology.org/2026.acl-demo.79/">Data2Story paper</a>. The sketches here are original, simplified illustrations. They work offline. Source links open external sites.</p>
+  <p><a href="#top">Back to the guide ↑</a></p>
+</footer>
+</main>
+</body>
+</html>

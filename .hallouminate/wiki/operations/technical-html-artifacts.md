@@ -1,0 +1,72 @@
+# Technical HTML artifacts
+
+A technical HTML artifact helps a reader inspect a decision, trace a code path
+or send choices back to an agent. Start with the question the reader needs to
+answer. A diagram of service connections and a walkthrough of a single request
+answer different questions, even when they describe the same system.
+
+In [Using Claude Code: The unreasonable effectiveness of HTML](../sources/the-unreasonable-effectiveness-of-html.md),
+Thariq Shihipar describes how a page lets readers compare alternatives and
+return feedback to an agent.[^article]
+These are examples for working with an agent. They do not change the repository's
+Markdown requirements or install a skill.
+
+## When to reuse a pattern
+
+Start with the [technical HTML field guide](../../../docs/technical-html-artifacts.html).
+Collection A keeps worked examples, including unusual one-offs.
+Record the reader's question, the steps that reveal the answer and the limit
+of the evidence. Keep a template or an authoring recipe separate from the
+examples it could help produce.
+
+Promote a pattern to B only when it helps with two distinct reader tasks.
+For example, replay can explain why a job finishes late or why a word lands
+far from the centre of a word cloud. Both results hide failed attempts.
+Two versions of the same queue demo would not show that the pattern transfers
+to another task.[^guide]
+
+## Compare design options or review a diff
+
+A comparison puts the same criteria beside each option. For example, if two
+designs move a retry from a client to a worker, show who retries, what happens
+on timeout and which choice the reviewer still needs to make.
+
+A code review starts with the real diff instead. Attach each finding to the
+changed lines and distinguish the consequence from the suggested fix.
+A diagram can explain why a change matters, but it cannot show which lines
+actually changed.[^article]
+
+## Explain a code path with a diagram and annotated snippets
+
+A code walkthrough follows one input from the entry point to a visible result.
+For a rate limiter, show where the request arrives, where the code checks the
+budget and which branch rejects the request. Put the relevant code excerpt
+beside each step. Label assumptions instead of inventing a missing link.[^article]
+
+The existing `interactive-system-diagram` skill answers a narrower question:
+which systems communicate, and how do those connections change by proposal?
+It uses one diagram with overview, map and detail views. Each connection needs
+a source for its state in each proposal. A group connection summarizes its
+members rather than claiming independent evidence.[^diagram]
+
+Use [[architecture/agents-dir]] for the executable template and its checks.
+The topology skill excludes static flowcharts, schemas, data charts and
+before-and-after pull request walkthroughs.[^scope]
+
+## Return a decision to the agent
+
+An interactive HTML editor needs a way to return the reader's work. For a
+feature flag review, let the reader inspect dependencies and choose values.
+Export the selection as a prompt or structured data for review. A changed
+control only shows a choice; it is not evidence that the change was applied.[^article]
+
+Shihipar suggests trying a one-off request first. If the same question recurs,
+the repeatable pattern includes the evidence the reader needs and the result
+they can take away, not just a colour scheme.[^article]
+
+[^guide]: [Keep the failed attempt](../../../docs/technical-html-artifacts.html#b03), examples A29 and A30.
+[^article]: [Shihipar's playbook on HTML output](../sources/the-unreasonable-effectiveness-of-html.md), technical examples and custom editors.
+[^diagram]: `skills/interactive-system-diagram/SKILL.md:17-21,32-37`; `skills/interactive-system-diagram/references/widget-scaffold.md:60-67,94-96`.
+[^scope]: `skills/interactive-system-diagram/SKILL.md:4-7,45-65`.
+
+_Source: [[sources/the-unreasonable-effectiveness-of-html]] and the dotfiles topology skill · Updated: 2026-12-25_
