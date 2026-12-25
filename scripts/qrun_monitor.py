@@ -89,19 +89,20 @@ def _slots(peak: int) -> int:
 
 
 def _after_failure(
-    runs: list[tuple[int, float]], peak: int, seconds: float
+    runs: list[tuple[int, float]], sample: tuple[int, float]
 ) -> list[tuple[int, float]]:
     """Return the known runs, raised to the figures of a failed run.
 
     A failed run can stop at its first step, so its figures are only a lower
     limit. It never counts as a run of its own, and never pushes one out.
     """
+    peak, seconds = sample
     if runs:
         known, longest = runs[-1]
         return [*runs[:-1], (max(known, peak), max(longest, seconds))]
     # Without a known run, keep only what rules out a small or short command.
     if _slots(peak) > 1 or seconds >= SHORT_SECONDS:
-        return [(peak, seconds)]
+        return [sample]
     return []
 
 
@@ -200,7 +201,8 @@ class History:
         return Cost(weight, known and weight == 1 and seconds < SHORT_SECONDS)
 
     def record(self, peak: int, seconds: float, failed: bool = False) -> None:
-        if _sample(peak, seconds) is None:
+        sample = _sample(peak, round(seconds, 2))
+        if sample is None:
             return
         # History is advice. A failed write must not fail the command.
         with suppress(OSError), self._directory() as directory:
@@ -220,21 +222,20 @@ class History:
                         if time.monotonic() >= deadline:
                             return
                     else:
-                        self._record(directory, peak, seconds, failed)
+                        self._record(directory, sample, failed)
                         return
             finally:
                 os.close(lock)
 
-    def _record(self, directory: int, peak: int, seconds: float, failed: bool) -> None:
+    def _record(self, directory: int, sample: tuple[int, float], failed: bool) -> None:
         runs, checkouts = self._load(directory)
-        seconds = round(seconds, 2)
         if failed:
-            raised = _after_failure(runs, peak, seconds)
+            raised = _after_failure(runs, sample)
             if raised == runs:
                 return
             runs = raised
         else:
-            runs = [*runs, (peak, seconds)][-RUNS:]
+            runs = [*runs, sample][-RUNS:]
             others = [checkout for checkout in checkouts if checkout != self.checkout]
             checkouts = [*others, self.checkout][-CHECKOUTS:]
         data = json.dumps({"key": self.key, "runs": runs, "checkouts": checkouts})

@@ -1642,6 +1642,15 @@ sys.exit(child.returncode if child else 0)
                 [(heavy, 20, good), *[(light, 2, good)] * 4, (light, 90, bad)],
                 (3, False),
             ),
+            "a repeated heavy failure renews the heavy cost": (
+                [
+                    (heavy, 20, good),
+                    *[(light, 2, good)] * 4,
+                    (heavy, 20, bad),
+                    *[(light, 2, good)] * 4,
+                ],
+                (3, False),
+            ),
             "a failure does not count as one of two runs": (
                 [(light, 2, bad), (light, 2, good)],
                 (1, False),
