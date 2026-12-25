@@ -98,6 +98,8 @@ If a job leader's command stops, the wrapper returns the terminal and resumes th
 
 A signal that arrives before the command starts ends the wait. `qrun` removes its place in the order, adds a line to the event log and then ends by the same signal, so a shell loop stops too. A second signal ends it at once, without the log line. `SIGKILL` leaves no log line.[^cancelled]
 
+While the command runs, the wrapper waits on a pipe that gets a byte for each signal, not in a blocking `wait4`. Python runs a signal handler only between bytecodes. A signal that arrived just before a blocking `wait4` stayed unhandled until the command ended, so a cancelled command could keep its slot. This happened about once in 1,200 cancellations on one busy CPU.[^wake]
+
 ## How a stopped script resumes
 
 A stopped script keeps one `qrun` slot. It does not block another job that fits.
@@ -244,6 +246,7 @@ No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` o
 [^cost]: `scripts/qrun_monitor.py#History`, `scripts/qrun_monitor.py#tree_memory`, `tests/lib/test_qrun.py#test_history_records_the_peak_of_the_whole_command_tree`, `tests/lib/test_qrun.py#test_a_heavy_command_takes_one_slot_per_3_gib`.
 [^failed]: `scripts/qrun_monitor.py#_after_failure`, `tests/lib/test_qrun.py#test_quick_failures_do_not_make_a_command_look_small`, `tests/lib/test_qrun.py#test_a_failed_run_can_only_raise_the_learned_cost`.
 [^cancelled]: `scripts/qrun.py#Cancelled`, `scripts/qrun_events.py#_unstarted`, `tests/lib/test_qrun.py#test_events_record_a_cancelled_wait`, `tests/lib/test_qrun.py#test_a_cancelled_wait_excludes_the_stopped_time`.
+[^wake]: `scripts/qrun.py#signal_pipe`, `tests/lib/test_qrun.py#test_a_signal_just_before_the_wrapper_blocks_reaches_the_command`.
 [^timeout]: `scripts/qrun_slots.py#WaitBudget`, `scripts/qrun.py#seconds`, `tests/lib/test_qrun.py#test_max_wait_gives_up_with_the_last_reason`.
 [^scope]: `scripts/qrun_order.py#blocker`, `scripts/qrun_capacity.py#own_group`, `tests/lib/test_qrun.py#test_a_group_that_admits_nothing_holds_up_only_itself`, `tests/lib/test_qrun.py#test_commands_outside_a_full_group_do_not_overtake_it`, `tests/lib/test_qrun.py#test_which_waiting_commands_hold_up_another`.
 [^events]: `scripts/qrun_events.py#record`, `scripts/qrun_events.py#describe`, `scripts/qrun_slots.py#WaitBudget`.

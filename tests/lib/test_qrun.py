@@ -284,6 +284,28 @@ if (home / "slow-admission-probe").exists():
                 raise
         return check_output(command, *args, **kwargs)
     subprocess.check_output = slow_probe
+if (home / "signal-before-block").exists():
+    # Python runs a handler only between bytecodes. The map runs both calls inside
+    # one bytecode, so the signal arrives after the last check before the call.
+    import ctypes, threading
+    from functools import partial
+    kill = ctypes.CDLL(None).kill
+    wait4, read_fd = os.wait4, os.read
+    def signal_first(call, *args):
+        (home / "signal-before-block").unlink()
+        calls = (partial(kill, os.getpid(), int(signal.SIGTERM)), partial(call, *args))
+        return tuple(map(partial.__call__, calls))[1]
+    def armed():
+        main = threading.current_thread() is threading.main_thread()
+        return main and (home / "signal-before-block").exists()
+    def blocking_wait(pid, options):
+        if options & os.WNOHANG or not armed():
+            return wait4(pid, options)
+        return signal_first(wait4, pid, options)
+    def blocking_read(fd, size):
+        return signal_first(read_fd, fd, size) if armed() else read_fd(fd, size)
+    os.wait4 = blocking_wait
+    os.read = blocking_read
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
 QUIET = "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
@@ -2697,6 +2719,24 @@ with open(os.path.join(os.environ["HOME"], "order"), "a") as order:
         holder.stdin.flush()
         self.assertEqual(other.communicate(timeout=HANG)[0], "entered\n")
         self.assertEqual(self.order(), ["released", "entered"])
+
+    def test_a_signal_just_before_the_wrapper_blocks_reaches_the_command(self) -> None:
+        (self.home / "signal-before-block").touch()
+        job = self.start("python3", "-IS", "sleeper.py", command="qrun")
+        _ = job.communicate(timeout=HANG)
+        self.assertEqual(job.returncode, -signal.SIGTERM)
+        self.assertFalse((self.home / "signal-before-block").exists())
+        # The signal reached a command that ran. It did not cancel the wait.
+        self.assertIs(self.events()[-1]["qrun.cancelled"], False)
+
+    def test_a_caller_that_blocks_sigchld_does_not_hang_the_wrapper(self) -> None:
+        block = """import os, signal
+signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGCHLD})
+os.execvp("qrun", ["qrun", "sleep", "0.3"])
+"""
+        job = self.start("-IS", "-c", block, command="python3")
+        self.assertEqual(job.communicate(timeout=HANG), ("", ""))
+        self.assertEqual(job.returncode, 0)
 
     def test_foreground_input_and_one_interrupt_per_cancellation(self):
         reader = self.home / "first repo" / "reader.py"
