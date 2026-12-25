@@ -246,6 +246,10 @@
 
 2026-12-21 · 23f38d0eb9465cb4 · merged · architecture/config-drift.md · A failed tilth refresh restores the previous binary; the apply fails only when no working binary remains.
 
+2026-12-20 · b2b179d08a0b40a6 · merged · architecture/harness-climb.md, architecture/dotfiles-t3-workflows.md · Add the `harness-climb` T3 workflow as a loop driver: one agent round per step, ended by the ledger checks, with the state kept in the dotfiles clone.
+
+2026-12-21 · b2b179d08a0b40a6 · merged · architecture/harness-climb.md, architecture/dotfiles-t3-workflows.md · The `harness-climb` workflow reads the ledger checks in code steps (`exec` with `okCodes`), checks STOP before the first round, and keeps the default state in the main checkout (`rt.project`).
+
 2026-12-25 · efe853770668e746 · new-page · sources/buildlock.md · Closest Linux tool to qrun: arrival order, and one learned history for all worktrees of a repository.
 2026-12-25 · efe853770668e746 · new-page · sources/turnstile.md · Closest macOS tool to qrun: needs macOS 26 and a daemon, and has no Linux version.
 2026-12-25 · efe853770668e746 · new-page · sources/agent-slots.md · Runs on macOS and Linux without a daemon, but learns run time only.
@@ -260,3 +264,4 @@
 
 2026-12-25 · 3f9e705ba89542f8 · new-page · architecture/t3-workflow-diagrams.md · One state graph per dotfiles T3 workflow, with the model and effort of each step.
 2026-12-25 · 3f9e705ba89542f8 · merged · architecture/dotfiles-t3-workflows.md, architecture/move-my-cheese-workflow.md, architecture/workflow-fanout-caps.md · Record the PR #1915 review fixes: role defaults, fresh recon, the agent limit, failed-agent handling, and the cleanup rule.
+2026-12-25 · 3f9e705ba89542f8 · merged · architecture/harness-climb.md, architecture/t3-workflow-diagrams.md · The T3 driver refuses a thread with no ledger unless `newThread` is set, and reads the ledger after a failed round.

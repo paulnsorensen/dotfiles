@@ -265,6 +265,7 @@ function contextFor(mod, overrides) {
     name: mod.meta.name,
     args: overrides.args,
     root: overrides.root ?? '/repo',
+    project: overrides.project,
     base: overrides.base ?? 'origin/main',
     handles: {},
     transport: (name, prompt, opts) => fromPromise(() => agent(prompt, opts, name)),
