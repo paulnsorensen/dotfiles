@@ -1,0 +1,3 @@
+F9
+
+F7 keeps its override. F8 uses Summary rather than Pay directly, so it stays unchanged. F9 still says “Pay”, so it inherits the new default. Check F9 after propagation.

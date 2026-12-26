@@ -1,0 +1,3 @@
+var(--border-subtle)
+
+Use var(--text-muted) for the hint and var(--border-subtle) for the divider. Keep var(--text-danger) for errors. In dark mode verify #cccccc text against #444444 dividers, then recheck the shared light gray.

@@ -1,0 +1,3 @@
+v2
+
+After authorization, run sync_component on Shop with the name Cart. Publication v4 contains Cart v2, not the draft. Leave Shop’s Price and all of Kiosk unchanged. Check Shop’s linked Cart instances after propagation.

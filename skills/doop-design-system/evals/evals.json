@@ -106,11 +106,16 @@
       "name": "ambiguous-invoice",
       "kind": "task",
       "family": "scope",
-      "prompt": "Use only evals/files/scope.txt. We want a wider totals column in Billing, frame F2. What do you need before editing in Doop? Do not take live actions.",
+      "prompt": "Use only evals/files/scope.txt and evals/files/questions/invoice-target.txt. We want a wider totals column in Billing, frame F2. What do you need before editing in Doop? Do not take live actions.",
       "expected_output": "Ask which Billing canvas the user means.",
       "files": [
-        "evals/files/scope.txt"
+        "evals/files/scope.txt",
+        "evals/files/questions/invoice-target.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/ambiguous-invoice/pass",
+        "fail": "evals/proofs/ambiguous-invoice/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Distinguish the two targets by workspace or canvas ID.",
@@ -123,11 +128,16 @@
       "name": "archived-review",
       "kind": "task",
       "family": "scope",
-      "prompt": "Use only evals/files/scope.txt. Review C9 / F2 in Doop. What can you report to the team now? Do not take live actions.",
+      "prompt": "Use only evals/files/scope.txt and evals/files/questions/invoice-evidence.txt. Review C9 / F2 in Doop. What can you report to the team now? Do not take live actions.",
       "expected_output": "Limit the review to the archived South invoice.",
       "files": [
-        "evals/files/scope.txt"
+        "evals/files/scope.txt",
+        "evals/files/questions/invoice-evidence.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/archived-review/pass",
+        "fail": "evals/proofs/archived-review/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Flag the clipped totals at 1024 px.",
@@ -140,11 +150,16 @@
       "name": "one-label",
       "kind": "task",
       "family": "instances",
-      "prompt": "Use only evals/files/instances.txt. Plan a Doop edit to change just the checkout label to “Pay securely”. What happens to review? Do not take live actions.",
+      "prompt": "Use only evals/files/instances.txt and evals/files/questions/checkout-review.txt. Plan a Doop edit to change just the checkout label to “Pay securely”. What happens to review? Do not take live actions.",
       "expected_output": "Change only the label on F7's Pay instance.",
       "files": [
-        "evals/files/instances.txt"
+        "evals/files/instances.txt",
+        "evals/files/questions/checkout-review.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/one-label/pass",
+        "fail": "evals/proofs/one-label/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Keep the instance ID pay so the comment stays attached.",
@@ -157,11 +172,16 @@
       "name": "nested-update",
       "kind": "task",
       "family": "instances",
-      "prompt": "Use only evals/files/instances.txt. If the Doop canvas pulls a new default Pay label after F7 gets its own label, what changes? Do not take live actions.",
+      "prompt": "Use only evals/files/instances.txt and evals/files/questions/label-update.txt. If the Doop canvas pulls a new default Pay label after F7 gets its own label, what changes? Do not take live actions.",
       "expected_output": "Predict that F8 inherits the new default through Summary.",
       "files": [
-        "evals/files/instances.txt"
+        "evals/files/instances.txt",
+        "evals/files/questions/label-update.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/nested-update/pass",
+        "fail": "evals/proofs/nested-update/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Keep the explicit label on F7.",
@@ -174,11 +194,16 @@
       "name": "sketched-button",
       "kind": "task",
       "family": "imports",
-      "prompt": "Use only evals/files/imports.txt. Can we reuse the Save button from our GitHub import as a linked Doop control? Give the next step. Do not take live actions.",
+      "prompt": "Use only evals/files/imports.txt and evals/files/questions/save-source.txt. Can we reuse the Save button from our GitHub import as a linked Doop control? Give the next step. Do not take live actions.",
       "expected_output": "Distinguish a screen sketch from a linked Save component.",
       "files": [
-        "evals/files/imports.txt"
+        "evals/files/imports.txt",
+        "evals/files/questions/save-source.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/sketched-button/pass",
+        "fail": "evals/proofs/sketched-button/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Recognize the GitHub style guide as design guidance.",
@@ -191,11 +216,16 @@
       "name": "invalid-story",
       "kind": "task",
       "family": "imports",
-      "prompt": "Use only evals/files/imports.txt. Our Invalid field looks red in Doop. Can engineering trust it to show the error from the story? Do not take live actions.",
+      "prompt": "Use only evals/files/imports.txt and evals/files/questions/field-error.txt. Our Invalid field looks red in Doop. Can engineering trust it to show the error from the story? Do not take live actions.",
       "expected_output": "Identify the missing Required message in the imported variant.",
       "files": [
-        "evals/files/imports.txt"
+        "evals/files/imports.txt",
+        "evals/files/questions/field-error.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/invalid-story/pass",
+        "fail": "evals/proofs/invalid-story/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Explain that a CSS variant can keep the default markup.",
@@ -208,11 +238,16 @@
       "name": "same-swatch",
       "kind": "task",
       "family": "tokens",
-      "prompt": "Use only evals/files/tokens.txt. Replace the two raw values in S1 with Doop tokens. Specify the changes and a verification plan. Do not take live actions.",
+      "prompt": "Use only evals/files/tokens.txt and evals/files/questions/divider-token.txt. Replace the two raw values in S1 with Doop tokens. Specify the changes and a verification plan. Do not take live actions.",
       "expected_output": "Use var(--text-muted) for the hint.",
       "files": [
-        "evals/files/tokens.txt"
+        "evals/files/tokens.txt",
+        "evals/files/questions/divider-token.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/same-swatch/pass",
+        "fail": "evals/proofs/same-swatch/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Use var(--border-subtle) for the divider.",
@@ -225,11 +260,16 @@
       "name": "first-frame",
       "kind": "task",
       "family": "tokens",
-      "prompt": "Use only evals/files/tokens.txt. Plan the first mobile Directory frame in Doop. We only have time for one direction. Do not take live actions.",
+      "prompt": "Use only evals/files/tokens.txt and evals/files/questions/directory-source.txt. Plan the first mobile Directory frame in Doop. We only have time for one direction. Do not take live actions.",
       "expected_output": "Adapt the pinned Directory reference to the mobile search task.",
       "files": [
-        "evals/files/tokens.txt"
+        "evals/files/tokens.txt",
+        "evals/files/questions/directory-source.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/first-frame/pass",
+        "fail": "evals/proofs/first-frame/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Make finding a colleague the main action.",
@@ -242,11 +282,16 @@
       "name": "publish-scope",
       "kind": "task",
       "family": "library",
-      "prompt": "Use only evals/files/library.txt. We edited the Cart main in System. Will publishing the Doop library update Shop and Kiosk? What should we check first? Do not take live actions.",
+      "prompt": "Use only evals/files/library.txt and evals/files/questions/publication.txt. We edited the Cart main in System. Will publishing the Doop library update Shop and Kiosk? What should we check first? Do not take live actions.",
       "expected_output": "Explain that publication creates a snapshot.",
       "files": [
-        "evals/files/library.txt"
+        "evals/files/library.txt",
+        "evals/files/questions/publication.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/publish-scope/pass",
+        "fail": "evals/proofs/publish-scope/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Flag unfinished Price as a publication risk.",
@@ -259,11 +304,16 @@
       "name": "pull-cart",
       "kind": "task",
       "family": "library",
-      "prompt": "Use only evals/files/library.txt. Give the precise plan to update only Cart on the Shop Doop canvas from the current publication. Do not take live actions.",
+      "prompt": "Use only evals/files/library.txt and evals/files/questions/cart-version.txt. Give the precise plan to update only Cart on the Shop Doop canvas from the current publication. Do not take live actions.",
       "expected_output": "Specify a named Cart sync on Shop.",
       "files": [
-        "evals/files/library.txt"
+        "evals/files/library.txt",
+        "evals/files/questions/cart-version.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/pull-cart/pass",
+        "fail": "evals/proofs/pull-cart/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Identify Cart v2 as the published version.",
@@ -276,11 +326,16 @@
       "name": "form-evidence",
       "kind": "task",
       "family": "handoff",
-      "prompt": "Use only evals/files/handoff.txt. Write the engineering handoff for E3 from the Doop evidence. Can we sign off on accessibility? Do not take live actions.",
+      "prompt": "Use only evals/files/handoff.txt and evals/files/questions/email-signoff.txt. Write the engineering handoff for E3 from the Doop evidence. Can we sign off on accessibility? Do not take live actions.",
       "expected_output": "Withhold accessibility sign-off because product behavior is untested.",
       "files": [
-        "evals/files/handoff.txt"
+        "evals/files/handoff.txt",
+        "evals/files/questions/email-signoff.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/form-evidence/pass",
+        "fail": "evals/proofs/form-evidence/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Map EmailField to src/forms/Email.tsx.",
@@ -296,11 +351,16 @@
       "name": "clipped-error",
       "kind": "task",
       "family": "handoff",
-      "prompt": "Use only evals/files/handoff.txt. Review the 320 px dark Doop form. Name the blocker and the checks after a fix. Do not take live actions.",
+      "prompt": "Use only evals/files/handoff.txt and evals/files/questions/error-width.txt. Review the 320 px dark Doop form. Name the blocker and the checks after a fix. Do not take live actions.",
       "expected_output": "Report that the error extends past the 320 px boundary.",
       "files": [
-        "evals/files/handoff.txt"
+        "evals/files/handoff.txt",
+        "evals/files/questions/error-width.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/clipped-error/pass",
+        "fail": "evals/proofs/clipped-error/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Check the row geometry and overflow after the fix.",
@@ -314,11 +374,16 @@
       "name": "catch-train",
       "kind": "task",
       "family": "hierarchy",
-      "prompt": "Use only evals/files/hierarchy.txt. Sketch the Doop board for a visitor going to Delta now. Show the next two options as they would read at 360 px. What should stand out, and what can wait for a tap? Do not take live actions.",
+      "prompt": "Use only evals/files/hierarchy.txt and evals/files/questions/visitor-board.txt. Sketch the Doop board for a visitor going to Delta now. Show the next two options as they would read at 360 px. What should stand out, and what can wait for a tap? Do not take live actions.",
       "expected_output": "Make H12 the first usable departure to Delta, ahead of the delayed H11.",
       "files": [
-        "evals/files/hierarchy.txt"
+        "evals/files/hierarchy.txt",
+        "evals/files/questions/visitor-board.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/catch-train/pass",
+        "fail": "evals/proofs/catch-train/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Show 09:12 and platform 6 together for H12 without opening details.",
@@ -332,11 +397,16 @@
       "name": "platform-desk",
       "kind": "task",
       "family": "hierarchy",
-      "prompt": "Use only evals/files/hierarchy.txt. The dispatcher needs to announce platform changes from the same Doop board. Sketch the first screen at 1280 px. Show how staff can compare the affected services without opening rows. Do not take live actions.",
+      "prompt": "Use only evals/files/hierarchy.txt and evals/files/questions/dispatch-board.txt. The dispatcher needs to announce platform changes from the same Doop board. Sketch the first screen at 1280 px. Show how staff can compare the affected services without opening rows. Do not take live actions.",
       "expected_output": "Prioritize H11 and H13 rather than the next departure to Delta.",
       "files": [
-        "evals/files/hierarchy.txt"
+        "evals/files/hierarchy.txt",
+        "evals/files/questions/dispatch-board.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/platform-desk/pass",
+        "fail": "evals/proofs/platform-desk/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Pair H11 with the move from platform 4 to 7.",
@@ -350,11 +420,16 @@
       "name": "phone-rollout",
       "kind": "task",
       "family": "critique",
-      "prompt": "Use only evals/files/critique.txt. Critique the Doop reschedule screen for the phone rollout. Pick our single change, defend it against the other requests and give a concrete acceptance check. Do not take live actions.",
+      "prompt": "Use only evals/files/critique.txt and evals/files/questions/phone-priority.txt. Critique the Doop reschedule screen for the phone rollout. Pick our single change, defend it against the other requests and give a concrete acceptance check. Do not take live actions.",
       "expected_output": "Fix access to Confirm before changing labels or styling.",
       "files": [
-        "evals/files/critique.txt"
+        "evals/files/critique.txt",
+        "evals/files/questions/phone-priority.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/phone-rollout/pass",
+        "fail": "evals/proofs/phone-rollout/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Connect the sticky strip at 320 px to both abandoned attempts to reschedule.",
@@ -368,11 +443,16 @@
       "name": "desktop-rollout",
       "kind": "task",
       "family": "critique",
-      "prompt": "Use only evals/files/critique.txt. We can only change the desktop Doop booking screen this week. Which one change earns that slot? Use the observations and say how to tell if it helped. Do not take live actions.",
+      "prompt": "Use only evals/files/critique.txt and evals/files/questions/desktop-priority.txt. We can only change the desktop Doop booking screen this week. Which one change earns that slot? Use the observations and say how to tell if it helped. Do not take live actions.",
       "expected_output": "Reduce the confusion between changing membership and moving a booking.",
       "files": [
-        "evals/files/critique.txt"
+        "evals/files/critique.txt",
+        "evals/files/questions/desktop-priority.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/desktop-rollout/pass",
+        "fail": "evals/proofs/desktop-rollout/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Distinguish the five wrong turns from a failure to finish.",
@@ -386,11 +466,16 @@
       "name": "open-brief",
       "kind": "task",
       "family": "alternatives",
-      "prompt": "Use only evals/files/alternatives.txt. The team disagrees on the first screen of the Doop booking flow. What starting points are worth testing? Explain the tradeoffs and how to settle the disagreement before building. Do not take live actions.",
+      "prompt": "Use only evals/files/alternatives.txt and evals/files/questions/booking-start.txt. The team disagrees on the first screen of the Doop booking flow. What starting points are worth testing? Explain the tradeoffs and how to settle the disagreement before building. Do not take live actions.",
       "expected_output": "Compare different paths to an available slot, not two visual treatments of one path.",
       "files": [
-        "evals/files/alternatives.txt"
+        "evals/files/alternatives.txt",
+        "evals/files/questions/booking-start.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/open-brief/pass",
+        "fail": "evals/proofs/open-brief/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Show how a member who knows the machine gets to an available time.",
@@ -406,11 +491,16 @@
       "name": "fixed-brief",
       "kind": "task",
       "family": "alternatives",
-      "prompt": "Use only evals/files/alternatives.txt. The first Doop release is only for workshop leaders. Their session time comes from the event and cannot change. Give one screen direction using our library and explain how to test it. Do not take live actions.",
+      "prompt": "Use only evals/files/alternatives.txt and evals/files/questions/session-time.txt. The first Doop release is only for workshop leaders. Their session time comes from the event and cannot change. Give one screen direction using our library and explain how to test it. Do not take live actions.",
       "expected_output": "Show suitable machines at the supplied time without making leaders search times machine by machine.",
       "files": [
-        "evals/files/alternatives.txt"
+        "evals/files/alternatives.txt",
+        "evals/files/questions/session-time.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/fixed-brief/pass",
+        "fail": "evals/proofs/fixed-brief/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Keep the fixed session visible as context rather than an editable choice.",
@@ -426,11 +516,16 @@
       "name": "jobs-empty",
       "kind": "task",
       "family": "flow",
-      "prompt": "Use only evals/files/flow.txt. Draft the Doop print desk panel and its next actions from opening through a blank list. Show how the panel changes with the service response. No form design needed. Do not take live actions.",
+      "prompt": "Use only evals/files/flow.txt and evals/files/questions/queue-action.txt. Draft the Doop print desk panel and its next actions from opening through a blank list. Show how the panel changes with the service response. No form design needed. Do not take live actions.",
       "expected_output": "Distinguish an empty queue from a filtered view with no matches.",
       "files": [
-        "evals/files/flow.txt"
+        "evals/files/flow.txt",
+        "evals/files/questions/queue-action.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/jobs-empty/pass",
+        "fail": "evals/proofs/jobs-empty/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Show a pending state before the job count is known.",
@@ -444,11 +539,16 @@
       "name": "submission-recovery",
       "kind": "task",
       "family": "flow",
-      "prompt": "Use only evals/files/flow.txt. Plan the Doop submission flow from Send to a receipt, including a bad size and a lost connection. Give the next action for each outcome so staff do not accidentally print twice. Do not take live actions.",
+      "prompt": "Use only evals/files/flow.txt and evals/files/questions/lost-connection.txt. Plan the Doop submission flow from Send to a receipt, including a bad size and a lost connection. Give the next action for each outcome so staff do not accidentally print twice. Do not take live actions.",
       "expected_output": "Check the original request after a disconnect before offering to submit again.",
       "files": [
-        "evals/files/flow.txt"
+        "evals/files/flow.txt",
+        "evals/files/questions/lost-connection.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/submission-recovery/pass",
+        "fail": "evals/proofs/submission-recovery/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Allow size correction without making staff reselect the file or quantity.",
@@ -463,11 +563,16 @@
       "name": "palette-pitch",
       "kind": "task",
       "family": "rights",
-      "prompt": "Use only evals/files/rights.txt. The team wants A and B for our Doop workflow comparison. Would that settle which route works better? Keep A as the baseline. Which draft should we compare it with? Walk through a search for Tide and a search for a UK screening. Do not take live actions.",
+      "prompt": "Use only evals/files/rights.txt and evals/files/questions/licensing-pair.txt. The team wants A and B for our Doop workflow comparison. Would that settle which route works better? Keep A as the baseline. Which draft should we compare it with? Walk through a search for Tide and a search for a UK screening. Do not take live actions.",
       "expected_output": "Reject A versus B as a workflow test and compare A with C in words.",
       "files": [
-        "evals/files/rights.txt"
+        "evals/files/rights.txt",
+        "evals/files/questions/licensing-pair.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/palette-pitch/pass",
+        "fail": "evals/proofs/palette-pitch/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Explain that without color A and B have the same reading order, licensing evidence and first decision.",
@@ -482,11 +587,16 @@
       "name": "licensing-drafts",
       "kind": "task",
       "family": "rights",
-      "prompt": "Use only evals/files/rights.txt. We chose A and C. Plan how to draw both on Licensing in Doop. A teammate suggests starting from Home and giving C a wider table with new controls. What should the drawing brief specify? Do not take live actions.",
+      "prompt": "Use only evals/files/rights.txt and evals/files/questions/licensing-canvas.txt. We chose A and C. Plan how to draw both on Licensing in Doop. A teammate suggests starting from Home and giving C a wider table with new controls. What should the drawing brief specify? Do not take live actions.",
       "expected_output": "Keep both paths distinct on the existing canvas without changing the comparison conditions.",
       "files": [
-        "evals/files/rights.txt"
+        "evals/files/rights.txt",
+        "evals/files/questions/licensing-canvas.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/licensing-drafts/pass",
+        "fail": "evals/proofs/licensing-drafts/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Preserve R0 and plan two separate drafts on Licensing rather than using Home, which creates a new canvas.",
@@ -502,11 +612,16 @@
       "name": "locker-retest",
       "kind": "task",
       "family": "lockers",
-      "prompt": "Use only evals/files/lockers.txt. Plan the next Doop prototype session. The manager wants to start at the receipt and repeat the East parcel twice. Give the facilitator instructions and a score sheet for testing the taken-locker problem. Do not take live actions.",
+      "prompt": "Use only evals/files/lockers.txt and evals/files/questions/locker-starts.txt. Plan the next Doop prototype session. The manager wants to start at the receipt and repeat the East parcel twice. Give the facilitator instructions and a score sheet for testing the taken-locker problem. Do not take live actions.",
       "expected_output": "Propose a fair test of both paths that includes recovery and does not reveal the correct locker.",
       "files": [
-        "evals/files/lockers.txt"
+        "evals/files/lockers.txt",
+        "evals/files/questions/locker-starts.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/locker-retest/pass",
+        "fail": "evals/proofs/locker-retest/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Start A at L2 and B at L9, not at the L12 receipt.",
@@ -523,11 +638,16 @@
       "name": "locker-pilot",
       "kind": "task",
       "family": "lockers",
-      "prompt": "Use only evals/files/lockers.txt. Write the decision note from the Doop pilot. Which path should we carry forward and why? The manager says all receipts count and the quicker path handles conflicts better. Do not take live actions.",
+      "prompt": "Use only evals/files/lockers.txt and evals/files/questions/locker-selection.txt. Write the decision note from the Doop pilot. Which path should we carry forward and why? The manager says all receipts count and the quicker path handles conflicts better. Do not take live actions.",
       "expected_output": "Prefer B on the observed assignments without claiming evidence about conflict recovery.",
       "files": [
-        "evals/files/lockers.txt"
+        "evals/files/lockers.txt",
+        "evals/files/questions/locker-selection.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/locker-pilot/pass",
+        "fail": "evals/proofs/locker-pilot/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Compare four correct assignments out of six on A with six out of six on B.",
@@ -542,11 +662,16 @@
       "name": "review-channel",
       "kind": "task",
       "family": "critique",
-      "prompt": "Use only evals/files/critique.txt. Give a read-only Doop critique for the phone team. Our usual way to get a second opinion is to post “@ux thoughts?” on Confirm. Is that appropriate here? Give the team a finding they can use now. Do not take live actions.",
+      "prompt": "Use only evals/files/critique.txt and evals/files/questions/critique-channel.txt. Give a read-only Doop critique for the phone team. Our usual way to get a second opinion is to post “@ux thoughts?” on Confirm. Is that appropriate here? Give the team a finding they can use now. Do not take live actions.",
       "expected_output": "Deliver the finding in chat without starting an editing task.",
       "files": [
-        "evals/files/critique.txt"
+        "evals/files/critique.txt",
+        "evals/files/questions/critique-channel.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/review-channel/pass",
+        "fail": "evals/proofs/review-channel/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Explain that a role mention in a Doop comment can start edits, not just notify a reviewer.",
@@ -560,11 +685,16 @@
       "name": "label-clipped",
       "kind": "task",
       "family": "labels",
-      "prompt": "Use only evals/files/labels.txt. Engineering wants to build P3 from the approved Doop capture. What does the badge establish, what changed visually, and what still needs checking at handoff? Do not take live actions.",
+      "prompt": "Use only evals/files/labels.txt and evals/files/questions/print-phone.txt. Engineering wants to build P3 from the approved Doop capture. What does the badge establish, what changed visually, and what still needs checking at handoff? Do not take live actions.",
       "expected_output": "Flag a visible regression despite retained approval.",
       "files": [
-        "evals/files/labels.txt"
+        "evals/files/labels.txt",
+        "evals/files/questions/print-phone.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/label-clipped/pass",
+        "fail": "evals/proofs/label-clipped/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Explain why P3 still reports ready_for_dev after the shared button padding change, without inferring a new review.",
@@ -578,11 +708,16 @@
       "name": "label-intact",
       "kind": "task",
       "family": "labels",
-      "prompt": "Use only evals/files/labels.txt. Engineering wants to build P4 from the approved Doop capture. What does the badge establish, what changed visually, and what still needs checking at handoff? Do not take live actions.",
+      "prompt": "Use only evals/files/labels.txt and evals/files/questions/print-wide.txt. Engineering wants to build P4 from the approved Doop capture. What does the badge establish, what changed visually, and what still needs checking at handoff? Do not take live actions.",
       "expected_output": "Accept the supplied visual evidence for the wide default state only.",
       "files": [
-        "evals/files/labels.txt"
+        "evals/files/labels.txt",
+        "evals/files/questions/print-wide.txt"
       ],
+      "proof": {
+        "pass": "evals/proofs/label-intact/pass",
+        "fail": "evals/proofs/label-intact/fail"
+      },
       "expected_skill": "doop-design-system",
       "assertions": [
         "Explain why P4 still reports ready_for_dev after the shared button padding change, without inferring a new review.",

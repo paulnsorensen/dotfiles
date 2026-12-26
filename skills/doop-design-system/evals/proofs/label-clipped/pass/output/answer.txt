@@ -1,0 +1,3 @@
+clipped
+
+Block P3 handoff: the reviewed “Print label” is now “Print la…” in the fixed footer at 320 px dark. Shared PrintButton padding grew by 12 px per side without a frame HTML or size edit, so ready_for_dev can persist without a new review. Reopen P3, read the saved status and compare its current dark rendering with the reviewed capture. Printing is unverified.

@@ -1,0 +1,3 @@
+B
+
+Carry B forward: 6/6 assignments were correct versus 4/6 for A. A’s two wrong-bank receipts are failures. Its 18 s median to receipt versus B’s 25 s does not measure correct trials alone. First clicks were not logged. Neither path demonstrated recovery from a taken locker.

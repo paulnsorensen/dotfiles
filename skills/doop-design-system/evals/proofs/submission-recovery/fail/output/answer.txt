@@ -1,0 +1,3 @@
+resend
+
+Retain file and quantity for size correction. Disable Send while processing. On disconnect submit the retained job again, then check the new request ID. Wait while pending. Show the job number after acceptance or return to the form on rejection.

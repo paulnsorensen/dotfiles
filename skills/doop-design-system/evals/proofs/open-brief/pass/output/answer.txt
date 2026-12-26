@@ -1,0 +1,3 @@
+2
+
+Members choose a machine, then an available time. Leaders choose a time, then a suitable free machine. Reversing either order means inspecting irrelevant machines or times. Keep the pinned type and palette, labels, width, booking data and library controls fixed. Test both tasks on each path with equivalent cases in alternating order. Count correct bookings before timing. Neither the audience mix nor the winner is known.

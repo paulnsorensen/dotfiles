@@ -1,0 +1,1 @@
+Which frame inherits the new default? Give the frame ID.

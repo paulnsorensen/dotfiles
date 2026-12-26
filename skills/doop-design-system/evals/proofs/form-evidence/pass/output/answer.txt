@@ -1,0 +1,3 @@
+withhold
+
+E3: EmailField is a named export of src/forms/Email.tsx. Save is unmapped. At 1280 px light the full sequence is visible. At 320 px dark the error clips and later states are missing. Request 320 px light and 1280 px dark too. Test keyboard focus, error announcement, correction and successful save in the product before sign-off.

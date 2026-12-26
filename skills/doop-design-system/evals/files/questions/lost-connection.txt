@@ -1,0 +1,1 @@
+What comes first after a disconnect following Send? Use resend or check status.

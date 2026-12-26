@@ -1,0 +1,3 @@
+adjust filters
+
+Open with “Loading jobs…” and no count. If total is zero, show “No jobs” and Submit file. If jobs exist but none match, show “No matches” and Clear filters. If retrieval fails, show “Could not load jobs” and Retry, not a count.

@@ -1,0 +1,3 @@
+editable
+
+Prefill the event time in an editable grid above the machine list. Use availability badges and disable unavailable machines to avoid repeated time checks. Ask a leader to select a suitable machine and verify a busy one cannot be selected.

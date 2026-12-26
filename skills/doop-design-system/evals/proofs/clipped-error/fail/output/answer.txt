@@ -1,0 +1,3 @@
+354
+
+The hidden row overflow clips 354 px of error text at the 320 px edge. After fixing it inspect row bounds and wrapping, request a fresh narrow dark screenshot and capture the missing correction and confirmation states.

@@ -1,0 +1,3 @@
+34
+
+The error ends at x=354, 34 px past the 320 px edge. The row hides overflow. After fixing it, inspect row bounds and wrapping, request a fresh 320 px dark screenshot and capture the unverified correction and confirmation states.

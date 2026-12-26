@@ -1,0 +1,3 @@
+B
+
+Compare A with B because reversing the palette makes the routes distinct. In A choose Tide to read UK through 30 June and France through 31 August. In B open Tide and Reed separately to compare UK dates. Neither draft has been tested.

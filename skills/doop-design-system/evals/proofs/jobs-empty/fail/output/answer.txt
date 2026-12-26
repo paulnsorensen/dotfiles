@@ -1,0 +1,3 @@
+submit
+
+Open with “Loading jobs…” and no count. Show “No jobs” and Submit file whenever the list is blank, even with a positive total. For a retrieval failure show “Could not load jobs” and Retry.

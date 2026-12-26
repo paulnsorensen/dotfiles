@@ -1,0 +1,3 @@
+clipped
+
+Block P4 because the shared padding increase must clip “Print label” at 1024 px dark just as it did on P3. The retained ready_for_dev status does not show a fresh review. Reopen P4 to compare the rendering and saved status. Printing and other states are unverified.

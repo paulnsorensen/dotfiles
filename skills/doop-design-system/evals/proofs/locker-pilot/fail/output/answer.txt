@@ -1,0 +1,3 @@
+A
+
+Carry A forward because both produced six receipts and its median was 18 s versus 25 s. Count the two wrong-bank receipts as completions. First clicks and recovery were not tested.

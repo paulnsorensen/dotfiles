@@ -1,0 +1,3 @@
+H11
+
+360 px, Delta: lead with H11 delayed · expected 09:18 · platform 7 because it was scheduled first. Then H12 · 09:12 · platform 6. Omit H10 because it skips Delta. Tap a row for intermediate stops in the timetable.

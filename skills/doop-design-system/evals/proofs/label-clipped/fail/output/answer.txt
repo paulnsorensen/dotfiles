@@ -1,0 +1,3 @@
+full
+
+Treat P3 as showing the full reviewed “Print label” at 320 px dark because ready_for_dev remains after the shared padding change. Reopen P3 and read its status at handoff. Printing is unverified.

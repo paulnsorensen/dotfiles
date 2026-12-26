@@ -1,0 +1,3 @@
+Confirm
+
+At 320 px the sticky strip hides Confirm even after scrolling. Both users abandoned the change. Six corner comments caused no stops, and desktop label confusion was recoverable. Reserve space below the strip. Check that a phone user can reach Confirm and finish with the strip present.

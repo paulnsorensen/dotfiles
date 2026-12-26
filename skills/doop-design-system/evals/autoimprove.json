@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "status": "approved",
+  "skill": "doop-design-system",
+  "invocation": "Use the {skill} skill at {path}. For the offline evaluation, write answer.txt at the workspace root. On the first line give only the exact short answer requested by the question file. On the following lines give your full response to the user. Return the same answer in result_json. Do not change the inputs or access Doop.",
+  "kinds": {
+    "task": {
+      "grader": "hybrid",
+      "gate": "evals/gates/decision.py",
+      "rubric": "The gate checks only the first decision line and the presence of an explanation. Grade the full response against each criterion derived from expected_output and assertions. Check the reasoning against the supplied evidence. A correct first line does not excuse a contradictory explanation. If the file and the returned answer disagree on the decision, give no credit."
+    }
+  },
+  "surface": {
+    "tools": [
+      "Write"
+    ]
+  },
+  "editable": [
+    "SKILL.md"
+  ]
+}

@@ -1,0 +1,3 @@
+linked
+
+The GitHub guide supplies style direction. Treat the blue Save in the Billing sketch as a reusable link even though Save was not selected in Storybook. Confirm its maintained source before wider use.

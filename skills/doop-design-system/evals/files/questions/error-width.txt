@@ -1,0 +1,1 @@
+How far does the text extend past the frame edge? Give a number in pixels without units.
