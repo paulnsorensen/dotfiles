@@ -53,6 +53,22 @@ Use [[architecture/agents-dir]] for the executable template and its checks.
 The topology skill excludes static flowcharts, schemas, data charts and
 before-and-after pull request walkthroughs.[^scope]
 
+## Trace a test plan back to its inputs
+
+An HTML walkthrough of a test plan needs both the reference commit and the
+state of the checkout. At a clean `44e6b69a`, `qjust check --plan` selected
+three Bats files against the branch point, two against the parent and none
+against the same commit. Adding the walkthrough itself changes the input.[^plan]
+
+Check each unexpected connection before drawing it. The selector read
+`website/content/docs/**` in a cleanup test as `docs/**`. Replacing just that
+sample path in memory removed the cleanup test from the HTML matches.[^match]
+
+Separate test selection from browser evidence. None of those tests opened
+the guide. A browser check clicked **Equal mix** and verified that the lead
+switched from A to B. Pointing the label at **By type** in memory made that
+same check fail. A file count alone cannot show that the control works.[^browser]
+
 ## Return a decision to the agent
 
 An interactive HTML editor needs a way to return the reader's work. For a
@@ -68,5 +84,8 @@ they can take away, not just a colour scheme.[^article]
 [^article]: [Shihipar's playbook on HTML output](../sources/the-unreasonable-effectiveness-of-html.md), technical examples and custom editors.
 [^diagram]: `skills/interactive-system-diagram/SKILL.md:17-21,32-37`; `skills/interactive-system-diagram/references/widget-scaffold.md:60-67,94-96`.
 [^scope]: `skills/interactive-system-diagram/SKILL.md:4-7,45-65`.
+[^plan]: `docs/check-plan.html:131-154,223-227`; `tests/lib/affected.py:130-153`.
+[^match]: `docs/check-plan.html:206-215`; `tests/lib/affected.py:156-168`; `tests/wt-sweep.bats:1080`.
+[^browser]: `docs/check-plan.html:217-221`; `docs/technical-html-artifacts.html:852-870`.
 
-_Source: [[sources/the-unreasonable-effectiveness-of-html]] and the dotfiles topology skill · Updated: 2026-12-25_
+_Source: [[sources/the-unreasonable-effectiveness-of-html]], the dotfiles topology skill and the local check walkthrough · Updated: 2026-12-26_

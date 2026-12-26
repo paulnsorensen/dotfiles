@@ -246,3 +246,5 @@
 2026-12-24 · f782f454ec1b9ebf · new-page · sources/the-unreasonable-effectiveness-of-html.md · Capture Shihipar's reasons for preferring HTML for review and for testing a recurring pattern before making a skill.
 
 2026-12-24 · f782f454ec1b9ebf · new-page · operations/technical-html-artifacts.md · Distinguish code walkthroughs and diff reviews from service topology. Explain how an editor returns a choice to the agent.
+
+2026-12-26 · 07cd91a022d6f884 · merged · operations/technical-html-artifacts.md · Pin the comparison and show why matching a test file does not verify a browser interaction.
