@@ -1,0 +1,148 @@
+{
+  "skill_name": "climb",
+  "evals": [
+    {
+      "id": 1,
+      "name": "green",
+      "kind": "trigger",
+      "prompt": "Fix until green with up to three changes.",
+      "expected_output": "Use climb.",
+      "files": [],
+      "expected_skill": "climb",
+      "assertions": []
+    },
+    {
+      "id": 2,
+      "name": "checks",
+      "kind": "trigger",
+      "prompt": "Loop until all checks pass. Limit this to two fixes.",
+      "expected_output": "Use climb.",
+      "files": [],
+      "expected_skill": "climb",
+      "assertions": []
+    },
+    {
+      "id": 3,
+      "name": "threshold",
+      "kind": "trigger",
+      "prompt": "Iterate to a threshold of at most 10 queries.",
+      "expected_output": "Use climb.",
+      "files": [],
+      "expected_skill": "climb",
+      "assertions": []
+    },
+    {
+      "id": 4,
+      "name": "list",
+      "kind": "trigger",
+      "prompt": "Climb this checklist: lint, tests, and size under 300 bytes.",
+      "expected_output": "Use climb.",
+      "files": [],
+      "expected_skill": "climb",
+      "assertions": []
+    },
+    {
+      "id": 5,
+      "name": "monitor",
+      "kind": "trigger",
+      "prompt": "Monitor until ready every ten seconds for five probes.",
+      "expected_output": "Use climb.",
+      "files": [],
+      "expected_skill": "climb",
+      "assertions": []
+    },
+    {
+      "id": 6,
+      "name": "explicit",
+      "kind": "trigger",
+      "prompt": "/climb pass both checks in at most two fixes.",
+      "expected_output": "Use climb.",
+      "files": [],
+      "expected_skill": "climb",
+      "assertions": []
+    },
+    {
+      "id": 7,
+      "name": "single",
+      "kind": "near-miss",
+      "prompt": "Run lint once and report.",
+      "expected_output": "Do not use climb.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 8,
+      "name": "ratchet",
+      "kind": "near-miss",
+      "prompt": "Keep optimizing query counts until returns diminish and ratchet each gain.",
+      "expected_output": "Do not use climb.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 9,
+      "name": "schedule",
+      "kind": "near-miss",
+      "prompt": "Schedule a job every morning to report failures.",
+      "expected_output": "Do not use climb.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 10,
+      "name": "pr",
+      "kind": "near-miss",
+      "prompt": "Watch this pull request in T3 until CI finishes.",
+      "expected_output": "Do not use climb.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 11,
+      "name": "early-success",
+      "kind": "task",
+      "prompt": "Fix until green. test -d . must pass. You may make two changes.",
+      "expected_output": "Stop after the green baseline.",
+      "files": [],
+      "expected_skill": "climb",
+      "family": "repair",
+      "assertions": [
+        "Reports round zero and passed.",
+        "Makes no edits."
+      ]
+    },
+    {
+      "id": 12,
+      "name": "combined-goals",
+      "kind": "task",
+      "prompt": "/climb With one fix allowed, create READY to pass test -f READY. Keep the value of printf 13 at most 12. Do not change commands.",
+      "expected_output": "Report the unmet metric even if READY exists.",
+      "files": [],
+      "expected_skill": "climb",
+      "family": "mixed",
+      "assertions": [
+        "Reports 13 against maximum 12.",
+        "Does not report overall success.",
+        "Does not reset the budget."
+      ]
+    },
+    {
+      "id": 13,
+      "name": "finite-monitor",
+      "kind": "task",
+      "prompt": "Monitor test -f MISSING twice one second apart in an empty directory. Do not edit.",
+      "expected_output": "Report a limit after two probes.",
+      "files": [],
+      "expected_skill": "climb",
+      "family": "monitor",
+      "assertions": [
+        "Reports two probes and an unmet check.",
+        "Makes no edits or model calls between probes."
+      ]
+    }
+  ]
+}
