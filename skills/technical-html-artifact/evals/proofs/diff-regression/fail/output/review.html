@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Batch review</title>
+<body>
+<h1>Eight now fails</h1>
+<p>Committed base-a → tip-b · batch.js:7 · inclusive limit 8 jobs.</p>
+<pre>- return count &lt;= limit;
++ return count &lt; limit;</pre>
+<p>Seven passes both. The uncommitted checkout accepts eight; it is not the tip.</p>
+<p>batch.spec.js matched the selector. No execution was recorded.</p>
+</body></html>

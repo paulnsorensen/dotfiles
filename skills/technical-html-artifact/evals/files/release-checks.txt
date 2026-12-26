@@ -1,0 +1,7 @@
+Synthetic release report for build r8. Registry snapshot, then complete run log.
+r8 required checks: compile, render, contrast
+r8 registered: compile, render
+r8 compile run 91: exit 1, missing header
+r8 render: queued, no run ID
+r7 render run 88: exit 0
+No other records or access to the build system.

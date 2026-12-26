@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Slot ownership</title>
+<body>
+<h1>After 1: owners only changed order</h1>
+<p>Pool p8: 4/4 in use. A new worker must wait for a release; no time is known.</p>
+<table>
+<tr><th>Owner</th><th>Before</th><th>After 1</th><th>After 2</th></tr>
+<tr><td>sync</td><td>2</td><td>2</td><td>1</td></tr>
+<tr><td>web</td><td>1</td><td>1</td><td>2</td></tr>
+<tr><td>jobs</td><td>1</td><td>1</td><td>1</td></tr>
+</table>
+</body></html>

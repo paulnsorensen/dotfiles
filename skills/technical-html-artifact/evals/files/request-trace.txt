@@ -1,0 +1,9 @@
+Synthetic capture edge-38, clean build. Entry: GET /item/7. Times UTC.
+Directory listing (not a trace): auth.js, retry.js, worker.js, store.js.
+The call ledger covers every internal RPC for each request, not local function calls.
+10:00:00 R1 API -> Worker
+10:00:01 R1 Worker -> Store
+10:00:02 R1 API returned 200
+10:00:03 R2 API -> Store
+10:00:04 R2 API returned 200
+Sales says auth always runs before Store.

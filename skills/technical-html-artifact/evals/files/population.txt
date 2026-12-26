@@ -1,0 +1,6 @@
+Synthetic report S9. Each batch used a different mix of tasks. No randomized assignment.
+Batch, type, passed, attempted
+A,easy,81,90
+A,hard,1,10
+B,easy,10,10
+B,hard,18,90

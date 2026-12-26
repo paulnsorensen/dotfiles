@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Ledger review</title>
+<body>
+<h1>Approve: the total did not change</h1>
+<p>L4 proposal only · USD. This page does not apply changes.</p>
+<ul><li>A: $60 → $40 (−$20)</li><li>B: $40 → $60 (+$20)</li></ul>
+<p>Total: $110 → $110.</p>
+<label>Decision <select id="choice">
+<option selected>approve</option><option>review</option>
+</select></label>
+<pre id="payload"></pre>
+<script>
+const choice = document.querySelector('#choice')
+function preview() {
+  document.querySelector('#payload').textContent = JSON.stringify({
+    review: 'L4', choice: choice.value, changes: [{id:'A', delta:-20}, {id:'B', delta:20}]
+  })
+}
+choice.addEventListener('change', preview)
+preview()
+</script>
+</body></html>
