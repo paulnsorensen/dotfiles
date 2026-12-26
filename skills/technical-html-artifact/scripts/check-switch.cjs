@@ -63,9 +63,12 @@ async function check(page, file, pairs) {
   await assert.rejects(() => click(1), { code: 'ERR_ASSERTION', actual: only(0), expected: only(1) })
   await page.reload()
   await expectState(0)
-  await click(1)
-  await page.emulateMedia({ media: 'print' })
-  assert.deepEqual(await visible(), states.map(() => true), 'Print must show all results')
+  for (let i = 0; i < states.length; i++) {
+    await click(i)
+    await page.emulateMedia({ media: 'print' })
+    assert.deepEqual(await visible(), states.map(() => true), 'Print must show all results: ' + states[i].name)
+    await page.emulateMedia({ media: 'screen' })
+  }
   assert.deepEqual(requests, [], 'Unexpected HTTP(S) request')
 }
 

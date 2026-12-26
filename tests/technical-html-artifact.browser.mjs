@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,11 +15,13 @@ const run = (file, pairs) => spawnSync(process.execPath, [join(skill, 'scripts/c
 
 // Skip only a missing prerequisite, never a checker or launch failure.
 const require = createRequire(join(process.cwd(), 'package.json'))
+const override = process.env.PLAYWRIGHT_PATH
 let path
 try {
-  path = require.resolve(process.env.PLAYWRIGHT_PATH || 'playwright')
+  path = require.resolve(override ?? 'playwright')
 } catch (error) {
-  if (process.env.PLAYWRIGHT_PATH || error.code !== 'MODULE_NOT_FOUND') throw error
+  if (override !== undefined || error.code !== 'MODULE_NOT_FOUND') throw error
+  if (require.resolve.paths('playwright').some(dir => existsSync(join(dir, 'playwright')))) throw error
   console.log('Playwright not installed in this project; set PLAYWRIGHT_PATH to its package directory')
   process.exit(77)
 }
@@ -47,6 +49,7 @@ try {
     ['</style>', 'body { width:1400px }</style>', /overflow/],
     ['</head>', '<link rel="stylesheet" href="https://github.com/paulnsorensen/dotfiles/"></head>', /request/],
     ['@media print {', '@media print { .contents {display:none}', /Print/],
+    ['@media print {', '@media print { #dir:checked ~ .results .contents {display:none}', /Print/],
     ['</body>', '<p>Manifest listed</p></body>', /unique/],
     ['</style>', '.contents { opacity:0 }</style>', /Expected only: Manifest listed/],
   ]) {
@@ -92,20 +95,35 @@ try {
   assert.match(caption, /branch point fd67ea26 only/)
 
   await page.goto(pathToFileURL(join(root, 'docs/shard-balance.html')).href)
-  // The load is the second background layer. Inspect the computed percentage, not the CSS input.
   const bars = page.locator('td[style]')
+  // The computed widths describe the painted hatch and load layers, in that order.
+  const measure = locator => locator.evaluateAll(nodes => nodes.map(node => {
+    const [hatch, load] = getComputedStyle(node, '::before').backgroundSize.split(',').map(parseFloat)
+    return { text: node.textContent.trim(), load, hatch, part: Number(node.style.getPropertyValue('--part')) }
+  }))
+  const percent = seconds => seconds / 110 * 100
   const checkBars = async () => {
-    const values = await bars.evaluateAll(nodes => nodes.map(node => [
-      Number(node.textContent), parseFloat(getComputedStyle(node, '::before').backgroundSize.split(',')[1]),
-    ]))
+    const values = await measure(bars)
     assert.equal(values.length, 51)
-    for (const [seconds, width] of values) {
-      assert.ok(Math.abs(seconds / 110 * 100 - width) < 0.001, 'Bar length disagrees with ' + seconds)
+    for (const { text, load, hatch, part } of values) {
+      assert.ok(Math.abs(percent(Number(text)) - load) < 0.001, 'Bar length disagrees with ' + text)
+      assert.ok(hatch >= 0 && hatch <= load + 0.001, 'Hatch exceeds the bar for ' + text)
+      assert.ok(Math.abs(percent(part) - hatch) < 0.001, 'Hatch length disagrees with ' + text)
     }
   }
   await checkBars()
-  await bars.first().evaluate(node => node.style.setProperty('--load', '10'))
-  await assert.rejects(checkBars, /Bar length disagrees with 103.57/)
+  const unhatched = page.locator('td[style]:not([style*="--part"])').first()
+  const [before] = await measure(unhatched)
+  await unhatched.evaluate(node => node.style.setProperty('--load', '10'))
+  const [after] = await measure(unhatched)
+  assert.equal(after.text, before.text)
+  assert.deepEqual([before.hatch, after.hatch], [0, 0])
+  assert.ok(after.load < before.load)
+  await assert.rejects(checkBars, /Bar length disagrees with 101.190/)
+  await page.reload()
+  await checkBars()
+  await bars.first().evaluate(node => node.style.setProperty('--part', '110'))
+  await assert.rejects(checkBars, /Hatch exceeds the bar for 103.57/)
   await page.reload()
   await checkBars()
 } finally {

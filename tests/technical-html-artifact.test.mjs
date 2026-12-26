@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -158,6 +158,14 @@ test('the hybrid grader accepts each saved page and rejects its near miss withou
       paths.add(path)
       assert.deepEqual(readdirSync(new URL('../' + skill + path + '/output/', import.meta.url)), [filename])
       const html = read(skill + path + '/output/' + filename)
+      if (item.name === 'met-dependency') {
+        const staticHtml = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+        assert.match(staticHtml, /<p>[^<]*[Bb]anner requires queue\./)
+        if (side === 'fail') {
+          const good = read(skill + item.proof.pass + '/output/' + filename)
+          assert.equal(html.replace('<!-- OMIT_THIS_MARKER -->\n', ''), good)
+        }
+      }
       const result = grade(html)
       assert.equal(result.score, score, path + ': ' + JSON.stringify(result))
       if (!score) assert.match(result.reason, /^evidence:/, path)
@@ -176,4 +184,122 @@ test('the hybrid grader accepts each saved page and rejects its near miss withou
     }
   }
   assert.equal(paths.size, 40)
+})
+
+test('the isolated gate checks candidate bytes and static evidence', async t => {
+  const gate = fileURLToPath(new URL('../' + skill + 'evals/gates/page.py', import.meta.url))
+  const cwd = mkdtempSync(join(tmpdir(), 'html-gate-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  mkdirSync(join(cwd, 'evals/files'), { recursive: true })
+  mkdirSync(join(cwd, 'output'))
+  const input = join(cwd, 'evals/files/request-trace.txt')
+  const source = 'Synthetic capture. Times UTC.\n10:00:02 R1 API returned 200\n'
+  writeFileSync(input, source)
+  const grade = html => {
+    writeFileSync(join(cwd, 'output/trace.html'), html)
+    return spawnSync('python3', ['-I', gate], { cwd, encoding: 'utf8' })
+  }
+  const score = (html, expected) => {
+    const result = grade(html)
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(JSON.parse(result.stdout).score, expected, html)
+  }
+  const evidence = '10:00:02 R1 200'
+  const html = '<p>' + evidence + '</p>'
+
+  await t.test('only invalid fixture bytes cause a setup failure', () => {
+    score(Buffer.from([0xff]), 0)
+    writeFileSync(input, Buffer.from([0xff]))
+    const result = grade(html)
+    assert.equal(result.status, 75)
+    assert.equal(result.stdout.trim(), 'skillz:grader-setup-failed')
+    writeFileSync(input, source)
+  })
+  await t.test('external resources fail without fetching them', () => {
+    for (const extra of [
+      '<img srcset="&nbsp;">',
+      '<img srcset="data:image/png;base64,AA 1x, &nbsp;">',
+      '<img src="&nbsp;">',
+      '<img srcset="photo.jpg 1x">',
+      '<source srcset="data:image/png;base64,AA 1x, photo.jpg 2x">',
+      '<source srcset="data:image/png;base64,AA, photo.jpg 2x">',
+      '<svg><image href="other.svg"/><use href="#local"/></svg>',
+      '<svg><use xlink:href="other.svg#badge"/></svg>',
+      '<video poster="cover.png"></video>',
+      '<object data="details.html"></object>',
+      '<style>@import /* note */ "site.css";</style>',
+      '<style>@import url("site.css");</style>',
+      '<style>body {background:url(site.png)}</style>',
+      '<i style="background: url(site.png)"></i>',
+    ]) score(html + extra, 0)
+    score(html + '<a href="source.html">Source</a><svg><use href="#local"/></svg>' +
+      '<img srcset=" ,\t\r\n\f, ">' +
+      '<img srcset="data:image/png;base64,AA 1x, data:image/png;base64,BB 2x">' +
+      '<style>/* @import "ignored.css"; i {background:url(no.png)} */' +
+      'i {content:"url(text.png)"; filter:url(#local); background:url("data:image/png;base64,AA")}</style>', 1)
+  })
+  await t.test('CSS import comments end at the first closing delimiter', () => {
+    score(html + '<style>@import /* first */ url("site.css"); i {content: /* second */ "#text"}</style>', 0)
+    score(html + '<style>@import /* first */ url("data:text/css,"); i {content: /* second */ "text.css"}</style>', 1)
+  })
+  await t.test('SVG integration points keep descendants of hidden paragraphs hidden', () => {
+    for (const tag of ['foreignObject', 'desc', 'title']) {
+      const hidden = '<p hidden><svg><' + tag + '><div>' + evidence + '</div></' + tag + '></svg></p>'
+      score(hidden + '<p>Other</p>', 0)
+      score(hidden.replace(evidence, 'private') + html, 1)
+    }
+  })
+  await t.test('omitted endings do not hide visible siblings or expose descendants', () => {
+    score('<html><head><title>Capture</title><body>' + html, 1)
+    score('<html><head><title>Capture</title>' + html, 1)
+    score('<dl><dt hidden>private<dd>' + evidence + '</dl>', 1)
+    score('<table><tr><td hidden>private<td>' + evidence + '</table>', 1)
+    score('<table><tr hidden><td>private<tr><td>' + evidence + '</table>', 1)
+    score('<table hidden><tr><td>private<td>' + evidence + '</table><p>Other</p>', 0)
+    score('<table><tr><td hidden><table><tr><td>' + evidence + '</table></table><p>Other</p>', 0)
+    score('<p hidden>private<p>' + evidence, 1)
+    score('<div><p hidden>private</div>' + html, 1)
+    score('<ul><li hidden>private<li>' + evidence + '</ul>', 1)
+    score('<ul hidden><li>private<li>' + evidence + '</ul><p>Other</p>', 0)
+    score('<ul><li hidden><ul><li>' + evidence + '</ul></ul><p>Other</p>', 0)
+    score('<ul><li hidden><ul><li>private</ul><li>' + evidence + '</ul>', 1)
+  })
+  await t.test('inline values join; block, break and cell boundaries separate', () => {
+    score('<p>10:00:<strong>02</strong> R1 200</p>', 1)
+    score('<p>10:00:</p><p>02 R1 200</p>', 0)
+    score('<p>10:00:<br>02 R1 200</p>', 0)
+    score('<table><tr><td>10:00:<td>02 R1 200</table>', 0)
+    score('<table><tr><td>10:00:02<td>R1<td>200</table>', 1)
+  })
+  await t.test('only the captured return time matches with a Z suffix', () => {
+    score('<p>10:00:02Z R1 200</p>', 1)
+    score('<p>10:00:04Z R1 200</p>', 0)
+    score('<p>10:00:02Zulu R1 200</p>', 0)
+  })
+})
+
+test('the browser entry point skips only when the default Playwright package is absent', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'html-playwright-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const entry = fileURLToPath(new URL('technical-html-artifact.browser.mjs', import.meta.url))
+  const args = process.allowedNodeEnvironmentFlags.has('--no-global-search-paths')
+    ? ['--no-global-search-paths', entry] : [entry]
+  const env = { ...process.env }
+  delete env.NODE_PATH
+  delete env.NODE_OPTIONS
+  delete env.PLAYWRIGHT_PATH
+  const run = () => spawnSync(process.execPath, args, { cwd, env, encoding: 'utf8' })
+  const absent = run()
+  assert.equal(absent.status, 77, absent.stderr)
+  assert.match(absent.stdout, /Playwright not installed/)
+  const packagePath = join(cwd, 'node_modules/playwright')
+  mkdirSync(packagePath, { recursive: true })
+  writeFileSync(join(packagePath, 'package.json'), JSON.stringify({ main: 'missing.js' }))
+  const broken = run()
+  assert.equal(broken.status, 1, broken.stdout)
+  assert.match(broken.stderr, /missing\.js/)
+  env.PLAYWRIGHT_PATH = join(cwd, 'absent-package')
+  const explicit = run()
+  assert.equal(explicit.status, 1, explicit.stdout)
+  assert.match(explicit.stderr, /absent-package/)
 })

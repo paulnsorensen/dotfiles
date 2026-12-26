@@ -47,8 +47,9 @@ A test can click a radio directly and pass even if its label points to
 the wrong result. The Git comparison tests check that binding even without
 a browser. With Playwright, the switch checker tries each visible label,
 Tab and arrow keys. It then redirects a label in memory. Only a stale
-result counts as catching the defect, not a timeout. The checker does not
-verify the facts or the chart scale.[^switch]
+result counts as catching the defect, not a timeout. After a reload, the
+checker tests the print layout from each selection. All results must appear.
+It does not verify the facts or the chart scale.[^switch]
 
 The skillz cases pair requests that differ in one decision. For example,
 changing the comparison base can turn a regression into an empty diff.
@@ -57,6 +58,8 @@ and holdout. A valid case file is not a passing model trial.[^cases]
 
 Each task has a good page and a page with one wrong fact. The local grader
 reads the saved HTML against the staged input. It does not run page scripts.
+If the submitted page is not valid UTF-8, it scores zero. If the staged input
+is not valid UTF-8, the grader reports a setup error instead.
 For example, two requests can both return 200. The grader can reject a wrong
 return time, but finding the right values does not prove that the diagram
 connects them correctly. The model judge checks those connections and the
@@ -138,9 +141,9 @@ they can take away, not just a colour scheme.[^article]
 [^guide]: [Keep the failed attempt](../../../docs/technical-html-artifacts.html#b03), examples A29 and A30.
 [^article]: [Shihipar's playbook on HTML output](../sources/the-unreasonable-effectiveness-of-html.md), technical examples and custom editors.
 [^skill]: `skills/technical-html-artifact/SKILL.md:15-59`; `skills/technical-html-artifact/references/patterns.md:1-52`.
-[^switch]: `skills/technical-html-artifact/scripts/check-switch.cjs:7-69`; `tests/technical-html-artifact.test.mjs:73-93`; `tests/technical-html-artifact.browser.mjs:27-60`.
+[^switch]: `skills/technical-html-artifact/scripts/check-switch.cjs:7-72`; `tests/technical-html-artifact.test.mjs:73-93`; `tests/technical-html-artifact.browser.mjs:29-63`.
 [^cases]: `skills/technical-html-artifact/evals/evals.json:256-299`; `tests/technical-html-artifact.test.mjs:96-131`.
-[^grading]: `skills/technical-html-artifact/evals/autoimprove.json:6-12`; `skills/technical-html-artifact/evals/gates/page.py:80-155`; `tests/technical-html-artifact.test.mjs:133-179`.
+[^grading]: `skills/technical-html-artifact/evals/autoimprove.json:6-12`; `skills/technical-html-artifact/evals/gates/page.py:222-312`; `tests/technical-html-artifact.test.mjs:133-217`.
 [^diagram]: `skills/interactive-system-diagram/SKILL.md:17-21,32-37`; `skills/interactive-system-diagram/references/widget-scaffold.md:60-67,94-96`.
 [^scope]: `skills/interactive-system-diagram/SKILL.md:4-7,45-65`.
 [^plan]: `docs/check-plan.html:132-155,224-228`; `tests/lib/affected.py:130-153`.

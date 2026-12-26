@@ -9,7 +9,16 @@ import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING, TypeVar
+
+if TYPE_CHECKING:
+    from typing import override
+else:
+    _Method = TypeVar("_Method")
+
+    def override(method: _Method) -> _Method:
+        return method
+
 
 PAGES = {
     "request-trace": "trace.html",
@@ -25,64 +34,202 @@ PAGES = {
 }
 
 
+VOID = {
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "param",
+    "source",
+    "track",
+    "wbr",
+}
+# Scope omitted endings to their own containers, even when those containers nest.
+IMPLIED_ENDS = (
+    (("li",), ("ol", "ul", "menu")),
+    (("dt", "dd"), ("dl",)),
+    (("td", "th"), ("tr", "table")),
+    (("tr",), ("tbody", "thead", "tfoot", "table")),
+    (("tbody", "thead", "tfoot"), ("table",)),
+)
+P_SCOPE = ("button", "desc", "foreignobject", "html", "table", "td", "th", "title")
+P_END = {
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "details",
+    "dialog",
+    "div",
+    "dl",
+    "dt",
+    "dd",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hgroup",
+    "hr",
+    "li",
+    "main",
+    "menu",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "search",
+    "section",
+    "table",
+    "ul",
+}
+BLOCK = P_END | {
+    "body",
+    "br",
+    "caption",
+    "legend",
+    "summary",
+    "tbody",
+    "td",
+    "th",
+    "thead",
+    "tr",
+    "tfoot",
+}
+NONVISIBLE = {"title", "style", "script", "template"}
+RESOURCE_LINKS = {"stylesheet", "icon", "manifest", "preload", "modulepreload"}
+CSS_RESOURCES = re.compile(
+    r"""
+    /\*(?:[^*]|\*(?!/))*\*/ |
+    (?<![\w-])url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')]*))\s*\) |
+    @import\b(?:\s|/\*(?:[^*]|\*(?!/))*\*/)*(?:"([^"]*)"|'([^']*)') |
+    "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*'
+    """,
+    re.IGNORECASE | re.DOTALL | re.VERBOSE,
+)
+
+
+HTML_WHITESPACE = " \t\r\n\f"
+
+
+def external(url: str | None) -> bool:
+    url = (url or "").strip(HTML_WHITESPACE).lower()
+    return bool(url and not url.startswith(("data:", "#")))
+
+
+def css_dependency(css: str) -> bool:
+    return any(
+        external(url) for match in CSS_RESOURCES.finditer(css) for url in match.groups()
+    )
+
+
+def srcset_dependency(srcset: str) -> bool:
+    while srcset := srcset.lstrip(HTML_WHITESPACE + ","):
+        # Commas inside the URL, notably in data URLs, are not separators.
+        url, *tail = re.split(f"[{HTML_WHITESPACE}]+", srcset, maxsplit=1)
+        if external(url.rstrip(",")):
+            return True
+        srcset = tail[0] if tail else ""
+        if not url.endswith(","):
+            _, _, srcset = srcset.partition(",")
+    return False
+
+
 class Page(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.parts: list[str] = []
-        self.ignored: list[str] = []
+        self.open_tags: list[tuple[str, bool]] = []
         self.dependency: bool = False
         self.markup: bool = False
 
     @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
-        resource = attributes.get("src")
-        if tag == "link" and "stylesheet" in (attributes.get("rel") or "").lower():
-            resource = attributes.get("href")
-        if resource and not resource.strip().lower().startswith(("data:", "#")):
-            self.dependency = True
-        if tag in (
-            "area",
-            "base",
-            "br",
-            "col",
-            "embed",
-            "hr",
-            "img",
-            "input",
-            "link",
-            "meta",
-            "source",
-            "track",
-            "wbr",
-        ):
-            return
-        if (
-            self.ignored
-            or "hidden" in attributes
-            or tag in ("title", "style", "script", "template")
-        ):
-            self.ignored.append(tag)
-        else:
-            self.markup = True
+        resources = ["src"]
+        rels = (attributes.get("rel") or "").lower().split()
+        if tag == "link" and RESOURCE_LINKS.intersection(rels):
+            resources.append("href")
+        if tag in ("image", "use", "feimage", "script"):
+            resources.extend(("href", "xlink:href"))
+        if tag == "video":
+            resources.append("poster")
+        if tag == "object":
+            resources.append("data")
+        self.dependency |= (
+            any(external(attributes.get(key)) for key in resources)
+            or srcset_dependency(attributes.get("srcset") or "")
+            or css_dependency(attributes.get("style") or "")
+        )
+
+        if tag in P_END:
+            self.close_tags(("p",), P_SCOPE)
+        for names, scope in IMPLIED_ENDS:
+            if tag in names:
+                self.close_tags(names, scope)
+                break
+        hidden = (
+            "hidden" in attributes
+            or tag in NONVISIBLE
+            or bool(self.open_tags and self.open_tags[-1][1])
+        )
+        if not hidden and tag in BLOCK:
+            self.parts.append(" ")
+        if tag not in VOID:
+            self.open_tags.append((tag, hidden))
+            self.markup |= not hidden
+
+    def close_tags(self, names: tuple[str, ...], scope: tuple[str, ...]) -> None:
+        for i in range(len(self.open_tags) - 1, -1, -1):
+            name, _ = self.open_tags[i]
+            if name in names:
+                if any(
+                    name in BLOCK and not hidden for name, hidden in self.open_tags[i:]
+                ):
+                    self.parts.append(" ")
+                del self.open_tags[i:]
+                return
+            if name == "template" or name in scope:
+                return
 
     @override
     def handle_endtag(self, tag: str) -> None:
-        if self.ignored and tag == self.ignored[-1]:
-            _ = self.ignored.pop()
+        scope = (
+            P_SCOPE
+            if tag == "p"
+            else next((scope for names, scope in IMPLIED_ENDS if tag in names), ())
+        )
+        self.close_tags((tag,), scope)
 
     @override
     def handle_data(self, data: str) -> None:
-        if not self.ignored:
+        if self.open_tags and self.open_tags[-1][0] == "style":
+            self.dependency |= css_dependency(data)
+        if not self.open_tags or not self.open_tags[-1][1]:
             self.parts.append(data)
 
 
 def evidence(family: str, source: str, html: str, text: str) -> str:
     lines = source.splitlines()
 
-    def contains(value: str) -> bool:
+    def contains(value: str, suffix: str = "") -> bool:
         end = r"(?!\d)" if value.isdigit() else r"(?!\w)"
-        return bool(re.search(r"(?<!\w)" + re.escape(value) + end, text, re.IGNORECASE))
+        return bool(
+            re.search(r"(?<!\w)" + re.escape(value) + suffix + end, text, re.IGNORECASE)
+        )
 
     required: list[str]
     match family:
@@ -90,7 +237,7 @@ def evidence(family: str, source: str, html: str, text: str) -> str:
             for line in lines:
                 if " API returned " in line:
                     time, request, _, _, status = line.split()
-                    if all(contains(value) for value in (time, request, status)):
+                    if contains(time, "Z?") and contains(request) and contains(status):
                         return ""
             return "no captured request, return time and status match"
         case "plan-cap":
@@ -142,13 +289,16 @@ def check() -> str:
     output = Path("output") / PAGES[fixture.stem]
     if not output.is_file() or output.is_symlink():
         return "missing requested HTML file"
-    html = output.read_text(encoding="utf-8")
+    try:
+        html = output.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return "requested HTML is not valid UTF-8"
     page = Page()
     page.feed(html)
     page.close()
     if page.dependency:
         return "non-embedded resource"
-    text = " ".join(" ".join(page.parts).split())
+    text = " ".join("".join(page.parts).split())
     if not page.markup or not text:
         return "no static HTML content"
     reason = evidence(fixture.stem, source, html, text)
