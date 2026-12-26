@@ -14,11 +14,14 @@ State in this repo:
 
 - `chezmoi/lib/claude-settings-authoritative.json` sets `sandbox.enabled: false`. The value dates from the first repo-authoritative settings file, and no page records a decision for it.
 - The same file already carries a host allow-list, a write allow-list, and `excludedCommands: ["gh *"]`. These apply only when the sandbox is on.
-- On the Linux devbox, the Homebrew `bwrap` is first on `PATH` and cannot set up a user namespace. `/usr/bin/bwrap` works. The setting `sandbox.bwrapPath` selects a binary.
-- `dots sync` writes to many paths under the home directory. A strict sandbox blocks it unless the command is excluded or the write list grows.
+- The sandbox works on the Linux devbox. A session on 2026-12-19 ran every Bash command in the sandbox with this repo's write list. Neither the user settings nor the managed settings turn the sandbox on, so the session launcher did. Commits, the Bats suites, and the wiki tools worked in that session.
+- Strict mode (`allowUnsandboxedCommands: false`) is not set, and it must stay unset for this workflow. The sandbox makes `.git/worktrees` read-only, so `git worktree add` needs a retry outside the sandbox. `dots sync` writes to many paths under the home directory and needs the same retry.
+- With the sandbox on, the operating system enforces the `Read(**/secrets.*)` deny rule. It hides two tracked files from sandboxed commands: `secrets/secrets.env.tmpl` and `.agents/skills/chezmoi/references/secrets.md`. Git then reports them as changed, the prek commit hook cannot save them, and `git commit` fails inside the sandbox. A retry outside the sandbox works.
+- The agent shell exports no token today, because `zsh/core.zsh` and `bin/cc-env-exec` remove the token names. Thus the settings need no `credentials.envVars` entry.
+- `sandbox.failIfUnavailable` is not set. It applies only when the sandbox is on.
 - Codex runs with `sandbox_mode: workspace-write` and network access on. See [[architecture/chezmoi-authoritative-codex]].
 
-The sandbox stays off until the operator decides. Turning it on changes every session on every machine.
+The sandbox stays off for terminal sessions until the operator decides. Turning it on in the repo changes every session on every machine, on macOS and on Linux.
 
 ## Claude Code cloud session environment
 
