@@ -31,6 +31,8 @@ Exit codes match the git-gouda `ci-optimize` helper (`ci_optimize.py`): 0 pass, 
 
 **Acceptance first, then optimization.** A hill climb is an optimization loop: it compares candidates on one metric. It starts only from a baseline whose required behavior already passes. An acceptance repair loop is a different loop. It fixes observed failures against a frozen check and stops when acceptance and the required gates pass; remaining budget is no reason to keep editing. The met-target rule above applies to optimization loops only. [[sources/anthropic-building-effective-agents]] ties evaluator-optimizer loops to clear evaluation criteria, ground truth from the environment, and stopping conditions.[^behavioral-research]
 
+**Use `climb` for a finite acceptance loop.** Stop when all named checks and metric thresholds pass in one round. Earlier passes can hide regressions. The same foreground runner works without a T3 scheduler because the current session makes each fix. Monitor mode only repeats trusted read-only probes. Use `hill-climb` instead to keep optimizing and ratchet the gains.[^climb]
+
 **Hard checks are not traded for the metric.** A gain counts only when behavior, security, architecture, and regression checks still pass. A better score never offsets a failed hard check. Dependency and cycle rules can run as executable tests. Complexity, changed lines, and interface counts stay review signals, because a universal line-count ratchet can reward compression or fragmentation.[^behavioral-research] [[sources/swe-ci-continuous-integration-benchmark]] supports a regression check in every round: across long multi-round CI loops, most of 20 models keep a zero-regression rate below 0.25, so in more than three of four runs at least one passing test breaks. Regression rate also rises with iteration count for 12 of 20 models. SWE-CI has no one-pass arm, so it does not show that loops beat one-pass work.
 
 **One ratchet file per workflow thread.** `hill-climb-threads` gives each thread `<ratchetDir>/<slug>.json` (default `perf/ratchet/`). Parallel branches that each tighten one shared JSON file would conflict on merge.
@@ -52,4 +54,6 @@ For the comparison with RRSI and the reason a harness-improvement loop cannot us
 
 [^behavioral-research]: easy-cheese wiki `research/behavioral-acceptance-ears-loops.md`, sections "Acceptance loops versus optimization loops" and "Constraints, not a single score, against spaghetti" (<https://github.com/paulnsorensen/easy-cheese/blob/main/.hallouminate/wiki/research/behavioral-acceptance-ears-loops.md>); refresh report `~/.local/share/cheese/paulnsorensen-dotfiles/research/behavioral-acceptance-ears-loops-refresh/behavioral-acceptance-ears-loops-refresh.md` (2026-12-20).
 
-_Source: hill-climb skill and workflow implementation + behavioral acceptance research refresh (2026-12-20) · Updated: 2026-12-20 · Supersedes: none_
+[^climb]: `skills/climb/SKILL.md:17`, `skills/climb/scripts/climb.py:100`, `tests/climb.bats:9`.
+
+_Source: climb and hill-climb skills and workflow implementation + behavioral acceptance research refresh (2026-12-20) · Updated: 2026-12-26 · Supersedes: none_

@@ -265,3 +265,5 @@
 2026-12-25 · 3f9e705ba89542f8 · new-page · architecture/t3-workflow-diagrams.md · One state graph per dotfiles T3 workflow, with the model and effort of each step.
 2026-12-25 · 3f9e705ba89542f8 · merged · architecture/dotfiles-t3-workflows.md, architecture/move-my-cheese-workflow.md, architecture/workflow-fanout-caps.md · Record the PR #1915 review fixes: role defaults, fresh recon, the agent limit, failed-agent handling, and the cleanup rule.
 2026-12-25 · 3f9e705ba89542f8 · merged · architecture/harness-climb.md, architecture/t3-workflow-diagrams.md · The T3 driver refuses a thread with no ledger unless `newThread` is set, and reads the ledger after a failed round.
+
+2026-12-26 · bb64ced348caac69 · merged · architecture/hill-climb-ratchet.md · Distinguish the finite climb checklist from ongoing performance optimization.
