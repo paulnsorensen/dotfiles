@@ -8,8 +8,8 @@ answer different questions, even when they describe the same system.
 In [Using Claude Code: The unreasonable effectiveness of HTML](../sources/the-unreasonable-effectiveness-of-html.md),
 Thariq Shihipar describes how a page lets readers compare alternatives and
 return feedback to an agent.[^article]
-These are examples for working with an agent. They do not change the repository's
-Markdown requirements or install a skill.
+Use the `technical-html-artifact` skill to turn a recurring question into an
+offline HTML walkthrough. It does not replace required Markdown documents.
 
 ## When to reuse a pattern
 
@@ -24,6 +24,27 @@ For example, replay can explain why a job finishes late or why a word lands
 far from the centre of a word cloud. Both results hide failed attempts.
 Two versions of the same queue demo would not show that the pattern transfers
 to another task.[^guide]
+
+## Four evidence checks for a technical HTML artifact
+
+The `technical-html-artifact` skill groups the field guide patterns by six
+reader tasks. The installed skill includes a short index and a working Git
+comparison because the checkout with the full guide may not be available.
+Choose the action the reader needs, not a fixed page layout.[^skill]
+
+1. Pin the inputs and versions on both sides of the comparison.
+2. Verify each surprising connection against real output. Change just the
+   suspected cause in a disposable copy when possible.
+3. Break the interaction in memory. Confirm the same check passes before
+   the break, fails for the expected reason and passes again after reload.
+4. Compare unchanged items by identity, including computed defaults.
+   Check totals separately.
+
+In a connection pool trial, five checks passed even when the **Proposal**
+label stopped working. The test clicked the radio button directly.
+The skill's optional browser check clicks the visible label instead. It
+redirects that label to the wrong radio and checks that the old answer
+stays visible. That tests the switch, not the facts in the answer.[^switch]
 
 ## Compare design options or review a diff
 
@@ -100,6 +121,8 @@ they can take away, not just a colour scheme.[^article]
 
 [^guide]: [Keep the failed attempt](../../../docs/technical-html-artifacts.html#b03), examples A29 and A30.
 [^article]: [Shihipar's playbook on HTML output](../sources/the-unreasonable-effectiveness-of-html.md), technical examples and custom editors.
+[^skill]: `skills/technical-html-artifact/SKILL.md:17-53`; `skills/technical-html-artifact/references/patterns.md:1-52`.
+[^switch]: `skills/technical-html-artifact/scripts/check-switch.cjs:8-40`; `skills/technical-html-artifact/assets/compare.html:65-97`.
 [^diagram]: `skills/interactive-system-diagram/SKILL.md:17-21,32-37`; `skills/interactive-system-diagram/references/widget-scaffold.md:60-67,94-96`.
 [^scope]: `skills/interactive-system-diagram/SKILL.md:4-7,45-65`.
 [^plan]: `docs/check-plan.html:131-154,223-227`; `tests/lib/affected.py:130-153`.
@@ -108,4 +131,4 @@ they can take away, not just a colour scheme.[^article]
 [^shards]: `docs/shard-balance.html:108-195,203-214`; `tests/lib/shard.sh:50-61`; `tests/run-tests.sh:117-143` at `365835a8`.
 [^median]: `docs/shard-balance.html:166-201`; `tests/shard-weights.tsv:1-12,69-70` and `tests/lib/shard.sh:24-47,64-77` at `365835a8`.
 
-_Source: [[sources/the-unreasonable-effectiveness-of-html]], the dotfiles topology skill, the local check walkthrough and the shard experiment · Updated: 2026-12-26_
+_Source: [[sources/the-unreasonable-effectiveness-of-html]], the dotfiles HTML and topology skills, the local check walkthrough and the shard experiment · Updated: 2026-12-26_

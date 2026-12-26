@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why does Git ignore the manifest?</title>
+<style>
+  :root { color-scheme: light dark; --ink: #202c38; --paper: #fffdf7; --line: #b6c0c4;
+    --accent: #006659; --tint: #e0f1e9; --stop: #993a1e; --soft: #505e69; }
+  @media screen and (prefers-color-scheme: dark) {
+    :root { --ink: #e8eef1; --paper: #17222a; --line: #50646b; --accent: #8be2ca;
+      --tint: #203e3c; --stop: #ffb194; --soft: #becbd1; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--paper); font: 1rem/1.55 system-ui, sans-serif; }
+  main { width: min(92%, 54rem); margin: 3rem auto; overflow-wrap: anywhere; }
+  h1 { font: 500 clamp(2rem, 5vw, 3.5rem)/1.08 Georgia, serif; letter-spacing: -.035em; margin: .3em 0; }
+  h2, p, pre { margin: 0; }
+  header p { font-size: 1.12rem; max-width: 65ch; }
+  small, legend { font: bold .82rem/1.5 ui-monospace, monospace; color: var(--accent); letter-spacing: .04em; }
+  code, samp { font: .96em/1.6 ui-monospace, monospace; }
+  pre, samp { white-space: pre-wrap; }
+  fieldset { margin: 2rem 0 1rem; min-width: 0; padding: 0; border: 0; }
+  legend { padding: 0 0 .6rem; }
+  input { accent-color: var(--accent); margin: 0 .35rem 0 0; }
+  label { display: inline-block; padding: .55rem .35rem; margin-right: 1rem; cursor: pointer; }
+  input:checked + label { font-weight: bold; color: var(--accent); box-shadow: inset 0 -3px; }
+  input:focus-visible + label { outline: 3px solid var(--ink); outline-offset: 2px; }
+  section { border-block: 1px solid var(--line); padding: 1.25rem 0; break-inside: avoid; }
+  h2 { font-size: 1.25rem; color: var(--accent); }
+  .stop h2 { color: var(--stop); }
+  ol { display: grid; grid-template-columns: repeat(3, 1fr); padding: 0; margin: .85rem 0; list-style: none; }
+  li { min-width: 0; padding: 1rem; background: var(--tint); }
+  li + li { border-inline-start: 2px solid var(--paper); }
+  li b { display: block; margin-bottom: .25rem; }
+  footer { margin-top: 1.5rem; padding-top: .8rem; border-top: 1px solid var(--line); font-size: .91rem; color: var(--soft); }
+  footer code { display: block; margin-top: .4rem; }
+  @media screen {
+    #dir:checked ~ .results .contents, #files:checked ~ .results .stop { display: none; }
+  }
+  @media (max-width: 46rem) {
+    main { margin-block: 1.5rem; }
+    ol { grid-template-columns: 1fr; }
+    li + li { border: 0; border-top: 2px solid var(--paper); }
+    label { width: calc(100% - 2rem); margin: 0; }
+  }
+  @media print {
+    :root { color-scheme: light; }
+    main { width: 100%; margin: 0; }
+    legend, input, label { display: none; }
+    fieldset { margin-top: 1rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <small>GIT / UNTRACKED FILES</small>
+    <h1>Why does Git ignore the manifest?</h1>
+    <p>The exception is right, but Git skips the entire directory. Change <code>build/</code> to
+      <code>build/*</code> to keep the manifest visible and the generated code out.</p>
+  </header>
+  <fieldset>
+    <legend>Change the first rule in .gitignore</legend>
+    <input type="radio" name="rule" id="dir" checked><label for="dir">Ignore directory</label>
+    <input type="radio" name="rule" id="files"><label for="files">Ignore contents</label>
+    <div class="results" aria-live="polite" aria-atomic="true">
+      <section class="stop">
+        <h2>Manifest ignored</h2>
+        <ol>
+          <li><b>1 · Rules</b><pre><code>build/
+!build/manifest.json</code></pre></li>
+          <li><b>2 · Directory skipped</b>Git stops at <code>build/</code>. It cannot include a file inside it.</li>
+          <li><b>3 · Listed files</b><samp>README.md</samp></li>
+        </ol>
+        <p>The manifest matches the exclusion on line 1, not the exception on line 2.</p>
+      </section>
+      <section class="contents">
+        <h2>Manifest listed</h2>
+        <ol>
+          <li><b>1 · Rules</b><pre><code>build/*
+!build/manifest.json</code></pre></li>
+          <li><b>2 · Directory visited</b>Git can now check each entry. The exception wins for one file.</li>
+          <li><b>3 · Listed files</b><samp>README.md
+build/manifest.json</samp></li>
+        </ol>
+        <p>The manifest matches the exception on line 2. Listing it does not stage it.</p>
+      </section>
+    </div>
+  </fieldset>
+  <p><b>In both cases</b> Git lists <code>README.md</code> and ignores <code>build/app.js</code>.
+    Only one of the three paths changes status.</p>
+  <footer>
+    <p>Reproduce with Git 2.98.0 in a fresh repository. Create the three untracked files above and put the selected rules in the root .gitignore.
+      Use no other ignore rules. The first command identifies the deciding rule. The second lists the visible files.</p>
+    <code>git check-ignore -v --no-index build/manifest.json</code>
+    <code>git ls-files --others --exclude-standard -- README.md build/</code>
+  </footer>
+</main>
+</body>
+</html>

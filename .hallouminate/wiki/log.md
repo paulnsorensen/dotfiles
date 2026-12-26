@@ -273,3 +273,5 @@
 2026-12-26 · 07cd91a022d6f884 · merged · operations/technical-html-artifacts.md · Pin the comparison and show why matching a test file does not verify a browser interaction.
 
 2026-12-26 · b836331aa1703a29 · merged · operations/technical-html-artifacts.md · Check the inputs that must stay fixed in an HTML experiment. Splitting one file changed the default weight of 12 others.
+
+2026-12-26 · a791e3d344848f15 · merged · operations/technical-html-artifacts.md · Explain why the technical HTML skill checks the visible label and verifies unchanged values separately from the total.
