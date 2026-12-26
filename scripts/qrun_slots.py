@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import os
+import random
 import re
 import signal
 import stat
@@ -31,6 +32,8 @@ class Cost(NamedTuple):
     weight: int = 1
     # Known to be short, so CPU limits do not hold it behind one command.
     short: bool = False
+    # Optional budget for one measured command beside a single occupied slot.
+    overlap_bytes: int | None = None
 
 
 class Admission(NamedTuple):
@@ -41,6 +44,7 @@ class Admission(NamedTuple):
     active: int
     # The resource that set the limit, such as "memory headroom in host".
     reason: str
+    overlap_bytes: int | None = None
 
 
 def live_pid(fields: list[bytes]) -> int | None:
@@ -118,12 +122,14 @@ class AdmissionStop:
         if self.sampling:
             raise _StopAdmission
 
-    def sample(self, budget: WaitBudget, floor: int) -> tuple[int, str]:
+    def sample(
+        self, budget: WaitBudget, floor: int, overlap_bytes: int | None
+    ) -> tuple[int, str]:
         try:
             self.sampling = True
             if self.pending:
                 raise _StopAdmission
-            return capacity(budget.cap_timeout, floor)
+            return capacity(budget.cap_timeout, floor, overlap_bytes)
         finally:
             self.sampling = False
 
@@ -143,10 +149,11 @@ class AdmissionStop:
 
 
 def _numbered_slots(directory: Path) -> set[Path]:
+    # The legacy directory also holds thousands of unrelated temporary files.
     return {
-        path
-        for path in directory.iterdir()
-        if re.fullmatch(r"qrun\.\d+\.lock", path.name)
+        directory / name
+        for name in os.listdir(directory)
+        if name.startswith("qrun.") and re.fullmatch(r"qrun\.\d+\.lock", name)
     }
 
 
@@ -181,6 +188,8 @@ def _try_lock(fd: int) -> bool:
 _STARTING = "another command is starting"
 _CONTENDED = "admission lock is busy"
 _EARLIER = "an earlier command is waiting"
+# Give earlier waiters about twenty polls before using a spare full slot.
+BACKFILL_SECONDS = 10.0
 _UNRECORDED = "another wrapper has not recorded its command yet"
 
 
@@ -262,8 +271,10 @@ def _try_reserve(
     free = None
     survivor = None
     starting = False
+    primary = directory / "qrun.lock"
+    primary_busy = False
     try:
-        for path in (directory / "qrun.lock", *numbered, *legacy):
+        for path in (primary, *numbered, *legacy):
             try:
                 with _open_lock(path, create=path not in legacy) as fd:
                     occupied = _probe_slot(fd, budget)
@@ -271,6 +282,7 @@ def _try_reserve(
                         if free is None and path not in legacy:
                             free = os.dup(fd)
                         continue
+                    primary_busy |= path == primary
                     pid, reason, used = occupied
                     if pid is not None:
                         survivor = pid
@@ -289,7 +301,8 @@ def _try_reserve(
         # A CPU limit would hold a short command for as long as a long one runs.
         # Let one start beside a single other command. Memory limits still apply.
         floor = active + weight if cost.short and commands == 1 else 1
-        limit, reason = stop.sample(budget, floor)
+        overlap = cost.overlap_bytes if primary_busy and active == 1 else None
+        limit, reason = stop.sample(budget, floor, overlap)
         # A heavy command can start alone even above the limit, or it would
         # never start. A zero limit still stops every new command.
         if limit == 0 or (active and active + weight > limit):
@@ -304,8 +317,18 @@ def _try_reserve(
             if survivor is not None:
                 reason += f"; command {survivor} outlived its qrun"
             return None, reason, cause
-        # Check the order last, so a waiter names the resource when one is short.
-        earlier = place.blocker()
+        # Only time blocked by order counts. An ordinary job still needs a
+        # whole free slot, and cannot join two or more running commands early.
+        waited = (
+            commands == 1
+            and weight == 1
+            and budget.causes.get(_EARLIER, 0) >= BACKFILL_SECONDS
+        )
+        # Never refill the first slot ahead of an older waiter. Otherwise a
+        # stream of jobs can keep a build from ever starting alone.
+        earlier = place.blocker(
+            pass_long=primary_busy and (cost.short or overlap is not None or waited)
+        )
         if earlier is not None:
             # This command waits for the same resource as the earlier one.
             place.scope = earlier
@@ -320,7 +343,7 @@ def _try_reserve(
             # than a command record and does not count as an orphan.
             _ = os.write(free, b"\0" + os.getpid().to_bytes(4, "big"))
         slot, free = free, None
-        return Admission(slot, limit, active, reason), "", ""
+        return Admission(slot, limit, active, reason, overlap), "", ""
     finally:
         if free is not None:
             os.close(free)
@@ -383,9 +406,10 @@ class WaitBudget:
         return min(default, self.max_wait - self.charged)
 
     def sleep(self) -> None:
-        self.check()
-        delay = min(0.5, self.max_wait - self.charged) if self.max_wait else 0.5
-        time.sleep(max(0.0, delay))
+        # A competing scan normally lasts only milliseconds. Stagger the
+        # retries instead of losing a full resource poll to each collision.
+        delay = random.uniform(0.05, 0.1) if self.cause == _CONTENDED else 0.5
+        time.sleep(self.cap_timeout(delay))
 
 
 def reserve(

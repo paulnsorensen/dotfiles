@@ -21,7 +21,6 @@ class Place:
 
     def __init__(self, queue: Path, arrived: int, short: bool) -> None:
         self.queue: Path = queue
-        self.short: bool = short
         self.rank: tuple[int, int] = (arrived, os.getpid())
         kind = "short" if short else "long"
         self.path: Path = queue / f"wait.{arrived}.{os.getpid()}.{kind}"
@@ -46,12 +45,12 @@ class Place:
         with suppress(OSError):
             self.path.unlink()
 
-    def blocker(self) -> str | None:
+    def blocker(self, *, pass_long: bool) -> str | None:
         """Return the scope of the first command to wait for, or None.
 
-        A short command yields only to earlier short ones. It would otherwise
-        wait as long as a heavy command does. If a cgroup admits nothing, only
-        commands in that cgroup yield. Others cannot make its wait longer.
+        Only backfill can pass earlier long commands. If a cgroup admits
+        nothing, only commands in that cgroup yield. Others cannot make its
+        wait longer.
         """
         earlier: list[tuple[tuple[int, int], str]] = []
         for path in self.queue.iterdir():
@@ -64,7 +63,7 @@ class Place:
                     path.unlink()
                     continue
                 rank = (int(match[1]), int(match[2]))
-                if rank > self.rank or (self.short and match[3] == "long"):
+                if rank > self.rank or (pass_long and match[3] == "long"):
                     continue
                 scope = path.read_text().strip()
                 if self.scopes is None or scope in self.scopes:

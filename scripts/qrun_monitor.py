@@ -18,10 +18,9 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import cast
 
+from scripts.qrun_capacity import GIB, SLOT_BYTES
 from scripts.qrun_slots import RECORD_PREFIX, Cost
 
-# One slot stands for the 3 GiB that admission budgets for each command.
-SLOT_BYTES = 3 * 1024**3
 # A command that stayed below both limits in its recent runs skips the queue.
 SMALL_BYTES = 512 * 1024**2
 SMALL_SECONDS = 15.0
@@ -198,7 +197,18 @@ class History:
         if known and ran_here and peak < SMALL_BYTES and seconds < SMALL_SECONDS:
             return Cost(0, True)
         weight = _slots(peak)
-        return Cost(weight, known and weight == 1 and seconds < SHORT_SECONDS)
+        short = known and weight == 1 and seconds < SHORT_SECONDS
+        # A cold checkout or one slow run needs a full history before we
+        # budget less than a slot. It still has to pass the normal CPU checks.
+        steady = (
+            len(runs) == RUNS
+            and seconds < 2 * SHORT_SECONDS
+            and sum(elapsed >= SHORT_SECONDS for _, elapsed in runs) <= 1
+        )
+        # Samples can miss spikes. Budget twice the worst peak, at least 1 GiB.
+        if 0 < peak < SLOT_BYTES // 2 and ((short and ran_here) or steady):
+            return Cost(weight, short, max(GIB, 2 * peak))
+        return Cost(weight, short)
 
     def record(self, peak: int, seconds: float, failed: bool = False) -> None:
         sample = _sample(peak, round(seconds, 2))

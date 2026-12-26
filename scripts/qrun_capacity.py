@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import NamedTuple, cast
 
 GIB = 1024**3
+SLOT_BYTES = 3 * GIB
 CGROUPS = Path("/sys/fs/cgroup")
 
 
@@ -23,6 +24,19 @@ class Limit(NamedTuple):
     reason: str
     # A CPU limit only slows commands down, so it can yield to a short command.
     cpu: bool = False
+    # Only memory readings can prove that a fraction of a slot is free.
+    spare: int = 0
+
+    def slots_for(self, floor: int, overlap_bytes: int | None) -> int:
+        if self.cpu:
+            return max(floor, self.slots)
+        if (
+            self.slots == 1
+            and overlap_bytes is not None
+            and self.spare >= overlap_bytes
+        ):
+            return 2
+        return self.slots
 
 
 # A missing input forbids overlap, but never cancels a known reason to wait.
@@ -37,14 +51,16 @@ SWAP_RATE = 256 / 20
 SWAP_WINDOW_MAX = 3 * SWAP_WINDOW
 
 
-def capacity(cap_timeout: Callable[[float], float], floor: int) -> tuple[int, str]:
+def capacity(
+    cap_timeout: Callable[[float], float], floor: int, overlap_bytes: int | None = None
+) -> tuple[int, str]:
     """Return the tightest limit. Do not stop or resize jobs already running.
 
     A CPU limit never falls below the floor. A memory limit still can.
     """
     return min(
         (
-            (max(floor, limit.slots) if limit.cpu else limit.slots, limit.reason)
+            (limit.slots_for(floor, overlap_bytes), limit.reason)
             for limit in _limits(cap_timeout)
         ),
         key=lambda result: result[0],
@@ -196,7 +212,7 @@ def _memory(available: int, total: int, scope: str) -> Limit:
     spare = available - min(total // 8, 4 * GIB)
     if spare <= 0:
         return Limit(0, f"low memory in {scope}")
-    return Limit(1 + spare // (3 * GIB), f"memory headroom in {scope}")
+    return Limit(1 + spare // SLOT_BYTES, f"memory headroom in {scope}", spare=spare)
 
 
 def _pressure(path: Path, scope: str, *, optional: bool = False) -> Iterator[Limit]:

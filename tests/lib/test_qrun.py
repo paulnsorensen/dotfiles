@@ -824,6 +824,23 @@ class QueueTest(unittest.TestCase):
         self.assertIsNotNone(slot["qrun.admit.limit"])
         self.assertEqual(fast["qrun.weight"], 0)
 
+    def test_busy_admission_lock_retries_before_a_resource_poll(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        try:
+            from scripts.qrun_slots import WaitBudget
+        finally:
+            _ = sys.path.pop(0)
+        budget = WaitBudget(0)
+        with mock.patch("time.sleep") as sleep:
+            budget.check(cause="admission lock is busy")
+            budget.sleep()
+            delay = cast(float, sleep.call_args.args[0])
+            self.assertGreater(delay, 0)
+            self.assertLess(delay, 0.2)
+            budget.check(cause="memory headroom")
+            budget.sleep()
+            sleep.assert_called_with(0.5)
+
     def test_wait_charges_each_scan_to_admission_checks(self) -> None:
         sys.path.insert(0, str(ROOT))
         try:
@@ -1410,7 +1427,7 @@ class QueueTest(unittest.TestCase):
         history = History(self.home, "/private/cwd", ["token"])
         history.record(12, 1)
         history.record(13, 1)
-        self.assertEqual(history.cost(), (0, True))
+        self.assertEqual(history.cost(), (0, True, None))
         path = next((self.home / "history").glob("*.json"))
         self.assertRegex(path.name, r"^[a-f0-9]{3}\.json$")
         good = cast(dict[str, object], json.loads(path.read_text()))
@@ -1427,12 +1444,12 @@ class QueueTest(unittest.TestCase):
         for data in cases:
             with self.subTest(data=data):
                 _ = path.write_text(json.dumps(data))
-                self.assertEqual(history.cost(), (1, False))
+                self.assertEqual(history.cost(), (1, False, None))
         _ = path.write_text(json.dumps(cases[0]))
         history.record(15, 3)
-        self.assertEqual(history.cost(), (1, False))
+        self.assertEqual(history.cost(), (1, False, None))
         history.record(16, 3)
-        self.assertEqual(history.cost(), (0, True))
+        self.assertEqual(history.cost(), (0, True, None))
         self.assertEqual(list(path.parent.glob("*.json")), [path])
 
     def test_unusable_history_does_not_sample(self) -> None:
@@ -1462,7 +1479,7 @@ class QueueTest(unittest.TestCase):
         _ = outside.write_text("untouched")
         outside.chmod(0o600)
         os.link(outside, bucket)
-        self.assertEqual(history.cost(), (1, False))
+        self.assertEqual(history.cost(), (1, False, None))
         history.record(15, 1)
         self.assertEqual(outside.read_text(), "untouched")
         self.assertEqual(bucket.stat().st_ino, outside.stat().st_ino)
@@ -1683,7 +1700,7 @@ sys.exit(child.returncode if child else 0)
                 history = History(self.home, "/private/cwd", [str(number)])
                 for peak, seconds, failed in runs:
                     history.record(peak, seconds, failed)
-                self.assertEqual(history.cost(), cost)
+                self.assertEqual(history.cost(), (*cost, None))
 
     def git(self, repo: str, *args: str) -> None:
         # A Git hook can run this suite with GIT_DIR set for another repository.
@@ -1822,6 +1839,100 @@ sys.exit(child.returncode if child else 0)
         self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
         self.assertEqual(heavy.communicate(timeout=HANG)[0], "entered\n")
 
+    def test_a_free_full_slot_does_not_stay_idle_behind_a_build(self) -> None:
+        holder, heavy = self.heavy_waiter()
+        # No history: this job must fit at full cost and give the older job
+        # first refusal. It cannot wait for a four-slot build to finish.
+        later = self.start("enter", extra={"QRUN_MAX_WAIT": "16"})
+        out, err = later.communicate(timeout=HANG)
+        self.assertEqual((out, later.returncode), ("entered\n", 0), err)
+        self.assertIn("an earlier command is waiting", err)
+        self.assertIsNone(heavy.poll())
+        (event,) = self.events()
+        self.assertIsNone(event["qrun.admit.overlap_bytes"])
+        self.assertEqual(event["qrun.admit.limit"], 4)
+        self.assertEqual(event["qrun.admit.active"], 1)
+        causes = cast(dict[str, float], event["qrun.wait.causes"])
+        self.assertGreaterEqual(causes["an earlier command is waiting"], 10)
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+        self.assertEqual(heavy.communicate(timeout=HANG)[0], "entered\n")
+        self.assertEqual(self.order(), ["entered", "released", "entered"])
+
+    def test_measured_overlap_keeps_cpu_and_memory_limits(self) -> None:
+        gib = 1024**3
+        for seconds in (71, 7, 1, 1, 1):
+            self.seed_history("second", ["just", "enter"], 3 * gib // 4, seconds)
+        holder = self.hold()
+        extra = {"QRUN_HISTORY": "1", "QRUN_MAX_WAIT": "2"}
+        _ = (self.home / GROUP / "memory.high").write_text(str(8 * gib))
+        _ = (self.home / GROUP / "memory.current").write_text(str(5 * gib))
+        _ = (self.home / "load").write_text("1")
+        pressure = QUIET.replace("0.00", "12.00", 1)
+        for filename, value, reason in (
+            ("load", "16", "system load"),
+            (f"{GROUP}/memory.current", "bad", "resource metrics unavailable"),
+            (f"{GROUP}/memory.pressure", pressure, "memory pressure in user.slice"),
+            (f"{GROUP}/memory.current", str(7 * gib), "low memory in user.slice"),
+        ):
+            with self.subTest(filename, value=value), self.metric(filename, value):
+                job = self.start("enter", repo="second", extra=extra)
+                out, err = job.communicate(timeout=HANG)
+                self.assertEqual((out, job.returncode), ("", 75), err)
+                self.assertIn(reason, err)
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+
+    def test_measured_job_uses_spare_memory_while_a_build_waits(self) -> None:
+        gib = 1024**3
+        self.git("first repo", "init", "--quiet")
+        self.git("first repo", "add", "justfile")
+        self.git("first repo", "commit", "--quiet", "-m", "start")
+        self.git("first repo", "worktree", "add", "--quiet", "../linked")
+        for seconds in (71, 7, 1, 1, 1):
+            self.seed_history("first repo", ["just", "enter"], 3 * gib // 4, seconds)
+        holder, heavy = self.heavy_waiter()
+        # The parent has 2 GiB after reserve. The child is one byte short of
+        # twice the measured peak. Neither the host nor the parent can overrule it.
+        _ = (self.home / GROUP / "memory.high").write_text(str(8 * gib))
+        _ = (self.home / GROUP / "memory.current").write_text(str(5 * gib))
+        _ = (self.home / GROUP / "job/memory.max").write_text(str(8 * gib))
+        current = self.home / GROUP / "job/memory.current"
+        _ = current.write_text(str(11 * gib // 2 + 1))
+        extra = {"QRUN_HISTORY": "1", "QRUN_MAX_WAIT": "5"}
+        job = self.start("enter", repo="linked", extra=extra)
+        self.assertIn("limit 1 (memory headroom in job)", self.first_line(job.stderr))
+        _ = current.write_text(str(11 * gib // 2))
+        out, err = job.communicate(timeout=HANG)
+        self.assertEqual((out, job.returncode), ("entered\n", 0), err)
+        self.assertIsNone(heavy.poll())
+        (event,) = self.events()
+        self.assertIs(event["qrun.short"], False)
+        self.assertEqual(event["qrun.weight"], 1)
+        self.assertEqual(event["qrun.admit.active"], 1)
+        self.assertEqual(event["qrun.admit.limit"], 2)
+        self.assertEqual(event["qrun.admit.overlap_bytes"], 3 * gib // 2)
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+        self.assertEqual(heavy.communicate(timeout=HANG)[0], "entered\n")
+
+    def test_backfill_does_not_take_the_released_primary_slot(self) -> None:
+        holder, heavy = self.heavy_waiter()
+        argv = ["sh", "-c", "echo ready; read -r line"]
+        for _ in range(2):
+            self.seed_history("first repo", argv, 1024**3, 20)
+            self.seed_history("first repo", ["just", "enter"], 1024**3, 20)
+        extra = {"QRUN_HISTORY": "1"}
+        short = self.start(*argv, command="qrun", extra=extra)
+        self.assertEqual(self.first_line(short.stdout), "ready\n")
+        self.assertEqual(holder.communicate("done\n", timeout=HANG), ("done\n", ""))
+        # The build needs all four slots. Another short job could keep it
+        # waiting indefinitely by replacing the holder before the queue drains.
+        later = self.start("enter", extra={**extra, "QRUN_MAX_WAIT": "3"})
+        out, err = later.communicate(timeout=HANG)
+        self.assertEqual((out, later.returncode), ("", 75))
+        self.assertIn("an earlier command is waiting", err)
+        self.assertEqual(short.communicate("end\n", timeout=HANG), ("", ""))
+        self.assertEqual(heavy.communicate(timeout=HANG)[0], "entered\n")
+        self.assertEqual(self.order(), ["released", "entered"])
+
     def other_group(self) -> dict[str, str]:
         """Add a cgroup beside the usual one, and return what selects it."""
         shutil.copytree(self.home / GROUP / "job", self.home / GROUP / "other")
@@ -1893,13 +2004,13 @@ sys.exit(child.returncode if child else 0)
                 waiter.scope = scope
                 waiter.renew()
                 mine = Place(queue, 2, short)
-                self.assertEqual(mine.blocker(), expected)
+                self.assertEqual(mine.blocker(pass_long=short), expected)
                 # A renewed file counts again. A stale one is removed.
                 os.utime(waiter.path, (old, old))
                 waiter.renew()
-                self.assertEqual(mine.blocker(), expected)
+                self.assertEqual(mine.blocker(pass_long=short), expected)
                 os.utime(waiter.path, (old, old))
-                self.assertIsNone(mine.blocker())
+                self.assertIsNone(mine.blocker(pass_long=short))
                 self.assertFalse(waiter.path.exists())
 
     def test_a_waiter_takes_its_place_under_the_admission_lock(self) -> None:

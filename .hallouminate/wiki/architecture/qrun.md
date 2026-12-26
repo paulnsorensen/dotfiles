@@ -15,7 +15,8 @@ No tool we read measures the memory of each command on both macOS and Linux. [[a
 Waiting `qrun` commands start in arrival order. If a slot is free but an earlier command still waits, a later command waits too, with the reason `an earlier command is waiting`.
 This keeps free slots for a heavy command, so some capacity can stay unused for a while. Without the order, light commands could take each slot as it became free. On 2026-12-22 a `node` command gave up after ten minutes, while a `just build` that arrived almost six minutes later started after 15 seconds.[^order]
 
-- A command with a known short run time passes earlier long commands. It yields only to earlier short ones. Otherwise a ten-second command would wait as long as a heavy one. A steady stream of short commands can therefore still delay a heavy command.
+- While the first slot is busy, short commands can pass earlier long ones. A measured command that fits the spare memory beside that one slot can also pass. When the first slot opens, the oldest eligible waiter gets first turn. New short commands cannot replace the first job and keep a heavy build waiting indefinitely.[^overlap]
+- If exactly one command holds the first slot, an ordinary one-slot job can pass long waiters after it spends ten seconds waiting **only for its turn**. Time blocked by capacity does not count. This gives earlier jobs about twenty chances to start before a later job uses a whole free slot. Without this rule a check spent 1,104 of its 1,800 seconds waiting for earlier commands despite fitting the limits. A job admitted this way can still delay a build until it finishes.[^order]
 - A known small command needs no slot, so the order does not apply to it.
 - Each waiter keeps a file named `wait.<arrival>.<pid>.<short or long>` in the private `qrun/` directory. It renews the file under the admission lock after each failed try, about twice a second. A file older than three seconds does not count, and the next waiter that finds a free slot removes it. A stopped or killed waiter can therefore delay others for only three seconds.
 - A command that you resume with `fg` returns to its earlier place, because the file name keeps the arrival time.
@@ -26,7 +27,7 @@ This keeps free slots for a heavy command, so some capacity can stay unused for 
 
 `qrun: waiting:` means the command has not started.
 The message names the limiting resource, a surviving command, an earlier command or a busy admission lock.
-The wrapper checks again every half second and reports a change of reason.
+The wrapper checks resources every half second. If the admission lock is busy, it retries after a random 50 to 100 ms instead. This keeps competing waiters from waking together and losing a full poll to a short lock collision.
 It stays quiet during a brief start delay, but reports repeated delays.
 A command can start when conditions improve, even if no job has exited.
 After the wait limit, the command gives up instead of starting.[^wait]
@@ -54,7 +55,7 @@ Compare each group's usage with its own `memory.high` and `memory.max`.
 Credit half of the inactive file cache, not active pages.[^groups]
 
 - Reserve one eighth of memory, up to 4 GiB. Block new starts at or below this reserve.
-- Above the reserve, allow one job plus one more for every 3 GiB of headroom. Current usage already includes running jobs.
+- Above the reserve, allow one job plus one more for every 3 GiB of headroom. Current usage already includes running jobs. See the measured exception below.
 - Block new starts when memory stalls reach 5% over ten seconds. Check pressure even at a namespace root with no visible limits.[^groups]
 
 macOS applies the same reserve and 3 GiB budget to the kernel's free-memory percentage, `kern.memorystatus_level`.
@@ -133,6 +134,8 @@ Agents run arbitrary commands that nobody annotates, so `qrun` measures them. Ba
 - Any other known command counts one slot per 3 GiB of its largest recent peak. An unknown command counts one slot.
 - A command can start alone even above the limit, or it would never start. A zero limit still blocks it.[^cost]
 - A command is known to be short if the history contains at least two runs, all under 60 seconds, and it needs one slot. No CPU limit blocks a short command when exactly one other command runs. This covers load, CPU count, affinity, quota and CPU stalls. Without this rule, a ten-second command waits as long as the long one runs. Memory limits still apply, and a second short command waits.[^short]
+- When just the first slot is occupied and its weight is one, a second command can use less than 3 GiB of headroom. Budget twice its largest measured peak, at least 1 GiB, in **every** memory scope after the reserve. A missing reading, memory pressure or a zero peak cannot grant this exception. The command still occupies one full slot. This prevents several starts from spending the same headroom.[^overlap]
+- Use this budget for a known short command that ran in this checkout, or for five observations with at least four under 60 seconds and all under 120 seconds. On 2026-12-26 three waiters shared one history: four runs took at most seven seconds, one took 71 seconds, and none used more than 616 MiB (rounded). A single slower run had put them behind a three-slot build. The extra history lets them use spare memory without making them exempt from CPU limits.[^overlap]
 
 `QRUN_HISTORY=0` turns learning off. The queue tests use it, so a repeated probe still meets the queue.[^cost]
 
@@ -154,6 +157,7 @@ The log shows where queue time goes, so each tuned constant can be checked again
 - Field names follow the OpenTelemetry `process.*` conventions where one exists: `process.creation.time`, `process.command`, `process.exit.code` and `process.cpu.time`. Other fields use a `qrun.` prefix, because no standard name exists for queue wait or peak memory.
 - `qrun.wait.causes` splits the active wait by cause. A cause is the waiting reason without counts or scope, such as `another command is starting` or `memory headroom`. `admission checks` is the time that `qrun` spends probing, claiming and starting.
 - `qrun.admit.limit`, `qrun.admit.active` and `qrun.admit.reason` record the limit, the running weight and the resource that set the limit when the command started. For a short command beside one other command, the limit includes the exception to the CPU limits.
+- `qrun.admit.overlap_bytes` is the measured budget checked beside the first slot, or `null` when no such check applied. It is not a measurement of actual use or proof that the command would otherwise have waited.
 - `qrun.short` is true if the history marked the command as short. Compare it with `qrun.run.seconds` to check the 60-second cut-off.
 - `process.cpu.time` comes from `wait4`. It counts the command and the children it waited for.
 - `qrun.memory.peak`, `qrun.sample.count` and `qrun.sample.seconds` come from the `ps` sampling. When learning is off, the peak is null and the count and seconds are 0.
@@ -237,6 +241,7 @@ No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` o
 [^groups]: `scripts/qrun_capacity.py#_memory`, `scripts/qrun_capacity.py#_group_limits`.
 [^mac]: `scripts/qrun_capacity.py#_mac_memory`, `scripts/qrun_capacity.py#SwapGrowth`, `tests/lib/test_qrun.py#test_mac_memory_warning_permits_overlap_while_swap_is_steady`, `tests/lib/test_qrun.py#test_mac_memory_warning_blocks_overlap_while_swap_grows`. The swap rule comes from [turnstile](https://turnstile.marginalutility.dev/pressure) (fetched 2026-12-22).
 [^short]: `scripts/qrun_slots.py#_try_reserve`, `scripts/qrun_monitor.py#cost`, `tests/lib/test_qrun.py#test_one_short_known_command_starts_beside_a_long_one_under_load`, `tests/lib/test_qrun.py#test_a_short_command_still_waits_for_memory`.
+[^overlap]: `scripts/qrun_capacity.py#Limit`, `scripts/qrun_monitor.py#History`, `scripts/qrun_slots.py#_try_reserve`, `tests/lib/test_qrun.py#test_measured_job_uses_spare_memory_while_a_build_waits`, `tests/lib/test_qrun.py#test_backfill_does_not_take_the_released_primary_slot`.
 [^slots]: `scripts/qrun_slots.py#_try_reserve`, `scripts/qrun_slots.py#_refresh_legacy`, `chezmoi/.chezmoidata/codex.yaml` (`writable_roots`), `tests/qrun.bats:17`.
 [^nested]: `bin/qjust:2`, `scripts/qrun.py#nested`.
 [^launch]: `scripts/qrun.py#ScriptResume`, `scripts/qrun.py#run`, `scripts/qrun_slots.py#AdmissionStop`.
@@ -252,4 +257,4 @@ No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` o
 [^events]: `scripts/qrun_events.py#record`, `scripts/qrun_events.py#describe`, `scripts/qrun_slots.py#WaitBudget`.
 [^legs]: `tests/check-affected.sh:68`, `tests/check-affected.bats:108`.
 
-_Source: qrun implementation, cross-repository process tests, the prior-art research of 2026-12-17 and 2026-12-22, and the event logs of 2026-12-21 to 2026-12-25 · Updated: 2026-12-25 · Supersedes: one slot per command, unbounded waits, flat numbered slots, unconditional start spacing, manual stop delivery in scripts, the macOS warning stop, the macOS warning limit of one job, `QRUN_SUSPEND`, starts in no fixed order, and history for each exact directory_
+_Source: qrun implementation, cross-repository process tests, the prior-art research of 2026-12-17 and 2026-12-22, and the event logs of 2026-12-21 to 2026-12-25 · Updated: 2026-12-26 · Supersedes: one slot per command, unbounded waits, flat numbered slots, unconditional start spacing, manual stop delivery in scripts, the macOS warning stop, the macOS warning limit of one job, `QRUN_SUSPEND`, starts in no fixed order, and history for each exact directory_

@@ -105,6 +105,7 @@ def _queue(context: Context, admission: Admission | None) -> dict[str, object]:
         "qrun.admit.limit": admission.limit if admission is not None else None,
         "qrun.admit.active": admission.active if admission is not None else None,
         "qrun.admit.reason": admission.reason if admission is not None else None,
+        "qrun.admit.overlap_bytes": admission.overlap_bytes if admission else None,
     }
 
 
