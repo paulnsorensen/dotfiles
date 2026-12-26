@@ -265,3 +265,13 @@
 2026-12-25 · 3f9e705ba89542f8 · new-page · architecture/t3-workflow-diagrams.md · One state graph per dotfiles T3 workflow, with the model and effort of each step.
 2026-12-25 · 3f9e705ba89542f8 · merged · architecture/dotfiles-t3-workflows.md, architecture/move-my-cheese-workflow.md, architecture/workflow-fanout-caps.md · Record the PR #1915 review fixes: role defaults, fresh recon, the agent limit, failed-agent handling, and the cleanup rule.
 2026-12-25 · 3f9e705ba89542f8 · merged · architecture/harness-climb.md, architecture/t3-workflow-diagrams.md · The T3 driver refuses a thread with no ledger unless `newThread` is set, and reads the ledger after a failed round.
+
+2026-12-24 · f782f454ec1b9ebf · new-page · sources/the-unreasonable-effectiveness-of-html.md · Capture Shihipar's reasons for preferring HTML for review and for testing a recurring pattern before making a skill.
+
+2026-12-24 · f782f454ec1b9ebf · new-page · operations/technical-html-artifacts.md · Distinguish code walkthroughs and diff reviews from service topology. Explain how an editor returns a choice to the agent.
+
+2026-12-26 · 07cd91a022d6f884 · merged · operations/technical-html-artifacts.md · Pin the comparison and show why matching a test file does not verify a browser interaction.
+
+2026-12-26 · b836331aa1703a29 · merged · operations/technical-html-artifacts.md · Check the inputs that must stay fixed in an HTML experiment. Splitting one file changed the default weight of 12 others.
+
+2026-12-26 · a791e3d344848f15 · merged · operations/technical-html-artifacts.md · Explain why the technical HTML skill checks the visible label and verifies unchanged values separately from the total.

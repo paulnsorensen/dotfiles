@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Did the tests check the page? · Dotfiles</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: light-dark(#182f32, #e6eeec);
+    --soft: light-dark(#465e60, #b1c4c3);
+    --line: light-dark(#c1d1cc, #49615f);
+    --wash: light-dark(#f1f6f3, #1c302e);
+    --mark: light-dark(#d3eae3, #25483f);
+    --sea: light-dark(#00635c, #82dfc4);
+    --rust: light-dark(#953d1b, #ffb18b);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+  main { width: 92%; max-width: 51rem; margin: 2.5rem auto 4rem; }
+  h1, h2, p, fieldset, figure, ul { margin: 0; }
+  h1, h2 { font: 500 1.65rem/1.12 Georgia, serif; letter-spacing: -.03em; text-wrap: balance; }
+  h1 { font-size: clamp(2.35rem, 6vw, 3.9rem); letter-spacing: -.045em; margin: .45rem 0 .7rem; }
+  p { max-width: 72ch; }
+  a { color: var(--sea); text-underline-offset: .2em; }
+  a:hover { text-decoration-thickness: 2px; }
+  code, .key, .testfile { font: .9em/1.5 ui-monospace, monospace; }
+  .key { color: var(--rust); font-size: .76rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  header .key { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; }
+  header p { font-size: 1.06rem; }
+  fieldset { border: 0; min-width: 0; margin-top: 1.65rem; padding: 0; }
+  legend { padding: 0; font-weight: 650; margin-bottom: .65rem; }
+  .compare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  input { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
+  :focus-visible, input:focus-visible + label { outline: 3px solid var(--rust); outline-offset: 3px; }
+  label { cursor: pointer; text-align: center; padding: .7rem .2rem; font-weight: 600; border-bottom: 3px solid var(--line); }
+  label code { display: block; font-size: .82rem; }
+  label:hover { background: var(--wash); }
+  input:checked + label { color: var(--sea); background: var(--mark); border-color: currentColor; }
+  input:checked + label code::before { content: "✓ "; }
+  .readout, .map { grid-column: 1 / -1; }
+  .result { display: none; padding: 1rem; background: var(--wash); font-variant-numeric: tabular-nums; }
+  .result p { max-width: none; }
+  .result code { display: block; margin-top: .2rem; font-size: .85rem; color: var(--soft); }
+  .result b { color: var(--sea); }
+  .map { margin-top: 1.2rem; }
+  .group { --stroke: solid; display: grid; grid-template-columns: 24% minmax(0, 1fr); align-items: center; padding-block: .65rem; }
+  .group + .group { border-top: 1px solid var(--line); }
+  .origin { padding-right: .6rem; }
+  .origin b { display: block; font-weight: 650; }
+  .included, .excluded { color: var(--sea); font-size: .84rem; }
+  .excluded { display: none; }
+  ul { padding: 0; list-style: none; }
+  li { position: relative; display: grid; grid-template-columns: 42% 58%; align-items: center; padding: .46rem 0 .46rem 1.75rem; }
+  li::before { content: ""; position: absolute; width: 1.25rem; height: 50%; border-left: 2px var(--stroke) var(--sea); }
+  li:first-child::before { bottom: 0; border-top: 2px var(--stroke) var(--sea); border-top-left-radius: .5rem; }
+  li:last-child::before { top: 0; border-bottom: 2px var(--stroke) var(--sea); border-bottom-left-radius: .5rem; }
+  .rule { display: flex; align-items: center; gap: .5rem; padding-right: .65rem; color: var(--sea); }
+  .rule::after { content: ""; flex: 1; border-top: 1px var(--stroke); }
+  .target { font-size: .94rem; }
+  .target a { font-weight: 600; }
+  .testfile, .target small { display: block; color: var(--soft); font-size: .81rem; }
+  @media screen {
+    #fork:checked ~ .readout .branch, #parent:checked ~ .readout .last, #same:checked ~ .readout .clean { display: block; }
+    #parent:checked ~ .map .wiki, #same:checked ~ .map .group { --sea: var(--soft); --stroke: dashed; color: var(--soft); }
+    #parent:checked ~ .map .wiki .included, #same:checked ~ .map .included { display: none; }
+    #parent:checked ~ .map .wiki .excluded, #same:checked ~ .map .excluded { display: inline; }
+  }
+  figcaption { padding-block: .7rem; border-block: 1px solid var(--line); font-size: .91rem; color: var(--soft); }
+  section { margin-top: 1.8rem; }
+  h2 + p, p + p { margin-top: .55rem; }
+  .trace { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem .85rem; margin: .8rem 0; }
+  .trace code { font-size: .97rem; }
+  .trace s { color: var(--rust); }
+  mark { color: var(--ink); background: var(--mark); padding: .15rem .18rem; }
+  .check { border-left: 3px solid var(--sea); padding-left: 1rem; }
+  details { border-top: 1px solid var(--line); margin-top: 1.7rem; font-size: .94rem; }
+  details + details { margin-top: 0; }
+  summary { padding: .9rem 0; font-weight: 650; cursor: pointer; }
+  summary::marker { color: var(--sea); }
+  details p:last-child { padding-bottom: 1rem; }
+  @media screen and (max-width: 42rem) {
+    main { margin-top: 1.3rem; }
+    label { font-size: .88rem; }
+    .group { display: block; }
+    .origin { display: flex; gap: .25rem 1rem; flex-wrap: wrap; align-items: baseline; }
+    ul { margin-left: .45rem; }
+    li { padding-left: 1.25rem; grid-template-columns: 40% 60%; }
+    li::before { width: .9rem; }
+    .testfile, .target small { font-size: .76rem; }
+    .rule { font-size: .89rem; gap: .2rem; }
+  }
+  @media screen and (max-width: 31rem) {
+    label { font-size: clamp(.75rem, 3.4vw, .9rem); }
+    .result { padding: .7rem; font-size: .92rem; }
+    .result code { font-size: .78rem; }
+    li { grid-template-columns: 1fr; gap: .1rem; }
+    .rule::after { display: none; }
+    .trace { display: block; }
+    .trace code { display: block; }
+  }
+  @media print {
+    :root { color-scheme: light; font-size: 10pt; }
+    main { width: 100%; margin: 0; }
+    body { line-height: 1.32; }
+    h1 { font-size: 26pt; margin-block: .2rem .4rem; }
+    p { max-width: none; }
+    .group, li { padding-block: .22rem; }
+    summary, figcaption { padding-block: .45rem; }
+    details p:last-child { padding-bottom: .5rem; }
+    input, label { display: none; }
+    .compare { display: block; }
+    .result { display: flex; justify-content: space-between; padding: .2rem 0; }
+    .result code { margin: 0; }
+    .map, fieldset, section, details { break-inside: avoid; margin-top: .75rem; }
+    .branch p::before { content: "Branch point · "; }
+    .last p::before { content: "Parent · "; }
+    .clean p::before { content: "Same commit · "; }
+    details::details-content { display: block; content-visibility: visible; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="key"><a href="technical-html-artifacts.html">← Field guide</a><span>Dotfiles / Local checks</span></div>
+    <h1>Did the tests check the page?</h1>
+    <p><b>No.</b> <code>qjust check</code> selected three Bats test files for this branch. The HTML guide’s path matched two. Earlier wiki edits matched the third. None opened the guide in a browser.</p>
+  </header>
+
+  <fieldset>
+    <legend>Compare the clean checkout at <code>44e6b69a</code> with:</legend>
+    <div class="compare">
+      <input type="radio" id="fork" name="base" checked>
+      <label for="fork">Branch point <code>fd67ea26</code></label>
+      <input type="radio" id="parent" name="base">
+      <label for="parent">Parent <code>f5cd7828</code></label>
+      <input type="radio" id="same" name="base">
+      <label for="same">Same commit <code>44e6b69a</code></label>
+
+      <div class="readout" aria-live="polite" aria-atomic="true">
+        <div class="result branch">
+          <p>5 changed paths → <b>3 of 132 Bats files</b> + 4 Markdown files</p>
+          <code>qjust check --plan --base fd67ea26</code>
+        </div>
+        <div class="result last">
+          <p>1 changed path → <b>2 of 132 Bats files</b> + 0 Markdown files</p>
+          <code>qjust check --plan --base f5cd7828</code>
+        </div>
+        <div class="result clean">
+          <p>0 changed paths → <b>0 of 132 Bats files</b> + 0 Markdown files</p>
+          <code>qjust check --plan --base 44e6b69a</code>
+        </div>
+      </div>
+
+      <figure class="map" aria-label="From changed paths through matching rules to checks">
+        <div class="group">
+          <div class="origin">
+            <b>HTML guide</b>
+            <span class="included">1 changed file</span><span class="excluded">Unchanged</span>
+          </div>
+          <ul>
+            <li>
+              <code class="rule">docs/*</code>
+              <div class="target">
+                <a href="https://github.com/paulnsorensen/dotfiles/blob/44e6b69a20b80b133bdcdb42a262707d4b6c4812/tests/worktree-skill-scripts.bats#L83-L94">Find a worktree ↗</a>
+                <span class="testfile">worktree-skill-scripts.bats</span>
+              </div>
+            </li>
+            <li>
+              <code class="rule">docs/**</code>
+              <div class="target">
+                <a href="https://github.com/paulnsorensen/dotfiles/blob/44e6b69a20b80b133bdcdb42a262707d4b6c4812/tests/wt-sweep.bats#L1077-L1092">Protect a draft during cleanup ↗</a>
+                <span class="testfile">wt-sweep.bats</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+        <div class="group wiki">
+          <div class="origin">
+            <b>Wiki pages</b>
+            <span class="included">4 changed files</span><span class="excluded">Unchanged</span>
+          </div>
+          <ul>
+            <li>
+              <code class="rule">.hallouminate/wiki</code>
+              <div class="target">
+                <a href="https://github.com/paulnsorensen/dotfiles/blob/44e6b69a20b80b133bdcdb42a262707d4b6c4812/tests/commit-hallouminate-reminder.bats#L55-L84">Remind about uncommitted pages ↗</a>
+                <span class="testfile">commit-hallouminate-reminder.bats</span>
+              </div>
+            </li>
+            <li>
+              <code class="rule">.md</code>
+              <div class="target">
+                <a href="https://github.com/paulnsorensen/dotfiles/blob/44e6b69a20b80b133bdcdb42a262707d4b6c4812/tests/lib/affected.py#L388-L406">Lint Markdown ↗</a>
+                <small>lint-markdown</small>
+              </div>
+            </li>
+          </ul>
+        </div>
+        <figcaption>Solid lines show matches. Dashed lines mark unchanged paths. <a href="https://github.com/paulnsorensen/dotfiles/blob/44e6b69a20b80b133bdcdb42a262707d4b6c4812/tests/check-affected.sh#L38-L42"><code>--plan</code> runs no tests ↗</a>.</figcaption>
+      </figure>
+    </div>
+  </fieldset>
+
+  <section>
+    <h2>Why did a cleanup test match?</h2>
+    <p>The cleanup test uses a sample website. The <a href="https://github.com/paulnsorensen/dotfiles/blob/44e6b69a20b80b133bdcdb42a262707d4b6c4812/tests/lib/affected.py#L156-L168">path selector ↗</a> drops folders until it finds a top-level name tracked in this repository. Here, the first one is <code>docs</code>.</p>
+    <div class="trace" aria-label="The remaining pattern docs slash double star matches the guide path">
+      <code><s>website/content/</s><mark>docs/**</mark></code>
+      <span>matches</span>
+      <code><mark>docs/</mark>technical-html-artifacts.html</code>
+    </div>
+    <p>I changed just the sample pattern to <code>website/content/drafts/**</code> in memory. The cleanup test dropped out of the HTML matches. The worktree search stayed.</p>
+  </section>
+
+  <section class="check">
+    <h2>What a browser caught</h2>
+    <p>Open <a href="technical-html-artifacts.html#b29">B29 in the guide</a>. Start on <b>All invoices</b>, then click the words <b>Equal mix</b>. The lead should switch from A (80% to 63%) to B (75% to 65%).</p>
+    <p><b>Observed:</b> the lead switched in offline Chromium. I then changed the label’s target to <b>By type</b> in memory. The same click showed the breakdown instead, and the browser check failed as expected.</p>
+  </section>
+
+  <details>
+    <summary>Reproduce the plans</summary>
+    <p>These are recorded results, not a live scan. In a clean dotfiles checkout at <code>44e6b69a</code>, run the command under each comparison. The last command lists nothing because there are no local changes.</p>
+    <p>The <a href="https://github.com/paulnsorensen/dotfiles/blob/44e6b69a20b80b133bdcdb42a262707d4b6c4812/tests/lib/affected.py#L130-L153">comparison ↗</a> includes local edits and untracked files that Git doesn’t ignore. Even adding this walkthrough changes the input. Bats runs shell tests. The counts refer to <a href="https://github.com/paulnsorensen/dotfiles/blob/44e6b69a20b80b133bdcdb42a262707d4b6c4812/tests/lib/affected.py#L447-L464">test files ↗</a>, not individual assertions.</p>
+  </details>
+  <details>
+    <summary>Design notes · Where the patterns needed more detail</summary>
+    <p><a href="technical-html-artifacts.html#b28">B28 · Choose a baseline.</a> Pin both ends of the comparison and record whether the checkout was clean. A commit alone cannot describe local edits.</p>
+    <p><a href="technical-html-artifacts.html#b14">B14 · Link views.</a> The plan lists files but omits the reason for each match. Test one link at a time before drawing it.</p>
+    <p><a href="technical-html-artifacts.html#b26">B26 · Separate evidence from failure.</a> Even a passing test can answer the wrong question. Name an interaction and break it deliberately to check that the test notices.</p>
+  </details>
+</main>
+</body>
+</html>
