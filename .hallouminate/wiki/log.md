@@ -277,3 +277,5 @@
 2026-12-26 · a791e3d344848f15 · merged · operations/technical-html-artifacts.md · Explain why the technical HTML skill checks the visible label and verifies unchanged values separately from the total.
 
 2026-12-26 · 577d38525e0fe7b5 · merged · operations/technical-html-artifacts.md · Source every material claim and test visible labels. Paired skillz cases keep the same evidence together.
+
+2026-12-26 · 5e4b92809795f779 · merged · operations/technical-html-artifacts.md · Explain why each HTML task needs a good page and a close failure, and what only the model judge checks.

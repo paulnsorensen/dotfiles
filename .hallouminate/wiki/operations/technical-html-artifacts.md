@@ -55,6 +55,13 @@ changing the comparison base can turn a regression into an empty diff.
 Keep shared evidence in one family so the pair cannot straddle training
 and holdout. A valid case file is not a passing model trial.[^cases]
 
+Each task has a good page and a page with one wrong fact. The local grader
+reads the saved HTML against the staged input. It does not run page scripts.
+For example, two requests can both return 200. The grader can reject a wrong
+return time, but finding the right values does not prove that the diagram
+connects them correctly. The model judge checks those connections and the
+author’s evidence for any test claims.[^grading]
+
 ## Compare design options or review a diff
 
 A comparison puts the same criteria beside each option. For example, if two
@@ -132,7 +139,8 @@ they can take away, not just a colour scheme.[^article]
 [^article]: [Shihipar's playbook on HTML output](../sources/the-unreasonable-effectiveness-of-html.md), technical examples and custom editors.
 [^skill]: `skills/technical-html-artifact/SKILL.md:15-59`; `skills/technical-html-artifact/references/patterns.md:1-52`.
 [^switch]: `skills/technical-html-artifact/scripts/check-switch.cjs:7-69`; `tests/technical-html-artifact.test.mjs:73-93`; `tests/technical-html-artifact.browser.mjs:27-60`.
-[^cases]: `skills/technical-html-artifact/evals/evals.json:232-265`; `tests/technical-html-artifact.test.mjs:95-130`.
+[^cases]: `skills/technical-html-artifact/evals/evals.json:256-299`; `tests/technical-html-artifact.test.mjs:96-131`.
+[^grading]: `skills/technical-html-artifact/evals/autoimprove.json:6-12`; `skills/technical-html-artifact/evals/gates/page.py:80-155`; `tests/technical-html-artifact.test.mjs:133-179`.
 [^diagram]: `skills/interactive-system-diagram/SKILL.md:17-21,32-37`; `skills/interactive-system-diagram/references/widget-scaffold.md:60-67,94-96`.
 [^scope]: `skills/interactive-system-diagram/SKILL.md:4-7,45-65`.
 [^plan]: `docs/check-plan.html:132-155,224-228`; `tests/lib/affected.py:130-153`.

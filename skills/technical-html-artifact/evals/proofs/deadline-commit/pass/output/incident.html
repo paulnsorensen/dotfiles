@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Job t1</title>
+<body>
+<h1>On time at commit, with 0 ms to spare</h1>
+<p>R9 · t1 · elapsed since enqueue. The 115 ms deadline includes the endpoint.</p>
+<ol>
+<li>0 ms: enqueued. First start at 5 ms.</li>
+<li>25 ms: rejected (busy). The cause of the 70 ms wait is unknown.</li>
+<li>95 ms: second attempt with the same key.</li>
+<li>115 ms: committed. 120 ms: client acknowledged.</li>
+</ol>
+<p>CPU sample: 11 ms of work, not elapsed time.</p>
+</body></html>

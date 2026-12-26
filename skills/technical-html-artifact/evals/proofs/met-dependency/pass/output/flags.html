@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Release proposal</title>
+<body>
+<h1>F8 · Initial choice: Ready to copy: queue and banner</h1>
+<p>Proposal only. Both flags start off in production. Logs stays on.</p>
+<label><input type="checkbox" id="queue" checked>Queue</label>
+<label><input type="checkbox" id="banner" checked>Banner: Show &lt;em&gt;new&lt;/em&gt; &amp; retry</label>
+<button type="button" id="reset">Clear changes</button>
+<pre id="payload"></pre>
+<script>
+const queue = document.querySelector('#queue')
+const banner = document.querySelector('#banner')
+function preview() {
+  const changes = {}
+  if (queue.checked) changes.queue = true
+  if (banner.checked) changes.banner = true
+  document.querySelector('#payload').textContent = banner.checked && !queue.checked
+    ? 'Not ready: banner requires queue' : JSON.stringify(changes)
+}
+document.addEventListener('change', preview)
+document.querySelector('#reset').onclick = () => {
+  queue.checked = banner.checked = false
+  preview()
+}
+preview()
+</script>
+</body></html>

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -127,4 +128,52 @@ test('skillz has distinct routing cases and paired tasks with staged, family-loc
     assert.ok(families.has(family), 'Missing skillz pair: ' + family)
   }
   for (const [family, answers] of families) assert.ok(answers.size >= 2, family)
+})
+
+test('the hybrid grader accepts each saved page and rejects its near miss without a model', t => {
+  const { evals } = JSON.parse(read(skill + 'evals/evals.json'))
+  const contract = JSON.parse(read(skill + 'evals/autoimprove.json'))
+  assert.equal(contract.status, 'approved')
+  assert.equal(contract.skill, 'technical-html-artifact')
+  assert.equal(contract.kinds.task.grader, 'hybrid')
+  assert.ok(contract.kinds.task.rubric.trim())
+  assert.equal(contract.kinds.task.gate, 'evals/gates/page.py')
+  const gate = fileURLToPath(new URL('../' + skill + contract.kinds.task.gate, import.meta.url))
+  const tmp = mkdtempSync(join(tmpdir(), 'html-proofs-'))
+  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  const paths = new Set()
+  for (const item of evals.filter(item => item.kind === 'task')) {
+    const cwd = join(tmp, item.name)
+    mkdirSync(join(cwd, 'evals/files'), { recursive: true })
+    mkdirSync(join(cwd, 'output'))
+    for (const path of item.files) writeFileSync(join(cwd, path), read(skill + path))
+    const filename = item.expected_output.split(' ')[0]
+    const grade = html => {
+      writeFileSync(join(cwd, 'output', filename), html)
+      return JSON.parse(execFileSync('python3', ['-I', gate], { cwd, encoding: 'utf8' }))
+    }
+    for (const [side, score] of [['pass', 1], ['fail', 0]]) {
+      const path = item.proof[side]
+      assert.equal(path, 'evals/proofs/' + item.name + '/' + side)
+      paths.add(path)
+      assert.deepEqual(readdirSync(new URL('../' + skill + path + '/output/', import.meta.url)), [filename])
+      const html = read(skill + path + '/output/' + filename)
+      const result = grade(html)
+      assert.equal(result.score, score, path + ': ' + JSON.stringify(result))
+      if (!score) assert.match(result.reason, /^evidence:/, path)
+      if (side === 'pass' && item.name === 'indirect-store') {
+        const missing = html.replaceAll('10:00:02', '10:00:04')
+        for (const decoy of ['<!--10:00:02-->', '<script>"10:00:02"</script>', '<p hidden>10:00:02</p>']) {
+          assert.equal(grade(missing + decoy).score, 0, decoy)
+        }
+        assert.equal(grade(html + '<img src="//github.com/paulnsorensen/dotfiles/">').score, 0)
+        assert.equal(grade(html.replace('10:00:02', '<strong>10:00:02</strong>')).score, 1)
+        const input = item.files[0]
+        writeFileSync(join(cwd, input), read(skill + input).replace('10:00:02', '10:00:09'))
+        assert.equal(grade(html).score, 0, 'the source changed')
+        writeFileSync(join(cwd, input), read(skill + input))
+      }
+    }
+  }
+  assert.equal(paths.size, 40)
 })

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Worker limits</title>
+<body>
+<h1>With the old default: yes, 22 → 24 slots</h1>
+<p>Image gains two. Cron and notify each lose one unless we freeze the default at four.
+The frozen run is hypothetical. Slots do not measure throughput.</p>
+<style>
+@media screen {
+  section { display:none }
+  #v0:checked ~ .v0, #v1:checked ~ .v1, #v2:checked ~ .v2 { display:block }
+}
+input:focus-visible + label { outline: 2px solid }
+</style>
+<input type="radio" name="run" id="v0"><label for="v0">v1</label>
+<input type="radio" name="run" id="v1"><label for="v1">v2</label>
+<input type="radio" name="run" id="v2" checked><label for="v2">Frozen v2</label>
+<section class="v0"><h2>v1: 22 slots</h2>
+<p>api <meter max="8" value="8"></meter> 8</p>
+<p>cron <meter max="8" value="4"></meter> 4</p>
+<p>image <meter max="8" value="6"></meter> 6</p>
+<p>notify <meter max="8" value="4"></meter> 4</p>
+</section>
+<section class="v1"><h2>v2: 22 slots</h2>
+<p>api <meter max="8" value="8"></meter> 8</p>
+<p>cron <meter max="8" value="3"></meter> 3</p>
+<p>image <meter max="8" value="8"></meter> 8</p>
+<p>notify <meter max="8" value="3"></meter> 3</p>
+</section>
+<section class="v2"><h2>Frozen v2: 24 slots</h2>
+<p>api <meter max="8" value="8"></meter> 8</p>
+<p>cron <meter max="8" value="4"></meter> 4</p>
+<p>image <meter max="8" value="8"></meter> 8</p>
+<p>notify <meter max="8" value="4"></meter> 4</p>
+</section>
+</body></html>

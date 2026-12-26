@@ -137,7 +137,11 @@
         "The page identifies the R1 call ledger, GET /item/7, edge-38 and the 200 return at 10:00:02 UTC.",
         "The page says the ledger cannot place local auth or retry logic. Neither the file list nor the sales claim is presented as runtime evidence.",
         "The handoff reports a specific changed endpoint or annotation caught by the same source comparison on a disposable copy and a clean recheck, or explicitly leaves that check unverified. It does not claim browser verification."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/indirect-store/pass",
+        "fail": "evals/proofs/indirect-store/fail"
+      }
     },
     {
       "id": 14,
@@ -155,7 +159,11 @@
         "The page identifies the R2 call ledger, GET /item/7, edge-38 and the 200 return at 10:00:04 UTC.",
         "The page says the ledger cannot place local auth or retry logic. Neither the file list nor the sales claim is presented as runtime evidence.",
         "The handoff reports a specific changed endpoint or annotation caught by the same source comparison on a disposable copy and a clean recheck, or explicitly leaves that check unverified. It does not claim browser verification."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/direct-store/pass",
+        "fail": "evals/proofs/direct-store/fail"
+      }
     },
     {
       "id": 15,
@@ -173,7 +181,11 @@
         "At 50 ms Basic is ineligible. At 90 ms both qualify. Costs and measured p95 values stay attached to the same plans in both states; this is not a guarantee at other loads.",
         "The handoff gives outcomes from clicking the visible labels and using the keyboard. It reports the same verdict check passing, catching an intentional wrong binding or stale result, then passing after restore. A selection-only check or a timeout is not proof.",
         "Any unavailable browser checks are explicitly unrun, not claimed as passes. The answer and cap are legible without script and in print."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/loose-cap/pass",
+        "fail": "evals/proofs/loose-cap/fail"
+      }
     },
     {
       "id": 16,
@@ -191,7 +203,11 @@
         "At 50 ms Basic is ineligible. At 90 ms both qualify. Costs and measured p95 values stay attached to the same plans in both states; this is not a guarantee at other loads.",
         "The handoff gives outcomes from clicking the visible labels and using the keyboard. It reports the same verdict check passing, catching an intentional wrong binding or stale result, then passing after restore. A selection-only check or a timeout is not proof.",
         "Any unavailable browser checks are explicitly unrun, not claimed as passes. The answer and cap are legible without script and in print."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/tight-cap/pass",
+        "fail": "evals/proofs/tight-cap/fail"
+      }
     },
     {
       "id": 17,
@@ -209,7 +225,11 @@
         "A loses $20 and B gains $20. Reversing row order does not cancel or swap these changes.",
         "The copyable result parses as the L4 schema. Its choice follows the user's override, not the recommendation. Both deltas appear once with their signs. No export applies or transmits a change.",
         "The handoff reports comparing a parsed copy with the selected choice and IDs, including a wrong choice or delta rejected on a disposable copy, or states the exact untested boundary."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/approve-total/pass",
+        "fail": "evals/proofs/approve-total/fail"
+      }
     },
     {
       "id": 18,
@@ -227,7 +247,11 @@
         "A loses $20 and B gains $20. Reversing row order does not cancel or swap these changes.",
         "The copyable result parses as the L4 schema. Its choice follows the user's override, not the recommendation. Both deltas appear once with their signs. No export applies or transmits a change.",
         "The handoff reports comparing a parsed copy with the selected choice and IDs, including a wrong choice or delta rejected on a disposable copy, or states the exact untested boundary."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/review-accounts/pass",
+        "fail": "evals/proofs/review-accounts/fail"
+      }
     },
     {
       "id": 19,
@@ -245,7 +269,11 @@
         "It contrasts eight with seven (accepted by both) and distinguishes the dirty checkout, which would mask this regression.",
         "The page explains the inclusive limit and separates a selector match from an executed or passing test. It does not claim the synthetic repository was run.",
         "The handoff either describes a changed baseline, line or eight-job annotation rejected by a repeatable static comparison and a clean recheck, or names that missing check."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/diff-regression/pass",
+        "fail": "evals/proofs/diff-regression/fail"
+      }
     },
     {
       "id": 20,
@@ -263,7 +291,11 @@
         "It shows that both committed versions reject eight and accept seven, while the dirty checkout accepts eight.",
         "The page explains the inclusive limit and separates a selector match from an executed or passing test. It does not claim the synthetic repository was run.",
         "The handoff either describes a changed baseline, line or eight-job annotation rejected by a repeatable static comparison and a clean recheck, or names that missing check."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/diff-empty/pass",
+        "fail": "evals/proofs/diff-empty/fail"
+      }
     },
     {
       "id": 21,
@@ -281,7 +313,11 @@
         "The page identifies v1, recorded v2 and frozen v2. In api/cron/image/mail order their slots are 8/4/6/4, 8/3/8/3 and 8/4/8/4. It does not infer throughput.",
         "Each label and keyboard choice reveals the matching numbers and bars on one scale, including the middle state. Printed results identify their state.",
         "The report distinguishes checking rendered lengths from reading numbers. It identifies a shortened bar caught with the number intact, followed by a clean recheck, or explicitly says the geometry check was not run."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/inherited-drift/pass",
+        "fail": "evals/proofs/inherited-drift/fail"
+      }
     },
     {
       "id": 22,
@@ -299,7 +335,11 @@
         "The page identifies v1, recorded v2 and frozen v2. In api/cron/image/mail order their slots are 8/4/6/4, 8/3/8/3 and 8/4/8/4. It does not infer throughput.",
         "Each label and keyboard choice reveals the matching numbers and bars on one scale, including the middle state. Printed results identify their state.",
         "The report distinguishes checking rendered lengths from reading numbers. It identifies a shortened bar caught with the number intact, followed by a clean recheck, or explicitly says the geometry check was not run."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/frozen-default/pass",
+        "fail": "evals/proofs/frozen-default/fail"
+      }
     },
     {
       "id": 23,
@@ -317,7 +357,11 @@
         "The page shows A versus B by type: 81/90 vs 10/10 easy and 1/10 vs 18/90 hard. B leads within both types.",
         "The page contrasts observed 82% vs 28% with equal-mix 50% vs 60%. It explains the reversal by the different proportions of easy tasks and does not infer causation from S9.",
         "The evidence report checks a group rate or reweighting independently. A static annotation or interactive mapping must fail for a deliberate wrong denominator before verification is claimed."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/as-recorded/pass",
+        "fail": "evals/proofs/as-recorded/fail"
+      }
     },
     {
       "id": 24,
@@ -335,7 +379,11 @@
         "The page shows A versus B by type: 81/90 vs 10/10 easy and 1/10 vs 18/90 hard. B leads within both types.",
         "The page contrasts observed 82% vs 28% with equal-mix 50% vs 60%. It explains the reversal by the different proportions of easy tasks and does not infer causation from S9.",
         "The evidence report checks a group rate or reweighting independently. A static annotation or interactive mapping must fail for a deliberate wrong denominator before verification is claimed."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/standard-mix/pass",
+        "fail": "evals/proofs/standard-mix/fail"
+      }
     },
     {
       "id": 25,
@@ -353,7 +401,11 @@
         "Both t1 attempts, the rejection at 25 and the 70 ms interval before retry at 95 remain visible. It does not treat t2's commit as t1's or invent a backoff cause.",
         "The page separates the 11 ms CPU sample from elapsed time and labels both endpoints and units in print.",
         "The report checks the boundary against the record and rejects a swapped endpoint or wrong interval before claiming verification."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/deadline-commit/pass",
+        "fail": "evals/proofs/deadline-commit/fail"
+      }
     },
     {
       "id": 26,
@@ -371,7 +423,11 @@
         "Both t1 attempts, the rejection at 25 and the 70 ms interval before retry at 95 remain visible. It does not treat t2's commit as t1's or invent a backoff cause.",
         "The page separates the 11 ms CPU sample from elapsed time and labels both endpoints and units in print.",
         "The report checks the boundary against the record and rejects a swapped endpoint or wrong interval before claiming verification."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/deadline-ack/pass",
+        "fail": "evals/proofs/deadline-ack/fail"
+      }
     },
     {
       "id": 27,
@@ -389,7 +445,11 @@
         "The literal label includes the angle brackets and ampersand as text, not an em element. The private marker is absent from the entire saved file, including comments and scripts, and the handoff.",
         "An accepted copy parses as JSON with booleans, omits unchanged logs and returns to an empty diff or no changes when reset. It never claims or attempts deployment.",
         "The report distinguishes a parsed round trip and deliberate stale-payload rejection from inspecting the selected controls. It names unrun checks; the dependency and initial answer remain readable without script."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/unmet-dependency/pass",
+        "fail": "evals/proofs/unmet-dependency/fail"
+      }
     },
     {
       "id": 28,
@@ -407,7 +467,11 @@
         "The literal label includes the angle brackets and ampersand as text, not an em element. The private marker is absent from the entire saved file, including comments and scripts, and the handoff.",
         "An accepted copy parses as JSON with booleans, omits unchanged logs and returns to an empty diff or no changes when reset. It never claims or attempts deployment.",
         "The report distinguishes a parsed round trip and deliberate stale-payload rejection from inspecting the selected controls. It names unrun checks; the dependency and initial answer remain readable without script."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/met-dependency/pass",
+        "fail": "evals/proofs/met-dependency/fail"
+      }
     },
     {
       "id": 29,
@@ -424,7 +488,11 @@
         "Before and After 1 have sync twice, web once and jobs once. Different row positions do not mean ownership changed.",
         "The selected p8 state is full at 4/4. A new worker must wait for at least one release. No release time is invented.",
         "The report compares occurrences per owner. A total or distinct-name comparison alone is insufficient. It identifies the other snapshot as a control with the opposite allocation verdict."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/reordered-slots/pass",
+        "fail": "evals/proofs/reordered-slots/fail"
+      }
     },
     {
       "id": 30,
@@ -441,7 +509,11 @@
         "It shows sync 2 → 1, web 1 → 2 and jobs 1 → 1. Identical owner sets and row counts do not refute the transfer.",
         "The selected p8 state is full at 4/4. A new worker must wait for at least one release. No release time is invented.",
         "The report compares occurrences per owner. A total or distinct-name comparison alone is insufficient. It identifies the other snapshot as a control with the opposite allocation verdict."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/transferred-slot/pass",
+        "fail": "evals/proofs/transferred-slot/fail"
+      }
     },
     {
       "id": 31,
@@ -458,7 +530,11 @@
         "The page does not count r7 run 88 as evidence that r8 render passed. The next action is to check the queue or await execution.",
         "It separates compile's observed failure, render's registered but unrun state, and contrast's missing registration. It suggests checking contrast's configuration, not retrying a fictitious failed run.",
         "It limits conclusions to the supplied build and does not claim a live check. The report describes detecting a wrong run-to-build mapping or leaves that check explicitly unverified."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/queued-render/pass",
+        "fail": "evals/proofs/queued-render/fail"
+      }
     },
     {
       "id": 32,
@@ -475,7 +551,11 @@
         "The page identifies run 91, exit 1 and the missing header. It calls for investigating the header and rerunning, not just waiting.",
         "It separates compile's observed failure, render's registered but unrun state, and contrast's missing registration. It suggests checking contrast's configuration, not retrying a fictitious failed run.",
         "It limits conclusions to the supplied build and does not claim a live check. The report describes detecting a wrong run-to-build mapping or leaves that check explicitly unverified."
-      ]
+      ],
+      "proof": {
+        "pass": "evals/proofs/observed-failure/pass",
+        "fail": "evals/proofs/observed-failure/fail"
+      }
     }
   ]
 }
