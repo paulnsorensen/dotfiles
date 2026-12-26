@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from scripts.qrun_capacity import capacity
+from scripts.qrun_order import Place
 
 RECORD_PREFIX = 64
 RECORD_SIZE = 128
@@ -132,9 +133,12 @@ class AdmissionStop:
         budget.charge(self.pending_since)
         self.pending = False
         _ = signal.signal(signal.SIGTSTP, signal.SIG_DFL)
-        os.kill(os.getpid(), signal.SIGTSTP)
+        try:
+            os.kill(os.getpid(), signal.SIGTSTP)
+        finally:
+            # A cancellation on resume must not count the stopped time as a wait.
+            budget.reset_clock()
         _ = signal.signal(signal.SIGTSTP, self.request)
-        budget.reset_clock()
         return True
 
 
@@ -176,6 +180,7 @@ def _try_lock(fd: int) -> bool:
 
 _STARTING = "another command is starting"
 _CONTENDED = "admission lock is busy"
+_EARLIER = "an earlier command is waiting"
 _UNRECORDED = "another wrapper has not recorded its command yet"
 
 
@@ -240,16 +245,18 @@ def _probe_slot(fd: int, budget: WaitBudget) -> tuple[int | None, str, int] | No
 
 def _try_reserve(
     directory: Path,
-    queue: Path,
     legacy: set[Path],
     stop: AdmissionStop,
     cost: Cost,
     budget: WaitBudget,
+    place: Place,
 ) -> tuple[Admission | None, str, str]:
     """Count all slots, including those above a newly reduced limit.
 
     Return the admission, or the reason to wait and its cause without counts.
     """
+    # Check the directory again on each try, because a wait can be long.
+    queue = private_queue(directory)
     numbered = _numbered_slots(queue)
     active = commands = 0
     free = None
@@ -287,13 +294,22 @@ def _try_reserve(
         # never start. A zero limit still stops every new command.
         if limit == 0 or (active and active + weight > limit):
             # Drop the scope, such as "in host", so causes add up across groups.
-            cause = reason.split(" in ", 1)[0]
+            cause, _, scope = reason.partition(" in ")
+            # Any running command keeps this one below a limit above zero, also
+            # one from another group. So only a zero limit concerns one group.
+            place.scope = "" if limit else scope
             if limit:
                 need = f", needs {weight}" if weight != 1 else ""
                 reason = f"{active} running{need}, limit {limit} ({reason})"
             if survivor is not None:
                 reason += f"; command {survivor} outlived its qrun"
             return None, reason, cause
+        # Check the order last, so a waiter names the resource when one is short.
+        earlier = place.blocker()
+        if earlier is not None:
+            # This command waits for the same resource as the earlier one.
+            place.scope = earlier
+            return None, _EARLIER, _EARLIER
         if free is None:
             with _open_lock(_next_slot(queue, numbered)) as fd:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -334,6 +350,9 @@ class WaitBudget:
         self.charged: float = 0.0
         self.mark: float = time.monotonic()
         self.resumed: float = self.mark
+        # Every process reads this clock alike, so it can order them. A spawn
+        # retry keeps the arrival time, as it keeps the wait limit.
+        self.arrived: int = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
         self.reason: str = ""
         self.cause: str = ADMISSION
         self.causes: dict[str, float] = {}
@@ -372,6 +391,21 @@ class WaitBudget:
 def reserve(
     directory: Path, stop: AdmissionStop, cost: Cost, budget: WaitBudget
 ) -> Admission:
+    """Wait for a slot, and keep this command's place in the order meanwhile."""
+    place = Place(private_queue(directory), budget.arrived, cost.short)
+    try:
+        return _wait_for_slot(directory, stop, cost, budget, place)
+    finally:
+        place.leave()
+
+
+def _wait_for_slot(
+    directory: Path,
+    stop: AdmissionStop,
+    cost: Cost,
+    budget: WaitBudget,
+    place: Place,
+) -> Admission:
     # Serialize the snapshot and claim, never the sleep or the command.
     legacy: set[Path] = set()
     legacy_mtime = None
@@ -392,12 +426,16 @@ def reserve(
                     )
                     admission, reason, cause = _try_reserve(
                         directory,
-                        private_queue(directory),
                         legacy,
                         stop,
                         cost,
                         budget,
+                        place,
                     )
+                    if admission is None:
+                        # Still under the lock, so no later command can start
+                        # before it sees this one.
+                        place.renew()
             if stop.pending:
                 previous = ""
                 continue
@@ -410,7 +448,7 @@ def reserve(
         finally:
             if admission is not None:
                 os.close(admission.slot)
-        if reason in (_CONTENDED, _STARTING) and budget.charged < 1.5:
+        if reason in (_CONTENDED, _STARTING, _EARLIER) and budget.charged < 1.5:
             reason = ""
         if reason and reason != previous:
             print(f"qrun: waiting: {reason}", file=sys.stderr, flush=True)

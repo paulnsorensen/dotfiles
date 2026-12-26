@@ -28,6 +28,8 @@ SMALL_SECONDS = 15.0
 # A one-slot command that stayed below this may start despite high load.
 SHORT_SECONDS = 60.0
 RUNS = 5
+# The checkouts that ran a command, most recent last.
+CHECKOUTS = 64
 INTERVAL = 0.5
 HISTORY_BYTES = 4096
 HISTORY_LOCK_WAIT = 1.0
@@ -56,11 +58,62 @@ def private_file(fd: int) -> None:
         raise OSError("unsafe history file")
 
 
+def project(cwd: str) -> list[str]:
+    """Name a directory by its Git repository and its path in the checkout.
+
+    All worktrees of a repository share one Git directory, so a new worktree
+    starts with what qrun learned in the others.
+    """
+    path = Path(cwd)
+    with suppress(OSError, ValueError):
+        for root in (path, *path.parents):
+            shared = root / ".git"
+            if shared.is_file():
+                marker = shared.read_text(encoding="utf-8").strip()
+                kind, _, target = marker.partition("gitdir: ")
+                if kind or not target:
+                    continue
+                # A submodule has no commondir file, and shares nothing.
+                shared = root / target
+                common = shared / "commondir"
+                if common.is_file():
+                    shared /= common.read_text(encoding="utf-8").strip()
+            # A Codex sandbox mounts an empty .git for a moment, even in /tmp.
+            if (shared / "HEAD").is_file():
+                return [os.path.realpath(shared), str(path.relative_to(root))]
+    return [cwd]
+
+
+def _slots(peak: int) -> int:
+    return max(1, math.ceil(peak / SLOT_BYTES))
+
+
+def _after_failure(
+    runs: list[tuple[int, float]], sample: tuple[int, float]
+) -> list[tuple[int, float]]:
+    """Return the known runs, raised to the figures of a failed run.
+
+    A failed run can stop at its first step, so its figures are only a lower
+    limit. It never counts as a run of its own, and never pushes one out.
+    """
+    peak, seconds = sample
+    if runs:
+        known, longest = runs[-1]
+        return [*runs[:-1], (max(known, peak), max(longest, seconds))]
+    # Without a known run, keep only what rules out a small or short command.
+    if _slots(peak) > 1 or seconds >= SHORT_SECONDS:
+        return [sample]
+    return []
+
+
 class History:
     """Keep the peak memory and run time of recent runs of one command."""
 
     def __init__(self, queue: Path, cwd: str, argv: list[str]) -> None:
-        self.key: str = hashlib.sha256(json.dumps([cwd, argv]).encode()).hexdigest()
+        identity = json.dumps([project(cwd), argv]).encode()
+        self.key: str = hashlib.sha256(identity).hexdigest()
+        # Worktrees share the runs. The record also names who made them.
+        self.checkout: str = hashlib.sha256(json.dumps(cwd).encode()).hexdigest()[:8]
         self.folder: Path = queue / "history"
         # Bound the directory to 4096 buckets. A different key is a cache miss.
         self.name: str = f"{self.key[:3]}.json"
@@ -78,7 +131,8 @@ class History:
         finally:
             os.close(fd)
 
-    def _runs(self, directory: int) -> list[tuple[int, float]]:
+    def _load(self, directory: int) -> tuple[list[tuple[int, float]], list[object]]:
+        """Return the recent runs, and the checkouts that ran the command."""
         try:
             fd = os.open(
                 self.name,
@@ -86,46 +140,49 @@ class History:
                 dir_fd=directory,
             )
         except FileNotFoundError:
-            return []
+            return [], []
         try:
             private_file(fd)
             encoded = os.read(fd, HISTORY_BYTES + 1)
         finally:
             os.close(fd)
         if len(encoded) > HISTORY_BYTES:
-            return []
+            return [], []
         try:
             data = cast(object, json.loads(encoded))
         except (ValueError, RecursionError):
-            return []
+            return [], []
         if not isinstance(data, dict):
-            return []
+            return [], []
         fields = cast(dict[object, object], data)
         entries = fields.get("runs")
+        checkouts = fields.get("checkouts")
         if (
             fields.get("key") != self.key
             or not isinstance(entries, list)
             or len(cast(list[object], entries)) > RUNS
+            or not isinstance(checkouts, list)
         ):
-            return []
+            return [], []
         runs: list[tuple[int, float]] = []
         for entry in cast(list[object], entries):
             if not isinstance(entry, list) or len(cast(list[object], entry)) != 2:
-                return []
+                return [], []
             sample = _sample(*cast(list[object], entry))
             if sample is None:
-                return []
+                return [], []
             runs.append(sample)
-        return runs
+        return runs, cast(list[object], checkouts)
 
     def cost(self) -> Cost:
         """Return what recent runs say about the command.
 
-        A known small command needs 0 slots. Others need one per 3 GiB of peak.
+        A command that stayed small needs 0 slots, once it ran in this checkout.
+        Others need one per 3 GiB of peak.
         """
         try:
             with self._directory() as directory:
-                runs = self._runs(directory)
+                runs, checkouts = self._load(directory)
         except OSError:
             self.usable = False
             return Cost()
@@ -135,13 +192,17 @@ class History:
         seconds = max(seconds for _, seconds in runs)
         # Two runs keep one lucky sample from skipping the queue.
         known = len(runs) >= 2
-        if known and peak < SMALL_BYTES and seconds < SMALL_SECONDS:
+        # The first run in a new checkout can cost much more, such as a build
+        # with an empty cache. Keep it in the queue, where others count it.
+        ran_here = self.checkout in checkouts
+        if known and ran_here and peak < SMALL_BYTES and seconds < SMALL_SECONDS:
             return Cost(0, True)
-        weight = max(1, math.ceil(peak / SLOT_BYTES))
+        weight = _slots(peak)
         return Cost(weight, known and weight == 1 and seconds < SHORT_SECONDS)
 
-    def record(self, peak: int, seconds: float) -> None:
-        if _sample(peak, seconds) is None:
+    def record(self, peak: int, seconds: float, failed: bool = False) -> None:
+        sample = _sample(peak, round(seconds, 2))
+        if sample is None:
             return
         # History is advice. A failed write must not fail the command.
         with suppress(OSError), self._directory() as directory:
@@ -161,14 +222,23 @@ class History:
                         if time.monotonic() >= deadline:
                             return
                     else:
-                        self._record(directory, peak, seconds)
+                        self._record(directory, sample, failed)
                         return
             finally:
                 os.close(lock)
 
-    def _record(self, directory: int, peak: int, seconds: float) -> None:
-        runs = [*self._runs(directory), (peak, round(seconds, 2))][-RUNS:]
-        data = json.dumps({"key": self.key, "runs": runs})
+    def _record(self, directory: int, sample: tuple[int, float], failed: bool) -> None:
+        runs, checkouts = self._load(directory)
+        if failed:
+            raised = _after_failure(runs, sample)
+            if raised == runs:
+                return
+            runs = raised
+        else:
+            runs = [*runs, sample][-RUNS:]
+            others = [checkout for checkout in checkouts if checkout != self.checkout]
+            checkouts = [*others, self.checkout][-CHECKOUTS:]
+        data = json.dumps({"key": self.key, "runs": runs, "checkouts": checkouts})
         temporary = f".{secrets.token_hex(16)}"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
         fd = os.open(temporary, flags, 0o600, dir_fd=directory)
@@ -250,6 +320,8 @@ class Monitor:
         self.usage: resource.struct_rusage | None = None
         # The errno name, such as ENOENT, when the command could not start.
         self.error: str | None = None
+        # A cancelled command can still exit 0.
+        self.cancelled: bool = False
 
     def attach(self, pid: int, group: int, lock: int | None, leader: bool) -> None:
         self.pid = pid
@@ -315,6 +387,7 @@ class Monitor:
             self.thread.join()
             self.thread = None
 
-    def record(self) -> None:
+    def record(self, status: int) -> None:
         if self.history is not None and self.history.usable and not self.blind:
-            self.history.record(self.peak, self.elapsed)
+            failed = status != 0 or self.cancelled
+            self.history.record(self.peak, self.elapsed, failed)

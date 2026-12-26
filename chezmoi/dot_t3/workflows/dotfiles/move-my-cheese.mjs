@@ -1,7 +1,9 @@
+import { WORKTREE_RE, decodeArgs, errorText as reasonOf } from './runtime.mjs'
+
 export const meta = {
   name: 'move-my-cheese',
   description: 'Land a set of PRs or stacks: digest each PR intent, find tensions, ground the PRs in recorded wiki decisions and brie-ground research, plan the landing with fresh opus planners and an advisor, gate on user approval, assemble the final PRs, age and affinage them until ready, and merge when land is set.',
-  whenToUse: 'Several open PRs or stacks that should land, where some may overlap, conflict, or replace each other. Pass PR numbers, or a description such as "1358 and above" or "my age-fanout stack". The first run returns a landing plan and an approve digest. Re-run with { prs, plan, approve } to execute it, or add revise:"<change>" to change the plan first. Pass auto:true to skip the user gate and land:true to merge.',
+  whenToUse: 'Several open PRs or stacks that should land, where some may overlap, conflict, or replace each other. Pass PR numbers, or a description such as "1358 and above" or "my age-fanout stack". One run plans the landing, asks in T3 to approve, revise, or stop, and then executes the approved plan. Pass auto:true to skip the user gate and land:true to merge. The rerun args { prs, plan, approve } and revise:"<change>" still work.',
   phases: [
     { title: 'Recon', detail: 'haiku indexes open PRs; haiku resolves a free-text PR description to numbers; code expands stacks; haiku collects per-PR detail' },
     { title: 'Survey', detail: 'one read-only sonnet explorer per PR writes an intent digest' },
@@ -19,15 +21,8 @@ export const meta = {
   ],
 }
 
-// BEGIN shared prelude: sync.mjs copies this block from claude/workflow-prelude/prelude.js. Edit that file. Then run node claude/workflow-prelude/sync.mjs.
-// The runtime creates isolated worktrees under <main checkout>/.claude/worktrees/<id>.
-const SCRATCH_PATH_SRC = String.raw`\/[A-Za-z0-9._/@+-]+\/\.claude\/worktrees\/[A-Za-z0-9._@+-]+`
-// The anchored form of SCRATCH_PATH_SRC matches a whole path.
-const SCRATCH_WORKTREE_RE = new RegExp(`^${SCRATCH_PATH_SRC}$`)
 // A full commit SHA has 40 hex digits in either case.
-const FULL_SHA_RE = /^[0-9a-f]{40}$/i
-// True when the budget is known and less than LIMITS.minBudget remains. Both names resolve at call time.
-const floorReached = () => Boolean(budget.total && budget.remaining() < LIMITS.minBudget)
+export const FULL_SHA_RE = /^[0-9a-f]{40}$/i
 // A form error is mechanical, so a cheap model repairs it.
 const form = (msg) => ({ kind: 'form', msg })
 // A substance error needs new facts, so the producer redoes the answer.
@@ -55,7 +50,7 @@ function schemaErrors(value, schema, path) {
   return errors
 }
 // Escape '<' so untrusted text cannot close the inert-data fence.
-const data = (name, value) => `<data name="${name}">\n${JSON.stringify(value, null, 2).replaceAll('<', '\\u003c')}\n</data>`
+export const data = (name, value) => `<data name="${name}">\n${JSON.stringify(value, null, 2).replaceAll('<', '\\u003c')}\n</data>`
 // PREAMBLE comes first, then the non-empty parts. PREAMBLE resolves at call time.
 const prompt = (...parts) => [PREAMBLE, ...parts.filter(Boolean)].join('\n\n')
 // A redo asks the producer to fix every listed error in a fresh answer.
@@ -118,18 +113,15 @@ const GROUND_RULES = [
 const researchRule = (max) => `research_questions: at most ${max} questions about external facts (a library, an API, upstream behavior) that the work needs settled. Ask a question only when the item text, the code, the wiki, and prior research all leave it open. Leave it empty otherwise.`
 // Worst case of one brie-ground child (see its fan-out caps): recall 2, plan 2, 3 deep sub-questions x 7, 2 shallow x 3, synthesis 2, prototype 2.
 const BRIE_GROUND_MAX_AGENTS = 35
-// Runs one brie-ground child, which nests no workflow, and returns { found }, { unsettled }, or { failed }. A capped result also logs and returns its dropped count. workflow and log resolve at call time.
-const brieGround = async (question) => {
-  let r = null
-  try {
-    r = await workflow('brie-ground', question)
-  } catch (e) {
-    log(`brie-ground failed for "${question}": ${e && e.message}`)
-  }
+// Runs one brie-ground child, which nests no workflow, and returns { found }, { unsettled }, or { failed }. A capped result also logs and returns its dropped count.
+export function* brieGround(rt, question) {
+  const tried = yield* rt.attempt(rt.workflow('brie-ground', question))
+  if (tried.error !== undefined) rt.log(`brie-ground failed for "${question}": ${tried.error && tried.error.message}`)
+  const r = tried.error === undefined ? tried.value : null
   if (!r || r.error || typeof r.answer !== 'string' || !RESEARCH_CONFIDENCE.includes(r.confidence)) return { failed: `research failed: ${question}` }
   const capped = (result, items, max, what) => {
     if (items.length <= max) return result
-    log(`brie-ground for "${question}" dropped ${items.length - max} ${what} past the cap of ${max}`)
+    rt.log(`brie-ground for "${question}" dropped ${items.length - max} ${what} past the cap of ${max}`)
     return { ...result, dropped: items.length - max }
   }
   // A dont_know answer may be blank. It keeps at most 2 follow-ups, so one child cannot flood the open questions.
@@ -144,7 +136,7 @@ const brieGround = async (question) => {
 }
 
 // Serializes a value with sorted object keys, so equal values give equal text. A checkpoint question is {id, question}; the next run passes answers back.
-function stable(value) {
+export function stable(value) {
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`
   if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${stable(value[k])}`).join(',')}}`
   return JSON.stringify(value) ?? 'null'
@@ -161,13 +153,13 @@ function fnv1a(input, seed) {
 }
 
 // A 16-hex digest that detects an edit to the value. It does not stop a hostile caller.
-function digestOf(value) {
+export function digestOf(value) {
   const canonical = stable(value)
   return `${fnv1a(canonical, 2166136261)}${fnv1a(canonical, 3735928559)}`
 }
 
 // Keys are a question id, the exact question text, or its 1-based number. Returns the answered questions in question order.
-function matchAnswers(questions, raw) {
+export function matchAnswers(questions, raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { errors: ['answers must be an object that maps a question or its 1-based number to an answer'], answers: [] }
   const errors = []
   const byIndex = new Map()
@@ -183,9 +175,7 @@ function matchAnswers(questions, raw) {
   const answers = [...byIndex.keys()].sort((a, b) => a - b).map((i) => ({ id: questions[i].id, question: questions[i].question, answer: byIndex.get(i) }))
   return { errors, answers }
 }
-// END shared prelude
 
-// Tracked source: claude/workflows/move-my-cheese.js in the dotfiles repo.
 // Design notes: .hallouminate/wiki/architecture/move-my-cheese-workflow.md.
 //
 // Args: { prs?: number[] | number | string, stacks?: same, all?, includeDrafts?,
@@ -223,7 +213,9 @@ function matchAnswers(questions, raw) {
 // writers push with HEAD:<branch>. A successful run removes its scratch
 // worktrees and run branches.
 //
-// The Workflow runtime cannot pause for input, so the user gate is two runs.
+// In T3, next() asks the user to approve, revise, or stop, and the next pass
+// executes the answer. The rerun args still work, so a caller can also gate
+// across two runs.
 // The digest binds approval to the exact landing object. It detects edits; it
 // does not stop a hostile caller.
 //
@@ -244,7 +236,7 @@ function matchAnswers(questions, raw) {
 // viewer's comments, and a marker without full 40-hex values reads as none.
 
 // ---- Limits and closed sets: every loop has a bound in code ----
-const LIMITS = { maxPrs: 12, maxTargets: 12, maxCriteria: 24, fixRounds: 2, continuations: 3, advisorRevisions: 1, pollRounds: 6, mergePolls: 4, minBudget: 50000, agentCap: 1000, revisionChars: 4000, maxResearch: 2, checksPerJudge: 8, overlapFiles: 20, descriptionChars: 500 }
+const LIMITS = { maxPrs: 12, maxTargets: 12, maxCriteria: 24, fixRounds: 2, continuations: 3, advisorRevisions: 1, pollRounds: 6, mergePolls: 4, revisionChars: 4000, maxResearch: 2, checksPerJudge: 8, overlapFiles: 20, descriptionChars: 500 }
 // Worst case for one age-fanout child: two packet attempts, two attempts for each of at most 5 planned reviewers, two reconcile attempts.
 const AGE_FANOUT_MAX_AGENTS = 14
 const MARKER_PREFIX = 'move-my-cheese:aged'
@@ -903,7 +895,7 @@ function expandStacks(seed, openPrs) {
   return [...out].sort(ascending)
 }
 
-function fileOverlaps(prs) {
+function fileOverlaps(prs, log) {
   const pairs = []
   for (let i = 0; i < prs.length; i++) {
     for (let j = i + 1; j < prs.length; j++) {
@@ -940,7 +932,7 @@ function defaultPlan(prs, defaultBranch) {
   }
 }
 
-function estimateOf(plan) {
+function estimateOf(plan, land) {
   const count = (action) => plan.dispositions.filter((d) => d.action === action).length
   const builds = plan.targets.filter((t) => t.kind === 'new' || plan.dispositions.some((d) => d.pr === t.pr && d.action === 'modify')).length
   return {
@@ -949,29 +941,29 @@ function estimateOf(plan) {
     kept: count('keep'), modified: count('modify'), superseded: count('supersede'), closed: count('close'),
     builder_agents_min: builds,
     review_agents_per_target: `2 to 4, plus up to ${LIMITS.pollRounds} status and /affinage pairs`,
-    agents_max: agentsMax(plan),
+    agents_max: agentsMax(plan, land),
   }
 }
 
-// Worst-case agent count before repair rounds. The runtime stops a workflow at LIMITS.agentCap agents.
-function agentsMax(plan) {
+// Worst-case agent count before repair rounds. A run near its agent limit logs a warning.
+function agentsMax(plan, landing) {
   const build = 1 + LIMITS.continuations * 2 // first round, then a salvage and a continuation per round
   const age = 1 + AGE_FANOUT_MAX_AGENTS + 1 // fan-out prep and child, then the one-reviewer fallback
   const review = age + 3 + LIMITS.pollRounds * 2 // cure, re-age, finalize, then status and /affinage pairs
   const verify = 2 * (1 + Math.ceil(plan.criteria.filter((c) => c.check_kind !== 'ci').length / LIMITS.checksPerJudge)) // pre and final rounds
   // restack, polls, re-age and verify of a moved head, merge, merge polls, close of its superseded PRs
-  const land = LAND ? 1 + LIMITS.pollRounds * 2 + 1 + verify / 2 + 1 + LIMITS.mergePolls + 1 : 0
+  const land = landing ? 1 + LIMITS.pollRounds * 2 + 1 + verify / 2 + 1 + LIMITS.mergePolls + 1 : 0
   return plan.targets.length * (build + review + land) + verify + 6 // publish, mark, close, advise:done, stamp, cleanup
 }
 
 // ---- Readiness: a mechanical predicate over gh fields ----
-function classify(status) {
+function classify(status, allowNoChecks) {
   if (status.state === 'MERGED') return 'merged'
   if (status.state !== 'OPEN') return 'closed'
   const merge = status.merge_state.toUpperCase()
   if (merge === 'DRAFT') return 'draft'
   if (status.ci === 'fail' || status.unresolved_threads > 0 || status.review_decision === 'CHANGES_REQUESTED' || ['DIRTY', 'BEHIND', 'UNSTABLE'].includes(merge)) return 'needs-work'
-  if (status.ci === 'pending' || merge === 'UNKNOWN' || (status.ci === 'none' && !ALLOW_NO_CHECKS)) return 'waiting'
+  if (status.ci === 'pending' || merge === 'UNKNOWN' || (status.ci === 'none' && !allowNoChecks)) return 'waiting'
   if (['CLEAN', 'HAS_HOOKS'].includes(merge)) return 'ready'
   if (merge === 'BLOCKED') return 'awaiting-review'
   return 'waiting'
@@ -1004,9 +996,8 @@ const shq = (s) => `'${String(s).replaceAll("'", "'\\''")}'`
 const checksCmd = (n) => `gh pr checks ${n} --json bucket --jq '[.[].bucket] | if length == 0 then "none" elif any(.[]; . == "fail" or . == "cancel") then "fail" elif any(.[]; . == "pending") then "pending" else "pass" end'`
 const threadsCmd = (n) => `gh api graphql -F owner='{owner}' -F name='{repo}' -F number=${n} -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved } } } } }' --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length'`
 // Agents never check out a PR's real branch: a run-scoped ref stands in for it.
-// That keeps the user's local branches and checkouts out of reach. runTag is set once the digest exists.
-let runTag = 'unset'
-const localOf = (branch) => `mmc/${runTag}/${branch}`
+// That keeps the user's local branches and checkouts out of reach. The run tag comes from the digest.
+const localRef = (tag, branch) => `mmc/${tag}/${branch}`
 // Each stage starts in its own fresh worktree. Git refuses a branch that another worktree has
 // checked out, so no stage holds a shared branch: read-only stages and most writers detach.
 const pinStep = (branch, sha) => `You are in a fresh isolated worktree. Run git fetch origin ${branch} && git checkout --detach ${sha}. Never check out a branch.`
@@ -1151,8 +1142,8 @@ const advisorPrompt = (stage, payload) => judgePrompt('advise',
   data('payload', payload),
 )
 
-const targetPrompt = (job, resumeFrom) => {
-  const local = localOf(job.target.branch)
+const targetPrompt = (tag, job, resumeFrom) => {
+  const local = localRef(tag, job.target.branch)
   const start = resumeFrom ? resumeFrom.checkpoint : job.target.kind === 'existing' ? `origin/${job.target.branch}` : job.baseRef
   return prompt(
     `Build landing target ${job.target.id}. The run-scoped ref ${local} records your progress and stands in for ${job.target.branch}. Use Bash and the Skill tool.`,
@@ -1176,17 +1167,17 @@ const targetPrompt = (job, resumeFrom) => {
   )
 }
 
-const salvagePrompt = (target) => prompt(
+const salvagePrompt = (tag, target) => prompt(
   `Target ${target.id} ended without a result. Recover its durable state. Do not continue the work or change anything.`,
-  `Run git rev-parse --verify refs/heads/${localOf(target.branch)}. Return found=false when that ref does not exist. Otherwise set checkpoint to its SHA.`,
+  `Run git rev-parse --verify refs/heads/${localRef(tag, target.branch)}. Return found=false when that ref does not exist. Otherwise set checkpoint to its SHA.`,
   'Fill completed from git log of the ref. Leave remaining empty when you cannot tell.',
 )
 
-const integratePrompt = (refs, defaultBranch, round) => prompt(
+const integratePrompt = (tag, refs, defaultBranch, round) => prompt(
   `Work on a detached HEAD in your fresh worktree. Run git fetch origin && git checkout --detach origin/${defaultBranch}.`,
   `Merge these refs with git merge --no-ff, in this order: ${refs.map((r) => `${r.id}=${r.ref}`).join(', ')}. Worktrees share refs, so local branches are visible.`,
   'When a merge conflicts, abort it, add the target id to conflicted, and continue with the next ref. Do not resolve a conflict by guessing.',
-  `When the list is done, pin the result for the judges with git branch -f mmc/${runTag}/integrate-${round} HEAD. Create no other branch.`,
+  `When the list is done, pin the result for the judges with git branch -f mmc/${tag}/integrate-${round} HEAD. Create no other branch.`,
   'Return status done when you finish the list, or blocked when you cannot continue. Set merged to the target ids that merged. Set worktree_path to the output of git rev-parse --show-toplevel and head to the output of git rev-parse HEAD.',
   'Make no edit beyond the merges. Do not push or open a PR.',
 )
@@ -1210,7 +1201,7 @@ const verifyPrompt = (batch, integration) => {
   )
 }
 
-const publishPrompt = (jobs) => prompt(
+const publishPrompt = (digest, jobs) => prompt(
   'Publish the landing targets. Use Bash. Never merge anything.',
   'Work through the targets in the listed order from the current directory. Worktrees share refs, so each local_branch is visible here. Each target was built on its local_branch, which stands in for branch; never check out branch itself.',
   `Existing target: run git push --force-with-lease=<branch>:<expected_remote_sha> origin <local_branch>:refs/heads/<branch>. When base_branch differs from the current PR base, run gh pr edit <pr> --base <base_branch>. Then upsert your comment that contains ${LANDING_PREFIX}: PATCH it through gh api when it exists, else post it with gh pr comment <pr> --body-file - fed by a quoted heredoc (<<'EOF'). Its whole body is ${landingMarker(digest)}. Never open a second PR for an existing target.`,
@@ -1311,10 +1302,10 @@ const restackPrompt = (number, branch, parentBranch, defaultBranch) => prompt(
   NO_CHAIN,
 )
 
-const mergePrompt = (number, sha) => prompt(
+const mergePrompt = (method, number, sha) => prompt(
   `Merge PR #${number}. Use Bash.`,
-  `Run gh pr merge ${number} --${MERGE_METHOD} --match-head-commit ${sha}.`,
-  `When GitHub says that the base branch requires a merge queue, run gh pr merge ${number} --${MERGE_METHOD} --auto --match-head-commit ${sha} and return queued.`,
+  `Run gh pr merge ${number} --${method} --match-head-commit ${sha}.`,
+  `When GitHub says that the base branch requires a merge queue, run gh pr merge ${number} --${method} --auto --match-head-commit ${sha} and return queued.`,
   'Never pass --admin or --delete-branch. Do not retry with other flags. Return refused with the error text when the merge fails.',
 )
 
@@ -1333,972 +1324,1067 @@ const markPrompt = (items, close) => prompt(
   data('prs', items),
 )
 
-const cleanupPrompt = (paths) => prompt(
+const cleanupPrompt = (tag, paths) => prompt(
   'Remove the scratch worktrees and local branches of this finished run. Use Bash. Never touch the remote. Never remove the main worktree or the current directory.',
-  `Run git worktree list --porcelain. Remove each path in the list below that it shows, and each worktree whose branch is under refs/heads/mmc/${runTag}/, with git worktree remove --force <path>. Skip every other worktree.`,
-  `Then delete the run refs: git for-each-ref --format='%(refname)' refs/heads/mmc/${runTag}/ | while read -r ref; do git update-ref -d "$ref"; done. Then run git worktree prune.`,
+  `Run git worktree list --porcelain. Remove each path in the list below that it shows, and each worktree whose branch is under refs/heads/mmc/${tag}/, with git worktree remove --force <path>. Skip every other worktree.`,
+  `Then delete the run refs: git for-each-ref --format='%(refname)' refs/heads/mmc/${tag}/ | while read -r ref; do git update-ref -d "$ref"; done. Then run git worktree prune.`,
   'Return the removed paths. Put each skipped path and its reason in note.',
   data('worktrees', paths),
 )
 
-// ---- Typed call: validate, then repair (form) or redo (substance), bounded ----
-async function typed(text, opts, check) {
-  let value = await agent(text, opts)
-  for (let round = 1; ; round++) {
-    const errors = value == null ? [substance('agent returned no output')] : check(value)
-    if (!errors.length) return { value, errors }
-    if (round > LIMITS.fixRounds) return { value: null, errors }
-    value = errors.every((e) => e.kind === 'form')
-      ? await agent(repairPrompt(value, errors), { label: `${opts.label}:repair${round}`, phase: opts.phase, agentType: 'formatter', schema: opts.schema, model: 'haiku', effort: 'low' })
-      : await agent(redoPrompt(text, errors), { ...opts, label: `${opts.label}:redo${round}` })
-  }
-}
+// Raise when a change to the body must not replay an unfinished run.
+export const version = 2
 
-// Returns null and logs when no valid advice arrives; the caller picks the safe stop.
-async function advise(stage, label, payload) {
-  const { value, errors } = await typed(advisorPrompt(stage, payload),
-    { label, phase: 'Advise', agentType: 'judge', model: 'opus', schema: ADVICE_SCHEMA }, checkAdvice)
-  if (!value) log(`${label}: no valid advice (${errorText(errors)})`)
-  return value
-}
-
-// ---- Target builds: checkpoint continuation with a no-progress guard ----
-function normalizeTask(result) {
-  if (result == null) return { status: 'missing' }
-  let state = result.status === 'done' && result.remaining.length ? { ...result, status: 'partial' } : result
-  if (state.status === 'done' && checkTarget(state).length) state = { ...state, status: 'partial' }
-  return state.status === 'partial' && blank(state.checkpoint) ? { status: 'missing' } : state
-}
-
-async function salvage(target) {
-  const found = await agent(salvagePrompt(target),
-    { label: `salvage:${target.id}`, phase: 'Assemble', agentType: 'runner', model: 'haiku', effort: 'low', schema: SALVAGE_SCHEMA })
-  return found && found.found && !blank(found.checkpoint)
-    ? { completed: found.completed, remaining: found.remaining, checkpoint: found.checkpoint.trim() }
-    : null
-}
-
-// Every round, the first included, starts in a fresh worktree; the run-scoped ref carries the work between rounds.
-async function buildTarget(job) {
-  const id = job.target.id
-  const opts = { phase: 'Assemble', model: 'sonnet', schema: TARGET_SCHEMA, isolation: 'worktree' }
-  let result = await agent(targetPrompt(job, null), { ...opts, label: `target:${id}` })
-  let lastCheckpoint = null
-  for (let round = 1; ; round++) {
-    if (result) noteWorktree(result.worktree_path)
-    const state = normalizeTask(result)
-    if (state.status === 'done') return { id, status: 'done', local: true, head_sha: state.head_sha.trim() }
-    if (state.status === 'blocked') return { id, status: 'blocked', reason: state.note }
-    if (round > LIMITS.continuations) return { id, status: 'exhausted', reason: `no done result after ${LIMITS.continuations} continuations` }
-    const resumeFrom = state.status === 'partial'
-      ? { completed: state.completed, remaining: state.remaining, checkpoint: state.checkpoint.trim() }
-      : await salvage(job.target)
-    if (!resumeFrom) return { id, status: 'lost', reason: 'no result and no run-scoped ref to resume from' }
-    if (!SHA_RE.test(resumeFrom.checkpoint)) return { id, status: 'lost', reason: 'the checkpoint is not a commit SHA' }
-    if (resumeFrom.checkpoint === lastCheckpoint) return { id, status: 'stalled', reason: `no new commit since ${lastCheckpoint}` }
-    lastCheckpoint = resumeFrom.checkpoint
-    log(`${id}: resuming from ${lastCheckpoint} (continuation ${round})`)
-    result = await agent(targetPrompt(job, resumeFrom), { ...opts, label: `target:${id}:c${round}` })
-  }
-}
-
-// ---- Integrate and verify: criteria, not tasks; a code gate before each judge ----
-async function integrateAndVerify(round, refs, criteria = plan.criteria) {
-  const ids = refs.map((r) => r.id)
-  const integrated = await typed(integratePrompt(refs, idx.default_branch, round),
-    { label: `integrate:${round}`, phase: 'Verify', agentType: 'coder', model: 'sonnet', isolation: 'worktree', schema: INTEGRATE_SCHEMA },
-    // Every attempt gets its own worktree, so record each one for cleanup, valid or not.
-    (r) => { noteWorktree(r.worktree_path); return checkIntegrate(r, ids) })
-  if (!integrated.value) return { ok: false, reason: `integration failed: ${errorText(integrated.errors)}`, verdicts: [] }
-  const integration = integrated.value
-  if (integration.status !== 'done') return { ok: false, reason: 'integration blocked', verdicts: [] }
-  if (integration.conflicted.length) return { ok: false, reason: `targets conflict when combined: ${integration.conflicted.join(', ')}`, verdicts: [] }
-  // Judges run one after another in the integration worktree. A judge may not check out, so it reads the tree that integrate pinned.
-  const checked = criteria.filter((ac) => ac.check_kind !== 'ci')
-  const results = new Map()
-  for (let i = 0; i < checked.length; i += LIMITS.checksPerJudge) {
-    const batch = checked.slice(i, i + LIMITS.checksPerJudge)
-    const span = batch.length === 1 ? batch[0].id : `${batch[0].id}..${batch[batch.length - 1].id}`
-    const { value, errors } = await typed(verifyPrompt(batch, integration),
-      { label: `verify:${round}:${span}`, phase: 'Verify', agentType: 'judge', model: 'sonnet', effort: 'medium', schema: VERDICTS_SCHEMA }, (r) => checkVerdicts(r, batch))
-    for (const ac of batch) results.set(ac.id, { value: value ? value.verdicts.find((v) => norm(v.criterion) === ac.id) : null, errors })
-  }
-  const verdicts = []
-  for (const ac of criteria) {
-    if (ac.check_kind === 'ci') {
-      verdicts.push({ criterion: ac.id, result: 'deferred', evidence: 'covered by CI readiness in Review' })
-      continue
-    }
-    const { value, errors } = results.get(ac.id)
-    // A check that an earlier check's files could affect still counts, but the verdict says so.
-    if (value && !value.tree_clean) log(`verify:${round}:${ac.id}: the integration worktree had changes before the check`)
-    const note = value && !value.tree_clean ? ' (the worktree had changes from an earlier check)' : ''
-    // A check that reads a missing path can pass without testing anything, so it fails here.
-    const missing = value ? value.missing_paths.filter((p) => !blank(p)) : []
-    const gap = missing.length ? ` (the check reads missing paths: ${missing.join(', ')})` : ''
-    // A guard denial means the check never ran. It stays a blocker, but the verdict says why.
-    if (value && value.guard_blocked === true) {
-      verdicts.push({ criterion: ac.id, result: 'unrun', evidence: 'check blocked by a PreToolUse guard' })
-      continue
-    }
-    verdicts.push(value
-      ? { criterion: ac.id, result: value.passes && !missing.length ? 'pass' : 'fail', evidence: `${value.evidence}${note}${gap}` }
-      : { criterion: ac.id, result: 'fail', evidence: `not verified: ${errorText(errors)}` })
-  }
-  const failed = verdicts.filter((v) => v.result === 'fail').map((v) => v.criterion)
-  const unrun = verdicts.filter((v) => v.result === 'unrun').map((v) => v.criterion)
-  const reason = [failed.length && `criteria failed: ${failed.join(', ')}`, unrun.length && `criteria verification unrun (guard): ${unrun.join(', ')}`].filter(Boolean).join('; ')
-  return { ok: !failed.length && !unrun.length, reason, verdicts }
-}
-
-// ---- Poll: status, then /affinage when work remains; bounded, with a stall guard ----
-async function pollUntilReady(number, branch, prefix, phaseName, onStatus) {
-  let before = null
-  let last = null
-  for (let round = 1; round <= LIMITS.pollRounds; round++) {
-    const checked = await typed(statusPrompt(number), { label: `${prefix}:status:${round}`, phase: phaseName, agentType: 'runner', model: 'haiku', effort: 'low', schema: STATUS_SCHEMA }, checkStatus)
-    const status = checked.value
-    if (!status) return { verdict: 'failed', reason: `status failed: ${errorText(checked.errors)}`, status: last }
-    last = status
-    onStatus(status)
-    const verdict = classify(status)
-    if (verdict === 'waiting') continue
-    if (verdict !== 'needs-work') return { verdict, reason: verdict === 'awaiting-review' ? 'branch protection waits for a human review' : '', status }
-    const print = statusFingerprint(status)
-    if (print === before) return { verdict: 'stalled', reason: '/affinage made no progress since the last round', status }
-    before = print
-    // A branch of its own per round: an earlier round's worktree may still hold its branch.
-    const own = `${localOf(branch)}--${phaseName.toLowerCase()}-${round}`
-    const fix = await agent(affinagePrompt(number, branch, own),
-      { label: `${prefix}:affinage:${round}`, phase: phaseName, model: 'opus', schema: FIX_SCHEMA, isolation: 'worktree' })
-    if (!fix) return { verdict: 'failed', reason: '/affinage agent returned no output', status }
-    noteWorktree(fix.worktree_path)
-    if (fix.status === 'blocked') return { verdict: 'needs-human', reason: fix.note, status }
-  }
-  return { verdict: 'exhausted', reason: `not ready after ${LIMITS.pollRounds} poll rounds`, status: last }
-}
-
-// Each poll round records its head, so a throw mid-poll keeps the head this run last saw.
-async function pollTarget(id, number, branch, prefix, phaseName) {
-  return pollUntilReady(number, branch, prefix, phaseName, (status) => lastHead.set(id, status.head_sha.trim()))
-}
-
-// ---- Review stages: one pipeline item per target, no barrier between PRs ----
-function markerFor(t) {
-  const pr = t.kind === 'existing' ? byNumber.get(t.pr) : adopted.get(t.id) || null
-  const pub = published.get(t.id)
-  return {
-    number: pub.pr_number, branch: t.branch, base: baseBranchOf(t), head_sha: pub.head_sha, rebuilt: rebuilt(t.id),
-    aged_sha: pr ? pr.aged_sha : '', aged_patch: pr ? pr.aged_patch : '', aged_dirty: pr ? pr.aged_dirty : false,
-    changed_files: pub.changed_files, lines_changed: pub.lines_changed,
-  }
-}
-
-async function runAgeFanout(m) {
-  const prep = await typed(ageFanoutPrepPrompt(m), { label: `age-fanout-prep:${m.number}`, phase: 'Review', agentType: 'runner', model: 'haiku', effort: 'low', isolation: 'worktree', schema: PREP_SCHEMA }, checkPrep)
-  if (!prep.value) throw new Error(`age-fanout prep failed: ${errorText(prep.errors)}`)
-  const wt = prep.value.worktree_path.trim()
-  noteWorktree(wt)
-  const scope = `origin/${m.base}...HEAD`
-  const slug = `pr-${m.number}`
-  const fan = await workflow('age-fanout', { worktree_path: wt, range: scope, slug })
-  // age-fanout reports failure by returning status blocked, not by throwing.
-  if (!fan || fan.status !== 'ok') throw new Error((fan && fan.error) || 'age-fanout returned non-ok')
-  return { mode: 'full', scope, slug, artifact: fan.artifact, worktree_path: wt, has_medium_plus_findings: fan.has_medium_plus_findings, has_cheap_lows: fan.has_cheap_lows === true }
-}
-
-async function ageStage(t) {
-  const m = markerFor(t)
-  if (m.aged_sha && m.aged_sha === m.head_sha && !m.aged_dirty) {
-    return { t, m, stamped: true, age: { mode: 'skipped-unchanged', scope: '', slug: '', artifact: '', worktree_path: '', has_medium_plus_findings: false, has_cheap_lows: false } }
-  }
-  if (wantsAgeFanout(m)) {
-    try {
-      return { t, m, age: await runAgeFanout(m) }
-    } catch (e) {
-      log(`#${m.number}: age-fanout unavailable (${e.message}); falling back to one reviewer.`)
-    }
-  }
-  const checked = await typed(agePrompt(m), { label: `age:${m.number}`, phase: 'Review', agentType: 'reviewer', model: 'opus', schema: AGE_SCHEMA, isolation: 'worktree' },
-    (a) => { noteWorktree(a.worktree_path); return checkAge(a) })
-  if (!checked.value) return { t, m, failure: `age failed: ${errorText(checked.errors)}` }
-  const raw = checked.value
-  // A skipped review has no findings by definition.
-  const age = raw.mode === 'skipped-unchanged' ? { ...raw, has_medium_plus_findings: false, has_cheap_lows: false } : raw
-  return { t, m, age }
-}
-
-// The age report stays in the reviewer's worktree; a writer copies that file and never works there.
-function reportPath(age) {
-  const artifact = age.artifact.trim()
-  if (!artifact) return ''
-  const path = artifact.startsWith('/') ? artifact : absolute(age.worktree_path) ? `${age.worktree_path.trim().replace(/\/+$/, '')}/${artifact}` : ''
-  return SAFE_PATH_RE.test(path) && !path.split('/').includes('..') ? path : ''
-}
-
-async function cureStage(r) {
-  // Cure the medium+ floor, which includes contained lows, without asking.
-  if (r.failure || !(r.age.has_medium_plus_findings || r.age.has_cheap_lows)) return r
-  const report = reportPath(r.age)
-  if (!report) return { ...r, failure: 'no readable age report path for cure' }
-  const cure = await agent(curePrompt(r.m, r.age, report), { label: `cure:${r.m.number}`, phase: 'Review', model: 'sonnet', schema: CURE_SCHEMA, isolation: 'worktree' })
-  if (!cure) return { ...r, failure: 'cure agent returned no output' }
-  noteWorktree(cure.worktree_path)
-  // A cure that did not finish leaves the selected findings unfixed, so the review fails instead of passing clean.
-  if (!cure.committed) return cure.status === 'ok' ? { ...r, cure } : { ...r, cure, failure: `cure ${cure.status} with no commits: ${cure.note || 'no note'}` }
-  // Cure commits must reach the remote, or the re-age and the poll would judge a head without the fix.
-  if (!cure.pushed || !FULL_SHA_RE.test(cure.head_sha.trim())) return { ...r, cure, failure: 'cure commits were not pushed' }
-  const reaged = await typed(reagePrompt(r.m, r.age.scope, cure.head_sha.trim()), { label: `reage:${r.m.number}`, phase: 'Review', agentType: 'reviewer', model: 'opus', schema: AGE_SCHEMA, isolation: 'worktree' },
-    (a) => { noteWorktree(a.worktree_path); return a.mode === 'skipped-unchanged' ? [substance('re-age must review the cure commits; return mode incremental')] : checkAge(a) })
-  if (!reaged.value) return { ...r, cure, failure: `re-age failed: ${errorText(reaged.errors)}` }
-  return { ...r, cure, reage: reaged.value }
-}
-
-async function finalizeStage(r) {
-  if (r.failure || r.stamped) return r
-  const sha = r.cure && r.cure.committed ? r.cure.head_sha.trim() : r.m.head_sha
-  const finalized = await typed(finalizePrompt(r.m, sha, isDirtyChain(r)), { label: `finalize:${r.m.number}`, phase: 'Review', agentType: 'runner', model: 'haiku', effort: 'low', schema: FINALIZE_SCHEMA }, checkFinalize)
-  // The marker only lets a later run skip review, so a missing marker costs a full re-age, not this PR.
-  if (!finalized.value) log(`#${r.m.number}: aged marker not written (${errorText(finalized.errors)}); the next run reviews this PR in full.`)
-  return { ...r, finalize: finalized.value }
-}
-
-async function pollStage(r) {
-  if (r.failure) return { ...r, verdict: 'failed', reason: r.failure }
-  if (isDirtyChain(r)) return { ...r, verdict: 'dirty', reason: 'medium+ findings remain after cure' }
-  return { ...r, ...(await pollTarget(r.t.id, r.m.number, r.t.branch, `review:${r.m.number}`, 'Review')) }
-}
-
-// A PR that this approval already drafted gets no second comment.
-const draftedByThisApproval = (n) => Boolean(openByNumber.get(n)?.is_draft && byNumber.get(n)?.landing_digest === digest)
-
-async function markPrs(items, close, label, phaseName) {
-  const marked = items.map((item) => ({ ...item, comment: `${landingMarker(digest)}\n${item.comment}` }))
-  const result = await agent(markPrompt(marked, close), { label, phase: phaseName, agentType: 'runner', model: 'haiku', effort: 'low', schema: MARK_SCHEMA })
-  return items.map((item) => (result && result.results.find((r) => r.pr === item.pr)) || { pr: item.pr, action: 'skipped', note: result ? 'no result reported' : 'agent returned no output' })
-}
-
-const STAMP_SCHEMA = obj({ results: list(obj({ pr: int, stamped: bool, note: str })) })
-const stampPrompt = (items) => prompt(
-  'Record the head each PR had when this run ended. Use Bash. Change nothing else.',
-  `For each PR: read gh pr view <pr> --json headRefOid. When it differs from head, skip that PR with stamped false. Otherwise upsert your comment that contains ${LANDING_PREFIX}: PATCH its body to marker through gh api when it exists, else post marker with gh pr comment <pr> --body-file - fed by a quoted heredoc (<<'EOF').`,
-  'Return one result per PR.',
-  data('prs', items),
-)
-
-// Stamp each open target with the head this run last saw, so the same approval can resume.
-async function stampHeads(ids) {
-  const items = ids
-    .map((id) => ({ pr: published.get(id)?.pr_number, head: lastHead.get(id) || '' }))
-    .filter((item) => item.pr && FULL_SHA_RE.test(item.head))
-    .map((item) => ({ ...item, marker: landingMarker(digest, item.head) }))
-  if (!items.length) return
-  const result = (await typed(stampPrompt(items), { label: 'stamp', phase: 'Report', agentType: 'runner', model: 'haiku', effort: 'low', schema: STAMP_SCHEMA }, noCheck)).value
-  if (!result) log('stamp agent returned no output; a later run of this approval will ask to plan again')
-}
-
-// agent() throws once the budget is spent, so a failed stamp only logs.
-async function stampOpen(ids) {
-  try {
-    await stampHeads(ids)
-  } catch (e) {
-    log(`stamp failed: ${e.message}; a later run of this approval will ask to plan again`)
-  }
-}
-
-// ---- Land: bottom-up; a head that moved after review is checked again before it merges ----
-// A criterion is checkable once every target that satisfies it is merged or is the target itself.
-const landableCriteria = (t) => plan.criteria.filter((c) => plan.targets
-  .filter((x) => x.satisfies.includes(c.id))
-  .every((x) => x.id === t.id || landed.get(x.id)?.status === 'merged'))
-
-async function recheck(id, t, n, sha) {
-  // Every earlier target has merged, so the base is now the default branch. A restack or an /affinage
-  // merge can pull base changes into a reviewedHead..HEAD range, so a moved head gets a full review.
-  const m = { ...markerFor(t), base: idx.default_branch, head_sha: sha, aged_sha: '', aged_patch: '', aged_dirty: false, rebuilt: true }
-  const checked = await typed(agePrompt(m), { label: `recheck-age:${n}`, phase: 'Land', agentType: 'reviewer', model: 'opus', schema: AGE_SCHEMA, isolation: 'worktree' },
-    (a) => { noteWorktree(a.worktree_path); return checkAge(a) })
-  const age = checked.value
-  if (!age) return `the re-age failed: ${errorText(checked.errors)}`
-  if (age.mode !== 'skipped-unchanged' && age.has_medium_plus_findings) return `new medium+ findings after review (${age.artifact})`
-  if (!needVerify) return ''
-  const check = await integrateAndVerify(`land-${id}`, [{ id, ref: `origin/${t.branch}` }], landableCriteria(t))
-  return check.ok ? '' : `verification failed on the moved head: ${check.reason}`
-}
-
-const stopAt = (id, reason) => { landed.set(id, { status: 'failed', reason }); return `landing stopped at ${id}: ${reason}` }
-
-async function landOne(id, t, n) {
-  const stop = (reason) => stopAt(id, reason)
-  if (t.base !== idx.default_branch) {
-    const moved = await agent(restackPrompt(n, t.branch, targetsById.get(t.base).branch, idx.default_branch), { label: `restack:${n}`, phase: 'Land', model: 'sonnet', schema: FIX_SCHEMA, isolation: 'worktree' })
-    if (moved) noteWorktree(moved.worktree_path)
-    if (!moved || moved.status !== 'ok') return stop(`restack failed: ${moved ? moved.note : 'no output'}`)
-  }
-  const poll = await pollTarget(id, n, t.branch, `land:${n}`, 'Land')
-  if (poll.verdict !== 'ready') return stop(`not ready before merge: ${poll.verdict}${poll.reason ? ` (${poll.reason})` : ''}`)
-  const sha = poll.status.head_sha.trim()
-  if (!FULL_SHA_RE.test(sha)) return stop('status returned no full head SHA')
-  const reviewedHead = (reviewById.get(id).status?.head_sha || '').trim()
-  const moved = sha !== reviewedHead
-  if (moved) {
-    log(`${id}: head moved from ${reviewedHead || 'unknown'} to ${sha} after review; checking it again.`)
-    const problem = await recheck(id, t, n, sha)
-    if (problem) return stop(`changed-after-verify: ${problem}`)
-  }
-  const merge = await agent(mergePrompt(n, sha), { label: `merge:${n}`, phase: 'Land', agentType: 'runner', model: 'haiku', effort: 'low', schema: MERGE_SCHEMA })
-  if (!merge || merge.result === 'refused') return stop(`merge refused: ${merge ? merge.note : 'no output'}`)
-  let state = ''
-  for (let round = 1; round <= LIMITS.mergePolls && state !== 'MERGED' && state !== 'CLOSED'; round++) {
-    const seen = await typed(mergedPrompt(n), { label: `merged:${n}:${round}`, phase: 'Land', agentType: 'runner', model: 'haiku', effort: 'low', schema: STATE_SCHEMA }, noCheck)
-    state = seen.value ? seen.value.state : ''
-  }
-  if (state !== 'MERGED') return stop(`PR did not reach MERGED (last state ${state || 'unknown'})`)
-  landed.set(id, { status: 'merged', reason: moved ? 'merged after a re-check of the moved head' : '' })
-  return ''
-}
-
-// Close each superseded PR as soon as its own replacement merges.
-async function closeSuperseded(id) {
-  const items = plan.dispositions.filter((d) => d.action === 'supersede' && d.target === id)
-    .map((d) => ({ pr: d.pr, comment: `Superseded by #${published.get(id).pr_number}, which has merged. Closed by move-my-cheese.` }))
-  if (items.length) marks.push(...(await markPrs(items, true, `close:${id}`, 'Land')))
-}
-
-async function landAll() {
-  let stopped = ''
-  for (const id of order) {
-    if (floorReached()) stopped = stopAt(id, 'budget floor reached before this merge')
-    else if (verdictOf(id) === 'merged') landed.set(id, { status: 'merged', reason: 'merged before this run reached it' })
-    else stopped = await landOne(id, targetsById.get(id), published.get(id).pr_number)
-    if (stopped) break
-    await closeSuperseded(id)
-  }
-  // After a full landing, close the dropped PRs. After a stop, draft every PR whose replacement has not merged.
-  const rest = plan.dispositions.filter((d) => (d.action === 'close' || (d.action === 'supersede' && landed.get(d.target)?.status !== 'merged'))
-    && !(stopped && draftedByThisApproval(d.pr)))
-  if (!rest.length) return stopped
-  const items = rest.map((d) => ({
-    pr: d.pr,
-    comment: d.action === 'close'
-      ? `Dropped from the landing plan: ${d.reason} ${stopped ? 'Converted to draft' : 'Closed'} by move-my-cheese.`
-      : `Superseded by #${published.get(d.target).pr_number}, which has not merged because landing stopped. Converted to draft by move-my-cheese; it closes when the replacement merges.`,
-  }))
-  marks.push(...(await markPrs(items, !stopped, stopped ? 'mark' : 'close', 'Land')))
-  return stopped
-}
-
-function report(status, note) {
-  if (note) log(note)
-  const targets = order.map((id) => {
-    const t = targetsById.get(id)
-    const built = outcomes.get(id) || {}
-    const pub = published.get(id)
-    const rv = reviewById.get(id)
-    const land = landed.get(id)
-    return {
-      id, kind: t.kind, branch: t.branch,
-      pr: pub ? pub.pr_number : t.pr, url: pub ? pub.url : '',
-      build: built.status || 'not-run', review: rv ? rv.verdict : 'not-run', land: land ? land.status : (LAND ? 'not-run' : 'n/a'),
-      reason: [built.reason, rv && rv.reason, land && land.reason].filter(Boolean).join('; '),
-      age_mode: rv && rv.age ? rv.age.mode : '', cured: Boolean(rv && rv.cure && rv.cure.committed),
-    }
+export function* body(rt) {
+  const { parallel, pipeline, workflow, exec, phase, log, args, attempt, orElse, gen } = rt
+  // A failed or timed-out agent becomes null, so the salvage and report paths below handle it.
+  const agent = (text, opts) => orElse(rt.agent(text, opts), (e) => {
+    log(`${opts.label}: ${reasonOf(e)}`)
+    return null
   })
-  const inputs = landing.inputs.map((n) => {
-    const d = dispositionOf.get(n)
-    const mark = marks.find((m) => m.pr === n)
-    return { number: n, action: d.action, target: d.target, reason: d.reason, mark: mark ? mark.action : '' }
-  })
-  return { status, note: note || '', digest, plan_source: planSource, plan_summary: plan.summary, inputs, targets, tensions: landing.tensions, verification, skipped, advice: adviceLog, ...gapField() }
-}
+  // runTag is set once the digest exists.
+  let runTag = 'unset'
+  const localOf = (branch) => localRef(runTag, branch)
 
-// The action an approved plan gives a PR, or '' on a planning run.
-const approvedAction = (n) => (APPROVED ? (APPROVED.plan.dispositions.find((d) => d.pr === n) || {}).action || '' : '')
-// ---- Args: parse and validate before the first agent() call ----
-const parsed = typeof args === 'string' ? (() => { try { return JSON.parse(args) } catch { return args } })() : args
-const input = parsed == null ? {} : (typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : { prs: parsed }
-
-function toNumbers(raw) {
-  if (raw == null) return []
-  if (Array.isArray(raw)) return raw.map(Number)
-  if (typeof raw === 'number') return [raw]
-  if (typeof raw === 'string') return raw.split(/[\s,]+/).filter(Boolean).map((s) => Number(s.replace(/^#/, '')))
-  return [Number.NaN]
-}
-
-// A selector of only numbers, commas, and # parses in code. Any other string is a description for the select agent.
-const NUMERIC_SELECTOR_RE = /^[\s,#0-9]*$/
-const isDescription = (raw) => typeof raw === 'string' && !NUMERIC_SELECTOR_RE.test(raw)
-const selectors = [input.prs ?? input.pr, input.stacks]
-const DESCRIPTION = selectors.filter(isDescription).map((s) => s.trim()).join('; ')
-if (DESCRIPTION.length > LIMITS.descriptionChars) return { status: 'blocked', error: `The PR description exceeds ${LIMITS.descriptionChars} characters` }
-const requested = [...new Set(selectors.filter((s) => !isDescription(s)).flatMap(toNumbers))].sort(ascending)
-if (requested.some((n) => !Number.isInteger(n) || n <= 0)) {
-  return { status: 'blocked', error: `Invalid PR number(s) in args: ${JSON.stringify(input.prs ?? input.pr ?? input.stacks)}. Expected positive integers.` }
-}
-const AUTO = input.auto === true
-const RESEARCH = input.research === true
-const LAND = input.land === true
-const ALL_AUTHORS = input.all === true
-const INCLUDE_DRAFTS = input.includeDrafts === true
-const EXPAND_STACKS = input.expandStacks !== false
-const ALLOW_NO_CHECKS = input.allowNoChecks === true
-const MERGE_METHOD = input.mergeMethod === undefined ? 'squash' : input.mergeMethod
-if (!MERGE_METHODS.includes(MERGE_METHOD)) return { status: 'blocked', error: `mergeMethod must be one of ${MERGE_METHODS.join(', ')}` }
-const APPROVED = input.plan === undefined ? null : input.plan
-const APPROVE = typeof input.approve === 'string' ? input.approve.trim() : ''
-if (APPROVED !== null) {
-  if (DESCRIPTION) return { status: 'blocked', error: 'args.plan takes PR numbers, not a description; pass prs: landing.inputs' }
-  const shapeErrors = checkLanding(APPROVED)
-  if (shapeErrors.length) return { status: 'blocked', error: `args.plan is not a landing object from a needs-approval or needs-input result: ${shapeErrors.slice(0, 5).join('; ')}` }
-  if (!APPROVE) return { status: 'blocked', error: 'args.plan needs args.approve set to the digest that the same result returned' }
-  if (digestOf(APPROVED) !== APPROVE) return { status: 'blocked', error: 'approve does not match the digest of args.plan; the plan changed after approval' }
-  if (requested.length && stable(requested) !== stable([...APPROVED.inputs].sort(ascending))) return { status: 'blocked', error: 'args.prs differs from the inputs of the approved plan' }
-}
-const ANSWERS = input.answers === undefined ? null : input.answers
-let answered = []
-if (ANSWERS !== null) {
-  if (APPROVED === null) return { status: 'blocked', error: 'args.answers needs args.plan set to the landing of a needs-input result, and args.approve set to its digest' }
-  if (!APPROVED.plan.open_questions.length) return { status: 'blocked', error: 'args.answers applies only to a landing with open questions' }
-  const matched = matchAnswers(APPROVED.plan.open_questions.map((question, i) => ({ id: String(i + 1), question })), ANSWERS)
-  if (matched.errors.length) return { status: 'blocked', error: `args.answers is invalid: ${matched.errors.slice(0, 5).join('; ')}` }
-  answered = matched.answers.map(({ question, answer }) => ({ question, answer }))
-}
-const REVISION = typeof input.revise === 'string' ? input.revise.trim() : ''
-if (input.revise !== undefined) {
-  if (!REVISION) return { status: 'blocked', error: 'args.revise must be a non-empty string that describes one change to the plan' }
-  if (REVISION.length > LIMITS.revisionChars) return { status: 'blocked', error: `args.revise exceeds ${LIMITS.revisionChars} characters` }
-  if (APPROVED === null) return { status: 'blocked', error: 'args.revise needs args.plan set to the landing of a needs-approval or needs-input result, and args.approve set to its digest' }
-}
-
-// ---- Recon ----
-phase('Recon')
-const indexed = await typed(indexPrompt(), { label: 'recon:index', phase: 'Recon', agentType: 'runner', model: 'haiku', effort: 'low', schema: INDEX_SCHEMA }, checkIndex)
-if (!indexed.value) return { status: 'blocked', error: `recon index failed: ${errorText(indexed.errors)}` }
-const idx = indexed.value
-
-const selected = []
-if (DESCRIPTION) {
-  const select = await typed(selectPrompt(DESCRIPTION, idx), { label: 'recon:select', phase: 'Recon', model: 'haiku', effort: 'low', schema: SELECT_SCHEMA }, (s) => checkSelect(s, idx.open_prs))
-  if (!select.value) return { status: 'blocked', error: `recon select failed for '${DESCRIPTION}': ${errorText(select.errors)}` }
-  if (!select.value.prs.length) return { status: 'blocked', error: `no open PR matches '${DESCRIPTION}': ${select.value.note}` }
-  selected.push(...select.value.prs)
-  log(`'${DESCRIPTION}' selects PR(s) ${[...selected].sort(ascending).join(', ')}: ${select.value.note}`)
-}
-
-if (!requested.length && !selected.length && !APPROVED) {
-  const candidates = idx.open_prs
-    .filter((p) => (ALL_AUTHORS || p.author === idx.viewer) && (INCLUDE_DRAFTS || !p.is_draft) && !p.is_cross_repository)
-    .sort((a, b) => a.number - b.number)
-    .map((p) => ({ number: p.number, title: p.title, branch: p.branch, base: p.base, author: p.author }))
-  log(`No PRs given: ${candidates.length} open candidate(s).`)
-  return { status: 'candidates', candidates, usage: 'Re-run with { prs: [<numbers>] }. A stack expands from any of its PRs.' }
-}
-
-const skipped = []
-const skip = (number, reason) => {
-  skipped.push({ number, reason })
-  log(`#${number} skipped: ${reason}`)
-}
-const seed = requested.length || selected.length ? [...new Set([...requested, ...selected])].sort(ascending) : [...APPROVED.inputs].sort(ascending)
-const openByNumber = new Map(idx.open_prs.map((p) => [p.number, p]))
-const expanded = EXPAND_STACKS ? expandStacks(seed, idx.open_prs) : seed
-const added = expanded.filter((n) => !seed.includes(n))
-if (added.length) log(`Stack expansion added PR(s): ${added.join(', ')}`)
-for (const n of expanded) if (!openByNumber.has(n)) skip(n, 'not an open PR in this repository')
-// On an approved run, an open PR on a new target's branch may be this approval's own earlier publication.
-const adoptable = APPROVED
-  ? idx.open_prs.filter((p) => APPROVED.plan.targets.some((t) => t.kind === 'new' && t.branch === p.branch)).map((p) => p.number)
-  : []
-const wanted = expanded.filter((n) => openByNumber.has(n) && !adoptable.includes(n))
-if (wanted.length > LIMITS.maxPrs) return { status: 'blocked', error: `${wanted.length} PRs exceed the cap of ${LIMITS.maxPrs}. Pass fewer PRs or set expandStacks:false.`, skipped }
-if (!wanted.length) return { status: 'blocked', error: 'no open PR to land', skipped }
-
-const detailed = await typed(detailPrompt([...wanted, ...adoptable].sort(ascending), idx.viewer), { label: 'recon:detail', phase: 'Recon', agentType: 'runner', model: 'haiku', schema: DETAIL_SCHEMA }, checkDetail)
-if (!detailed.value) return { status: 'blocked', error: `recon detail failed: ${errorText(detailed.errors)}`, skipped }
-// The prompt asks jq for 1500 characters; code enforces the cap.
-const details = new Map(detailed.value.prs.map((p) => [p.number, { ...p, body: p.body.slice(0, 1500) }]))
-
-let active = []
-for (const n of wanted) {
-  const pr = details.get(n)
-  const open = openByNumber.get(n)
-  if (!pr) skip(n, 'recon returned no detail')
-  else if (open.is_cross_repository) skip(n, 'fork PR: this workflow does not push to other repositories')
-  else if (!isSafeRef(pr.branch) || !isSafeRef(pr.base)) skip(n, `unsafe branch or base name: ${JSON.stringify({ branch: pr.branch, base: pr.base })}`)
-  else if (pr.state !== 'OPEN') skip(n, `state is ${pr.state}`)
-  // A PR that an approved plan supersedes or closes may be a draft this approval made.
-  else if (open.is_draft && !INCLUDE_DRAFTS && !['supersede', 'close'].includes(approvedAction(n))) skip(n, 'draft (pass includeDrafts:true to include it)')
-  else if (!FULL_SHA_RE.test(pr.head_sha.trim())) skip(n, 'recon returned no full head SHA')
-  else active.push({ ...pr, author: open.author, head_sha: pr.head_sha.trim(), ...markersOf(pr) })
-}
-// A PR lands only when its base is the default branch or another PR in this run.
-for (let changed = true; changed;) {
-  const branches = new Set(active.map((p) => p.branch))
-  const orphans = active.filter((p) => p.base !== idx.default_branch && !branches.has(p.base))
-  for (const p of orphans) skip(p.number, `base ${p.base} is neither ${idx.default_branch} nor a PR in this run`)
-  active = active.filter((p) => !orphans.includes(p))
-  changed = orphans.length > 0
-}
-if (!active.length) return { status: 'blocked', error: 'no landable PR remains', skipped }
-active.sort((a, b) => a.number - b.number)
-const byNumber = new Map(active.map((p) => [p.number, p]))
-const prNumbers = active.map((p) => p.number)
-
-// Adopt an open PR on a new target's branch only when the viewer opened it in this repository and
-// this approval stamped its current head. Any other PR on that branch blocks the run.
-const adopted = new Map()
-for (const n of adoptable) {
-  const pr = details.get(n)
-  const open = openByNumber.get(n)
-  if (!pr) return { status: 'blocked', error: `recon returned no detail for #${n}, an open PR on a new target's branch`, skipped }
-  const target = APPROVED.plan.targets.find((t) => t.kind === 'new' && t.branch === pr.branch)
-  const found = { ...pr, ...markersOf(pr), head_sha: pr.head_sha.trim() }
-  const ours = target && open.author === idx.viewer && !open.is_cross_repository && pr.state === 'OPEN' && FULL_SHA_RE.test(found.head_sha) && stampedBy(found, APPROVE)
-  if (!ours) return { status: 'blocked', error: `branch ${pr.branch} already has open PR #${n}, which this approval did not open or which moved after its last run`, skipped }
-  adopted.set(target.id, found)
-  log(`${target.id}: resuming with #${n}, which an earlier run of this approval opened.`)
-}
-const adoptedNumbers = [...adopted.values()].map((p) => p.number)
-const planCtx = (tensionIds) => ({ prs: active, defaultBranch: idx.default_branch, tensionIds, takenBranches: idx.open_prs.filter((p) => !adoptedNumbers.includes(p.number)).map((p) => p.branch) })
-
-// ---- Plan: or accept an approved plan from a previous run ----
-let landing
-let digest
-let planSource = 'approved'
-const adviceLog = []
-// Every Ground gap goes to log() and to each later result.
-const gaps = []
-const gapField = () => (gaps.length ? { gaps } : {})
-// Agents that this run spent on brie-ground children; the runtime cap counts them.
-let researchAgents = 0
-// Ground output enters a planner context only when it holds something, so a run without it keeps the old context.
-const groundingContext = (g) => (g ? {
-  ...(g.decisions.length ? { decisions: g.decisions } : {}),
-  ...(g.prior_research?.length ? { prior_research: g.prior_research } : {}),
-  ...(g.research.length ? { research: g.research } : {}),
-  ...(g.unsettled?.length ? { unsettled_research: g.unsettled } : {}),
-} : {})
-const STOP_USAGE = 'The advisor stopped the run; advice lists its concerns. Fix the cause, then re-run with { prs } for a new plan, or add revise: "<change>" to a re-run with { prs: landing.inputs, plan: landing, approve: digest }.'
-// A stop on the first plan has no landing yet, so the only resume is a new plan.
-const PLAN_STOP_USAGE = 'The advisor stopped the run; advice lists its concerns and candidates holds the drafted plans. Fix the cause, then re-run with { prs } for a new plan.'
-const APPROVE_USAGE = 'To execute, re-run with { prs: landing.inputs, plan: landing, approve: digest }. Add land:true to merge. To change the plan first, re-run with the same fields and revise: "<change>".'
-const needsInput = (questions) => ({
-  status: 'needs-input', questions, plan_source: planSource, digest, landing, advice: adviceLog, skipped, ...gapField(),
-  usage: 'Answer with { prs: landing.inputs, plan: landing, approve: digest, answers: { "<question text or 1-based number>": "<answer>" } }. Add revise: "<change>" to change the plan in the same run. One planner folds the input in, and the run returns needs-approval.',
-})
-// When the advisor cannot settle, the user picks: each candidate carries its own landing and digest.
-const choose = (reason, pool, landingOf) => ({
-  status: 'needs-input', reason, advice: adviceLog, skipped, ...gapField(),
-  candidates: pool.map((c) => { const l = landingOf(c.plan); return { id: c.id, angle: c.angle, digest: digestOf(l), landing: l } }),
-  usage: 'Pick one candidate. To execute it, re-run with { prs: landing.inputs, plan: <candidate>.landing, approve: <candidate>.digest }. To change it first, add revise: "<change>". A candidate with open questions takes args.answers first.',
-})
-
-// The advisor picks a candidate, then approves, stops, or asks for revisions. A revise verdict gets
-// one planner revision, so the plan that comes back is the one the advisor read last.
-// user: { answers, change } that a folded plan already applies, or null; the advisor and the reviser keep it.
-// Returns { verdict: 'approve' | 'stop' | 'unsettled', pool, reason? }; on approve, pool[0] is the chosen plan.
-async function advisePlans(pool, context, ctx, labelPrefix, user) {
-  for (let round = 0; ; round++) {
-    const label = `${labelPrefix}:${round}`
-    const advised = await typed(planAdvicePrompt(pool, context, user),
-      { label, phase: 'Advise', agentType: 'judge', model: 'opus', schema: PLAN_ADVICE_SCHEMA }, (a) => checkPlanAdvice(a, pool.map((c) => c.id)))
-    if (!advised.value) {
-      log(`${label}: no valid advice (${errorText(advised.errors)})`)
-      return { verdict: 'unsettled', reason: `the advisor returned no valid advice: ${errorText(advised.errors)}`, pool }
-    }
-    const advice = advised.value
-    adviceLog.push(advice)
-    const chosen = pool.find((c) => c.id === advice.chosen)
-    if (advice.verdict === 'approve') return { verdict: 'approve', pool: [chosen] }
-    if (advice.verdict === 'stop') return { verdict: 'stop', pool }
-    if (round >= LIMITS.advisorRevisions) return { verdict: 'unsettled', reason: `the advisor still asks for revisions: ${advice.concerns.join('; ')}`, pool }
-    const angle = PLAN_ANGLES.find((a) => a.id === chosen.angle) || ADVICE_ANGLE
-    const revised = await typed(planPrompt(angle, context, { previous: chosen.plan, advice, user }),
-      { label: `plan:${chosen.angle}:r${round + 1}`, phase: 'Plan', agentType: 'Plan', model: 'opus', schema: PLAN_SCHEMA }, (p) => checkPlan(p, ctx))
-    // A failed revision leaves the advised candidates; the user can still approve or revise one.
-    if (!revised.value) return { verdict: 'unsettled', reason: `the advisor asks for revisions (${advice.concerns.join('; ')}), and the revised plan failed validation: ${errorText(revised.errors)}`, pool }
-    pool = [{ id: 'P-1', angle: chosen.angle, plan: revised.value }]
-  }
-}
-
-if (APPROVED) {
-  digest = APPROVE
-  // An adopted PR means this approval already started, so a moved default branch is expected.
-  const stale = staleReasons(APPROVED, active, adopted.size ? APPROVED.recon.base_sha : idx.base_sha.trim(), APPROVE)
-  if (stale.length) return { status: 'needs-replan', reasons: stale, skipped, usage: 'Re-run with { prs } to plan against the current state.' }
-  const ctx = planCtx(APPROVED.tensions.map((t) => t.id))
-  const flaws = checkPlan(APPROVED.plan, ctx)
-  const folding = answered.length > 0 || Boolean(REVISION)
-  // A fold mints a new digest, but the stamps and adoption of a started approval name this one.
-  const started = adopted.size > 0 || active.some((p) => p.landing_digest === APPROVE)
-  if (folding && started) return { status: 'blocked', error: 'this approval already started; resume without revise or answers, or plan again with { prs }', skipped }
-  // A fold never executes and its result passes checkPlan, so it may repair a plan that a newer check rejects.
-  if (flaws.length && !folding) return { status: 'blocked', error: `the approved plan no longer validates: ${errorText(flaws)}. Re-run with revise: "<change>" to repair it, or with { prs } to plan again.`, skipped }
-  landing = APPROVED
-  if (folding) {
-    // One planner folds the user input in. Survey and tensions do not run again, and the user approves the result.
-    phase('Plan')
-    const fold = answered.length && REVISION ? ANSWER_REVISE_ANGLE : answered.length ? ANSWER_ANGLE : REVISE_ANGLE
-    planSource = fold.id
-    const context = {
-      default_branch: idx.default_branch,
-      prs: active.map((p) => ({ number: p.number, title: p.title, branch: p.branch, base: p.base, author: p.author, ci: p.ci, merge_state: p.merge_state, changed_files: p.changed_files })),
-      tensions: APPROVED.tensions, overlaps: fileOverlaps(active), stack_edges: stackEdges(active),
-      ...groundingContext(APPROVED.grounding),
-    }
-    const folded = await typed(planPrompt(fold, context, { previous: APPROVED.plan, answers: answered, revision: REVISION, flaws }),
-      { label: `plan:${fold.id}`, phase: 'Plan', agentType: 'Plan', model: 'opus', schema: PLAN_SCHEMA }, (p) => checkPlan(p, ctx))
-    if (!folded.value) return { status: 'blocked', error: `the ${fold === REVISE_ANGLE ? 'revised' : 'answered'} plan failed validation: ${errorText(folded.errors)}`, skipped }
-    const landingOf = (plan) => ({ ...APPROVED, plan })
-    const settle = (plan) => {
-      landing = landingOf(plan)
-      digest = digestOf(landing)
-    }
-    settle(folded.value)
-    if (folded.value.open_questions.length) return needsInput(folded.value.open_questions)
-    // User input can restructure targets, so the advisor reads the folded plan before the user does.
-    phase('Advise')
-    const user = { answers: answered, change: REVISION }
-    const settled = await advisePlans([{ id: 'P-1', angle: fold.id, plan: folded.value }], context, ctx, `advise:plan:${fold.id}`, user)
-    const plan = settled.pool[0].plan
-    settle(plan)
-    if (settled.verdict === 'stop') return { status: 'stopped', landing, digest, advice: adviceLog, skipped, usage: STOP_USAGE }
-    if (settled.verdict === 'unsettled') return choose(settled.reason, settled.pool, landingOf)
-    if (plan.open_questions.length) return needsInput(plan.open_questions)
-    const reason = 'review the revised plan; the advisor approved it'
-    return { status: 'needs-approval', reason, plan_source: planSource, digest, landing, answers: answered, revision: REVISION, estimate: estimateOf(plan), advice: adviceLog, skipped, usage: APPROVE_USAGE }
-  }
-} else {
-  phase('Survey')
-  const surveyed = await parallel(active.map((pr) => () => typed(surveyPrompt(pr, active),
-    { label: `survey:${pr.number}`, phase: 'Survey', agentType: 'explorer', model: 'sonnet', effort: 'low', schema: SURVEY_SCHEMA }, (s) => checkSurvey(s, pr.number))))
-  const lost = active.filter((pr, i) => !surveyed[i] || !surveyed[i].value).map((pr) => pr.number)
-  if (lost.length) return { status: 'blocked', error: `survey failed for #${lost.join(', #')}; a missing digest cannot show that the PRs are free of tensions`, skipped }
-  const digests = surveyed.map((s) => s.value)
-
-  phase('Tensions')
-  const overlaps = fileOverlaps(active)
-  const edges = stackEdges(active)
-  const pairs = prNumbers.flatMap((a, i) => prNumbers.slice(i + 1).map((b) => [a, b]))
-  // Ground needs only the digests, so it runs beside Tensions.
-  const [found, grounded] = await parallel([
-    () => typed(tensionsPrompt(digests, overlaps, edges, pairs),
-      { label: 'tensions', phase: 'Tensions', agentType: 'explorer', model: 'sonnet', effort: 'medium', schema: TENSIONS_SCHEMA }, (r) => checkTensions(r, prNumbers)),
-    () => typed(groundPrompt(digests),
-      { label: 'ground', phase: 'Ground', agentType: 'explorer', model: 'sonnet', effort: 'medium', schema: GROUND_RESEARCH_SCHEMA }, (g) => checkGrounding(g, prNumbers)),
-  ])
-  if (!found || !found.value) return { status: 'blocked', error: `tension analysis failed, so the run fails closed: ${found ? errorText(found.errors) : 'no output'}`, skipped }
-  if (!grounded || !grounded.value) {
-    log(`Wiki grounding failed (${grounded ? errorText(grounded.errors) : 'no output'}): the plan runs without recorded decisions.`)
-    gaps.push('wiki grounding failed; the plan ran without recorded decisions')
-  }
-  const tensions = found.value.tensions
-  const ctx = planCtx(tensions.map((t) => t.id))
-  const ground = grounded && grounded.value
-  const decisions = ground ? ground.decisions.map((d, n) => ({ id: `D-${n + 1}`, ...d })) : []
-  const priorResearch = ground ? ground.prior_research.map((r) => ({ ...r, path: r.path.trim() })) : []
-  // Code removes repeats, so a reworded copy is the only duplicate that reaches brie-ground.
-  const questions = ground ? [...new Set(ground.research_questions.map((q) => q.replace(/\s+/g, ' ').trim()))] : []
-  const research = []
-  // Research runs before a human gate only on request: the user can answer a question for free at the gate.
-  const researchNow = RESEARCH || (AUTO && active.every((p) => p.author === idx.viewer))
-  // An over-cap, gated, or unsettled question becomes an open question of the plan, so the user answers it.
-  const unsettled = researchNow ? questions.slice(LIMITS.maxResearch) : [...questions]
-  if (!researchNow && unsettled.length) log(`a human gate follows, so ${unsettled.length} research question(s) go to open_questions without brie-ground; pass research:true to research them first: ${unsettled.join(' / ')}`)
-  else if (unsettled.length) log(`${unsettled.length} research question(s) over the cap of ${LIMITS.maxResearch} go to open_questions: ${unsettled.join(' / ')}`)
-  if (researchNow && questions.length) {
-    phase('Research')
-    for (const question of questions.slice(0, LIMITS.maxResearch)) {
-      if (floorReached()) return { status: 'blocked', error: 'budget floor reached before research', skipped, ...gapField() }
-      researchAgents += BRIE_GROUND_MAX_AGENTS
-      const r = await brieGround(question)
-      // Fail closed: a landing never plans on research that failed.
-      if (r.failed) return { status: 'blocked', error: r.failed, skipped, ...gapField() }
-      if (r.unsettled) unsettled.push(...r.unsettled.filter((q) => !unsettled.includes(q)))
-      else research.push(r.found)
+  // ---- Typed call: validate, then repair (form) or redo (substance), bounded ----
+  function* typed(text, opts, check) {
+    let value = yield* agent(text, opts)
+    for (let round = 1; ; round++) {
+      const errors = value == null ? [substance('agent returned no output')] : check(value)
+      if (!errors.length) return { value, errors }
+      if (round > LIMITS.fixRounds) return { value: null, errors }
+      value = errors.every((e) => e.kind === 'form')
+        ? yield* agent(repairPrompt(value, errors), { label: `${opts.label}:repair${round}`, phase: opts.phase, agentType: 'formatter', schema: opts.schema, model: 'haiku', effort: 'low' })
+        : yield* agent(redoPrompt(text, errors), { ...opts, label: `${opts.label}:redo${round}` })
     }
   }
-  const grounding = decisions.length || research.length ? { decisions, research } : null
-  // Code guarantees that every unsettled question reaches the plan, even when a planner drops it.
-  // A planner copy that differs only in spacing or case counts as present.
-  const questionKey = (q) => q.replace(/\s+/g, ' ').trim().toLowerCase()
-  const withUnsettled = (p) => {
-    const present = new Set(p.open_questions.map(questionKey))
-    const missing = unsettled.filter((q) => !present.has(questionKey(q)))
-    return missing.length ? { ...p, open_questions: [...p.open_questions, ...missing] } : p
-  }
-  const landingOf = (p) => ({ inputs: prNumbers, recon: { base_sha: idx.base_sha.trim(), heads: Object.fromEntries(active.map((x) => [String(x.number), x.head_sha])) }, tensions, plan: withUnsettled(p), ...(grounding ? { grounding } : {}) })
 
-  phase('Plan')
-  let chosenPlan = null
-  const incomplete = digests.filter((d) => d.completeness !== 'complete').map((d) => d.pr)
-  const constrained = decisions.filter((d) => d.items.length).map((d) => d.id)
-  if (!tensions.length && !incomplete.length && !constrained.length && !questions.length) {
-    chosenPlan = defaultPlan(active, idx.default_branch)
-    planSource = 'default'
-    log('No tensions and every PR is complete: using the keep-all plan without planners.')
-    const defaultErrors = checkPlan(chosenPlan, ctx)
-    if (defaultErrors.length) return { status: 'blocked', error: `the keep-all plan does not validate: ${errorText(defaultErrors)}`, skipped }
-  } else {
-    const context = {
-      default_branch: idx.default_branch,
-      prs: active.map((p) => ({ number: p.number, title: p.title, branch: p.branch, base: p.base, author: p.author, ci: p.ci, merge_state: p.merge_state, changed_files: p.changed_files })),
-      digests, tensions, overlaps, stack_edges: edges,
-      ...groundingContext({ decisions, prior_research: priorResearch, research, unsettled }),
-    }
-    const angles = PLAN_ANGLES.slice(0, PLANNER_COUNT[found.value.blast_radius])
-    log(`${tensions.length} tension(s), ${incomplete.length} incomplete PR(s), blast radius ${found.value.blast_radius}: ${angles.length} planner(s).`)
-    if (constrained.length || questions.length) log(`Planners also weigh ${constrained.length} decision(s) on a PR in this run, ${research.length} research answer(s), and ${unsettled.length} unsettled question(s).`)
-    const drafted = await parallel(angles.map((angle) => () => typed(planPrompt(angle, context),
-      { label: `plan:${angle.id}`, phase: 'Plan', agentType: 'Plan', model: 'opus', schema: PLAN_SCHEMA }, (p) => checkPlan(p, ctx))))
-    let pool = []
-    angles.forEach((angle, i) => {
-      if (drafted[i] && drafted[i].value) pool.push({ id: `P-${pool.length + 1}`, angle: angle.id, plan: drafted[i].value })
-      else log(`plan:${angle.id} dropped: ${drafted[i] ? errorText(drafted[i].errors) : 'no output'}`)
-    })
-    if (!pool.length) return { status: 'blocked', error: 'no planner produced a valid plan', tensions, skipped, ...gapField() }
-
-    phase('Advise')
-    const settled = await advisePlans(pool, context, ctx, 'advise:plan', null)
-    if (settled.verdict === 'stop') return { status: 'stopped', candidates: settled.pool, advice: adviceLog, skipped, ...gapField(), usage: PLAN_STOP_USAGE }
-    if (settled.verdict === 'unsettled') return choose(settled.reason, settled.pool, landingOf)
-    chosenPlan = settled.pool[0].plan
-    planSource = settled.pool[0].angle
+  // Returns null and logs when no valid advice arrives; the caller picks the safe stop.
+  function* advise(stage, label, payload) {
+    const { value, errors } = yield* typed(advisorPrompt(stage, payload),
+      { label, phase: 'Advise', agentType: 'judge', model: 'opus', schema: ADVICE_SCHEMA }, checkAdvice)
+    if (!value) log(`${label}: no valid advice (${errorText(errors)})`)
+    return value
   }
 
-  landing = landingOf(chosenPlan)
-  digest = digestOf(landing)
-  if (landing.plan.open_questions.length) return needsInput(landing.plan.open_questions)
+  // ---- Target builds: checkpoint continuation with a no-progress guard ----
+  function normalizeTask(result) {
+    if (result == null) return { status: 'missing' }
+    let state = result.status === 'done' && result.remaining.length ? { ...result, status: 'partial' } : result
+    if (state.status === 'done' && checkTarget(state).length) state = { ...state, status: 'partial' }
+    return state.status === 'partial' && blank(state.checkpoint) ? { status: 'missing' } : state
+  }
 
-  // Auto mode acts without a human only on the viewer's own PRs: later stages push to and merge every PR in the run.
-  const othersTouched = active.filter((p) => p.author !== idx.viewer).map((p) => p.number)
-  if (!AUTO || othersTouched.length) {
-    return {
-      status: 'needs-approval',
-      reason: AUTO ? `auto does not push to or merge PRs by other authors without approval: #${othersTouched.join(', #')}` : 'review the landing plan',
-      plan_source: planSource, digest, landing, estimate: estimateOf(chosenPlan), advice: adviceLog, skipped, ...gapField(),
-      usage: APPROVE_USAGE,
+  function* salvage(target) {
+    const found = yield* agent(salvagePrompt(runTag, target),
+      { label: `salvage:${target.id}`, phase: 'Assemble', agentType: 'runner', model: 'haiku', effort: 'low', schema: SALVAGE_SCHEMA })
+    return found && found.found && !blank(found.checkpoint)
+      ? { completed: found.completed, remaining: found.remaining, checkpoint: found.checkpoint.trim() }
+      : null
+  }
+
+  // Every round, the first included, starts in a fresh worktree; the run-scoped ref carries the work between rounds.
+  function* buildTarget(job) {
+    const id = job.target.id
+    const opts = { phase: 'Assemble', model: 'sonnet', schema: TARGET_SCHEMA, isolation: 'worktree' }
+    let result = yield* agent(targetPrompt(runTag, job, null), { ...opts, label: `target:${id}` })
+    let lastCheckpoint = null
+    for (let round = 1; ; round++) {
+      if (result) noteWorktree(result.worktree_path)
+      const state = normalizeTask(result)
+      if (state.status === 'done') return { id, status: 'done', local: true, head_sha: state.head_sha.trim() }
+      if (state.status === 'blocked') return { id, status: 'blocked', reason: state.note }
+      if (round > LIMITS.continuations) return { id, status: 'exhausted', reason: `no done result after ${LIMITS.continuations} continuations` }
+      const resumeFrom = state.status === 'partial'
+        ? { completed: state.completed, remaining: state.remaining, checkpoint: state.checkpoint.trim() }
+        : yield* salvage(job.target)
+      if (!resumeFrom) return { id, status: 'lost', reason: 'no result and no run-scoped ref to resume from' }
+      if (!SHA_RE.test(resumeFrom.checkpoint)) return { id, status: 'lost', reason: 'the checkpoint is not a commit SHA' }
+      if (resumeFrom.checkpoint === lastCheckpoint) return { id, status: 'stalled', reason: `no new commit since ${lastCheckpoint}` }
+      lastCheckpoint = resumeFrom.checkpoint
+      log(`${id}: resuming from ${lastCheckpoint} (continuation ${round})`)
+      result = yield* agent(targetPrompt(runTag, job, resumeFrom), { ...opts, label: `target:${id}:c${round}` })
     }
   }
-}
 
-if (landing.plan.open_questions.length) return { status: 'blocked', error: 'the plan has open questions; pass the answers in args.answers before approval', skipped }
-runTag = digest.slice(0, 8)
-
-// ---- Execution state: declared before any report() call ----
-const plan = landing.plan
-const targetsById = new Map(plan.targets.map((t) => [t.id, t]))
-const dispositionOf = new Map(plan.dispositions.map((d) => [d.pr, d]))
-const waveOrder = waves(plan.targets).order
-const order = waveOrder.flat()
-const baseBranchOf = (t) => (t.base === idx.default_branch ? t.base : targetsById.get(t.base).branch)
-const outcomes = new Map()
-// Cleanup hints only: no stage works in a directory that another agent returned.
-const scratchWorktrees = new Set()
-function noteWorktree(path) {
-  const p = typeof path === 'string' ? path.trim() : ''
-  if (SCRATCH_WORKTREE_RE.test(p) && !p.split('/').includes('..')) scratchWorktrees.add(p)
-}
-const published = new Map()
-const reviewById = new Map()
-const landed = new Map()
-const marks = []
-let verification = { ok: true, reason: 'not run', verdicts: [] }
-const lastHead = new Map()
-const rebuilt = (id) => outcomes.get(id)?.local === true
-const worstCase = agentsMax(plan) + researchAgents
-if (worstCase > LIMITS.agentCap * 0.8) log(`worst case ${worstCase} agents before repairs, near the runtime cap of ${LIMITS.agentCap}; a run that hits the cap stops early`)
-
-// ---- Assemble: one barrier per dependency wave ----
-phase('Assemble')
-// An earlier run of this approval applied the brief and stamped the head that holds it.
-const appliedBefore = (t) => t.kind === 'existing' && dispositionOf.get(t.pr).action === 'modify' && stampedBy(byNumber.get(t.pr), digest)
-// An adopted PR cannot be rebuilt: publish has no lease for a new target's branch.
-function adoptedBlocker(t) {
-  const pr = adopted.get(t.id)
-  if (pr.base !== baseBranchOf(t)) return `adopted #${pr.number} now targets ${pr.base}, not ${baseBranchOf(t)}; plan again`
-  if (t.base !== idx.default_branch && rebuilt(t.base)) return `adopted #${pr.number} sits on a parent this run rebuilt; plan again`
-  return ''
-}
-function needsBuild(t) {
-  if (t.kind === 'new') return true
-  const pr = byNumber.get(t.pr)
-  return (dispositionOf.get(t.pr).action === 'modify' && !appliedBefore(t))
-    || ['DIRTY', 'BEHIND'].includes(pr.merge_state.toUpperCase())
-    || pr.base !== baseBranchOf(t)
-    || (t.base !== idx.default_branch && rebuilt(t.base))
-}
-function baseRefOf(t) {
-  if (t.base === idx.default_branch) return `origin/${idx.default_branch}`
-  const parent = targetsById.get(t.base)
-  return rebuilt(parent.id) ? localOf(parent.branch) : `origin/${parent.branch}`
-}
-// A modified PR whose brief is already applied only needs a rebase onto its base.
-const jobOf = (t) => (appliedBefore(t)
-  ? { target: { ...t, sources: [], brief: 'The brief is already applied on this branch. Only rebase it onto the base.' }, baseRef: baseRefOf(t), sources: [], tensions: [], criteria: plan.criteria.filter((c) => t.satisfies.includes(c.id)) }
-  : {
-      target: t,
-      baseRef: baseRefOf(t),
-      sources: t.sources.filter((n) => n !== t.pr).map((n) => {
-        const p = byNumber.get(n)
-        return { number: n, title: p.title, branch: p.branch, base: p.base }
-      }),
-      tensions: landing.tensions.filter((x) => t.resolves.includes(x.id)),
-      criteria: plan.criteria.filter((c) => t.satisfies.includes(c.id)),
-    })
-for (const wave of waveOrder) {
-  const runnable = []
-  for (const id of wave) {
-    const t = targetsById.get(id)
-    const blockers = t.depends_on.filter((dep) => outcomes.get(dep)?.status !== 'done')
-    if (blockers.length) outcomes.set(id, { id, status: 'skipped', reason: `dependencies not done: ${blockers.join(', ')}` })
-    else if (adopted.has(id)) {
-      const blocker = adoptedBlocker(t)
-      outcomes.set(id, blocker ? { id, status: 'blocked', reason: blocker } : { id, status: 'done', local: false, head_sha: adopted.get(id).head_sha })
-    } else if (!needsBuild(t)) outcomes.set(id, { id, status: 'done', local: false, head_sha: byNumber.get(t.pr).head_sha })
-    else if (floorReached()) outcomes.set(id, { id, status: 'skipped', reason: 'budget floor reached' })
-    else runnable.push(t)
-  }
-  const results = await parallel(runnable.map((t) => () => buildTarget(jobOf(t))))
-  results.forEach((r, i) => outcomes.set(runnable[i].id, r || { id: runnable[i].id, status: 'lost', reason: 'builder threw' }))
-}
-const notBuilt = order.filter((id) => outcomes.get(id).status !== 'done')
-if (notBuilt.length) return report('fail', `targets not built: ${notBuilt.map((id) => `${id} (${outcomes.get(id).status})`).join(', ')}; nothing was pushed`)
-
-// ---- Verify: when targets change, sit side by side, carry tensions, or have non-CI criteria ----
-const needVerify = plan.dispositions.some((d) => d.action !== 'keep')
-  || plan.targets.some((t) => t.kind === 'new')
-  || waveOrder.some((wave) => wave.length > 1)
-  || plan.criteria.some((c) => c.check_kind !== 'ci')
-  || landing.tensions.length > 0
-const refsOf = (afterPublish) => order.map((id) => ({ id, ref: afterPublish || !rebuilt(id) ? `origin/${targetsById.get(id).branch}` : localOf(targetsById.get(id).branch) }))
-if (floorReached()) return report('partial', 'budget floor reached before verification; nothing was pushed')
-if (needVerify) {
-  phase('Verify')
-  verification = await integrateAndVerify('pre', refsOf(false))
-  if (!verification.ok) return report('fail', `verification failed before publish: ${verification.reason}; nothing was pushed`)
-} else {
-  verification = { ok: true, reason: 'skipped: one stack of kept PRs is its own integration', verdicts: [] }
-}
-
-// ---- Publish: push rebuilt targets; kept, untouched PRs stay as they are ----
-for (const id of order.filter((x) => !rebuilt(x))) {
-  const pr = adopted.get(id) || byNumber.get(targetsById.get(id).pr)
-  published.set(id, { target: id, pr_number: pr.number, url: pr.url, head_sha: pr.head_sha, changed_files: pr.changed_files, lines_changed: pr.additions + pr.deletions })
-}
-const pushJobs = order.filter(rebuilt).map((id) => {
-  const t = targetsById.get(id)
-  const pr = t.kind === 'existing' ? byNumber.get(t.pr) : null
-  return {
-    target: id, kind: t.kind, pr: pr ? pr.number : 0, branch: t.branch, local_branch: localOf(t.branch), base_branch: baseBranchOf(t), title: t.title,
-    expected_remote_sha: pr ? pr.head_sha : '',
-    supersedes: plan.dispositions.filter((d) => d.action === 'supersede' && d.target === id).map((d) => d.pr),
-  }
-})
-if (pushJobs.length && floorReached()) return report('partial', 'budget floor reached before publish; nothing was pushed')
-if (pushJobs.length) {
-  phase('Publish')
-  // Publish pushes and opens PRs, so it never reruns; a malformed report gets one form-only repair.
-  const check = (r) => checkPublish(r, pushJobs, prNumbers)
-  let pub = await agent(publishPrompt(pushJobs), { label: 'publish', phase: 'Publish', agentType: 'runner', model: 'sonnet', schema: PUBLISH_SCHEMA })
-  let errors = pub ? check(pub) : [substance('agent returned no output')]
-  if (pub && errors.length && errors.every((e) => e.kind === 'form')) {
-    pub = await agent(repairPrompt(pub, errors), { label: 'publish:repair1', phase: 'Publish', agentType: 'formatter', schema: PUBLISH_SCHEMA, model: 'haiku', effort: 'low' })
-    errors = pub ? check(pub) : [substance('repair returned no output')]
-  }
-  if (errors.length) return report('fail', `publish reported invalid results; check the remote branches and PRs before a rerun: ${errorText(errors)}`)
-  for (const r of pub.results) published.set(r.target, { ...r, head_sha: r.head_sha.trim() })
-}
-// A stop before the first poll still stamps the head that publish left.
-for (const [id, p] of published) lastHead.set(id, p.head_sha)
-
-// ---- Review: pipelined per PR ----
-if (floorReached()) {
-  await stampOpen(order)
-  return report('partial', 'budget floor reached before review')
-}
-phase('Review')
-const reviewed = await pipeline(order.map((id) => targetsById.get(id)), ageStage, cureStage, finalizeStage, pollStage)
-order.forEach((id, i) => reviewById.set(id, reviewed[i] || { verdict: 'failed', reason: 'review chain threw' }))
-const verdictOf = (id) => reviewById.get(id).verdict
-const allReady = order.every((id) => ['ready', 'merged'].includes(verdictOf(id)))
-
-const donePayload = () => ({
-  summary: plan.summary,
-  targets: order.map((id) => ({ id, pr: published.get(id).pr_number, review: verdictOf(id) })),
-  verdicts: verification.verdicts,
-  dispositions: plan.dispositions,
-  ...(landing.grounding ? { grounding: landing.grounding } : {}),
-})
-let doneApproved = false
-let doneNote = ''
-
-// Without land: draft a superseded PR once its replacement is ready. Close nothing.
-if (!LAND) {
-  const settled = (id) => ['ready', 'awaiting-review', 'merged'].includes(verdictOf(id))
-  const items = []
-  for (const d of plan.dispositions) {
-    // A PR this approval already drafted gets no second comment.
-    if (draftedByThisApproval(d.pr)) continue
-    if (d.action === 'supersede' && settled(d.target)) {
-      const by = published.get(d.target)
-      items.push({ pr: d.pr, comment: `Superseded by #${by.pr_number} (${by.url}). Converted to draft by move-my-cheese; it closes when the replacement merges.` })
+  // ---- Integrate and verify: criteria, not tasks; a code gate before each judge ----
+  function* integrateAndVerify(round, refs, criteria = plan.criteria) {
+    const ids = refs.map((r) => r.id)
+    const integrated = yield* typed(integratePrompt(runTag, refs, idx.default_branch, round),
+      { label: `integrate:${round}`, phase: 'Verify', agentType: 'coder', model: 'sonnet', isolation: 'worktree', schema: INTEGRATE_SCHEMA },
+      // Every attempt gets its own worktree, so record each one for cleanup, valid or not.
+      (r) => { noteWorktree(r.worktree_path); return checkIntegrate(r, ids) })
+    if (!integrated.value) return { ok: false, reason: `integration failed: ${errorText(integrated.errors)}`, verdicts: [] }
+    const integration = integrated.value
+    if (integration.status !== 'done') return { ok: false, reason: 'integration blocked', verdicts: [] }
+    if (integration.conflicted.length) return { ok: false, reason: `targets conflict when combined: ${integration.conflicted.join(', ')}`, verdicts: [] }
+    // Judges run one after another in the integration worktree. A judge may not check out, so it reads the tree that integrate pinned.
+    const checked = criteria.filter((ac) => ac.check_kind !== 'ci')
+    const results = new Map()
+    for (let i = 0; i < checked.length; i += LIMITS.checksPerJudge) {
+      const batch = checked.slice(i, i + LIMITS.checksPerJudge)
+      const span = batch.length === 1 ? batch[0].id : `${batch[0].id}..${batch[batch.length - 1].id}`
+      const { value, errors } = yield* typed(verifyPrompt(batch, integration),
+        { label: `verify:${round}:${span}`, phase: 'Verify', agentType: 'judge', model: 'sonnet', effort: 'medium', schema: VERDICTS_SCHEMA }, (r) => checkVerdicts(r, batch))
+      for (const ac of batch) results.set(ac.id, { value: value ? value.verdicts.find((v) => norm(v.criterion) === ac.id) : null, errors })
     }
-    if (d.action === 'close' && order.every(settled)) items.push({ pr: d.pr, comment: `Dropped from the landing plan: ${d.reason} Converted to draft by move-my-cheese.` })
-  }
-  // The advisor gates the draft conversions and the ready verdict, as it gates land.
-  if (items.length || allReady) {
-    let advice = null
-    try {
-      advice = floorReached() ? null : await advise('done', 'advise:done', donePayload())
-    } catch (e) {
-      log(`advise:done failed: ${e.message}`)
-    }
-    if (advice) adviceLog.push(advice)
-    if (advice && advice.verdict === 'approve') {
-      doneApproved = true
-      if (items.length) marks.push(...(await markPrs(items, false, 'mark', 'Review')))
-    } else doneNote = `drafts and the ready verdict wait: the advisor did not approve${advice ? `: ${advice.concerns.join('; ')}` : ''}`
-  }
-}
-
-// ---- Land ----
-let landNote = ''
-if (LAND) {
-  phase('Land')
-  const notReady = order.filter((id) => !['ready', 'merged'].includes(verdictOf(id)))
-  if (notReady.length) landNote = `land skipped; not ready: ${notReady.map((id) => `${id} (${verdictOf(id)})`).join(', ')}`
-  else if (floorReached()) landNote = 'land skipped: budget floor reached'
-  else {
-    // agent() throws once the token budget is spent; a throw here must still reach the report.
-    try {
-      // Cure and /affinage changed the code after Verify, so verify the final heads again.
-      if (needVerify) verification = await integrateAndVerify('final', refsOf(true))
-      if (!verification.ok) landNote = `land skipped: final verification failed: ${verification.reason}`
-      else {
-        const advice = await advise('done', 'advise:done', donePayload())
-        if (advice) adviceLog.push(advice)
-        if (!advice || advice.verdict !== 'approve') landNote = `land skipped: the advisor did not approve${advice ? `: ${advice.concerns.join('; ')}` : ''}`
-        else landNote = await landAll()
+    const verdicts = []
+    for (const ac of criteria) {
+      if (ac.check_kind === 'ci') {
+        verdicts.push({ criterion: ac.id, result: 'deferred', evidence: 'covered by CI readiness in Review' })
+        continue
       }
-    } catch (e) {
-      landNote = `land stopped by an error: ${e.message}; check which PRs merged before a rerun`
+      const { value, errors } = results.get(ac.id)
+      // A check that an earlier check's files could affect still counts, but the verdict says so.
+      if (value && !value.tree_clean) log(`verify:${round}:${ac.id}: the integration worktree had changes before the check`)
+      const note = value && !value.tree_clean ? ' (the worktree had changes from an earlier check)' : ''
+      // A check that reads a missing path can pass without testing anything, so it fails here.
+      const missing = value ? value.missing_paths.filter((p) => !blank(p)) : []
+      const gap = missing.length ? ` (the check reads missing paths: ${missing.join(', ')})` : ''
+      // A guard denial means the check never ran. It stays a blocker, but the verdict says why.
+      if (value && value.guard_blocked === true) {
+        verdicts.push({ criterion: ac.id, result: 'unrun', evidence: 'check blocked by a PreToolUse guard' })
+        continue
+      }
+      verdicts.push(value
+        ? { criterion: ac.id, result: value.passes && !missing.length ? 'pass' : 'fail', evidence: `${value.evidence}${note}${gap}` }
+        : { criterion: ac.id, result: 'fail', evidence: `not verified: ${errorText(errors)}` })
+    }
+    const failed = verdicts.filter((v) => v.result === 'fail').map((v) => v.criterion)
+    const unrun = verdicts.filter((v) => v.result === 'unrun').map((v) => v.criterion)
+    const reason = [failed.length && `criteria failed: ${failed.join(', ')}`, unrun.length && `criteria verification unrun (guard): ${unrun.join(', ')}`].filter(Boolean).join('; ')
+    return { ok: !failed.length && !unrun.length, reason, verdicts }
+  }
+
+  // ---- Poll: status, then /affinage when work remains; bounded, with a stall guard ----
+  function* pollUntilReady(number, branch, prefix, phaseName, onStatus) {
+    let before = null
+    let last = null
+    for (let round = 1; round <= LIMITS.pollRounds; round++) {
+      const checked = yield* typed(statusPrompt(number), { label: `${prefix}:status:${round}`, phase: phaseName, agentType: 'runner', model: 'haiku', effort: 'low', schema: STATUS_SCHEMA }, checkStatus)
+      const status = checked.value
+      if (!status) return { verdict: 'failed', reason: `status failed: ${errorText(checked.errors)}`, status: last }
+      last = status
+      onStatus(status)
+      const verdict = classify(status, ALLOW_NO_CHECKS)
+      if (verdict === 'waiting') continue
+      if (verdict !== 'needs-work') return { verdict, reason: verdict === 'awaiting-review' ? 'branch protection waits for a human review' : '', status }
+      const print = statusFingerprint(status)
+      if (print === before) return { verdict: 'stalled', reason: '/affinage made no progress since the last round', status }
+      before = print
+      // A branch of its own per round: an earlier round's worktree may still hold its branch.
+      const own = `${localOf(branch)}--${phaseName.toLowerCase()}-${round}`
+      const fix = yield* agent(affinagePrompt(number, branch, own),
+        { label: `${prefix}:affinage:${round}`, phase: phaseName, model: 'opus', schema: FIX_SCHEMA, isolation: 'worktree' })
+      if (!fix) return { verdict: 'failed', reason: '/affinage agent returned no output', status }
+      noteWorktree(fix.worktree_path)
+      if (fix.status === 'blocked') return { verdict: 'needs-human', reason: fix.note, status }
+    }
+    return { verdict: 'exhausted', reason: `not ready after ${LIMITS.pollRounds} poll rounds`, status: last }
+  }
+
+  // Each poll round records its head, so a throw mid-poll keeps the head this run last saw.
+  function* pollTarget(id, number, branch, prefix, phaseName) {
+    return yield* pollUntilReady(number, branch, prefix, phaseName, (status) => lastHead.set(id, status.head_sha.trim()))
+  }
+
+  // ---- Review stages: one pipeline item per target, no barrier between PRs ----
+  function markerFor(t) {
+    const pr = t.kind === 'existing' ? byNumber.get(t.pr) : adopted.get(t.id) || null
+    const pub = published.get(t.id)
+    return {
+      number: pub.pr_number, branch: t.branch, base: baseBranchOf(t), head_sha: pub.head_sha, rebuilt: rebuilt(t.id),
+      aged_sha: pr ? pr.aged_sha : '', aged_patch: pr ? pr.aged_patch : '', aged_dirty: pr ? pr.aged_dirty : false,
+      changed_files: pub.changed_files, lines_changed: pub.lines_changed,
     }
   }
+
+  function* runAgeFanout(m) {
+    const prep = yield* typed(ageFanoutPrepPrompt(m), { label: `age-fanout-prep:${m.number}`, phase: 'Review', agentType: 'runner', model: 'haiku', effort: 'low', isolation: 'worktree', schema: PREP_SCHEMA }, checkPrep)
+    if (!prep.value) throw new Error(`age-fanout prep failed: ${errorText(prep.errors)}`)
+    const wt = prep.value.worktree_path.trim()
+    noteWorktree(wt)
+    const scope = `origin/${m.base}...HEAD`
+    const slug = `pr-${m.number}`
+    const fan = yield* workflow('age-fanout', { worktree_path: wt, range: scope, slug })
+    // age-fanout reports failure by returning status blocked, not by throwing.
+    if (!fan || fan.status !== 'ok') throw new Error((fan && fan.error) || 'age-fanout returned non-ok')
+    return { mode: 'full', scope, slug, artifact: fan.artifact, worktree_path: wt, has_medium_plus_findings: fan.has_medium_plus_findings, has_cheap_lows: fan.has_cheap_lows === true }
+  }
+
+  function* ageStage(t) {
+    const m = markerFor(t)
+    if (m.aged_sha && m.aged_sha === m.head_sha && !m.aged_dirty) {
+      return { t, m, stamped: true, age: { mode: 'skipped-unchanged', scope: '', slug: '', artifact: '', worktree_path: '', has_medium_plus_findings: false, has_cheap_lows: false } }
+    }
+    if (wantsAgeFanout(m)) {
+      const fanned = yield* attempt(runAgeFanout(m))
+      if (fanned.error === undefined) return { t, m, age: fanned.value }
+      log(`#${m.number}: age-fanout unavailable (${fanned.error && fanned.error.message}); falling back to one reviewer.`)
+    }
+    const checked = yield* typed(agePrompt(m), { label: `age:${m.number}`, phase: 'Review', agentType: 'reviewer', model: 'opus', schema: AGE_SCHEMA, isolation: 'worktree' },
+      (a) => { noteWorktree(a.worktree_path); return checkAge(a) })
+    if (!checked.value) return { t, m, failure: `age failed: ${errorText(checked.errors)}` }
+    const raw = checked.value
+    // A skipped review has no findings by definition.
+    const age = raw.mode === 'skipped-unchanged' ? { ...raw, has_medium_plus_findings: false, has_cheap_lows: false } : raw
+    return { t, m, age }
+  }
+
+  // The age report stays in the reviewer's worktree; a writer copies that file and never works there.
+  function reportPath(age) {
+    const artifact = age.artifact.trim()
+    if (!artifact) return ''
+    const path = artifact.startsWith('/') ? artifact : absolute(age.worktree_path) ? `${age.worktree_path.trim().replace(/\/+$/, '')}/${artifact}` : ''
+    return SAFE_PATH_RE.test(path) && !path.split('/').includes('..') ? path : ''
+  }
+
+  function* cureStage(r) {
+    // Cure the medium+ floor, which includes contained lows, without asking.
+    if (r.failure || !(r.age.has_medium_plus_findings || r.age.has_cheap_lows)) return r
+    const report = reportPath(r.age)
+    if (!report) return { ...r, failure: 'no readable age report path for cure' }
+    const cure = yield* agent(curePrompt(r.m, r.age, report), { label: `cure:${r.m.number}`, phase: 'Review', model: 'sonnet', schema: CURE_SCHEMA, isolation: 'worktree' })
+    if (!cure) return { ...r, failure: 'cure agent returned no output' }
+    noteWorktree(cure.worktree_path)
+    // A cure that did not finish leaves the selected findings unfixed, so the review fails instead of passing clean.
+    if (!cure.committed) return cure.status === 'ok' ? { ...r, cure } : { ...r, cure, failure: `cure ${cure.status} with no commits: ${cure.note || 'no note'}` }
+    // Cure commits must reach the remote, or the re-age and the poll would judge a head without the fix.
+    if (!cure.pushed || !FULL_SHA_RE.test(cure.head_sha.trim())) return { ...r, cure, failure: 'cure commits were not pushed' }
+    const reaged = yield* typed(reagePrompt(r.m, r.age.scope, cure.head_sha.trim()), { label: `reage:${r.m.number}`, phase: 'Review', agentType: 'reviewer', model: 'opus', schema: AGE_SCHEMA, isolation: 'worktree' },
+      (a) => { noteWorktree(a.worktree_path); return a.mode === 'skipped-unchanged' ? [substance('re-age must review the cure commits; return mode incremental')] : checkAge(a) })
+    if (!reaged.value) return { ...r, cure, failure: `re-age failed: ${errorText(reaged.errors)}` }
+    return { ...r, cure, reage: reaged.value }
+  }
+
+  // The head that /age read last. A later push, also one from /affinage, is not reviewed.
+  const agedHead = (r) => (r.cure && r.cure.committed ? r.cure.head_sha.trim() : r.m.head_sha)
+
+  function* finalizeStage(r) {
+    if (r.failure || r.stamped) return r
+    const sha = agedHead(r)
+    const finalized = yield* typed(finalizePrompt(r.m, sha, isDirtyChain(r)), { label: `finalize:${r.m.number}`, phase: 'Review', agentType: 'runner', model: 'haiku', effort: 'low', schema: FINALIZE_SCHEMA }, checkFinalize)
+    // The marker only lets a later run skip review, so a missing marker costs a full re-age, not this PR.
+    if (!finalized.value) log(`#${r.m.number}: aged marker not written (${errorText(finalized.errors)}); the next run reviews this PR in full.`)
+    return { ...r, finalize: finalized.value }
+  }
+
+  function* pollStage(r) {
+    if (r.failure) return { ...r, verdict: 'failed', reason: r.failure }
+    if (isDirtyChain(r)) return { ...r, verdict: 'dirty', reason: 'medium+ findings remain after cure' }
+    return { ...r, ...(yield* pollTarget(r.t.id, r.m.number, r.t.branch, `review:${r.m.number}`, 'Review')) }
+  }
+
+  // A PR that this approval already drafted gets no second comment.
+  const draftedByThisApproval = (n) => Boolean(openByNumber.get(n)?.is_draft && byNumber.get(n)?.landing_digest === digest)
+
+  function* markPrs(items, close, label, phaseName) {
+    const marked = items.map((item) => ({ ...item, comment: `${landingMarker(digest)}\n${item.comment}` }))
+    const result = yield* agent(markPrompt(marked, close), { label, phase: phaseName, agentType: 'runner', model: 'haiku', effort: 'low', schema: MARK_SCHEMA })
+    return items.map((item) => (result && result.results.find((r) => r.pr === item.pr)) || { pr: item.pr, action: 'skipped', note: result ? 'no result reported' : 'agent returned no output' })
+  }
+
+  const STAMP_SCHEMA = obj({ results: list(obj({ pr: int, stamped: bool, note: str })) })
+  const stampPrompt = (items) => prompt(
+    'Record the head each PR had when this run ended. Use Bash. Change nothing else.',
+    `For each PR: read gh pr view <pr> --json headRefOid. When it differs from head, skip that PR with stamped false. Otherwise upsert your comment that contains ${LANDING_PREFIX}: PATCH its body to marker through gh api when it exists, else post marker with gh pr comment <pr> --body-file - fed by a quoted heredoc (<<'EOF').`,
+    'Return one result per PR.',
+    data('prs', items),
+  )
+
+  // Stamp each open target with the head this run last saw, so the same approval can resume.
+  function* stampHeads(ids) {
+    const items = ids
+      .map((id) => ({ pr: published.get(id)?.pr_number, head: lastHead.get(id) || '' }))
+      .filter((item) => item.pr && FULL_SHA_RE.test(item.head))
+      .map((item) => ({ ...item, marker: landingMarker(digest, item.head) }))
+    if (!items.length) return
+    const result = (yield* typed(stampPrompt(items), { label: 'stamp', phase: 'Report', agentType: 'runner', model: 'haiku', effort: 'low', schema: STAMP_SCHEMA }, noCheck)).value
+    if (!result) log('stamp agent returned no output; a later run of this approval will ask to plan again')
+  }
+
+  // A failed stamp only logs: the run result does not depend on it.
+  function* stampOpen(ids) {
+    const stamped = yield* attempt(stampHeads(ids))
+    if (stamped.error !== undefined) log(`stamp failed: ${stamped.error && stamped.error.message}; a later run of this approval will ask to plan again`)
+  }
+
+  // ---- Land: bottom-up; a head that moved after review is checked again before it merges ----
+  // A criterion is checkable once every target that satisfies it is merged or is the target itself.
+  const landableCriteria = (t) => plan.criteria.filter((c) => plan.targets
+    .filter((x) => x.satisfies.includes(c.id))
+    .every((x) => x.id === t.id || landed.get(x.id)?.status === 'merged'))
+
+  function* recheck(id, t, n, sha) {
+    // Every earlier target has merged, so the base is now the default branch. A restack or an /affinage
+    // merge can pull base changes into a reviewedHead..HEAD range, so a moved head gets a full review.
+    const m = { ...markerFor(t), base: idx.default_branch, head_sha: sha, aged_sha: '', aged_patch: '', aged_dirty: false, rebuilt: true }
+    const checked = yield* typed(agePrompt(m), { label: `recheck-age:${n}`, phase: 'Land', agentType: 'reviewer', model: 'opus', schema: AGE_SCHEMA, isolation: 'worktree' },
+      (a) => { noteWorktree(a.worktree_path); return checkAge(a) })
+    const age = checked.value
+    if (!age) return `the re-age failed: ${errorText(checked.errors)}`
+    if (age.mode !== 'skipped-unchanged' && age.has_medium_plus_findings) return `new medium+ findings after review (${age.artifact})`
+    if (!needVerify) return ''
+    const check = yield* integrateAndVerify(`land-${id}`, [{ id, ref: `origin/${t.branch}` }], landableCriteria(t))
+    return check.ok ? '' : `verification failed on the moved head: ${check.reason}`
+  }
+
+  const stopAt = (id, reason) => { landed.set(id, { status: 'failed', reason }); return `landing stopped at ${id}: ${reason}` }
+
+  function* landOne(id, t, n) {
+    const stop = (reason) => stopAt(id, reason)
+    if (t.base !== idx.default_branch) {
+      const moved = yield* agent(restackPrompt(n, t.branch, targetsById.get(t.base).branch, idx.default_branch), { label: `restack:${n}`, phase: 'Land', model: 'sonnet', schema: FIX_SCHEMA, isolation: 'worktree' })
+      if (moved) noteWorktree(moved.worktree_path)
+      if (!moved || moved.status !== 'ok') return stop(`restack failed: ${moved ? moved.note : 'no output'}`)
+    }
+    const poll = yield* pollTarget(id, n, t.branch, `land:${n}`, 'Land')
+    if (poll.verdict !== 'ready') return stop(`not ready before merge: ${poll.verdict}${poll.reason ? ` (${poll.reason})` : ''}`)
+    const sha = poll.status.head_sha.trim()
+    if (!FULL_SHA_RE.test(sha)) return stop('status returned no full head SHA')
+    const reviewedHead = agedHead(reviewById.get(id))
+    const moved = sha !== reviewedHead
+    if (moved) {
+      log(`${id}: head moved from ${reviewedHead || 'unknown'} to ${sha} after review; checking it again.`)
+      const problem = yield* recheck(id, t, n, sha)
+      if (problem) return stop(`changed-after-verify: ${problem}`)
+    }
+    const merge = yield* agent(mergePrompt(MERGE_METHOD, n, sha), { label: `merge:${n}`, phase: 'Land', agentType: 'runner', model: 'haiku', effort: 'low', schema: MERGE_SCHEMA })
+    if (merge && merge.result === 'refused') return stop(`merge refused: ${merge.note}`)
+    // An agent that died can have merged the PR first, so read the state once before this run calls it a failure.
+    let state = ''
+    for (let round = 1; round <= (merge ? LIMITS.mergePolls : 1) && state !== 'MERGED' && state !== 'CLOSED'; round++) {
+      const seen = yield* typed(mergedPrompt(n), { label: `merged:${n}:${round}`, phase: 'Land', agentType: 'runner', model: 'haiku', effort: 'low', schema: STATE_SCHEMA }, noCheck)
+      state = seen.value ? seen.value.state : ''
+    }
+    if (state !== 'MERGED') return stop(`${merge ? '' : 'the merge agent returned no output; '}PR did not reach MERGED (last state ${state || 'unknown'}); check it before a rerun`)
+    landed.set(id, { status: 'merged', reason: moved ? 'merged after a re-check of the moved head' : '' })
+    return ''
+  }
+
+  // Close each superseded PR as soon as its own replacement merges.
+  function* closeSuperseded(id) {
+    const items = plan.dispositions.filter((d) => d.action === 'supersede' && d.target === id)
+      .map((d) => ({ pr: d.pr, comment: `Superseded by #${published.get(id).pr_number}, which has merged. Closed by move-my-cheese.` }))
+    if (items.length) marks.push(...(yield* markPrs(items, true, `close:${id}`, 'Land')))
+  }
+
+  function* landAll() {
+    let stopped = ''
+    for (const id of order) {
+      if (verdictOf(id) === 'merged') landed.set(id, { status: 'merged', reason: 'merged before this run reached it' })
+      else stopped = yield* landOne(id, targetsById.get(id), published.get(id).pr_number)
+      if (stopped) break
+      yield* closeSuperseded(id)
+    }
+    // After a full landing, close the dropped PRs. After a stop, draft every PR whose replacement has not merged.
+    const rest = plan.dispositions.filter((d) => (d.action === 'close' || (d.action === 'supersede' && landed.get(d.target)?.status !== 'merged'))
+      && !(stopped && draftedByThisApproval(d.pr)))
+    if (!rest.length) return stopped
+    const items = rest.map((d) => ({
+      pr: d.pr,
+      comment: d.action === 'close'
+        ? `Dropped from the landing plan: ${d.reason} ${stopped ? 'Converted to draft' : 'Closed'} by move-my-cheese.`
+        : `Superseded by #${published.get(d.target).pr_number}, which has not merged because landing stopped. Converted to draft by move-my-cheese; it closes when the replacement merges.`,
+    }))
+    marks.push(...(yield* markPrs(items, !stopped, stopped ? 'mark' : 'close', 'Land')))
+    return stopped
+  }
+
+  function report(status, note) {
+    if (note) log(note)
+    const targets = order.map((id) => {
+      const t = targetsById.get(id)
+      const built = outcomes.get(id) || {}
+      const pub = published.get(id)
+      const rv = reviewById.get(id)
+      const land = landed.get(id)
+      return {
+        id, kind: t.kind, branch: t.branch,
+        pr: pub ? pub.pr_number : t.pr, url: pub ? pub.url : '',
+        build: built.status || 'not-run', review: rv ? rv.verdict : 'not-run', land: land ? land.status : (LAND ? 'not-run' : 'n/a'),
+        reason: [built.reason, rv && rv.reason, land && land.reason].filter(Boolean).join('; '),
+        age_mode: rv && rv.age ? rv.age.mode : '', cured: Boolean(rv && rv.cure && rv.cure.committed),
+      }
+    })
+    const inputs = landing.inputs.map((n) => {
+      const d = dispositionOf.get(n)
+      const mark = marks.find((m) => m.pr === n)
+      return { number: n, action: d.action, target: d.target, reason: d.reason, mark: mark ? mark.action : '' }
+    })
+    return { status, note: note || '', digest, plan_source: planSource, plan_summary: plan.summary, inputs, targets, tensions: landing.tensions, verification, skipped, advice: adviceLog, ...gapField() }
+  }
+
+  // The action an approved plan gives a PR, or '' on a planning run.
+  const approvedAction = (n) => (APPROVED ? (APPROVED.plan.dispositions.find((d) => d.pr === n) || {}).action || '' : '')
+  // ---- Args: parse and validate before the first agent() call ----
+  const input = argsOf(args)
+
+  function toNumbers(raw) {
+    if (raw == null) return []
+    if (Array.isArray(raw)) return raw.map(Number)
+    if (typeof raw === 'number') return [raw]
+    if (typeof raw === 'string') return raw.split(/[\s,]+/).filter(Boolean).map((s) => Number(s.replace(/^#/, '')))
+    return [Number.NaN]
+  }
+
+  // A selector of only numbers, commas, and # parses in code. Any other string is a description for the select agent.
+  const NUMERIC_SELECTOR_RE = /^[\s,#0-9]*$/
+  const isDescription = (raw) => typeof raw === 'string' && !NUMERIC_SELECTOR_RE.test(raw)
+  const selectors = [input.prs ?? input.pr, input.stacks]
+  const DESCRIPTION = selectors.filter(isDescription).map((s) => s.trim()).join('; ')
+  if (DESCRIPTION.length > LIMITS.descriptionChars) return { status: 'blocked', error: `The PR description exceeds ${LIMITS.descriptionChars} characters` }
+  const requested = [...new Set(selectors.filter((s) => !isDescription(s)).flatMap(toNumbers))].sort(ascending)
+  if (requested.some((n) => !Number.isInteger(n) || n <= 0)) {
+    return { status: 'blocked', error: `Invalid PR number(s) in args: ${JSON.stringify(input.prs ?? input.pr ?? input.stacks)}. Expected positive integers.` }
+  }
+  const AUTO = input.auto === true
+  const RESEARCH = input.research === true
+  const LAND = input.land === true
+  const ALL_AUTHORS = input.all === true
+  const INCLUDE_DRAFTS = input.includeDrafts === true
+  const EXPAND_STACKS = input.expandStacks !== false
+  const ALLOW_NO_CHECKS = input.allowNoChecks === true
+  const MERGE_METHOD = input.mergeMethod === undefined ? 'squash' : input.mergeMethod
+  if (!MERGE_METHODS.includes(MERGE_METHOD)) return { status: 'blocked', error: `mergeMethod must be one of ${MERGE_METHODS.join(', ')}` }
+  const APPROVED = input.plan === undefined ? null : input.plan
+  const APPROVE = typeof input.approve === 'string' ? input.approve.trim() : ''
+  if (APPROVED !== null) {
+    if (DESCRIPTION) return { status: 'blocked', error: 'args.plan takes PR numbers, not a description; pass prs: landing.inputs' }
+    const shapeErrors = checkLanding(APPROVED)
+    if (shapeErrors.length) return { status: 'blocked', error: `args.plan is not a landing object from a needs-approval or needs-input result: ${shapeErrors.slice(0, 5).join('; ')}` }
+    if (!APPROVE) return { status: 'blocked', error: 'args.plan needs args.approve set to the digest that the same result returned' }
+    if (digestOf(APPROVED) !== APPROVE) return { status: 'blocked', error: 'approve does not match the digest of args.plan; the plan changed after approval' }
+    if (requested.length && stable(requested) !== stable([...APPROVED.inputs].sort(ascending))) return { status: 'blocked', error: 'args.prs differs from the inputs of the approved plan' }
+  }
+  const ANSWERS = input.answers === undefined ? null : input.answers
+  let answered = []
+  if (ANSWERS !== null) {
+    if (APPROVED === null) return { status: 'blocked', error: 'args.answers needs args.plan set to the landing of a needs-input result, and args.approve set to its digest' }
+    if (!APPROVED.plan.open_questions.length) return { status: 'blocked', error: 'args.answers applies only to a landing with open questions' }
+    const matched = matchAnswers(APPROVED.plan.open_questions.map((question, i) => ({ id: String(i + 1), question })), ANSWERS)
+    if (matched.errors.length) return { status: 'blocked', error: `args.answers is invalid: ${matched.errors.slice(0, 5).join('; ')}` }
+    answered = matched.answers.map(({ question, answer }) => ({ question, answer }))
+  }
+  const REVISION = typeof input.revise === 'string' ? input.revise.trim() : ''
+  if (input.revise !== undefined) {
+    if (!REVISION) return { status: 'blocked', error: 'args.revise must be a non-empty string that describes one change to the plan' }
+    if (REVISION.length > LIMITS.revisionChars) return { status: 'blocked', error: `args.revise exceeds ${LIMITS.revisionChars} characters` }
+    if (APPROVED === null) return { status: 'blocked', error: 'args.revise needs args.plan set to the landing of a needs-approval or needs-input result, and args.approve set to its digest' }
+  }
+
+  // ---- Recon ----
+  // A caller without T3 questions starts a new run with the args that a usage string names.
+  const START_RUN = 't3 workflow start move-my-cheese --input \'{"project":"<checkout>","args":<args>}\' --key <unique-key>'
+  phase('Recon')
+  // The user can take days to approve, so each pass reads GitHub again: staleReasons compares these heads with the approved ones.
+  const indexed = yield* typed(indexPrompt(), { label: 'recon:index', phase: 'Recon', agentType: 'runner', model: 'haiku', effort: 'low', schema: INDEX_SCHEMA, fresh: true }, checkIndex)
+  if (!indexed.value) return { status: 'blocked', error: `recon index failed: ${errorText(indexed.errors)}` }
+  const idx = indexed.value
+
+  const selected = []
+  if (DESCRIPTION) {
+    const select = yield* typed(selectPrompt(DESCRIPTION, idx), { label: 'recon:select', phase: 'Recon', model: 'haiku', effort: 'low', schema: SELECT_SCHEMA }, (s) => checkSelect(s, idx.open_prs))
+    if (!select.value) return { status: 'blocked', error: `recon select failed for '${DESCRIPTION}': ${errorText(select.errors)}` }
+    if (!select.value.prs.length) return { status: 'blocked', error: `no open PR matches '${DESCRIPTION}': ${select.value.note}` }
+    selected.push(...select.value.prs)
+    log(`'${DESCRIPTION}' selects PR(s) ${[...selected].sort(ascending).join(', ')}: ${select.value.note}`)
+  }
+
+  if (!requested.length && !selected.length && !APPROVED) {
+    const candidates = idx.open_prs
+      .filter((p) => (ALL_AUTHORS || p.author === idx.viewer) && (INCLUDE_DRAFTS || !p.is_draft) && !p.is_cross_repository)
+      .sort((a, b) => a.number - b.number)
+      .map((p) => ({ number: p.number, title: p.title, branch: p.branch, base: p.base, author: p.author }))
+    log(`No PRs given: ${candidates.length} open candidate(s).`)
+    return { status: 'candidates', candidates, usage: `Start a run with args { prs: [<numbers>] }: ${START_RUN}. A stack expands from any of its PRs.` }
+  }
+
+  const skipped = []
+  const skip = (number, reason) => {
+    skipped.push({ number, reason })
+    log(`#${number} skipped: ${reason}`)
+  }
+  const seed = requested.length || selected.length ? [...new Set([...requested, ...selected])].sort(ascending) : [...APPROVED.inputs].sort(ascending)
+  const openByNumber = new Map(idx.open_prs.map((p) => [p.number, p]))
+  const expanded = EXPAND_STACKS ? expandStacks(seed, idx.open_prs) : seed
+  const added = expanded.filter((n) => !seed.includes(n))
+  if (added.length) log(`Stack expansion added PR(s): ${added.join(', ')}`)
+  for (const n of expanded) if (!openByNumber.has(n)) skip(n, 'not an open PR in this repository')
+  // On an approved run, an open PR on a new target's branch may be this approval's own earlier publication.
+  const adoptable = APPROVED
+    ? idx.open_prs.filter((p) => APPROVED.plan.targets.some((t) => t.kind === 'new' && t.branch === p.branch)).map((p) => p.number)
+    : []
+  const wanted = expanded.filter((n) => openByNumber.has(n) && !adoptable.includes(n))
+  if (wanted.length > LIMITS.maxPrs) return { status: 'blocked', error: `${wanted.length} PRs exceed the cap of ${LIMITS.maxPrs}. Pass fewer PRs or set expandStacks:false.`, skipped }
+  if (!wanted.length) return { status: 'blocked', error: 'no open PR to land', skipped }
+
+  const detailed = yield* typed(detailPrompt([...wanted, ...adoptable].sort(ascending), idx.viewer), { label: 'recon:detail', phase: 'Recon', agentType: 'runner', model: 'haiku', schema: DETAIL_SCHEMA, fresh: true }, checkDetail)
+  if (!detailed.value) return { status: 'blocked', error: `recon detail failed: ${errorText(detailed.errors)}`, skipped }
+  // The prompt asks jq for 1500 characters; code enforces the cap.
+  const details = new Map(detailed.value.prs.map((p) => [p.number, { ...p, body: p.body.slice(0, 1500) }]))
+
+  let active = []
+  for (const n of wanted) {
+    const pr = details.get(n)
+    const open = openByNumber.get(n)
+    if (!pr) skip(n, 'recon returned no detail')
+    else if (open.is_cross_repository) skip(n, 'fork PR: this workflow does not push to other repositories')
+    else if (!isSafeRef(pr.branch) || !isSafeRef(pr.base)) skip(n, `unsafe branch or base name: ${JSON.stringify({ branch: pr.branch, base: pr.base })}`)
+    else if (pr.state !== 'OPEN') skip(n, `state is ${pr.state}`)
+    // A PR that an approved plan supersedes or closes may be a draft this approval made.
+    else if (open.is_draft && !INCLUDE_DRAFTS && !['supersede', 'close'].includes(approvedAction(n))) skip(n, 'draft (pass includeDrafts:true to include it)')
+    else if (!FULL_SHA_RE.test(pr.head_sha.trim())) skip(n, 'recon returned no full head SHA')
+    else active.push({ ...pr, author: open.author, head_sha: pr.head_sha.trim(), ...markersOf(pr) })
+  }
+  // A PR lands only when its base is the default branch or another PR in this run.
+  for (let changed = true; changed;) {
+    const branches = new Set(active.map((p) => p.branch))
+    const orphans = active.filter((p) => p.base !== idx.default_branch && !branches.has(p.base))
+    for (const p of orphans) skip(p.number, `base ${p.base} is neither ${idx.default_branch} nor a PR in this run`)
+    active = active.filter((p) => !orphans.includes(p))
+    changed = orphans.length > 0
+  }
+  if (!active.length) return { status: 'blocked', error: 'no landable PR remains', skipped }
+  active.sort((a, b) => a.number - b.number)
+  const byNumber = new Map(active.map((p) => [p.number, p]))
+  const prNumbers = active.map((p) => p.number)
+
+  // Adopt an open PR on a new target's branch only when the viewer opened it in this repository and
+  // this approval stamped its current head. Any other PR on that branch blocks the run.
+  const adopted = new Map()
+  for (const n of adoptable) {
+    const pr = details.get(n)
+    const open = openByNumber.get(n)
+    if (!pr) return { status: 'blocked', error: `recon returned no detail for #${n}, an open PR on a new target's branch`, skipped }
+    const target = APPROVED.plan.targets.find((t) => t.kind === 'new' && t.branch === pr.branch)
+    const found = { ...pr, ...markersOf(pr), head_sha: pr.head_sha.trim() }
+    const ours = target && open.author === idx.viewer && !open.is_cross_repository && pr.state === 'OPEN' && FULL_SHA_RE.test(found.head_sha) && stampedBy(found, APPROVE)
+    if (!ours) return { status: 'blocked', error: `branch ${pr.branch} already has open PR #${n}, which this approval did not open or which moved after its last run`, skipped }
+    adopted.set(target.id, found)
+    log(`${target.id}: resuming with #${n}, which an earlier run of this approval opened.`)
+  }
+  const adoptedNumbers = [...adopted.values()].map((p) => p.number)
+  const planCtx = (tensionIds) => ({ prs: active, defaultBranch: idx.default_branch, tensionIds, takenBranches: idx.open_prs.filter((p) => !adoptedNumbers.includes(p.number)).map((p) => p.branch) })
+
+  // ---- Plan: or accept an approved plan from a previous run ----
+  let landing
+  let digest
+  let planSource = 'approved'
+  const adviceLog = []
+  // Every Ground gap goes to log() and to each later result.
+  const gaps = []
+  const gapField = () => (gaps.length ? { gaps } : {})
+  // Agents that this run spent on brie-ground children; the worst-case count includes them.
+  let researchAgents = 0
+  // Ground output enters a planner context only when it holds something, so a run without it keeps the old context.
+  const groundingContext = (g) => (g ? {
+    ...(g.decisions.length ? { decisions: g.decisions } : {}),
+    ...(g.prior_research?.length ? { prior_research: g.prior_research } : {}),
+    ...(g.research.length ? { research: g.research } : {}),
+    ...(g.unsettled?.length ? { unsettled_research: g.unsettled } : {}),
+  } : {})
+  const STOP_USAGE = `The advisor stopped the run; advice lists its concerns. Fix the cause, then start a run with args { prs } for a new plan, or with args { prs: landing.inputs, plan: landing, approve: digest, revise: "<change>" }: ${START_RUN}.`
+  // A stop on the first plan has no landing yet, so the only resume is a new plan.
+  const PLAN_STOP_USAGE = `The advisor stopped the run; advice lists its concerns and candidates holds the drafted plans. Fix the cause, then start a run with args { prs } for a new plan: ${START_RUN}.`
+  const APPROVE_USAGE = `In T3, this run asks to approve, revise, or stop, and an approval executes the plan in the same run. Without that question, start a run with args { prs: landing.inputs, plan: landing, approve: digest } to execute: ${START_RUN}. Add land:true to merge, or revise: "<change>" to change the plan first.`
+  const needsInput = (questions) => ({
+    status: 'needs-input', questions, plan_source: planSource, digest, landing, advice: adviceLog, skipped, ...gapField(),
+    usage: `In T3, this run asks each question. Without that question, start a run with args { prs: landing.inputs, plan: landing, approve: digest, answers: { "<question text or 1-based number>": "<answer>" } }: ${START_RUN}. Add revise: "<change>" to change the plan in the same run. One planner folds the input in, and the run returns needs-approval.`,
+  })
+  // When the advisor cannot settle, the user picks: each candidate carries its own landing and digest.
+  const choose = (reason, pool, landingOf) => ({
+    status: 'needs-input', reason, advice: adviceLog, skipped, ...gapField(),
+    candidates: pool.map((c) => { const l = landingOf(c.plan); return { id: c.id, angle: c.angle, digest: digestOf(l), landing: l } }),
+    usage: `In T3, this run asks you to pick one candidate. Without that question, start a run with args { prs: landing.inputs, plan: <candidate>.landing, approve: <candidate>.digest } to execute it: ${START_RUN}. To change it first, add revise: "<change>". A candidate with open questions takes args.answers first.`,
+  })
+
+  // The advisor picks a candidate, then approves, stops, or asks for revisions. A revise verdict gets
+  // one planner revision, so the plan that comes back is the one the advisor read last.
+  // user: { answers, change } that a folded plan already applies, or null; the advisor and the reviser keep it.
+  // Returns { verdict: 'approve' | 'stop' | 'unsettled', pool, reason? }; on approve, pool[0] is the chosen plan.
+  function* advisePlans(pool, context, ctx, labelPrefix, user) {
+    for (let round = 0; ; round++) {
+      const label = `${labelPrefix}:${round}`
+      const advised = yield* typed(planAdvicePrompt(pool, context, user),
+        { label, phase: 'Advise', agentType: 'judge', model: 'opus', schema: PLAN_ADVICE_SCHEMA }, (a) => checkPlanAdvice(a, pool.map((c) => c.id)))
+      if (!advised.value) {
+        log(`${label}: no valid advice (${errorText(advised.errors)})`)
+        return { verdict: 'unsettled', reason: `the advisor returned no valid advice: ${errorText(advised.errors)}`, pool }
+      }
+      const advice = advised.value
+      adviceLog.push(advice)
+      const chosen = pool.find((c) => c.id === advice.chosen)
+      if (advice.verdict === 'approve') return { verdict: 'approve', pool: [chosen] }
+      if (advice.verdict === 'stop') return { verdict: 'stop', pool }
+      if (round >= LIMITS.advisorRevisions) return { verdict: 'unsettled', reason: `the advisor still asks for revisions: ${advice.concerns.join('; ')}`, pool }
+      const angle = PLAN_ANGLES.find((a) => a.id === chosen.angle) || ADVICE_ANGLE
+      const revised = yield* typed(planPrompt(angle, context, { previous: chosen.plan, advice, user }),
+        { label: `plan:${chosen.angle}:r${round + 1}`, phase: 'Plan', agentType: 'Plan', model: 'opus', schema: PLAN_SCHEMA }, (p) => checkPlan(p, ctx))
+      // A failed revision leaves the advised candidates; the user can still approve or revise one.
+      if (!revised.value) return { verdict: 'unsettled', reason: `the advisor asks for revisions (${advice.concerns.join('; ')}), and the revised plan failed validation: ${errorText(revised.errors)}`, pool }
+      pool = [{ id: 'P-1', angle: chosen.angle, plan: revised.value }]
+    }
+  }
+
+  if (APPROVED) {
+    digest = APPROVE
+    // An adopted PR means this approval already started, so a moved default branch is expected.
+    const stale = staleReasons(APPROVED, active, adopted.size ? APPROVED.recon.base_sha : idx.base_sha.trim(), APPROVE)
+    if (stale.length) return { status: 'needs-replan', reasons: stale, skipped, usage: `Start a run with args { prs } to plan against the current state: ${START_RUN}.` }
+    const ctx = planCtx(APPROVED.tensions.map((t) => t.id))
+    const flaws = checkPlan(APPROVED.plan, ctx)
+    const folding = answered.length > 0 || Boolean(REVISION)
+    // A fold mints a new digest, but the stamps and adoption of a started approval name this one.
+    const started = adopted.size > 0 || active.some((p) => p.landing_digest === APPROVE)
+    if (folding && started) return { status: 'blocked', error: 'this approval already started; resume without revise or answers, or plan again with { prs }', skipped }
+    // A fold never executes and its result passes checkPlan, so it may repair a plan that a newer check rejects.
+    if (flaws.length && !folding) return { status: 'blocked', error: `the approved plan no longer validates: ${errorText(flaws)}. Re-run with revise: "<change>" to repair it, or with { prs } to plan again.`, skipped }
+    landing = APPROVED
+    if (folding) {
+      // One planner folds the user input in. Survey and tensions do not run again, and the user approves the result.
+      phase('Plan')
+      const fold = answered.length && REVISION ? ANSWER_REVISE_ANGLE : answered.length ? ANSWER_ANGLE : REVISE_ANGLE
+      planSource = fold.id
+      const context = {
+        default_branch: idx.default_branch,
+        prs: active.map((p) => ({ number: p.number, title: p.title, branch: p.branch, base: p.base, author: p.author, ci: p.ci, merge_state: p.merge_state, changed_files: p.changed_files })),
+        tensions: APPROVED.tensions, overlaps: fileOverlaps(active, log), stack_edges: stackEdges(active),
+        ...groundingContext(APPROVED.grounding),
+      }
+      const folded = yield* typed(planPrompt(fold, context, { previous: APPROVED.plan, answers: answered, revision: REVISION, flaws }),
+        { label: `plan:${fold.id}`, phase: 'Plan', agentType: 'Plan', model: 'opus', schema: PLAN_SCHEMA }, (p) => checkPlan(p, ctx))
+      if (!folded.value) return { status: 'blocked', error: `the ${fold === REVISE_ANGLE ? 'revised' : 'answered'} plan failed validation: ${errorText(folded.errors)}`, skipped }
+      const landingOf = (plan) => ({ ...APPROVED, plan })
+      const settle = (plan) => {
+        landing = landingOf(plan)
+        digest = digestOf(landing)
+      }
+      settle(folded.value)
+      if (folded.value.open_questions.length) return needsInput(folded.value.open_questions)
+      // User input can restructure targets, so the advisor reads the folded plan before the user does.
+      phase('Advise')
+      const user = { answers: answered, change: REVISION }
+      const settled = yield* advisePlans([{ id: 'P-1', angle: fold.id, plan: folded.value }], context, ctx, `advise:plan:${fold.id}`, user)
+      const plan = settled.pool[0].plan
+      settle(plan)
+      if (settled.verdict === 'stop') return { status: 'stopped', landing, digest, advice: adviceLog, skipped, usage: STOP_USAGE }
+      if (settled.verdict === 'unsettled') return choose(settled.reason, settled.pool, landingOf)
+      if (plan.open_questions.length) return needsInput(plan.open_questions)
+      const reason = 'review the revised plan; the advisor approved it'
+      return { status: 'needs-approval', reason, plan_source: planSource, digest, landing, answers: answered, revision: REVISION, estimate: estimateOf(plan, LAND), advice: adviceLog, skipped, usage: APPROVE_USAGE }
+    }
+  } else {
+    phase('Survey')
+    const surveyed = yield* parallel(active.map((pr) => () => typed(surveyPrompt(pr, active),
+      { label: `survey:${pr.number}`, phase: 'Survey', agentType: 'explorer', model: 'sonnet', effort: 'low', schema: SURVEY_SCHEMA }, (s) => checkSurvey(s, pr.number))))
+    const lost = active.filter((pr, i) => !surveyed[i] || !surveyed[i].value).map((pr) => pr.number)
+    if (lost.length) return { status: 'blocked', error: `survey failed for #${lost.join(', #')}; a missing digest cannot show that the PRs are free of tensions`, skipped }
+    const digests = surveyed.map((s) => s.value)
+
+    phase('Tensions')
+    const overlaps = fileOverlaps(active, log)
+    const edges = stackEdges(active)
+    const pairs = prNumbers.flatMap((a, i) => prNumbers.slice(i + 1).map((b) => [a, b]))
+    // Ground needs only the digests, so it runs beside Tensions.
+    const [found, grounded] = yield* parallel([
+      () => typed(tensionsPrompt(digests, overlaps, edges, pairs),
+        { label: 'tensions', phase: 'Tensions', agentType: 'explorer', model: 'sonnet', effort: 'medium', schema: TENSIONS_SCHEMA }, (r) => checkTensions(r, prNumbers)),
+      () => typed(groundPrompt(digests),
+        { label: 'ground', phase: 'Ground', agentType: 'explorer', model: 'sonnet', effort: 'medium', schema: GROUND_RESEARCH_SCHEMA }, (g) => checkGrounding(g, prNumbers)),
+    ])
+    if (!found || !found.value) return { status: 'blocked', error: `tension analysis failed, so the run fails closed: ${found ? errorText(found.errors) : 'no output'}`, skipped }
+    if (!grounded || !grounded.value) {
+      log(`Wiki grounding failed (${grounded ? errorText(grounded.errors) : 'no output'}): the plan runs without recorded decisions.`)
+      gaps.push('wiki grounding failed; the plan ran without recorded decisions')
+    }
+    const tensions = found.value.tensions
+    const ctx = planCtx(tensions.map((t) => t.id))
+    const ground = grounded && grounded.value
+    const decisions = ground ? ground.decisions.map((d, n) => ({ id: `D-${n + 1}`, ...d })) : []
+    const priorResearch = ground ? ground.prior_research.map((r) => ({ ...r, path: r.path.trim() })) : []
+    // Code removes repeats, so a reworded copy is the only duplicate that reaches brie-ground.
+    const questions = ground ? [...new Set(ground.research_questions.map((q) => q.replace(/\s+/g, ' ').trim()))] : []
+    const research = []
+    // Research runs before a human gate only on request: the user can answer a question for free at the gate.
+    const researchNow = RESEARCH || (AUTO && active.every((p) => p.author === idx.viewer))
+    // An over-cap, gated, or unsettled question becomes an open question of the plan, so the user answers it.
+    const unsettled = researchNow ? questions.slice(LIMITS.maxResearch) : [...questions]
+    if (!researchNow && unsettled.length) log(`a human gate follows, so ${unsettled.length} research question(s) go to open_questions without brie-ground; pass research:true to research them first: ${unsettled.join(' / ')}`)
+    else if (unsettled.length) log(`${unsettled.length} research question(s) over the cap of ${LIMITS.maxResearch} go to open_questions: ${unsettled.join(' / ')}`)
+    if (researchNow && questions.length) {
+      phase('Research')
+      for (const question of questions.slice(0, LIMITS.maxResearch)) {
+        researchAgents += BRIE_GROUND_MAX_AGENTS
+        const r = yield* brieGround(rt, question)
+        // Fail closed: a landing never plans on research that failed.
+        if (r.failed) return { status: 'blocked', error: r.failed, skipped, ...gapField() }
+        if (r.unsettled) unsettled.push(...r.unsettled.filter((q) => !unsettled.includes(q)))
+        else research.push(r.found)
+      }
+    }
+    const grounding = decisions.length || research.length ? { decisions, research } : null
+    // Code guarantees that every unsettled question reaches the plan, even when a planner drops it.
+    // A planner copy that differs only in spacing or case counts as present.
+    const questionKey = (q) => q.replace(/\s+/g, ' ').trim().toLowerCase()
+    const withUnsettled = (p) => {
+      const present = new Set(p.open_questions.map(questionKey))
+      const missing = unsettled.filter((q) => !present.has(questionKey(q)))
+      return missing.length ? { ...p, open_questions: [...p.open_questions, ...missing] } : p
+    }
+    const landingOf = (p) => ({ inputs: prNumbers, recon: { base_sha: idx.base_sha.trim(), heads: Object.fromEntries(active.map((x) => [String(x.number), x.head_sha])) }, tensions, plan: withUnsettled(p), ...(grounding ? { grounding } : {}) })
+
+    phase('Plan')
+    let chosenPlan = null
+    const incomplete = digests.filter((d) => d.completeness !== 'complete').map((d) => d.pr)
+    const constrained = decisions.filter((d) => d.items.length).map((d) => d.id)
+    if (!tensions.length && !incomplete.length && !constrained.length && !questions.length) {
+      chosenPlan = defaultPlan(active, idx.default_branch)
+      planSource = 'default'
+      log('No tensions and every PR is complete: using the keep-all plan without planners.')
+      const defaultErrors = checkPlan(chosenPlan, ctx)
+      if (defaultErrors.length) return { status: 'blocked', error: `the keep-all plan does not validate: ${errorText(defaultErrors)}`, skipped }
+    } else {
+      const context = {
+        default_branch: idx.default_branch,
+        prs: active.map((p) => ({ number: p.number, title: p.title, branch: p.branch, base: p.base, author: p.author, ci: p.ci, merge_state: p.merge_state, changed_files: p.changed_files })),
+        digests, tensions, overlaps, stack_edges: edges,
+        ...groundingContext({ decisions, prior_research: priorResearch, research, unsettled }),
+      }
+      const angles = PLAN_ANGLES.slice(0, PLANNER_COUNT[found.value.blast_radius])
+      log(`${tensions.length} tension(s), ${incomplete.length} incomplete PR(s), blast radius ${found.value.blast_radius}: ${angles.length} planner(s).`)
+      if (constrained.length || questions.length) log(`Planners also weigh ${constrained.length} decision(s) on a PR in this run, ${research.length} research answer(s), and ${unsettled.length} unsettled question(s).`)
+      const drafted = yield* parallel(angles.map((angle) => () => typed(planPrompt(angle, context),
+        { label: `plan:${angle.id}`, phase: 'Plan', agentType: 'Plan', model: 'opus', schema: PLAN_SCHEMA }, (p) => checkPlan(p, ctx))))
+      let pool = []
+      angles.forEach((angle, i) => {
+        if (drafted[i] && drafted[i].value) pool.push({ id: `P-${pool.length + 1}`, angle: angle.id, plan: drafted[i].value })
+        else log(`plan:${angle.id} dropped: ${drafted[i] ? errorText(drafted[i].errors) : 'no output'}`)
+      })
+      if (!pool.length) return { status: 'blocked', error: 'no planner produced a valid plan', tensions, skipped, ...gapField() }
+
+      phase('Advise')
+      const settled = yield* advisePlans(pool, context, ctx, 'advise:plan', null)
+      if (settled.verdict === 'stop') return { status: 'stopped', candidates: settled.pool, advice: adviceLog, skipped, ...gapField(), usage: PLAN_STOP_USAGE }
+      if (settled.verdict === 'unsettled') return choose(settled.reason, settled.pool, landingOf)
+      chosenPlan = settled.pool[0].plan
+      planSource = settled.pool[0].angle
+    }
+
+    landing = landingOf(chosenPlan)
+    digest = digestOf(landing)
+    if (landing.plan.open_questions.length) return needsInput(landing.plan.open_questions)
+
+    // Auto mode acts without a human only on the viewer's own PRs: later stages push to and merge every PR in the run.
+    const othersTouched = active.filter((p) => p.author !== idx.viewer).map((p) => p.number)
+    if (!AUTO || othersTouched.length) {
+      return {
+        status: 'needs-approval',
+        reason: AUTO ? `auto does not push to or merge PRs by other authors without approval: #${othersTouched.join(', #')}` : 'review the landing plan',
+        plan_source: planSource, digest, landing, estimate: estimateOf(chosenPlan, LAND), advice: adviceLog, skipped, ...gapField(),
+        usage: APPROVE_USAGE,
+      }
+    }
+  }
+
+  if (landing.plan.open_questions.length) return { status: 'blocked', error: 'the plan has open questions; pass the answers in args.answers before approval', skipped }
+  runTag = digest.slice(0, 8)
+
+  // ---- Execution state: declared before any report() call ----
+  const plan = landing.plan
+  const targetsById = new Map(plan.targets.map((t) => [t.id, t]))
+  const dispositionOf = new Map(plan.dispositions.map((d) => [d.pr, d]))
+  const waveOrder = waves(plan.targets).order
+  const order = waveOrder.flat()
+  const baseBranchOf = (t) => (t.base === idx.default_branch ? t.base : targetsById.get(t.base).branch)
+  const outcomes = new Map()
+  // Cleanup hints only: no stage works in a directory that another agent returned.
+  // Cleanup force-removes these paths, so a path counts only when no worktree had it before this run built anything.
+  const scratchWorktrees = new Set()
+  const listed = yield* attempt(exec('worktrees:before', 'git', ['worktree', 'list', '--porcelain']))
+  if (listed.error !== undefined) log(`cannot list the worktrees (${reasonOf(listed.error)}); cleanup leaves this run's worktrees to T3 storage cleanup`)
+  const worktreesBefore = listed.error === undefined
+    ? new Set(listed.value.split('\n').filter((line) => line.startsWith('worktree ')).map((line) => line.slice('worktree '.length)))
+    : null
+  function noteWorktree(path) {
+    const p = typeof path === 'string' ? path.trim() : ''
+    if (worktreesBefore && !worktreesBefore.has(p) && WORKTREE_RE.test(p) && !p.split('/').includes('..')) scratchWorktrees.add(p)
+  }
+  const published = new Map()
+  const reviewById = new Map()
+  const landed = new Map()
+  const marks = []
+  let verification = { ok: true, reason: 'not run', verdicts: [] }
+  const lastHead = new Map()
+  const rebuilt = (id) => outcomes.get(id)?.local === true
+  const worstCase = agentsMax(plan, LAND) + researchAgents
+  if (worstCase > rt.maxAgents * 0.8) log(`worst case ${worstCase} agents before repairs; this run starts no agent after ${rt.maxAgents}, so raise maxAgents in the payload for a run this large`)
+
+  // ---- Assemble: one barrier per dependency wave ----
+  phase('Assemble')
+  // An earlier run of this approval applied the brief and stamped the head that holds it.
+  const appliedBefore = (t) => t.kind === 'existing' && dispositionOf.get(t.pr).action === 'modify' && stampedBy(byNumber.get(t.pr), digest)
+  // An adopted PR cannot be rebuilt: publish has no lease for a new target's branch.
+  function adoptedBlocker(t) {
+    const pr = adopted.get(t.id)
+    if (pr.base !== baseBranchOf(t)) return `adopted #${pr.number} now targets ${pr.base}, not ${baseBranchOf(t)}; plan again`
+    if (t.base !== idx.default_branch && rebuilt(t.base)) return `adopted #${pr.number} sits on a parent this run rebuilt; plan again`
+    return ''
+  }
+  function needsBuild(t) {
+    if (t.kind === 'new') return true
+    const pr = byNumber.get(t.pr)
+    return (dispositionOf.get(t.pr).action === 'modify' && !appliedBefore(t))
+      || ['DIRTY', 'BEHIND'].includes(pr.merge_state.toUpperCase())
+      || pr.base !== baseBranchOf(t)
+      || (t.base !== idx.default_branch && rebuilt(t.base))
+  }
+  function baseRefOf(t) {
+    if (t.base === idx.default_branch) return `origin/${idx.default_branch}`
+    const parent = targetsById.get(t.base)
+    return rebuilt(parent.id) ? localOf(parent.branch) : `origin/${parent.branch}`
+  }
+  // A modified PR whose brief is already applied only needs a rebase onto its base.
+  const jobOf = (t) => (appliedBefore(t)
+    ? { target: { ...t, sources: [], brief: 'The brief is already applied on this branch. Only rebase it onto the base.' }, baseRef: baseRefOf(t), sources: [], tensions: [], criteria: plan.criteria.filter((c) => t.satisfies.includes(c.id)) }
+    : {
+        target: t,
+        baseRef: baseRefOf(t),
+        sources: t.sources.filter((n) => n !== t.pr).map((n) => {
+          const p = byNumber.get(n)
+          return { number: n, title: p.title, branch: p.branch, base: p.base }
+        }),
+        tensions: landing.tensions.filter((x) => t.resolves.includes(x.id)),
+        criteria: plan.criteria.filter((c) => t.satisfies.includes(c.id)),
+      })
+  for (const wave of waveOrder) {
+    const runnable = []
+    for (const id of wave) {
+      const t = targetsById.get(id)
+      const blockers = t.depends_on.filter((dep) => outcomes.get(dep)?.status !== 'done')
+      if (blockers.length) outcomes.set(id, { id, status: 'skipped', reason: `dependencies not done: ${blockers.join(', ')}` })
+      else if (adopted.has(id)) {
+        const blocker = adoptedBlocker(t)
+        outcomes.set(id, blocker ? { id, status: 'blocked', reason: blocker } : { id, status: 'done', local: false, head_sha: adopted.get(id).head_sha })
+      } else if (!needsBuild(t)) outcomes.set(id, { id, status: 'done', local: false, head_sha: byNumber.get(t.pr).head_sha })
+      else runnable.push(t)
+    }
+    const results = yield* parallel(runnable.map((t) => () => buildTarget(jobOf(t))))
+    results.forEach((r, i) => outcomes.set(runnable[i].id, r || { id: runnable[i].id, status: 'lost', reason: 'builder threw' }))
+  }
+  const notBuilt = order.filter((id) => outcomes.get(id).status !== 'done')
+  if (notBuilt.length) return report('fail', `targets not built: ${notBuilt.map((id) => `${id} (${outcomes.get(id).status})`).join(', ')}; nothing was pushed`)
+
+  // ---- Verify: when targets change, sit side by side, carry tensions, or have non-CI criteria ----
+  const needVerify = plan.dispositions.some((d) => d.action !== 'keep')
+    || plan.targets.some((t) => t.kind === 'new')
+    || waveOrder.some((wave) => wave.length > 1)
+    || plan.criteria.some((c) => c.check_kind !== 'ci')
+    || landing.tensions.length > 0
+  const refsOf = (afterPublish) => order.map((id) => ({ id, ref: afterPublish || !rebuilt(id) ? `origin/${targetsById.get(id).branch}` : localOf(targetsById.get(id).branch) }))
+  if (needVerify) {
+    phase('Verify')
+    verification = yield* integrateAndVerify('pre', refsOf(false))
+    if (!verification.ok) return report('fail', `verification failed before publish: ${verification.reason}; nothing was pushed`)
+  } else {
+    verification = { ok: true, reason: 'skipped: one stack of kept PRs is its own integration', verdicts: [] }
+  }
+
+  // ---- Publish: push rebuilt targets; kept, untouched PRs stay as they are ----
+  for (const id of order.filter((x) => !rebuilt(x))) {
+    const pr = adopted.get(id) || byNumber.get(targetsById.get(id).pr)
+    published.set(id, { target: id, pr_number: pr.number, url: pr.url, head_sha: pr.head_sha, changed_files: pr.changed_files, lines_changed: pr.additions + pr.deletions })
+  }
+  const pushJobs = order.filter(rebuilt).map((id) => {
+    const t = targetsById.get(id)
+    const pr = t.kind === 'existing' ? byNumber.get(t.pr) : null
+    return {
+      target: id, kind: t.kind, pr: pr ? pr.number : 0, branch: t.branch, local_branch: localOf(t.branch), base_branch: baseBranchOf(t), title: t.title,
+      expected_remote_sha: pr ? pr.head_sha : '',
+      supersedes: plan.dispositions.filter((d) => d.action === 'supersede' && d.target === id).map((d) => d.pr),
+    }
+  })
+  if (pushJobs.length) {
+    phase('Publish')
+    // Publish pushes and opens PRs, so it never reruns; a malformed report gets one form-only repair.
+    const check = (r) => checkPublish(r, pushJobs, prNumbers)
+    let pub = yield* agent(publishPrompt(digest, pushJobs), { label: 'publish', phase: 'Publish', agentType: 'runner', model: 'sonnet', schema: PUBLISH_SCHEMA })
+    let errors = pub ? check(pub) : [substance('agent returned no output')]
+    if (pub && errors.length && errors.every((e) => e.kind === 'form')) {
+      pub = yield* agent(repairPrompt(pub, errors), { label: 'publish:repair1', phase: 'Publish', agentType: 'formatter', schema: PUBLISH_SCHEMA, model: 'haiku', effort: 'low' })
+      errors = pub ? check(pub) : [substance('repair returned no output')]
+    }
+    if (errors.length) return report('fail', `publish reported invalid results; check the remote branches and PRs before a rerun: ${errorText(errors)}`)
+    for (const r of pub.results) published.set(r.target, { ...r, head_sha: r.head_sha.trim() })
+  }
+  // A stop before the first poll still stamps the head that publish left.
+  for (const [id, p] of published) lastHead.set(id, p.head_sha)
+
+  // ---- Review: pipelined per PR ----
+  phase('Review')
+  const reviewed = yield* pipeline(order.map((id) => targetsById.get(id)), ageStage, cureStage, finalizeStage, pollStage)
+  order.forEach((id, i) => reviewById.set(id, reviewed[i] || { verdict: 'failed', reason: 'review chain threw' }))
+  const verdictOf = (id) => reviewById.get(id).verdict
+  const allReady = order.every((id) => ['ready', 'merged'].includes(verdictOf(id)))
+
+  const donePayload = () => ({
+    summary: plan.summary,
+    targets: order.map((id) => ({ id, pr: published.get(id).pr_number, review: verdictOf(id) })),
+    verdicts: verification.verdicts,
+    dispositions: plan.dispositions,
+    ...(landing.grounding ? { grounding: landing.grounding } : {}),
+  })
+  let doneApproved = false
+  let doneNote = ''
+
+  // Without land: draft a superseded PR once its replacement is ready. Close nothing.
+  if (!LAND) {
+    const settled = (id) => ['ready', 'awaiting-review', 'merged'].includes(verdictOf(id))
+    const items = []
+    for (const d of plan.dispositions) {
+      // A PR this approval already drafted gets no second comment.
+      if (draftedByThisApproval(d.pr)) continue
+      if (d.action === 'supersede' && settled(d.target)) {
+        const by = published.get(d.target)
+        items.push({ pr: d.pr, comment: `Superseded by #${by.pr_number} (${by.url}). Converted to draft by move-my-cheese; it closes when the replacement merges.` })
+      }
+      if (d.action === 'close' && order.every(settled)) items.push({ pr: d.pr, comment: `Dropped from the landing plan: ${d.reason} Converted to draft by move-my-cheese.` })
+    }
+    // The advisor gates the draft conversions and the ready verdict, as it gates land.
+    if (items.length || allReady) {
+      const advised = yield* attempt(advise('done', 'advise:done', donePayload()))
+      if (advised.error !== undefined) log(`advise:done failed: ${advised.error && advised.error.message}`)
+      const advice = advised.error === undefined ? advised.value : null
+      if (advice) adviceLog.push(advice)
+      if (advice && advice.verdict === 'approve') {
+        doneApproved = true
+        if (items.length) marks.push(...(yield* markPrs(items, false, 'mark', 'Review')))
+      } else doneNote = `drafts and the ready verdict wait: the advisor did not approve${advice ? `: ${advice.concerns.join('; ')}` : ''}`
+    }
+  }
+
+  // ---- Land ----
+  let landNote = ''
+  if (LAND) {
+    phase('Land')
+    const notReady = order.filter((id) => !['ready', 'merged'].includes(verdictOf(id)))
+    if (notReady.length) landNote = `land skipped; not ready: ${notReady.map((id) => `${id} (${verdictOf(id)})`).join(', ')}`
+    else {
+      // A failure here must still reach the report.
+      const tried = yield* attempt(gen(function* () {
+        // Cure and /affinage changed the code after Verify, so verify the final heads again.
+        if (needVerify) verification = yield* integrateAndVerify('final', refsOf(true))
+        if (!verification.ok) return `land skipped: final verification failed: ${verification.reason}`
+        const advice = yield* advise('done', 'advise:done', donePayload())
+        if (advice) adviceLog.push(advice)
+        if (!advice || advice.verdict !== 'approve') return `land skipped: the advisor did not approve${advice ? `: ${advice.concerns.join('; ')}` : ''}`
+        return yield* landAll()
+      }))
+      landNote = tried.error === undefined ? tried.value : `land stopped by an error: ${tried.error && tried.error.message}; check which PRs merged before a rerun`
+    }
+  }
+
+  // ---- Report ----
+  phase('Report')
+  const finalStatus = LAND
+    ? (order.every((id) => landed.get(id)?.status === 'merged') ? 'landed' : 'partial')
+    : (allReady && doneApproved ? 'ready' : 'partial')
+  yield* stampOpen(order.filter((id) => landed.get(id)?.status !== 'merged' && verdictOf(id) !== 'merged'))
+  // The runtime removes only unchanged isolated worktrees. A successful run removes the rest and its run refs;
+  // a failed run keeps them for inspection and salvage.
+  if (['landed', 'ready'].includes(finalStatus) && (scratchWorktrees.size || order.some(rebuilt))) {
+    const swept = (yield* typed(cleanupPrompt(runTag, [...scratchWorktrees]), { label: 'cleanup', phase: 'Report', agentType: 'runner', model: 'haiku', effort: 'low', schema: CLEANUP_SCHEMA }, noCheck)).value
+    if (!swept) log(`cleanup returned no output; remove the mmc/${runTag}/ refs and these worktrees by hand: ${[...scratchWorktrees].join(', ') || 'none recorded'}`)
+    else if (swept.note) log(`cleanup: ${swept.note}`)
+  }
+  return report(finalStatus, landNote || doneNote)
 }
 
-// ---- Report ----
-phase('Report')
-const finalStatus = LAND
-  ? (order.every((id) => landed.get(id)?.status === 'merged') ? 'landed' : 'partial')
-  : (allReady && doneApproved ? 'ready' : 'partial')
-await stampOpen(order.filter((id) => landed.get(id)?.status !== 'merged' && verdictOf(id) !== 'merged'))
-// The runtime removes only unchanged isolated worktrees. A successful run removes the rest and its run refs;
-// a failed run keeps them for inspection and salvage.
-if (['landed', 'ready'].includes(finalStatus) && (scratchWorktrees.size || order.some(rebuilt))) {
-  const swept = (await typed(cleanupPrompt([...scratchWorktrees]), { label: 'cleanup', phase: 'Report', agentType: 'runner', model: 'haiku', effort: 'low', schema: CLEANUP_SCHEMA }, noCheck)).value
-  if (!swept) log(`cleanup returned no output; remove the mmc/${runTag}/ refs and these worktrees by hand: ${[...scratchWorktrees].join(', ') || 'none recorded'}`)
-  else if (swept.note) log(`cleanup: ${swept.note}`)
+// The args object of a run. A JSON string parses; any other bare value is a PR selector.
+function argsOf(args) {
+  const { value } = decodeArgs(args)
+  return value == null ? {} : (typeof value === 'object' && !Array.isArray(value)) ? value : { prs: value }
 }
-return report(finalStatus, landNote || doneNote)
+
+// ---- T3 approval loop: ask the user, then rerun with the answer ----
+export const asks = {
+  approval: 'Approve a move-my-cheese landing plan',
+  input: 'Answer a move-my-cheese question',
+}
+
+// A rerun replaces these args. Every other caller flag carries over.
+const PLAN_ARGS = ['prs', 'pr', 'stacks', 'plan', 'approve', 'answers', 'revise']
+// T3 rejects a question title of 200 characters or more.
+const clip = (text) => (text.length < 200 ? text : `${text.slice(0, 198)}…`)
+
+const PLANNER_DECIDES = 'The user leaves this question to you. Decide it, and record the decision in the plan summary.'
+
+// Asks each open question. Returns the answers by question number, or undefined when a question times out.
+function* askQuestions(rt, questions, data) {
+  const answers = {}
+  for (const [i, question] of questions.entries()) {
+    const answer = yield* rt.ask(`input:${rt.pass}:${i + 1}`, {
+      title: clip(question),
+      kind: 'input',
+      choices: [
+        { value: 'answer', description: 'Answer as the reason', requireReason: true },
+        { value: 'skip', description: 'Let the planner decide' },
+      ],
+      data: { question, number: i + 1, of: questions.length, ...data },
+    })
+    if (answer == null) return undefined
+    answers[String(i + 1)] = answer.choice === 'answer' ? answer.reason : PLANNER_DECIDES
+  }
+  return answers
+}
+
+// Returns the args of the next pass, or undefined to finish with this result.
+export function* next(rt, result) {
+  if (!result || result.status !== 'needs-approval' && result.status !== 'needs-input') return undefined
+  const flags = Object.fromEntries(Object.entries(argsOf(rt.args)).filter(([key]) => !PLAN_ARGS.includes(key)))
+  const rerun = (landing, digest) => ({ ...flags, prs: landing.inputs, plan: landing, approve: digest })
+  const effect = flags.land === true ? 'build this plan now, push it, and merge each PR when it is ready' : 'build this plan now and push it; merge nothing'
+
+  if (result.status === 'needs-approval') {
+    const prs = result.landing.inputs.map((n) => `#${n}`).join(', ')
+    const answer = yield* rt.ask(`approve:${rt.pass}`, {
+      title: clip(`Approve the move-my-cheese landing plan for ${prs}?`),
+      kind: 'approval',
+      choices: [
+        { value: 'approve', description: `Approve: ${effect}` },
+        { value: 'revise', description: 'Change the plan first; the reason is the change', requireReason: true },
+        { value: 'stop', description: 'End the run without changes' },
+      ],
+      data: { reason: result.reason, landing: result.landing, digest: result.digest, estimate: result.estimate, advice: result.advice },
+    })
+    if (answer?.choice === 'approve') return rerun(result.landing, result.digest)
+    if (answer?.choice === 'revise') return { ...rerun(result.landing, result.digest), revise: answer.reason }
+    return undefined
+  }
+
+  if (result.candidates) {
+    // A plan with open questions goes through a planner and an approval first; any other pick runs at once.
+    const openOf = (c) => c.landing.plan.open_questions
+    const answer = yield* rt.ask(`choose:${rt.pass}`, {
+      title: 'Pick and approve a move-my-cheese landing plan; the advisor could not settle on one',
+      kind: 'input',
+      choices: [
+        ...result.candidates.map((c) => ({
+          value: c.id,
+          description: openOf(c).length ? `${c.angle}: answer ${openOf(c).length} open question(s), then approve the result` : `${c.angle}: approve, ${effect}`,
+        })),
+        { value: 'stop', description: 'End the run without changes' },
+      ],
+      data: { reason: result.reason, advice: result.advice, candidates: result.candidates },
+    })
+    const chosen = result.candidates.find((c) => c.id === answer?.choice)
+    if (!chosen) return undefined
+    if (!openOf(chosen).length) return rerun(chosen.landing, chosen.digest)
+    const answers = yield* askQuestions(rt, openOf(chosen), { landing: chosen.landing, advice: result.advice })
+    return answers && { ...rerun(chosen.landing, chosen.digest), answers }
+  }
+
+  if (!result.questions?.length) return undefined
+  const answers = yield* askQuestions(rt, result.questions, { landing: result.landing, advice: result.advice })
+  return answers && { ...rerun(result.landing, result.digest), answers }
+}

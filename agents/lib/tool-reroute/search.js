@@ -16,8 +16,10 @@
 // keeps the deny. A variable that the same command sets to a literal absolute
 // path counts as that path (shell.js, resolveAssigned).
 
+const fs = require('fs');
+const path = require('path');
 const { detectResolved, commandWord, splitArgs, realFiles, pipedIn, inputFiles } = require('./shell');
-const { allScratch, allSmallFiles, allToolResults, segWritesFile } = require('./exempt');
+const { isLiteralPath, allScratch, allSmallFiles, allToolResults, segWritesFile } = require('./exempt');
 
 // Per-binary option grammar: which flags take a value, which flags make the
 // search recursive, which supply the pattern (so every operand is a path), and
@@ -59,15 +61,33 @@ BINS.egrep = BINS.grep;
 BINS.fgrep = BINS.grep;
 const PATTERN_FLAGS = ['-e', '-f', '--regexp', '--file'];
 
-function reason(label, pattern, targets) {
+function fileGlob(file, cwd) {
+  if (!cwd || !isLiteralPath(file) || path.isAbsolute(file) || file.includes('\\')) return '';
+  try {
+    const root = fs.realpathSync(cwd);
+    // Check the literal operand first. Normalizing file/. would hide ENOTDIR.
+    const target = `${root}/${file}`;
+    if (!fs.statSync(target).isFile()) return '';
+    // A symlink can point outside the checkout or name a file Tilth won't index.
+    if (fs.realpathSync(target) !== path.normalize(target)) return '';
+    // Tilth matches a bare basename at every depth. Anchor root files only.
+    const glob = path.normalize(file);
+    return glob.includes('/') ? glob : `/${glob}`;
+  } catch {
+    return '';
+  }
+}
+
+function reason(label, pattern, targets, glob) {
   const q = pattern || '<pattern>';
+  const scope = glob ? `,glob:${JSON.stringify(glob)}` : '';
   const where = targets && targets.length ? ` (${targets.join(', ')})` : '';
   return `Blocked: ${label} searches files${where} — use tilth_search, not a raw search tool.
 
 tilth_search is AST-aware and far cheaper in context. Run instead:
-  mcp__tilth__tilth_search(queries:[{query:${JSON.stringify(q)}}], cwd:"<checkout>")
+  mcp__tilth__tilth_search(queries:[{query:${JSON.stringify(q)}${scope}}], cwd:"<checkout>")
 
-Add glob:"*.rs" to a query to narrow it. Filters on command output (\`git log | grep fix\`) still run.`;
+${glob ? '' : 'Add glob:"*.rs" to a query to narrow it. '}Filters on command output (\`git log | grep fix\`) still run.`;
 }
 
 // The files a shell search reads, or null when it reads none.
@@ -95,10 +115,11 @@ function searchTargets(seg, spec, args, xargs) {
     ? !stdinFed || (spec === BINS.rg && patternFiles.includes('-'))
     : grepRecursive;
   if (defaultDirectory && !paths.length && !xargs) targets.push('.');
-  return targets.length || xargs ? { targets, pattern } : null;
+  const file = paths.length === 1 && targets.length === 1 && paths[0] === targets[0] ? paths[0] : null;
+  return targets.length || xargs ? { targets, pattern, file } : null;
 }
 
-function detectSegs(segs) {
+function detectSegs(segs, cwd) {
   for (const seg of segs) {
     const { word, args, xargs } = commandWord(seg.argv);
     const spec = word && Object.hasOwn(BINS, word) && BINS[word];
@@ -109,14 +130,16 @@ function detectSegs(segs) {
         || (!segWritesFile(seg, seg.cwd)
             && (allSmallFiles(hit.targets, seg.cwd) || allToolResults(hit.targets, seg.cwd))))) continue;
     const targets = xargs ? [...hit.targets, '(files from xargs)'] : hit.targets;
-    return { reason: reason(`\`${word}\``, hit.pattern, targets), pattern: hit.pattern, module: 'search' };
+    const glob = !xargs && seg.cwd === cwd && fileGlob(hit.file, cwd);
+    return { reason: reason(`\`${word}\``, hit.pattern, targets, glob), pattern: hit.pattern, module: 'search' };
   }
   return null;
 }
 
 function detect(toolName, input, cwd) {
   if (toolName !== 'Bash') return null;
-  return detectResolved((input && input.command) || '', cwd || process.cwd(), detectSegs);
+  const root = cwd || process.cwd();
+  return detectResolved((input && input.command) || '', root, (segs) => detectSegs(segs, root));
 }
 
 module.exports = { detect };

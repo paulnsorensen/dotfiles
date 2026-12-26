@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
 import test from 'node:test'
 
-import { createRuntime, loadWorkflow } from './harness.mjs'
+import { createRuntime, loadWorkflow, workflowPath } from './t3-harness.mjs'
 
-const path = resolve(import.meta.dirname, '../../claude/workflows/deep-research.js')
+const path = workflowPath('deep-research')
 const report = { answer: 'a', confidence: 'speculating', evidence_table: [] }
 
-// Runs the shim with a stub child. The stub records each workflow() call and returns, throws, or yields what the test gives it.
+// Runs the wrapper with a stub child. The stub records each workflow() call and returns, throws, or yields what the test gives it.
 async function runShim(args, child = () => report) {
   const workflow = await loadWorkflow(path)
   const { globals, trace } = createRuntime({ respond: () => { throw new Error('unexpected agent') } })
@@ -46,7 +45,7 @@ test('deep-research rejects a missing question with its own usage before any res
   for (const args of [undefined, '', '   ', {}, { question: '' }, '{"topic": "x"}', 42, ['q']]) {
     const { result, calls } = await runShim(args)
     assert.equal(calls.length, 0, JSON.stringify(args))
-    assert.match(result.error, /Usage: \/deep-research <question>/, JSON.stringify(args))
+    assert.match(result.error, /Usage: t3 workflow start deep-research/, JSON.stringify(args))
     assert.doesNotMatch(result.error, /brie-ground/)
   }
 })

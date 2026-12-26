@@ -73,7 +73,14 @@ BATS_ALL = frozenset(
     }
 )
 # Shared smoke infrastructure that every workflow test imports.
-SMOKE_ALL = frozenset({"tests/workflows/harness.mjs", "tests/workflows-test.sh"})
+SMOKE_ALL = frozenset(
+    {
+        "tests/workflows/harness.mjs",
+        "tests/workflows/t3-harness.mjs",
+        "tests/workflows-test.sh",
+        "chezmoi/dot_t3/workflows/dotfiles/runtime.mjs",
+    }
+)
 # Pinned Node linter versions (markdownlint-cli2, eslint).
 LINT_DEPS_PREFIX = ".github/lint-deps/"
 MARKDOWNLINT_CONFIG = ".markdownlint-cli2.yaml"
@@ -88,6 +95,7 @@ SHELL_LINT_EXTRA = frozenset({"chezmoi/private_dot_codex/modify_private_config.t
 BATS_GLOB = "tests/*.bats"
 BATS_HELPER_GLOB = "tests/*.bash"
 SMOKE_GLOB = "tests/workflows/*.test.mjs"
+WORKFLOW_DIR = "chezmoi/dot_t3/workflows/dotfiles/"
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_.*${}-]*/[A-Za-z0-9_.*${}/-]*")
 _VAR_RE = re.compile(r"\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*")
@@ -344,6 +352,19 @@ def helper_tokens(helpers: dict[str, str], tops: frozenset[str]) -> dict[str, se
     return tokens
 
 
+def tests_workflow(test: str, path: str) -> bool:
+    """True when `test` is named after the T3 workflow module `path`.
+
+    The tests load a module as workflowPath('<name>') or through a fixture, so
+    their text holds no path. Their file names carry the link:
+    `<name>.test.mjs` or `<name>.<topic>.test.mjs`.
+    """
+    if not (path.startswith(WORKFLOW_DIR) and path.endswith(".mjs")):
+        return False
+    stem = path[len(WORKFLOW_DIR) : -len(".mjs")]
+    return test.rsplit("/", 1)[-1].startswith(f"{stem}.")
+
+
 def select_tests(
     tests: dict[str, str],
     origin: dict[str, str],
@@ -364,6 +385,7 @@ def select_tests(
             word = words[path]
             if (
                 path == test
+                or tests_workflow(test, path)
                 or any(token_matches(t, path) for t in tokens)
                 or any(has_word(text, w) for w in word)
             ):

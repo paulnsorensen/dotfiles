@@ -8,22 +8,28 @@ The queue delays new commands. It never changes a job's worker count and never s
 
 ## Why not use an existing tool
 
-qrun duplicates parts of tools for coding agents that appeared from September 2026. The first research run missed them. As of 2026-12-22 none of the six we read measures the memory of each command on both macOS and Linux. The three closest are young projects.[^research]
+No tool we read measures the memory of each command on both macOS and Linux. [[architecture/qrun-alternatives]] compares six tools and says when to check them again. buildlock is the closest on Linux, and turnstile is the closest on macOS.[^research]
 
-- [turnstile](https://github.com/mcclowes/turnstile) is the closest for macOS. It learns memory and run time, starts short jobs early and watches swap growth. It needs macOS 26, a daemon and wrappers on PATH, and it has no Linux version.
-- [buildlock](https://github.com/Ice-Hazymoon/buildlock) is the closest for Linux. It also learns memory and run time. It does not run on macOS.
-- [agent-slots](https://github.com/staterijndael/agent-slots) is the closest that runs on both. It uses Python without a daemon and checks free memory and load. It learns run time but not memory, and the caller names a pool for each command.
+## In what order waiting commands start
 
-Check these again before you add a feature to qrun. If the Linux machines no longer need a queue, compare turnstile first.
+Waiting `qrun` commands start in arrival order. If a slot is free but an earlier command still waits, a later command waits too, with the reason `an earlier command is waiting`.
+This keeps free slots for a heavy command, so some capacity can stay unused for a while. Without the order, light commands could take each slot as it became free. On 2026-12-22 a `node` command gave up after ten minutes, while a `just build` that arrived almost six minutes later started after 15 seconds.[^order]
+
+- A command with a known short run time passes earlier long commands. It yields only to earlier short ones. Otherwise a ten-second command would wait as long as a heavy one. A steady stream of short commands can therefore still delay a heavy command.
+- A known small command needs no slot, so the order does not apply to it.
+- Each waiter keeps a file named `wait.<arrival>.<pid>.<short or long>` in the private `qrun/` directory. It renews the file under the admission lock after each failed try, about twice a second. A file older than three seconds does not count, and the next waiter that finds a free slot removes it. A stopped or killed waiter can therefore delay others for only three seconds.
+- A command that you resume with `fg` returns to its earlier place, because the file name keeps the arrival time.
+- On Linux, a cgroup that is out of memory or under memory pressure admits no command at all. A command that waits for this holds up only later commands in the same cgroup, because its file names that cgroup. Any other limit of a cgroup holds up every caller. The limit counts all running commands, so a later command from another cgroup would keep the earlier one waiting.[^scope]
+- A wrapper from an older checkout writes no file and ignores the order.[^order]
 
 ## When a command waits
 
 `qrun: waiting:` means the command has not started.
-The message names the limiting resource, a surviving command or a busy admission lock.
+The message names the limiting resource, a surviving command, an earlier command or a busy admission lock.
 The wrapper checks again every half second and reports a change of reason.
 It stays quiet during a brief start delay, but reports repeated delays.
 A command can start when conditions improve, even if no job has exited.
-There is no first-in, first-out guarantee. After the wait limit, the command gives up instead of starting.[^wait]
+After the wait limit, the command gives up instead of starting.[^wait]
 
 The one-second gap applies only to **overlapping starts**.
 It gives the next caller time to observe the new command's resource use.
@@ -90,6 +96,10 @@ With no foreground terminal, it also forwards an interrupt sent only to the wrap
 Ctrl-Z during admission never leaves the shared admission lock held by a stopped job.
 If a job leader's command stops, the wrapper returns the terminal and resumes the command on `fg`.[^terminal]
 
+A signal that arrives before the command starts ends the wait. `qrun` removes its place in the order, adds a line to the event log and then ends by the same signal, so a shell loop stops too. A second signal ends it at once, without the log line. `SIGKILL` leaves no log line.[^cancelled]
+
+While the command runs, the wrapper waits on a pipe that gets a byte for each signal, not in a blocking `wait4`. Python runs a signal handler only between bytecodes. A signal that arrived just before a blocking `wait4` stayed unhandled until the command ended, so a cancelled command could keep its slot. This happened about once in 1,200 cancellations on one busy CPU.[^wake]
+
 ## How a stopped script resumes
 
 A stopped script keeps one `qrun` slot. It does not block another job that fits.
@@ -109,13 +119,17 @@ A kill between launch and recording the PID can still free the slot early.[^surv
 
 ## Learned cost
 
-Agents run arbitrary commands that nobody annotates, so `qrun` measures them. Bazel, ninja and task-spooler use declared weights, and GNU parallel uses fixed thresholds. Two newer tools for coding agents, turnstile and buildlock, also learn cost.[^research]
+Agents run arbitrary commands that nobody annotates, so `qrun` measures them. Bazel, ninja and task-spooler use declared weights, and GNU parallel uses fixed thresholds. Some newer tools also learn cost. [[architecture/qrun-alternatives]] lists them.[^research]
 
 - A background thread sums the resident memory of the command, its descendants and its process group with `/bin/ps` every half second. `getrusage` reports only the largest child, so it misses parallel workers.[^cost]
-- History keeps the last five peaks and run times under `~/.cache/codex-tmp/qrun/history/`. It stores a hash of the working directory and command line, not the arguments, which can contain credentials.
+- History keeps the last five peaks and run times under `~/.cache/codex-tmp/qrun/history/`. It stores a hash of the project directory and command line, not the arguments, which can contain credentials.
+- In a Git repository, the project directory is the shared Git directory plus the path inside the checkout. All worktrees of a repository therefore share one history, but separate clones do not. Before 2026-12-25 the hash used the exact path, and each new worktree started with no history: 862 of 1,287 records held a single run. One `lint-markdown` waited 546 seconds to run for five.[^project]
+- `qrun` accepts a Git directory only if it holds `HEAD`. The Codex sandbox mounts an empty `.git` for a moment, even in `/tmp`, and that changed the hash between two runs in the same directory.[^project]
+- A command line that contains an absolute worktree path still has its own history.
 - A short hash prefix limits the number of files to 4,096. A different full hash means a cache miss. Writers take turns so a simultaneous light run cannot erase a heavy one. A finished command releases the terminal and its slot before waiting for the history lock. Otherwise a busy writer can make the next command time out.
 - Invalid history gives the command one slot. A failed sample teaches nothing, so a missing `ps` cannot make every command look small. A command that exits before the first sample still counts as a short run, even if it exits during terminal handoff. A final process scan can finish after the command exits. If the process table is valid but the job is gone, earlier peaks still count.
-- If the history contains at least two runs and all recorded runs stayed under 512 MiB and 15 seconds, the command starts at once without a slot.
+- A run that fails, or that a signal to `qrun` cancels, can stop at its first step. Its figures are therefore only a lower limit. They can raise the figures of the newest known run, but the failed run never counts as a run of its own and never pushes one out of the history. Without a known run, `qrun` keeps a failed run only if it needed more than one slot or 60 seconds. If you press Ctrl-C and the command exits 0, the run can still count as a success, because only the command gets that signal. Before 2026-12-25 a failed run counted like any other. After two quick failures, `just check` looked small and the next run skipped the queue. This happened to four runs, and two of them used 5.9 and 7.6 GB. A command that always fails therefore keeps its slot.[^failed]
+- If the history contains at least two runs and all recorded runs stayed under 512 MiB and 15 seconds, the command starts at once without a slot. The command must also have run in the same checkout before. The first run in a new worktree can be much heavier, such as a build with an empty cache, so it takes a slot and other callers count it. For this check, the history keeps short hashes of the last 64 checkouts that ran the command.[^project]
 - Any other known command counts one slot per 3 GiB of its largest recent peak. An unknown command counts one slot.
 - A command can start alone even above the limit, or it would never start. A zero limit still blocks it.[^cost]
 - A command is known to be short if the history contains at least two runs, all under 60 seconds, and it needs one slot. No CPU limit blocks a short command when exactly one other command runs. This covers load, CPU count, affinity, quota and CPU stalls. Without this rule, a ten-second command waits as long as the long one runs. Memory limits still apply, and a second short command waits.[^short]
@@ -145,8 +159,9 @@ The log shows where queue time goes, so each tuned constant can be checked again
 - `qrun.memory.peak`, `qrun.sample.count` and `qrun.sample.seconds` come from the `ps` sampling. When learning is off, the peak is null and the count and seconds are 0.
 - `qrun.sample.seconds` is the elapsed time around each sample, not CPU time. One sample took about 31 ms of CPU with 880 processes on macOS, so the log records this cost too.
 - `qrun.timed_out` marks a command that gave up after its wait limit. Such a command has no run time.
+- `qrun.cancelled` marks a command whose wait a signal ended. `qrun.signal` names the signal, and `qrun.wait.seconds` leaves out the time that the job was stopped. Such a command has no run time. If a signal ends a command that already runs, `qrun.signal` is set and `qrun.cancelled` is false.
 - `qrun.error` holds the errno name, such as `ENOENT`, of a command that could not start. Such a command has no exit code and no run time.
-- The log keeps no arguments and no paths. It keeps the program name, the `just` recipe name and the history key, which is a hash of the directory and the command line.
+- The log keeps no arguments and no paths. It keeps the program name, the `just` recipe name and the history key, which is a hash of the project directory and the command line.
 - Each write is one `O_APPEND` line under 4 KiB, so concurrent wrappers do not mix lines. A failed write never changes the exit status and prints nothing, because callers read the command's own stderr.
 - A full disk or a file-size limit can cut a line short. The next write then starts on a new line, so the cut line stays one bad line. The queries below set `ignore_errors = true`, so DuckDB reads that line as a row of nulls and does not stop.
 - At 8 MiB the file becomes `events.1.jsonl`, and a new file starts. A lock and an inode check let only one of several wrappers rename the full file.
@@ -164,7 +179,8 @@ DuckDB reads both files directly.
 SELECT "process.command" AS command, "qrun.recipe" AS recipe, count(*) AS runs,
        round(sum("qrun.wait.seconds"), 1) AS wait_s,
        round(sum("qrun.run.seconds"), 1) AS run_s,
-       count(*) FILTER ("qrun.timed_out") AS timeouts
+       count(*) FILTER ("qrun.timed_out") AS timeouts,
+       count(*) FILTER ("qrun.cancelled") AS cancelled
 FROM read_ndjson('~/.cache/codex-tmp/qrun/events*.jsonl', ignore_errors = true)
 GROUP BY ALL ORDER BY wait_s DESC;
 
@@ -208,11 +224,14 @@ Each query checks one tuned constant:
 - A difference between predicted and needed slots questions the 3 GiB slot size.
 - A row from the fourth query questions the 512 MiB and 15 s cut-off for skipping the queue.
 - A low `cores` value on a long build shows a command that does not use the CPUs it was admitted for. A high `sampling_pct` shows that the memory sampling itself is expensive.
+- A large `an earlier command is waiting` total shows how much waiting the arrival order adds.
 
 No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` on every command, so it cannot import third-party packages, and an SDK import would add tens of milliseconds to each command.[^events]
 
 [^entry]: `bin/qjust:2`, `bin/qrun:3`, `zshenv`, `scripts/qrun.py#main`, `scripts/qrun_capacity.py#capacity`.
 [^wait]: `scripts/qrun_slots.py#reserve`.
+[^order]: `scripts/qrun_order.py#Place`, `scripts/qrun_slots.py#_try_reserve`, `tests/lib/test_qrun.py#test_a_later_command_does_not_overtake_a_waiting_one`, `tests/lib/test_qrun.py#test_a_short_known_command_passes_a_waiting_one`, `tests/lib/test_qrun.py#test_a_stopped_or_killed_waiter_does_not_hold_up_others`. The idea comes from [buildlock](../sources/buildlock.md).
+[^project]: `scripts/qrun_monitor.py#project`, `tests/lib/test_qrun.py#test_worktrees_of_one_repository_share_what_qrun_learned`, `tests/lib/test_qrun.py#test_an_empty_git_directory_does_not_change_the_history`.
 [^starts]: `scripts/qrun_slots.py#_probe_slot`, `scripts/qrun_slots.py#_try_reserve`.
 [^capacity]: `scripts/qrun_capacity.py#_limits`, `scripts/qrun_capacity.py#_linux_limits`.
 [^groups]: `scripts/qrun_capacity.py#_memory`, `scripts/qrun_capacity.py#_group_limits`.
@@ -225,8 +244,12 @@ No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` o
 [^survivor]: `scripts/qrun_monitor.py#_publish`, `scripts/qrun_slots.py#live_pid`, `scripts/qrun_slots.py#_record_weight`, `tests/lib/test_qrun.py#test_slot_stays_locked_when_a_sigkill_ends_the_wrapper`.
 [^research]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/resource-aware-command-queue-prior-art/resource-aware-command-queue-prior-art.md`.
 [^cost]: `scripts/qrun_monitor.py#History`, `scripts/qrun_monitor.py#tree_memory`, `tests/lib/test_qrun.py#test_history_records_the_peak_of_the_whole_command_tree`, `tests/lib/test_qrun.py#test_a_heavy_command_takes_one_slot_per_3_gib`.
+[^failed]: `scripts/qrun_monitor.py#_after_failure`, `tests/lib/test_qrun.py#test_quick_failures_do_not_make_a_command_look_small`, `tests/lib/test_qrun.py#test_a_failed_run_can_only_raise_the_learned_cost`.
+[^cancelled]: `scripts/qrun.py#Cancelled`, `scripts/qrun_events.py#_unstarted`, `tests/lib/test_qrun.py#test_events_record_a_cancelled_wait`, `tests/lib/test_qrun.py#test_a_cancelled_wait_excludes_the_stopped_time`.
+[^wake]: `scripts/qrun.py#signal_pipe`, `tests/lib/test_qrun.py#test_a_signal_just_before_the_wrapper_blocks_reaches_the_command`.
 [^timeout]: `scripts/qrun_slots.py#WaitBudget`, `scripts/qrun.py#seconds`, `tests/lib/test_qrun.py#test_max_wait_gives_up_with_the_last_reason`.
+[^scope]: `scripts/qrun_order.py#blocker`, `scripts/qrun_capacity.py#own_group`, `tests/lib/test_qrun.py#test_a_group_that_admits_nothing_holds_up_only_itself`, `tests/lib/test_qrun.py#test_commands_outside_a_full_group_do_not_overtake_it`, `tests/lib/test_qrun.py#test_which_waiting_commands_hold_up_another`.
 [^events]: `scripts/qrun_events.py#record`, `scripts/qrun_events.py#describe`, `scripts/qrun_slots.py#WaitBudget`.
 [^legs]: `tests/check-affected.sh:68`, `tests/check-affected.bats:108`.
 
-_Source: qrun implementation, cross-repository process tests, the prior-art research of 2026-12-17 and 2026-12-22, and the event log of 2026-12-21 and 2026-12-22 · Updated: 2026-12-22 · Supersedes: one slot per command, unbounded waits, flat numbered slots, unconditional start spacing, manual stop delivery in scripts, the macOS warning stop, the macOS warning limit of one job, and `QRUN_SUSPEND`_
+_Source: qrun implementation, cross-repository process tests, the prior-art research of 2026-12-17 and 2026-12-22, and the event logs of 2026-12-21 to 2026-12-25 · Updated: 2026-12-25 · Supersedes: one slot per command, unbounded waits, flat numbered slots, unconditional start spacing, manual stop delivery in scripts, the macOS warning stop, the macOS warning limit of one job, `QRUN_SUSPEND`, starts in no fixed order, and history for each exact directory_

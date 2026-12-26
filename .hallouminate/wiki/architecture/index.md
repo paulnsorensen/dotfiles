@@ -26,6 +26,8 @@ Native chezmoi sources deploy shared agent configuration.
 - [[chezmoi-authoritative-codex]] — the Codex counterpart to the Claude ADR series: `~/.codex` converges on `dots sync` from `codex.yaml` + `private_dot_codex/`, why `config.toml` is *merged* (the CLI writes its own runtime state into the same file) while `mcp_servers` is replaced wholesale, and the chezmoi attribute-order / `private_` gotchas.
 - [[t3-code-launch]] — the T3 Code counterpart: T3 launches Claude through the Agent SDK with `bypassPermissions` by default, which makes Claude Code inject a Bash-over-file-tools preamble that pulls agents off tilth; chezmoi merges `providers.claudeAgent.launchArgs` into `~/.t3/userdata/settings.json` and ships a T3-only `--settings` file that disables claude.ai connectors. Also records the stale `~/.cargo/bin/hallouminate` 0.4.1 timeout that looked like a T3 MCP failure.
 - [[t3-server-settings]] — the T3 server-behavior keys that `t3.yaml` owns: the sparse per-environment model, the `settings_by_os` split, favorites and the live model catalogs, the guarded `t3 service protect` step, and why chezmoi does not manage `~/.t3/service.env`.
+- [[qrun]] — the per-user queue for heavy commands: start order, limits from load and memory, learned cost, the wait limit, and the event log with its queries.
+- [[qrun-alternatives]] — six build queue tools compared with `qrun`, and when to compare them again.
 
 ## Routing and orchestration doctrine
 
@@ -33,14 +35,16 @@ Native chezmoi sources deploy shared agent configuration.
 - [[fanout-fanin-discipline]] — the *how* to [[subagent-routing-policy]]'s *whether*: the wall-clock-vs-token economics of a fan-out, and why parallelism buys latency rather than lower total spend.
 - [[knowledge-graph-playbook]] — digest of the Anthropic KG/multi-agent playbook, kept for the doctrine that transfers here: stage-tiered model selection, shared memory over an orchestrator bottleneck, grounded evaluation, unattended-loop discipline.
 - [[omp-agent-model-effort]] — the workload model and effort table. Registry effort pins Claude and Codex; OMP thinking stays independent.
-- [[workflow-fanout-caps]] — every fan-out in `claude/workflows/*.js` needs a code count cap and a named model. A schema `maxItems` or a prompt limit is not a cap. Origin: a move-my-cheese run that started 46 opus verify agents.
-- [[workflow-runtime-choice]] — ultracode, saved Claude workflows, or T3 Workflows: ultracode costs more tokens for speed; T3 Workflows fit scheduled, unattended work with approval gates; and T3 definitions are pre-defined `.ts` files in `~/.t3/workflows/`.
+- [[workflow-fanout-caps]] — every fan-out in the saved multi-agent workflows (now `chezmoi/dot_t3/workflows/dotfiles/*.mjs`) needs a code count cap and a named model. A schema `maxItems` or a prompt limit is not a cap. Origin: a move-my-cheese run that started 46 opus verify agents.
+- [[workflow-runtime-choice]] — ultracode, saved Claude workflows, or T3 Workflows: ultracode costs more tokens for speed; T3 Workflows fit saved multi-agent jobs, scheduled or interactive, because they checkpoint and ask in the run; and T3 definitions are pre-defined `.ts` files in `~/.t3/workflows/`.
 
 ## Workflows
 
 - [[tui-suite]] — the TUI design suite: the `tui-design`/`tui-verify`/`tui-demo`/`term-theme` skills, and why agent-tty (adaptive capture) and VHS (scripted, palette-true capture) are both kept rather than one replacing the other.
 - [[explorer-artifact-contract]] — read-only explorers may still write an optional `.cheese/explore/` evidence artifact unless the caller requests no-write; a reachable `tilth_write` tool makes the renderer classify Explorer as writable, so the read-only path restriction is an instruction contract, not an OS boundary.
-- [[saved-workflows]] — `claude/workflows/*.js` is the source; `chezmoi/dot_claude/exact_workflows/` is a gitignored assembled artifact. The whole dir syncs, so no registry entry is needed.
+- [[dotfiles-t3-workflows]] — the six saved multi-agent workflows (move-my-cheese, age-fanout, brie-ground, deep-research, triage-sweep, hill-climb-threads) run on T3 Code since 2026-12-20, beside two workflows that started there: session-report and harness-climb. Covers the `chezmoi/dot_t3/workflows/` layout, the runtime that maps the Claude workflow API onto T3, the start command, and the version and read-only gotchas.
+- [[t3-workflow-diagrams]] — one state graph per dotfiles T3 workflow, with the model and effort of each step.
+- [[saved-workflows]] — history and gotchas of the saved Claude workflows. `claude/workflows/` now holds only the `deep-research` stub that hides the bundled Claude workflow.
 - [[cheese-board-workflow]] — retired in PR #1830. The page records `cheese-board.js`, the former strategy layer above `cheese-factory`: it triaged issues, grounded them in this wiki, minted validated mini-specs, and wrote one strategy page. It never mutated GitHub and never ran `cheese-factory`.
 - [[hill-climb-ratchet]] — the `hill-climb` skill (one measured iteration per invocation, loopable from Claude `/loop` or a Codex `codex exec` shell loop) and the `hill-climb-threads` workflow, plus the **ratchet gate**: a CI threshold per deterministic count that only tightens. Method from [[sources/how-we-made-claude-ai-faster]].
 - [[harness-climb]] — the `harness-climb` skill: propose-only harness edits from session analytics, a critic that cannot edit itself, a gate file frozen before merge, a field gate after the deploying sync, and the `soak-check` CI hold on Claude and Codex pins.

@@ -1,6 +1,8 @@
 # Saved Claude workflows
 
-Source of truth is `claude/workflows/*.js`. `dots sync` copies the whole dir into `chezmoi/dot_claude/exact_workflows/` (`.sync-lib.sh` → `sync_claude_chezmoi_sources`), and chezmoi applies it to `~/.claude/workflows/`, where each script becomes an invocable `/name` skill.
+Since 2026-12-20, the saved multi-agent workflows run on T3 Code, not as Claude workflows. [[architecture/dotfiles-t3-workflows]] covers the port, its runtime, and how to start a run. This page keeps the history and the gotchas that still apply to the moved prompts.
+
+Source of truth for Claude workflows is `claude/workflows/*.js`. `dots sync` copies the whole dir into `chezmoi/dot_claude/exact_workflows/` (`.sync-lib.sh` → `sync_claude_chezmoi_sources`), and chezmoi applies it to `~/.claude/workflows/`, where each script becomes an invocable `/name` skill. The directory now holds only `deep-research.js`, a stub. A user workflow with the same name hides the bundled Claude deep-research workflow, which starts about 97 agents. The stub returns the T3 start command.
 
 **Why the layering matters:**
 
@@ -8,9 +10,7 @@ Source of truth is `claude/workflows/*.js`. `dots sync` copies the whole dir int
 - No registry listing needed: the whole dir syncs, unlike MCPs/hooks/agents which are selected via `chezmoi/.chezmoidata/claude.yaml`.
 - Gate: `just smoke` runs `tests/workflows-test.sh`, which execs `node --test tests/workflows/*.test.mjs` (skips, not fails, when `node` is off `PATH` outside CI). `tests/workflows/harness.mjs` stubs the runtime globals and drives each saved workflow's `run()` offline; `tests/workflows/all-parse.test.mjs` covers every script in `claude/workflows/`. `just check` fans `smoke` out alongside the other legs via GNU parallel. This replaced the old grep-based `tests/workflows-parse.sh` guard (PR #436, `docs/adr/workflow-test-harness-00{1,2,3}.md`); a regression test in `all-parse.test.mjs` now asserts that script and its justfile reference stay gone, so don't resurrect the name. The harness answers each `agent()` call from a test fixture (`createRuntime({ respond })`, `tests/workflows/harness.mjs:108-126`), so these tests prove orchestration logic only. They do not prove that a live agent can do what a fixture reports, such as writing into its assigned worktree. That claim needs a live run through the deployed workflow; see the Preflight and live-boundary rules below.
 
-**Current inventory:** `move-my-cheese` still uses `age-fanout` and the workflow prelude. Keep those when editing the workflow set.[^live] PR #1830 deleted the Claude workflows `cheese-board`, `cheese-factory`, and `sliced-bread-audit` from `claude/workflows/`. The next `dots sync` removes their copies from `~/.claude/workflows/`, because the chezmoi target is an `exact_` directory. PR #1829 removed the `cheese-board-loop` skill, because that skill ran the retired board. This does not retire OMP's separate extension. The older design and session evidence below describe the versions at `22037740` or earlier.
-
-[^live]: claude/workflow-prelude/sync.mjs:11; claude/workflows/age-fanout.js:4.
+**Current inventory:** only the `deep-research` stub. On 2026-12-20, the six workflows move-my-cheese, age-fanout, brie-ground, deep-research, triage-sweep, and hill-climb-threads moved to `chezmoi/dot_t3/workflows/dotfiles/*.mjs`, and the workflow prelude folded into move-my-cheese. PR #1830 deleted the Claude workflows `cheese-board`, `cheese-factory`, and `sliced-bread-audit` from `claude/workflows/`. Because the chezmoi target is an `exact_` directory, the next `dots sync` removes the copies of every deleted script from `~/.claude/workflows/`. PR #1829 removed the `cheese-board-loop` skill, because that skill ran the retired board. This does not retire OMP's separate extension. The older design and session evidence below describe the versions at `22037740` or earlier.
 
 **Skill tool inside workflow agents (smoke-verified, 2026-07-20):** agents spawned by a dynamic workflow's `agent()` DO have the Skill tool and can invoke skills successfully (verified by a one-agent throwaway workflow: `Skill(skill='justfile')` loaded instructions; the agent also sees the full skill listing).
 
@@ -22,16 +22,17 @@ Source of truth is `claude/workflows/*.js`. `dots sync` copies the whole dir int
 
 **Backtick gotcha** (PR #463): the sandbox-guard test (`tests/workflows/all-parse.test.mjs`, "no workflow reaches for a global outside the Workflow runtime surface") blanks string literals with a character state machine that does **not** understand regex literals. A backtick inside a regex literal (e.g. `match(/`+/g)` written with a literal backtick) flips the stripper into template-string state, wrecking quote parity for the rest of the file — later prompt prose leaks into the identifier scan and the test fails on an unrelated word (e.g. "process") far from the real cause, which reads as a pre-existing failure. In workflow scripts, spell backticks as the escape ` whenever they appear in code position (regex literals, char comparisons); backticks *inside* quoted strings are fine.
 
-**Worktree gotcha** (PR #436 review, updated 2026-10-16): git refuses a second checkout of a branch that another worktree holds. So a stage in a fresh isolated worktree never checks out a shared branch. It fetches the branch by name and detaches, or it creates a stage-owned local branch. It pushes with `git push origin HEAD:<branch>` (see `pinStep` and `writerStep` in `claude/workflows/move-my-cheese.js`).
+**Worktree gotcha** (PR #436 review, updated 2026-10-16): git refuses a second checkout of a branch that another worktree holds. So a stage in a fresh isolated worktree never checks out a shared branch. It fetches the branch by name and detaches, or it creates a stage-owned local branch. It pushes with `git push origin HEAD:<branch>` (see `pinStep` and `writerStep` in `chezmoi/dot_t3/workflows/dotfiles/move-my-cheese.mjs`).
 
 - Run git from the worktree itself, as plain separate commands. The isolation guard refuses a git command that it cannot prove stays inside the worktree, such as `cd <path> && git ...` or a shell loop over branches.
 - Fetch the base branch explicitly, for example `git fetch origin <base>`, before `git switch -c <new> origin/<base>` or a diff against it. A fresh worktree can lack the remote-tracking ref of a stacked base branch.
 - Fetch a branch that may not exist yet in a separate command. In a multi-ref `git fetch`, one missing ref fails the whole command with `couldn't find remote ref`.
 - To hand work to a later stage, return the worktree path or the pushed commit through the schema (for example `worktree_path` from `git rev-parse --show-toplevel`). Do not ask the later stage to check out the same branch.
 
-**Resume inputs:** a Workflow cannot pause, so a gated workflow returns its state and the caller passes it back in a new run.
+**Resume inputs:** a Claude Workflow cannot pause, so a gated workflow returned its state and the caller passed it back in a new run.
 
-- move-my-cheese takes `{ prs, plan, approve }`, plus `revise` or `answers`. `plan` is the landing from a `needs-approval` or `needs-input` result, and `approve` is its digest. A changed plan fails the digest check. `answers` applies only to a landing with open questions.
+- move-my-cheese took `{ prs, plan, approve }`, plus `revise` or `answers`. `plan` is the landing from a `needs-approval` or `needs-input` result, and `approve` is its digest. A changed plan fails the digest check. `answers` applies only to a landing with open questions.
+- The T3 port asks these questions in the run with T3 questions. See [[architecture/move-my-cheese-workflow]].
 
 **vm-realm test gotcha** (PR #486): `tests/workflows/harness.mjs` runs workflow scripts in a `node:vm` context, so objects/arrays the workflow returns carry foreign prototypes — `assert.deepEqual` from `node:assert/strict` fails with "Values have same structure but are not reference-equal" even when contents match. Convention: spread-clone (`{ ...obj }`), `Array.from(arr)`, or JSON round-trip before `deepEqual`. Fixture objects built in the *test* realm and passed through mocks compare fine; only workflow-realm-constructed values trip it.
 

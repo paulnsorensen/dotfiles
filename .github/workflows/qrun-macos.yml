@@ -12,6 +12,7 @@ on:
       - scripts/qrun_capacity.py
       - scripts/qrun_events.py
       - scripts/qrun_monitor.py
+      - scripts/qrun_order.py
       - scripts/qrun_slots.py
       - tests/lib/test_qrun.py
       - tests/qrun.bats

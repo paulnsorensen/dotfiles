@@ -28,7 +28,7 @@ class Context(NamedTuple):
     """What qrun knows about a command before it waits."""
 
     argv: list[str]
-    # The history key, a hash of the directory and the command line.
+    # The history key, a hash of the project directory and the command line.
     key: str | None
     started: float
     cost: Cost
@@ -47,12 +47,13 @@ def describe(
 ) -> dict[str, object]:
     """Describe one command.
 
-    A missing monitor means the command timed out. A missing status means it
-    could not start.
+    A missing monitor means that the wait timed out, or that a signal ended it
+    if the status is negative. A missing status means the command could not start.
     """
     return {
         **_process(context, monitor, status),
-        **_queue(context, admission, monitor),
+        **_queue(context, admission),
+        **_unstarted(monitor, status),
         **_supervision(monitor),
     }
 
@@ -77,9 +78,15 @@ def _process(
     }
 
 
-def _queue(
-    context: Context, admission: Admission | None, monitor: Monitor | None
-) -> dict[str, object]:
+def _unstarted(monitor: Monitor | None, status: int | None) -> dict[str, object]:
+    cancelled = monitor is None and status is not None and status < 0
+    return {
+        "qrun.timed_out": monitor is None and not cancelled,
+        "qrun.cancelled": cancelled,
+    }
+
+
+def _queue(context: Context, admission: Admission | None) -> dict[str, object]:
     # Arguments and paths can hold secrets, so keep only the program and recipe.
     argv = context.argv
     recipe = argv[1] if os.path.basename(argv[0]) == "just" and argv[1:] else None
@@ -89,7 +96,6 @@ def _queue(
     return {
         "qrun.recipe": recipe,
         "qrun.key": context.key,
-        "qrun.timed_out": monitor is None,
         "qrun.weight": context.cost.weight,
         "qrun.short": context.cost.short,
         "qrun.wait.seconds": _seconds(budget.charged),

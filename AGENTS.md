@@ -43,6 +43,7 @@ Never edit a rendered target. Edit the source, then deploy.
 | Claude-native plugin | `claude/plugins/registry.yaml` | `dots sync` |
 | Codex MCP, config scalar, or agent selection | `chezmoi/.chezmoidata/codex.yaml` | `dots sync` |
 | T3 Code Claude launch args or T3-only Claude settings | `chezmoi/.chezmoidata/t3.yaml` / `chezmoi/dot_t3/private_userdata/claude-settings.json.tmpl` | `dots sync`, then restart T3 |
+| T3 workflow (move-my-cheese, age-fanout, …) | `chezmoi/dot_t3/workflows/dotfiles/*.mjs`; graphs in [[architecture/t3-workflow-diagrams]] | `dots sync` after `t3 workflow list` shows no open run |
 | Package / OMP, Pi, OpenCode, or Agy config | `packages/packages.yaml` / `chezmoi/.chezmoidata/{omp,pi,opencode,agy}.yaml` | relevant `dots` command |
 | Secret (API key, token) | the vault — never `.env`. Key names: `secrets/secrets.env.tmpl` | run `bin/vault-provision` as the operator |
 | Repo-local skill (this repo only) | `.agents/skills/<name>/` + `.claude/skills/<name>` symlink | none — reads directly, no `dots sync` |

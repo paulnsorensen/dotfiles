@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
 import test from 'node:test'
 
-import { createRuntime, loadWorkflow, validate } from './harness.mjs'
+import { createRuntime, loadWorkflow, validate, workflowPath } from './t3-harness.mjs'
 
 // Review follows the age-route plan, and Reconcile writes through the age skill gated writer.
-const path = resolve(import.meta.dirname, '../../claude/workflows/age-fanout.js')
+const path = workflowPath('age-fanout')
 const BASE_ARGS = { worktree_path: '/tmp/worktrees/parent', range: 'origin/main...HEAD', slug: 'parent' }
 
 const assignment = (id, subjects = [id]) => ({ id, subjects, targets: ['src/a.ts'], effort: 'medium' })
