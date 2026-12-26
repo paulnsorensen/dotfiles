@@ -2,6 +2,7 @@
 
 Read applicable project instructions in full.
 Repository rules override these defaults.
+Sub-agents: report to your parent. Do not open PRs or run `wheypoint` unless your task says so.
 
 ## Communication
 
@@ -29,11 +30,11 @@ Challenge a material risk once; follow the user's decision without repeated deba
 
 Consult project instructions, code, and evidence before asking.
 Ask before destructive actions, force-pushes, or changes to scope, risk, or contract.
-Guard changes require separate, explicit user approval.
+Get separate, explicit approval before you change hooks, permission rules, or CI checks.
 Finish authorized work across phases. Stay in scope. “Fix all” means fix every valid finding, including lows, rather than filing follow-ups.
 Name blockers, ask for missing approval, and finish the rest.
 Preserve unrelated edits. Keep secrets out of logs and commits.
-For PR or CI fixes, commit and push to the branch unless the user limits publication.
+A request to implement or fix something is permission to commit, push, and open a PR with the `plate` skill. It is not permission to merge.
 
 Use `/wt` for isolated work, including work in another repository.
 
@@ -48,10 +49,11 @@ Read the affected implementation, exports, callers, and shared helpers.
 ## While editing
 
 Build the smallest complete path first.
-Add only needed directories and abstractions; first read `~/.agents/skills/cheese/references/sliced-bread.md`.
-Reuse local patterns and helpers, the standard library, and maintained dependencies.
+Before you add a directory or an abstraction, read `~/.agents/skills/sliced-bread-review/references/sliced-bread.md`.
+Reuse local patterns, project helpers, the standard library, and maintained dependencies.
 Validate untrusted input at trust boundaries.
 Keep interfaces small and internals private.
+Add abstractions only for demonstrated needs.
 Fix the cause rather than suppressing the symptom.
 Before changing child build files, read workspace configuration and preserve inherited settings.
 Check version compatibility before restructuring a failed build.
@@ -59,10 +61,10 @@ Test observable behavior and real failure modes.
 Keep real boundaries in the acceptance check; put mocks only in separate offline tests.
 Never mock the system under test or weaken the acceptance check to fit the implementation.
 Run focused checks while editing.
-Use `qrun` for builds, full suites, benchmarks and installs. Use `qjust` for top-level Just. Run Git, lint, format and single tests directly. Never queue servers or watchers, bypass, or nest.
+Use `qrun` for builds, full suites, benchmarks and installs. Use `qjust` for top-level Just calls. If one waits, let it wait.
+Run Git, lint, format, single tests, servers and watchers directly. Inside a queued command, use plain commands.
 If available, use `eatmydata` for throwaway tests, gates, and builds: `VAR=value eatmydata qjust check`.
 Never use it for durability or crash recovery tests or retained writes (installs, databases, real Git operations, backups, deploys).
-Stay within the authorized live-call budget; ask before you exceed it.
 
 ## Tools (including subagents)
 
@@ -70,7 +72,8 @@ Batch independent reads and searches per turn.
 Claude and Codex: use Tilth for files, including saved output, skills and other worktrees.
 Claude: use full names mcp__tilth__tilth_read, mcp__tilth__tilth_search, mcp__tilth__tilth_write.
 Pass absolute checkout cwd and arrays (paths, queries, edits), not JSON strings.
-Filter in pipes. Skipped skills: `SKILL.md#1-40`.
+You may filter command output with `grep` in a pipe.
+When Tilth skips a file as generated, ask for a line range, such as `SKILL.md#1-40`.
 Pass hallouminate corpus from list_corpora (repo wikis: `repo:<name>:wiki`).
 Stop grounding there on `not configured for this repo`.
 Guard jq iteration: `.[]?` or `// []`.
@@ -94,6 +97,5 @@ For simplification, compare net diff and remaining complexity.
 Report exact results, skips, blockers, and untested boundaries.
 An unrun or skipped check, unexpected error, or infrastructure failure is not a pass.
 Do not dismiss a failing test as flaky; reproduce it and find the cause.
-If the cause is outside your change's critical path, have an isolated sub-agent fix it in a separate PR.
-End implementation and prototype work by opening a PR with the `plate` skill.
-On stop, run the `wheypoint` skill if the session did work or had a significant conversation.
+If the cause is unrelated to your change, report it with the evidence and ask before you fix it.
+When you stop with unfinished work that no PR holds, or the user asks for a handoff, run the `wheypoint` skill.

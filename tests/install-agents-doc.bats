@@ -129,10 +129,10 @@ TOML
     [ ! -e "${backups[0]}" ]
 }
 
-# The Sliced Bread guide ships with the easy-cheese /cheese skill, so the docs
-# must name that installed file and the registry must keep installing it everywhere.
-@test "agents docs name the Sliced Bread guide that easy-cheese installs" {
-    local guide='.agents/skills/cheese/references/sliced-bread.md'
+# The Sliced Bread guide ships in the sliced-bread-review skill, so the docs must
+# name that installed file and the registry must keep installing it everywhere.
+@test "agents docs name the Sliced Bread guide that sliced-bread-architecture installs" {
+    local guide='.agents/skills/sliced-bread-review/references/sliced-bread.md'
     local retired='.agents/reference/sliced-bread.md'
     local doc
 
@@ -141,7 +141,7 @@ TOML
         run grep -Fq "$retired" "$REAL_DOTFILES_DIR/$doc"
         assert_failure
     done
-    run yq -r '.sources."paulnsorensen/easy-cheese" | has("skills") or has("harnesses") or has("hosts")' \
+    run yq -r '.sources."paulnsorensen/sliced-bread-architecture" | has("skills") or has("harnesses") or has("hosts")' \
         "$REAL_DOTFILES_DIR/skills/_registry.yaml"
     assert_success
     [ "$output" = "false" ]

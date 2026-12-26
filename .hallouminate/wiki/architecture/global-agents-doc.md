@@ -329,23 +329,42 @@ The complete research report is retained in the durable cheese corpus.[^10]
 
 *Source: effective-global-instruction-stack research · Updated: 2026-07-28 · Supersedes: treating mechanical next-boundary ceilings as ideal target sizes*
 
-### The Sliced Bread guide comes from easy-cheese (2026-12-26)
+### The Sliced Bread guide comes from sliced-bread-architecture (2026-12-26)
 
-The global doc and the OMP addendum name `~/.agents/skills/cheese/references/sliced-bread.md`.
-That one-page guide ships inside the easy-cheese `/cheese` skill, so each skill refresh updates it.
-Every machine has the path, because the skill install writes `~/.agents/skills` for Codex and the registry does not limit easy-cheese to a harness or a host.
-The full guide lives in the `sliced-bread-architecture` repository. Dotfiles installs only the skills of that repository, not its `reference/` directory.
+The global doc and the OMP addendum name `~/.agents/skills/sliced-bread-review/references/sliced-bread.md`.
+The `sliced-bread-architecture` repository owns the guide, and its CI keeps the copy in that skill identical to its `reference/sliced-bread.md`.
+Each `dots sync` installs that repository's skills, so each sync also updates the guide.
+Every machine has the path, because the skill install writes `~/.agents/skills` for Codex and the registry does not limit that repository to a harness or a host.
+
+Do not name the one-page copy at `~/.agents/skills/cheese/references/sliced-bread.md`.
+Easy-cheese writes that copy by hand, and nothing compares it with the owner's guide.
 
 Dotfiles used to deploy its own copy to `~/.agents/reference/sliced-bread.md`.
-The copy did not change after 2026-07-28, while the maintained rules did: they now treat two concrete uses as normal evidence, not as a hard requirement.
+The copy did not change after 2026-07-28, while the owner's rules did: they now treat two concrete uses as normal evidence, not as a hard requirement.
 The copy also had no stated moment to read it. In the last month 3 Claude sessions opened it, while 184 sessions edited code.
 So the global doc now says to read the guide before a new directory or abstraction. Do not bring back a local copy.[^shared-reference]
 
 The install script deletes the old deployed copy. `.chezmoiremove` cannot do it: `.chezmoiignore` covers `.agents/**`, and an ignore rule wins over a remove rule without an error.
 
+### Why the December audit changed five other rules (2026-12-26)
+
+The session numbers cover 371 Claude sessions from 2026-11-27 to 2026-12-26. 261 of them edited files.
+
+- **Publishing:** the tilth preamble said to commit or push only when the user asks, while the global doc said to end work with a PR. One rule now gives the permission and excludes merging.
+- **Wheypoint:** the old rule said "on stop", but an agent sees the end of a turn, not the end of a session. 79 of the 261 editing sessions ran it. The new rule names two conditions that an agent can check: unfinished work that no PR holds, or a request for a handoff.
+- **Sub-agents:** they load the whole doc, so one line tells them which publishing rules are not theirs.
+- **Unrelated failing tests:** agents now report the evidence and ask. The old rule told them to have a sub-agent fix the cause in a separate PR, which conflicted with "Stay in scope". The operator chose to ask first and accepts that some failures wait.
+- **Short lines:** five lines had lost their meaning to fit the token limit. Four now use full sentences. The live-call budget line is gone, because it has no default and works only when a task sets a budget.
+
+tilth#492 limits the tilth preamble to tool use.
+`agents/preamble.md` therefore carries four rules that only the tilth preamble held: never skip hooks or safety checks, run the full gate once at the end, do not guess URLs, and do not write harmful code.
+Merge and deploy the dotfiles side first, so that no session runs without those rules.
+
+The operator approved the higher ceilings: 1290 for `agents/AGENTS.md`, 610 for the preamble, 1895 for the global stacks, and 1405 for Pi.[^december-audit]
 Earlier revisions consolidated numbered rules into behavior and coding-principle sections.
 The September 15 rewrite removes numbered-rule duplication.
 The older thirteen-rule block remains at `archive/agents-rules.md`; the archive does not deploy.[^rules-archive]
 
-[^shared-reference]: `agents/AGENTS.md` (While editing); `chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md`; `skills/_registry.yaml`; `chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl`; `tests/install-agents-doc.bats`; audit report `~/.local/share/cheese/paulnsorensen-dotfiles/research/global-agents-doc-audit/global-agents-doc-audit.md`.
+[^shared-reference]: `agents/AGENTS.md` (While editing); `chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md`; `skills/_registry.yaml`; `chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl`; `tests/install-agents-doc.bats`.
+[^december-audit]: `agents/AGENTS.md`; `agents/preamble.md`; `agents/instruction-budgets.toml`; PR #1982; <https://github.com/paulnsorensen/tilth/pull/492>; operator decisions on 2026-12-26; audit report `~/.local/share/cheese/paulnsorensen-dotfiles/research/global-agents-doc-audit/global-agents-doc-audit.md`.
 [^rules-archive]: `agents/AGENTS.md`; `archive/agents-rules.md`; `archive/README.md`
