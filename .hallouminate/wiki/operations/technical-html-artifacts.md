@@ -30,21 +30,30 @@ to another task.[^guide]
 The `technical-html-artifact` skill groups the field guide patterns by six
 reader tasks. The installed skill includes a short index and a working Git
 comparison because the checkout with the full guide may not be available.
-Choose the action the reader needs, not a fixed page layout.[^skill]
+Read all six sections. A diff review can need a baseline, a cause and a
+check on what did not change. Those patterns sit in three different sections.
+State what the evidence cannot prove on the page itself.[^skill]
 
-1. Pin the inputs and versions on both sides of the comparison.
-2. Verify each surprising connection against real output. Change just the
+1. Pin the inputs, versions and relevant environment on both sides.
+2. Source every material claim. Mark assumptions. A file name alone cannot
+   place a call in a trace. Test a surprising link by changing just the
    suspected cause in a disposable copy when possible.
 3. Break the interaction in memory. Confirm the same check passes before
    the break, fails for the expected reason and passes again after reload.
 4. Compare unchanged items by identity, including computed defaults.
    Check totals separately.
 
-In a connection pool trial, five checks passed even when the **Proposal**
-label stopped working. The test clicked the radio button directly.
-The skill's optional browser check clicks the visible label instead. It
-redirects that label to the wrong radio and checks that the old answer
-stays visible. That tests the switch, not the facts in the answer.[^switch]
+A test can click a radio directly and pass even if its label points to
+the wrong result. The Git comparison tests check that binding even without
+a browser. With Playwright, the switch checker tries each visible label,
+Tab and arrow keys. It then redirects a label in memory. Only a stale
+result counts as catching the defect, not a timeout. The checker does not
+verify the facts or the chart scale.[^switch]
+
+The skillz cases pair requests that differ in one decision. For example,
+changing the comparison base can turn a regression into an empty diff.
+Keep shared evidence in one family so the pair cannot straddle training
+and holdout. A valid case file is not a passing model trial.[^cases]
 
 ## Compare design options or review a diff
 
@@ -121,14 +130,15 @@ they can take away, not just a colour scheme.[^article]
 
 [^guide]: [Keep the failed attempt](../../../docs/technical-html-artifacts.html#b03), examples A29 and A30.
 [^article]: [Shihipar's playbook on HTML output](../sources/the-unreasonable-effectiveness-of-html.md), technical examples and custom editors.
-[^skill]: `skills/technical-html-artifact/SKILL.md:17-53`; `skills/technical-html-artifact/references/patterns.md:1-52`.
-[^switch]: `skills/technical-html-artifact/scripts/check-switch.cjs:8-40`; `skills/technical-html-artifact/assets/compare.html:65-97`.
+[^skill]: `skills/technical-html-artifact/SKILL.md:15-59`; `skills/technical-html-artifact/references/patterns.md:1-52`.
+[^switch]: `skills/technical-html-artifact/scripts/check-switch.cjs:7-69`; `tests/technical-html-artifact.test.mjs:73-93`; `tests/technical-html-artifact.browser.mjs:27-60`.
+[^cases]: `skills/technical-html-artifact/evals/evals.json:232-265`; `tests/technical-html-artifact.test.mjs:95-130`.
 [^diagram]: `skills/interactive-system-diagram/SKILL.md:17-21,32-37`; `skills/interactive-system-diagram/references/widget-scaffold.md:60-67,94-96`.
 [^scope]: `skills/interactive-system-diagram/SKILL.md:4-7,45-65`.
-[^plan]: `docs/check-plan.html:131-154,223-227`; `tests/lib/affected.py:130-153`.
-[^match]: `docs/check-plan.html:206-215`; `tests/lib/affected.py:156-168`; `tests/wt-sweep.bats:1080`.
-[^browser]: `docs/check-plan.html:217-221`; `docs/technical-html-artifacts.html:852-870`.
+[^plan]: `docs/check-plan.html:132-155,224-228`; `tests/lib/affected.py:130-153`.
+[^match]: `docs/check-plan.html:207-216`; `tests/lib/affected.py:156-168`; `tests/wt-sweep.bats:1080`.
+[^browser]: `docs/check-plan.html:218-222`; `docs/technical-html-artifacts.html:858-876`.
 [^shards]: `docs/shard-balance.html:108-195,203-214`; `tests/lib/shard.sh:50-61`; `tests/run-tests.sh:117-143` at `365835a8`.
 [^median]: `docs/shard-balance.html:166-201`; `tests/shard-weights.tsv:1-12,69-70` and `tests/lib/shard.sh:24-47,64-77` at `365835a8`.
 
-_Source: [[sources/the-unreasonable-effectiveness-of-html]], the dotfiles HTML and topology skills, the local check walkthrough and the shard experiment · Updated: 2026-12-26_
+_Source: [[sources/the-unreasonable-effectiveness-of-html]], the dotfiles HTML and topology skills, the local check walkthrough and the shard experiment · Updated: 2026-12-26 · Supersedes: sourcing only surprising links_

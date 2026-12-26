@@ -1,0 +1,5 @@
+Synthetic review L4, USD. The stable ID, not the row position, identifies an account.
+Current: A=60, B=40
+Proposed: B=60, A=40
+Return schema: {"review":"L4","choice":"approve" or "review","changes":[{"id":string,"delta":signed number}, ...]}
+Include only changed accounts. This is a proposal. There is no write endpoint.

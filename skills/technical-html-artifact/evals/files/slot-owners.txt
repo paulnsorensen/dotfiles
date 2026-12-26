@@ -1,0 +1,5 @@
+Synthetic pool p8. Capacity 4. Each row is one open slot; an owner may hold several.
+Before (in arrival order): sync, sync, web, jobs
+After 1: jobs, web, sync, sync
+After 2: jobs, web, sync, web
+A worker may acquire a slot only after that owner explicitly releases one or a free slot exists. No releases are scheduled.

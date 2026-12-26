@@ -1,0 +1,6 @@
+Synthetic repo snapshot. Entry: batch(count), units: jobs. Limit is inclusive, fixed at 8.
+Commit base-a, batch.js:7: return count <= limit;
+Commit base-b, batch.js:7: return count < limit;
+Commit tip-c,  batch.js:7: return count < limit;
+Uncommitted checkout on tip-c, batch.js:7: return count <= limit;
+Selector: batch.spec.js matches batch.js. There is no test run in the record.

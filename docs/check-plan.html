@@ -113,6 +113,7 @@
     .result { display: flex; justify-content: space-between; padding: .2rem 0; }
     .result code { margin: 0; }
     .map, fieldset, section, details { break-inside: avoid; margin-top: .75rem; }
+    .map figcaption::before { content: "Map: branch point fd67ea26 only. "; font-weight: bold; }
     .branch p::before { content: "Branch point · "; }
     .last p::before { content: "Parent · "; }
     .clean p::before { content: "Same commit · "; }

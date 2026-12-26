@@ -7,3 +7,12 @@ ROOT="$BATS_TEST_DIRNAME/.."
     node --check "$ROOT/skills/technical-html-artifact/scripts/check-switch.cjs"
     node --test "$BATS_TEST_DIRNAME/technical-html-artifact.test.mjs"
 }
+
+@test "The offline comparison, walkthroughs and guide work in Chromium" {
+    run node "$BATS_TEST_DIRNAME/technical-html-artifact.browser.mjs"
+    if [[ "$status" == 77 ]]; then
+        skip "$output"
+    fi
+    printf '%s\n' "$output"
+    [ "$status" -eq 0 ]
+}

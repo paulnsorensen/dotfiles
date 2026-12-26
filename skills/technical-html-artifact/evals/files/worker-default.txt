@@ -1,0 +1,4 @@
+Synthetic scheduler logs, clean builds. Limits in concurrent slots, per worker.
+Stable worker list: api, cron, image, mail. Only image is being resized.
+v1 record: default=4, api=8, image=6. v2 record: default=3, api=8, image=8.
+Missing overrides inherit the version's default. No requests or durations were measured.

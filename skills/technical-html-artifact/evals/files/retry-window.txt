@@ -1,0 +1,5 @@
+Synthetic worker trace R9; elapsed times in milliseconds since enqueue.
+job t1: 0 enqueue, 5 start, 25 attempt 1 rejected (busy), 95 attempt 2 start, 115 committed, 120 client acknowledgement.
+job t2: 30 start, 90 committed. CPU sample for t1: 11 ms.
+Idempotency key t1 is unchanged across attempts. The service deadline is inclusive at 115 ms.
+No reason for the delay between attempts was recorded.

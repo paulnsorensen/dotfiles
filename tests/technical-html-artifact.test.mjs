@@ -49,3 +49,82 @@ test('Git reproduces the listed files for each rule in the worked comparison', t
     ['README.md', 'build/manifest.json'],
   ])
 })
+
+test('every pattern stays under its reader task and every shortcut resolves', () => {
+  const index = read(skill + 'references/patterns.md')
+  const tasks = index.split(/^## /m).slice(1).map(section => {
+    const [name, ...rows] = section.split('\n')
+    return [name, rows.join('\n').match(/\bB\d+\b/g)]
+  })
+  assert.deepEqual(Object.fromEntries(tasks), {
+    'Trace a system': ['B01', 'B02', 'B04', 'B24'],
+    'Explain a mechanism': ['B07', 'B11', 'B14', 'B21', 'B22'],
+    'Make a decision': ['B05', 'B08', 'B12', 'B19', 'B25'],
+    'Diagnose a problem': ['B03', 'B06', 'B09', 'B16', 'B23', 'B27'],
+    'Check a claim': ['B13', 'B15', 'B17', 'B20', 'B26', 'B28', 'B29'],
+    'Return a choice': ['B18', 'B10'],
+  })
+  const ids = new Set(index.match(/\bB\d+\b/g))
+  for (const id of read(skill + 'SKILL.md').match(/\bB\d+\b/g)) assert.ok(ids.has(id), id)
+})
+
+const example = ['Ignore directory', 'Manifest ignored', 'Ignore contents', 'Manifest listed']
+
+function checkExample(html) {
+  const radios = [...html.matchAll(/<input type="radio" name="rule" id="(\w+)"[^>]*><label for="(\w+)">([^<]+)<\/label>/g)]
+  assert.equal(radios.length, 2)
+  for (const [i, [, id, target, label]] of radios.entries()) {
+    assert.equal(target, id, label + ' targets the wrong radio')
+    assert.equal(label, example[i * 2])
+    const hidden = i ? 'stop' : 'contents'
+    assert.ok(html.includes('#' + id + ':checked ~ .results .' + hidden), label)
+  }
+  assert.ok(html.includes('.results .stop { display: none; }'))
+  assert.deepEqual([...html.matchAll(/<section class="(\w+)">\s*<h2>([^<]+)<\/h2>/g)]
+    .map(([, name, result]) => [name, result]), [['stop', example[1]], ['contents', example[3]]])
+}
+
+test('the documented switch binds labels to the radios that reveal the named results', () => {
+  const html = read(skill + 'assets/compare.html')
+  assert.ok(read(skill + 'SKILL.md').includes(example.map(value => '"' + value + '"').join(' ')))
+  checkExample(html)
+  assert.throws(() => checkExample(html.replace('for="files"', 'for="dir"')), /wrong radio/)
+  assert.throws(() => checkExample(html.replace('Manifest listed', 'Manifest ignored')), assert.AssertionError)
+})
+
+test('skillz has distinct routing cases and paired tasks with staged, family-local evidence', () => {
+  const { skill_name: name, evals } = JSON.parse(read(skill + 'evals/evals.json'))
+  assert.equal(name, 'technical-html-artifact')
+  for (const key of ['id', 'name', 'prompt']) {
+    assert.equal(new Set(evals.map(item => item[key])).size, evals.length, key)
+  }
+  const files = new Map()
+  const families = new Map()
+  for (const item of evals) {
+    assert.ok(['trigger', 'near-miss', 'task'].includes(item.kind))
+    assert.equal(item.expected_skill, item.kind === 'near-miss' ? null : name)
+    if (item.kind !== 'task') {
+      assert.equal(item.assertions?.length ?? 0, 0)
+      continue
+    }
+    assert.ok(item.family && item.expected_output.trim() && item.assertions.length > 1, item.name)
+    assert.ok(item.files.length, item.name)
+    for (const path of item.files) {
+      assert.match(path, /^evals\/files\/[\w.-]+$/)
+      assert.ok(item.prompt.includes(path), item.name + ' must tell the worker what to read')
+      const evidence = read(skill + path).trim()
+      assert.ok(evidence, path)
+      if (files.has(evidence)) assert.equal(files.get(evidence), item.family, path + ' leaks across families')
+      files.set(evidence, item.family)
+    }
+    const answers = families.get(item.family) ?? new Set()
+    answers.add(item.expected_output)
+    families.set(item.family, answers)
+  }
+  for (const kind of ['trigger', 'near-miss']) assert.ok(evals.filter(item => item.kind === kind).length >= 6, kind)
+  for (const family of ['request-trace', 'plan-cap', 'ledger-handoff', 'diff-base', 'worker-default',
+    'population', 'retry-window', 'flag-editor', 'slot-owners', 'release-checks']) {
+    assert.ok(families.has(family), 'Missing skillz pair: ' + family)
+  }
+  for (const [family, answers] of families) assert.ok(answers.size >= 2, family)
+})
