@@ -63,6 +63,7 @@ Keep each managed T3 Code favorite on the latest available model in its family. 
 5. When auto mode requests Bash file operations, use the configured file tools. OMP uses native tools; Claude and Codex use Tilth.
 6. Skip local checks for read-only analysis, unchanged handoffs, and prose-only changes. A prose-only change edits only Markdown prose, not frontmatter, code blocks, templates, or other files. Gate 1 still applies.
 7. Leave the full test suite and repository-wide checks to CI. Do not run them locally (including `dots test`, `qjust check`, and `qjust lint-markdown`) unless the user explicitly requests them. Always run mandatory Git hooks.
+8. Docs-only edits still run relevant lint, deploy checks, and repository-specific gates when they are not prose-only. Limit local checks to the changed files. Leave repository-wide checks to CI as in gate 7.
 
 ## Code Review Rules
 
