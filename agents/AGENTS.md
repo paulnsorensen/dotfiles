@@ -59,10 +59,11 @@ Check version compatibility before restructuring a failed build.
 Test observable behavior and real failure modes.
 Keep real boundaries in the acceptance check; put mocks only in separate offline tests.
 Never mock the system under test or weaken the acceptance check to fit the implementation.
-Run focused checks while editing.
-Use `qrun` for builds, full suites, benchmarks and installs. Use `qjust` for top-level Just. Run Git, lint, format and single tests directly. Never queue servers or watchers, bypass, or nest.
-If available, use `eatmydata` for throwaway tests, gates, and builds: `VAR=value eatmydata qjust check`.
-Never use it for durability or crash recovery tests or retained writes (installs, databases, real Git operations, backups, deploys).
+Use `qjust` for top-level Just and `qrun` only for builds, full suites, benchmarks and installs.
+Run focused checks, Git, lint and format directly. Never queue agents, their launchers, servers or watchers.
+Never nest or bypass. Report queue timeouts instead of retrying.
+Use `eatmydata` when available for throwaway tests, gates and builds: `VAR=value eatmydata qjust check`.
+Exclude durability and crash recovery tests and retained writes (Git, installs, databases, backups, deploys).
 Stay within the authorized live-call budget; ask before you exceed it.
 
 ## Tools (including subagents)
