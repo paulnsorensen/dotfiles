@@ -230,8 +230,8 @@ JSON
 }
 
 # Server-behavior keys that the registry owns on every OS, as T3 writes them.
-COMMON_SERVER_KEYS='{"defaultRuntimeMode":"auto","idleCompaction":"beforeCacheExpires","compactIdleThreads":true,"defaultAutoPull":true,"sidebarAutoSettleOnMerge":false,"fallbackModelSelection":{"instanceId":"codex","model":"gpt-6.2-sol","options":[{"id":"reasoningEffort","value":"high"},{"id":"serviceTier","value":"default"}]}}'
-LINUX_BACKGROUND='{"backgroundActivityProfile":"performance","backgroundActivity":{"schemaVersion":1,"profile":"performance","overrides":{}},"automaticGitFetchInterval":15000,"providerHealthRefreshInterval":60000,"workflowsEnabled":true}'
+COMMON_SERVER_KEYS='{"defaultRuntimeMode":"auto","idleCompaction":"beforeCacheExpires","compactIdleThreads":true,"defaultAutoPull":true,"sidebarAutoSettleOnMerge":false,"workflowsEnabled":true,"fallbackModelSelection":{"instanceId":"codex","model":"gpt-6.2-sol","options":[{"id":"reasoningEffort","value":"high"},{"id":"serviceTier","value":"default"}]}}'
+LINUX_BACKGROUND='{"backgroundActivityProfile":"performance","backgroundActivity":{"schemaVersion":1,"profile":"performance","overrides":{}},"automaticGitFetchInterval":15000,"providerHealthRefreshInterval":60000}'
 
 # A crabbot-like live file that T3 wrote from its UI. It holds two drifted
 # Linux pins, an older fallback model, and an older favorites list.
@@ -259,9 +259,9 @@ JSON
 }
 
 # A Mac-like live file: the same server-behavior keys, plus UI state, a theme,
-# and workflows that the user turned on.
+# and workflows turned off.
 darwin_live() {
-    linux_live | jq '. + {"defaultTheme": "dotfiles-theme", "defaultThemeSetAt": "2026-11-02T05:42:26.255Z", "workflowsEnabled": true} | del(.fallbackModelSelection)'
+    linux_live | jq '. + {"defaultTheme": "dotfiles-theme", "defaultThemeSetAt": "2026-11-02T05:42:26.255Z", "workflowsEnabled": false} | del(.fallbackModelSelection)'
 }
 
 # render_t3 OS: run the guard for one OS on the live JSON from stdin.
@@ -291,8 +291,8 @@ render_t3() {
     run jq -e --argjson c "$COMMON_SERVER_KEYS" \
         '. as $o | $c | to_entries | all(.value == $o[.key])' <<<"$rendered"
     [ "$status" -eq 0 ]
-    run jq -c '[has("backgroundActivityProfile"), has("backgroundActivity"), has("automaticGitFetchInterval"), has("providerHealthRefreshInterval"), has("workflowsEnabled")]' <<<"$rendered"
-    [ "$output" = '[false,false,false,false,false]' ]
+    run jq -c '[has("backgroundActivityProfile"), has("backgroundActivity"), has("automaticGitFetchInterval"), has("providerHealthRefreshInterval")]' <<<"$rendered"
+    [ "$output" = '[false,false,false,false]' ]
     run jq -c '[.defaultTheme, .defaultThemeSetAt, .storageCleanup.worktreeKeepWhen]' <<<"$rendered"
     [ "$output" = '["dotfiles-theme","2026-11-02T05:42:26.255Z","never"]' ]
 }
@@ -341,6 +341,8 @@ render_t3() {
         run --separate-stderr render_t3 "$os" </dev/null
         [ "$status" -eq 0 ]
         first="$output"
+        run jq -e '.workflowsEnabled == true' <<<"$first"
+        [ "$status" -eq 0 ]
         run jq -e --argjson d "$defaults" 'to_entries | all(.[]; . as $e | ($d | has($e.key) | not) or $d[$e.key] != $e.value)' <<<"$first"
         [ "$status" -eq 0 ]
         run jq -e '.backgroundActivity // {} | .profile != "balanced"' <<<"$first"

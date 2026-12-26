@@ -23,12 +23,12 @@ The launch arguments and the guard mechanics are in [[architecture/t3-code-launc
 `t3.settings_by_os.<os>` merges over `t3.settings`.
 A `null` value deletes the key from the live file, so T3 applies its default.
 
+- The shared settings pin `workflowsEnabled: true`, so macOS and Linux can run workflows without a manual Labs change. Sync restores the pin if the UI turns it off.
 - Linux (crabbot, headless) pins `backgroundActivityProfile` and `backgroundActivity` to `performance`.
-  It pins `automaticGitFetchInterval` to 15000, `providerHealthRefreshInterval` to 60000, and `workflowsEnabled` to `true`.
-- macOS sets the same five keys to `null` and gets the `balanced` defaults.
+  It pins `automaticGitFetchInterval` to 15000 and `providerHealthRefreshInterval` to 60000.
+- macOS sets the same four background keys to `null` and gets the `balanced` defaults.
 - Each OS entry must name the same top-level keys.
-  A key that one OS pins and another OS omits stays in the live file, and each sync warns.
-  The first version omitted `workflowsEnabled` on macOS in this way.[^overlay]
+  A key that one OS pins and another OS omits stays in the live file, and each sync warns.[^overlay]
 - Use `null` only for a top-level key.
   `delpaths` fails on a nested path when the live parent is not an object.
 
