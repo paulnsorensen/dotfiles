@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Would a ninth shard help? · Dotfiles</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: var(--foreground, light-dark(#182f32, #e6eeec));
+    --soft: var(--muted-foreground, light-dark(#465e60, #b1c4c3));
+    --line: var(--border, light-dark(#c1d1cc, #49615f));
+    --wash: var(--secondary, light-dark(#edf4f1, #1c302e));
+    --sea: light-dark(#00635c, #82dfc4);
+    --rust: light-dark(#993f1e, #ffb18b);
+    --gap: .8rem;
+    --number: 4.6rem;
+    --hatch: repeating-linear-gradient(120deg, var(--rust) 0 4px, var(--wash) 4px 6px);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); font: 1rem/1.48 var(--font-sans, system-ui, sans-serif); overflow-wrap: anywhere; }
+  main { width: min(96%, 48rem); margin: 1.6rem auto 2.4rem; }
+  h1, h2, p, fieldset, figure, table { margin: 0; }
+  h1, h2 { font: 500 1.7rem/1.12 Georgia, serif; letter-spacing: -.03em; text-wrap: balance; }
+  h1 { font-size: clamp(2.4rem, 7.5vw, 3.65rem); letter-spacing: -.045em; margin: .5rem 0 .65rem; }
+  a { color: var(--sea); text-underline-offset: .2em; }
+  a:hover { text-decoration-thickness: 2px; }
+  code, .kicker, td, thead b, figcaption b { font: .91em/1.45 var(--font-mono, ui-monospace, monospace); }
+  .kicker, .legend, figcaption { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; }
+  .kicker { flex-wrap: wrap; color: var(--rust); font-size: .77rem; letter-spacing: .07em; text-transform: uppercase; font-weight: 650; }
+  fieldset { min-width: 0; margin-top: 1.45rem; padding: 0; border: 0; }
+  legend { padding: 0; font-weight: 650; }
+  .lab { display: grid; grid-template-columns: 1fr 1fr 1.4fr; margin-top: .55rem; }
+  input { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
+  :focus-visible, input:focus-visible + label { outline: 3px solid var(--rust); outline-offset: 2px; }
+  label { display: grid; place-content: center; cursor: pointer; text-align: center; padding: .7rem .25rem; font-weight: 600; border-block: 1px solid var(--line); }
+  label + input + label { border-left: 1px solid var(--line); }
+  label:hover { background: var(--wash); }
+  input:checked + label { background: var(--sea); color: light-dark(white, #102c29); border-color: var(--sea); text-decoration: underline; text-underline-offset: .25em; }
+  .results, .legend { grid-column: 1 / -1; }
+  figure { display: none; }
+  #whole:checked ~ .results .whole, #split:checked ~ .results .split, #naive:checked ~ .results .naive { display: block; }
+  figcaption { background: var(--wash); padding: .9rem 1rem; font-size: .96rem; }
+  figcaption strong { color: var(--sea); }
+  .naive strong { color: var(--rust); }
+  figcaption span { flex: none; text-align: right; font-size: .83rem; color: var(--soft); }
+  figcaption b { display: block; font-size: 1rem; color: var(--ink); font-weight: 650; }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { color: var(--soft); font-size: .83rem; font-weight: 500; text-align: left; }
+  th, td { padding: .17rem 0; }
+  th:first-child { width: 2.25rem; text-align: center; }
+  thead th { padding: .9rem 0 .6rem; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+  thead b { float: right; color: var(--ink); font-size: 1.12rem; font-weight: 650; line-height: 1.15; }
+  th:nth-child(2), td:nth-child(2) { padding-right: var(--gap); }
+  th:last-child, td:last-child { padding-left: var(--gap); }
+  td { text-align: right; position: relative; font-size: .86rem; }
+  td[style]::before {
+    content: ""; position: absolute; left: 0; right: calc(var(--number) + var(--gap)); height: 53%; top: 24%;
+    background: var(--hatch) left / calc(100% * var(--part, 0) / 110) 100% no-repeat,
+                linear-gradient(var(--sea),var(--sea)) left / calc(100% * var(--load) / 110) 100% no-repeat, var(--wash);
+    print-color-adjust: exact;
+  }
+  td:last-child::before { left: var(--gap); right: var(--number); }
+  .legend { flex-wrap: wrap; justify-content: start; padding: .65rem 0; border-block: 1px solid var(--line); color: var(--soft); font-size: .84rem; }
+  .legend span::before { display: inline-block; content: ""; width: 1.15rem; height: .62rem; margin-right: .42rem; background: var(--sea); print-color-adjust: exact; }
+  .legend span:first-child::before { background: var(--hatch); }
+  .legend b { margin-left: auto; font-weight: 500; }
+  section { margin: 1.6rem 0; }
+  h2 + p, p + p { margin-top: .55rem; }
+  details { border-top: 1px solid var(--line); font-size: .94rem; }
+  summary { padding: .9rem 0; cursor: pointer; font-weight: 650; }
+  summary::marker { color: var(--sea); }
+  details p:last-child { padding-bottom: 1rem; }
+  @media screen and (max-width: 37rem) {
+    main { margin-top: 1rem; }
+    .lab { font-size: .9rem; }
+    label { line-height: 1.25; }
+    figcaption { display: block; padding: .75rem; font-size: .9rem; }
+    figcaption span { display: flex; justify-content: space-between; align-items: baseline; margin-top: .5rem; }
+    figcaption b { font-size: .91rem; }
+    thead b { display: block; float: none; margin-top: .2rem; }
+    th:first-child { width: 1.65rem; }
+    :root { --gap: .4rem; --number: 3.7rem; }
+    td { font-size: .76rem; }
+    .legend { gap: .35rem 1rem; }
+    .legend b { width: 100%; }
+  }
+  @media print {
+    :root { color-scheme: light; font-size: 10pt; }
+    main { width: 100%; margin: 0; }
+    h1 { font-size: 24pt; }
+    label, input, legend { display: none; }
+    fieldset, .lab, figure { display: block; margin-top: .55rem; }
+    figure, section, details { break-inside: avoid; }
+    .whole p::before { content: "One file · "; }
+    .split p::before { content: "Split only · "; }
+    .naive p::before { content: "Split + new median · "; }
+    table, figcaption { border-top: 1px solid var(--line); }
+    figcaption, thead th, .legend, summary { padding-block: .3rem; }
+    th, td { padding-block: 0; }
+    details::details-content { display: block; content-visibility: visible; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="kicker"><a href="technical-html-artifacts.html">← Field guide</a><span>Dotfiles / CI scheduling</span></div>
+    <h1>Would a ninth shard help?</h1>
+    <p>Our continuous integration (CI) workflow divides 132 test files into four batches called <b>shards</b>. Try eight and nine instead. Does the extra job lighten the <b>heaviest</b> batch or just lower the average?</p>
+  </header>
+
+  <fieldset>
+    <legend>How should we handle the heaviest file?</legend>
+    <div class="lab">
+      <input type="radio" id="whole" name="case" checked><label for="whole">One file</label>
+      <input type="radio" id="split" name="case"><label for="split">Split only</label>
+      <input type="radio" id="naive" name="case"><label for="naive">Split + new median</label>
+
+      <div class="results" aria-live="polite" aria-atomic="true">
+        <figure class="whole">
+          <figcaption>
+            <p><strong>Same peak.</strong> The analytics file sits alone on shard 1 in both plans. The ninth job only lightens the other shards.</p>
+            <span>Total work<b>811.580 s</b></span>
+          </figcaption>
+          <table aria-label="One file: assigned test weight in seconds by shard">
+            <thead>
+              <tr><th scope="col" aria-label="Shard number">#</th><th scope="col">8 shards · peak <b>103.570</b></th><th scope="col">9 shards · peak <b>103.570</b></th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">1</th><td style="--load:103.570; --part:103.570"><strong>103.570</strong></td><td style="--load:103.570; --part:103.570"><strong>103.570</strong></td></tr>
+              <tr><th scope="row">2</th><td style="--load:101.190">101.190</td><td style="--load:88.510">88.510</td></tr>
+              <tr><th scope="row">3</th><td style="--load:101.130">101.130</td><td style="--load:88.505">88.505</td></tr>
+              <tr><th scope="row">4</th><td style="--load:101.130">101.130</td><td style="--load:88.525">88.525</td></tr>
+              <tr><th scope="row">5</th><td style="--load:101.140">101.140</td><td style="--load:88.495">88.495</td></tr>
+              <tr><th scope="row">6</th><td style="--load:101.135">101.135</td><td style="--load:88.505">88.505</td></tr>
+              <tr><th scope="row">7</th><td style="--load:101.160">101.160</td><td style="--load:88.495">88.495</td></tr>
+              <tr><th scope="row">8</th><td style="--load:101.125">101.125</td><td style="--load:88.500">88.500</td></tr>
+              <tr><th scope="row">9</th><td aria-label="No ninth shard">—</td><td style="--load:88.475">88.475</td></tr>
+            </tbody>
+          </table>
+        </figure>
+        <figure class="split">
+          <figcaption>
+            <p><strong>Peak down 11.255 s.</strong> Two hypothetical parts of the analytics file, 51.790 s and 51.780 s, now sit on shards 4 and 5.</p>
+            <span>Total work<b>811.580 s</b></span>
+          </figcaption>
+          <table aria-label="Split only: assigned test weight in seconds by shard">
+            <thead>
+              <tr><th scope="col" aria-label="Shard number">#</th><th scope="col">8 shards · peak <b>101.490</b></th><th scope="col">9 shards · peak <b>90.235</b></th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">1</th><td style="--load:101.430">101.430</td><td style="--load:90.220">90.220</td></tr>
+              <tr><th scope="row">2</th><td style="--load:101.455">101.455</td><td style="--load:90.135">90.135</td></tr>
+              <tr><th scope="row">3</th><td style="--load:101.425">101.425</td><td style="--load:90.175">90.175</td></tr>
+              <tr><th scope="row">4</th><td style="--load:101.490; --part:51.790"><strong>101.490</strong></td><td style="--load:90.180; --part:51.790">90.180</td></tr>
+              <tr><th scope="row">5</th><td style="--load:101.440; --part:51.780">101.440</td><td style="--load:90.160; --part:51.780">90.160</td></tr>
+              <tr><th scope="row">6</th><td style="--load:101.480">101.480</td><td style="--load:90.115">90.115</td></tr>
+              <tr><th scope="row">7</th><td style="--load:101.405">101.405</td><td style="--load:90.215">90.215</td></tr>
+              <tr><th scope="row">8</th><td style="--load:101.455">101.455</td><td style="--load:90.145">90.145</td></tr>
+              <tr><th scope="row">9</th><td aria-label="No ninth shard">—</td><td style="--load:90.235"><strong>90.235</strong></td></tr>
+            </tbody>
+          </table>
+        </figure>
+        <figure class="naive">
+          <figcaption>
+            <p><strong>Two things changed.</strong> The split also raised 12 default weights from 1.915 to 1.920 s. The input grew by 0.060 s.</p>
+            <span>Total work<b>811.640 s</b></span>
+          </figcaption>
+          <table aria-label="Split + new median: assigned test weight in seconds by shard">
+            <thead>
+              <tr><th scope="col" aria-label="Shard number">#</th><th scope="col">8 shards · peak <b>101.500</b></th><th scope="col">9 shards · peak <b>90.240</b></th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">1</th><td style="--load:101.440">101.440</td><td style="--load:90.230">90.230</td></tr>
+              <tr><th scope="row">2</th><td style="--load:101.450">101.450</td><td style="--load:90.170">90.170</td></tr>
+              <tr><th scope="row">3</th><td style="--load:101.430">101.430</td><td style="--load:90.190">90.190</td></tr>
+              <tr><th scope="row">4</th><td style="--load:101.500; --part:51.790"><strong>101.500</strong></td><td style="--load:90.180; --part:51.790">90.180</td></tr>
+              <tr><th scope="row">5</th><td style="--load:101.490; --part:51.780">101.490</td><td style="--load:90.140; --part:51.780">90.140</td></tr>
+              <tr><th scope="row">6</th><td style="--load:101.460">101.460</td><td style="--load:90.120">90.120</td></tr>
+              <tr><th scope="row">7</th><td style="--load:101.410">101.410</td><td style="--load:90.220">90.220</td></tr>
+              <tr><th scope="row">8</th><td style="--load:101.460">101.460</td><td style="--load:90.150">90.150</td></tr>
+              <tr><th scope="row">9</th><td aria-label="No ninth shard">—</td><td style="--load:90.240"><strong>90.240</strong></td></tr>
+            </tbody>
+          </table>
+        </figure>
+      </div>
+      <div class="legend"><span>Analytics</span><span>Other tests</span><b>Test weight in seconds · not elapsed time</b></div>
+    </div>
+  </fieldset>
+
+  <section>
+    <h2>Why the original file sets the limit</h2>
+    <p>The <a href="https://github.com/paulnsorensen/dotfiles/blob/365835a8f58167e054241652a139ead4f14520a7/tests/lib/shard.sh#L50-L61">scheduler ↗</a> gives the next heaviest file to the lightest shard. It never divides a file. With seven shards, even a perfect balance needs <b>811.580 ÷ 7 = 115.940 s</b> per shard.</p>
+    <p>With eight, the average drops to 101.4475 s, below the <a href="https://github.com/paulnsorensen/dotfiles/blob/365835a8f58167e054241652a139ead4f14520a7/tests/shard-weights.tsv#L10-L12">analytics file’s 103.570 s ↗</a>. The scheduler puts that file on its own. No plan can have a lower peak while the file stays whole at that weight.</p>
+  </section>
+
+  <details>
+    <summary>Why did one edit change 12 other weights?</summary>
+    <p>Only 120 of the 132 original files have recorded weights. The scheduler gives the rest the <a href="https://github.com/paulnsorensen/dotfiles/blob/365835a8f58167e054241652a139ead4f14520a7/tests/lib/shard.sh#L35-L47">median weight ↗</a>. With 120 rows, the median is halfway between 1.91 and 1.92 s. Replace the heaviest row with two large rows and the middle of 121 rows is 1.92 s.</p>
+    <p><b>12 × 0.005 = 0.060 s</b> of extra weight, with no extra tests. <b>Split only</b> holds those 12 values at 1.915 s. <b>Split + new median</b> lets them change. Only the first isolates the split.</p>
+  </details>
+  <details>
+    <summary>Reproduce the comparison · 365835a8</summary>
+    <p>These are recorded assignments, not timing runs. The <a href="https://github.com/paulnsorensen/dotfiles/blob/365835a8f58167e054241652a139ead4f14520a7/.github/workflows/test.yml#L48-L54">workflow uses four shards ↗</a>, not eight or nine. The heaviest of four weighs 202.925 s. Setup and <a href="https://github.com/paulnsorensen/dotfiles/blob/365835a8f58167e054241652a139ead4f14520a7/tests/run-tests.sh#L117-L143">parallel test execution ↗</a> affect how long a job takes.</p>
+    <p>At clean commit <code>365835a8</code>, start Bash in <code>tests/</code>. Set <code>export LC_ALL=C</code>, then <code>source lib/shard.sh</code>. Run <code>shard_files 1 8 shard-weights.tsv *.bats</code> for shard 1. Vary the first number from 1 to 8, then repeat with 1 to 9 and a second number of 9. Sum the <a href="https://github.com/paulnsorensen/dotfiles/blob/365835a8f58167e054241652a139ead4f14520a7/tests/shard-weights.tsv#L1-L10">file weights ↗</a> in each list, using the median for missing rows.</p>
+    <p>For the two simulations, use a scratch copy of the weights and file list. Replace <code>analytics-skill-scripts.bats</code> with <code>analytics-a.bats</code> (51.78) and <code>analytics-b.bats</code> (51.79) in both. For <b>Split only</b>, also give every unlisted file an explicit weight of 1.915. Each input must appear exactly once across the shards.</p>
+  </details>
+  <details>
+    <summary>Design notes · Which gaps came back?</summary>
+    <p>The <a href="check-plan.html">test-plan walkthrough</a> needed both inputs, a check on each surprising connection and a browser test that could fail. All three mattered here. A correct total cannot tell you which shard holds the analytics file.</p>
+    <p><a href="technical-html-artifacts.html#b05">B05 · Test the assumption.</a> The new trap was the median. To isolate the split, check that every other file keeps its weight and that the total stays at 811.580 s.</p>
+    <p><a href="technical-html-artifacts.html#b14">B14 · Link views.</a> I compared the bars with the scheduler’s output in offline Chromium. The check caught a misdirected label and a bar I shortened without changing its printed value.</p>
+    <p><a href="technical-html-artifacts.html#b06">B06 · Name the clock.</a> Adding up past test durations gives a scheduling weight. To claim a speedup, time comparable CI runs.</p>
+  </details>
+</main>
+</body>
+</html>

@@ -69,6 +69,24 @@ the guide. A browser check clicked **Equal mix** and verified that the lead
 switched from A to B. Pointing the label at **By type** in memory made that
 same check fail. A file count alone cannot show that the control works.[^browser]
 
+## Check what stays fixed in a what-if comparison
+
+A fair technical HTML comparison checks the inputs that should stay fixed,
+not just the outcome. In the shard experiment, eight and nine batches of test
+files both peaked at 103.570 seconds of test weight. One file held that entire
+weight. Splitting it into two hypothetical parts let a ninth batch lower the
+peak from 101.490 to 90.235. These weights do not measure elapsed time.[^shards]
+
+Recomputing defaults changed more than the split. The scheduler uses the median
+weight for 12 unlisted files. Replacing one row with two raised that median
+from 1.915 to 1.920. The total rose from 811.580 to 811.640. Give those files
+their original weights explicitly to isolate the split.[^median]
+
+As in the test-plan walkthrough, pin the inputs, verify the connection and
+break one interaction. Check the bars against the scheduler's assignments.
+A shorter bar can leave the printed number correct. Also check each unchanged
+weight: two errors can cancel in the total.[^shards]
+
 ## Return a decision to the agent
 
 An interactive HTML editor needs a way to return the reader's work. For a
@@ -87,5 +105,7 @@ they can take away, not just a colour scheme.[^article]
 [^plan]: `docs/check-plan.html:131-154,223-227`; `tests/lib/affected.py:130-153`.
 [^match]: `docs/check-plan.html:206-215`; `tests/lib/affected.py:156-168`; `tests/wt-sweep.bats:1080`.
 [^browser]: `docs/check-plan.html:217-221`; `docs/technical-html-artifacts.html:852-870`.
+[^shards]: `docs/shard-balance.html:108-195,203-214`; `tests/lib/shard.sh:50-61`; `tests/run-tests.sh:117-143` at `365835a8`.
+[^median]: `docs/shard-balance.html:166-201`; `tests/shard-weights.tsv:1-12,69-70` and `tests/lib/shard.sh:24-47,64-77` at `365835a8`.
 
-_Source: [[sources/the-unreasonable-effectiveness-of-html]], the dotfiles topology skill and the local check walkthrough · Updated: 2026-12-26_
+_Source: [[sources/the-unreasonable-effectiveness-of-html]], the dotfiles topology skill, the local check walkthrough and the shard experiment · Updated: 2026-12-26_

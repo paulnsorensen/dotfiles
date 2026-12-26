@@ -271,3 +271,5 @@
 2026-12-24 · f782f454ec1b9ebf · new-page · operations/technical-html-artifacts.md · Distinguish code walkthroughs and diff reviews from service topology. Explain how an editor returns a choice to the agent.
 
 2026-12-26 · 07cd91a022d6f884 · merged · operations/technical-html-artifacts.md · Pin the comparison and show why matching a test file does not verify a browser interaction.
+
+2026-12-26 · b836331aa1703a29 · merged · operations/technical-html-artifacts.md · Check the inputs that must stay fixed in an HTML experiment. Splitting one file changed the default weight of 12 others.
