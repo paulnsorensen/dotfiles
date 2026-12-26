@@ -36,7 +36,7 @@ The parent owns scope, decisions, integration, and final verification.
 Read the selected agent's dispatch contract.
 Give each worker its target, scope limits, observable acceptance criteria, and already-read `path#start-end` sections with key facts.
 Pin concurrent writers to base commits in separate worktrees unless the brief permits shared state.
-Run independent workers together and project-wide gates after integration.
+Run independent workers together. Verify the integrated result.
 Require compact evidence and blockers, not raw transcripts.
 Use `taste-tester` for a taste-test and `reviewer` for a severity report.
 Before spawning either, include the literal line `Review mode: severity-report` or `Review mode: taste-test`.
