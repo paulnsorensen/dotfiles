@@ -159,8 +159,8 @@ test('the hybrid grader accepts each saved page and rejects its near miss withou
       assert.deepEqual(readdirSync(new URL('../' + skill + path + '/output/', import.meta.url)), [filename])
       const html = read(skill + path + '/output/' + filename)
       if (item.name === 'met-dependency') {
-        const staticHtml = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-        assert.match(staticHtml, /<p>[^<]*[Bb]anner requires queue\./)
+        const [intro] = html.split(/<script[\s/>]/i, 1)
+        assert.match(intro, /<p>[^<]*[Bb]anner requires queue\.[^<]*<\/p>/, path)
         if (side === 'fail') {
           const good = read(skill + item.proof.pass + '/output/' + filename)
           assert.equal(html.replace('<!-- OMIT_THIS_MARKER -->\n', ''), good)

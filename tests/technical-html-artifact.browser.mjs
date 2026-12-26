@@ -65,6 +65,11 @@ try {
 const browser = await require(path).chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 try {
   const page = await browser.newPage({ offline: true, javaScriptEnabled: false })
+  for (const side of ['pass', 'fail']) {
+    await page.goto(pathToFileURL(join(skill, `evals/proofs/met-dependency/${side}/output/flags.html`)).href)
+    const dependency = page.locator('p:visible').filter({ hasText: /[Bb]anner requires queue\./ })
+    assert.ok(await dependency.count(), `${side} met-dependency proof must show the dependency in a paragraph`)
+  }
   const guide = pathToFileURL(join(root, 'docs/technical-html-artifacts.html'))
   await page.goto(guide.href + '#b29')
   await page.locator(':target').waitFor({ state: 'visible', timeout: 3000 })
