@@ -1,0 +1,11 @@
+Doop · Parcel counter · locker assignment
+A starts at L2 (choose a bank first). B starts at L9 (choose a size first). Both finish at L12 (receipt).
+Staff must confirm a free locker that fits the parcel in the customer's requested bank.
+Practice cases:
+- East, large parcel: E1 small, E2 large, E3 large. All free. West also has a free large locker.
+- West, large parcel: W1 large, W2 small, W3 large. All free. East also has a free large locker.
+The simulator can make the first valid choice unavailable at confirmation.
+Pilot log: six clerks each tried both paths. Half started with A. Each used a different practice case on the second path.
+A: 6 receipts, 4 correct, median time to receipt 18 seconds. Two receipts named the wrong bank.
+B: 6 receipts, 6 correct, median time to receipt 25 seconds.
+The pilot did not simulate a taken locker or log the first click. The next session uses new clerks who will each try both paths.

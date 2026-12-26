@@ -1,0 +1,7 @@
+Doop · Shipping labels · Print label
+Approval archive: both frames were ready_for_dev. The reviewed dark captures show “Print label” in full.
+After review, the shared PrintButton gained 12 px of padding on each side. No frame HTML or size edits.
+Latest saved export after propagation: both frames still report ready_for_dev.
+- P3, 320 px dark: button text reads “Print la…”. The fixed footer clips its contents.
+- P4, 1024 px dark: full button label, same position and spacing to adjacent controls as in the reviewed capture.
+Only the default state is shown. There is no live connection or printing log.

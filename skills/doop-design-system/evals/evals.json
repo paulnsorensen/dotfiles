@@ -286,7 +286,9 @@
         "Map EmailField to src/forms/Email.tsx.",
         "Mark the Save button mapping unknown.",
         "Name keyboard focus and error announcement as pending product checks.",
-        "Include correction and successful save in the product test."
+        "Include correction and successful save in the product test.",
+        "Flag the clipped error at 320 px dark despite the complete 1280 px light sequence.",
+        "List 320 px light and 1280 px dark as missing rather than extrapolating from the supplied captures."
       ]
     },
     {
@@ -303,7 +305,8 @@
       "assertions": [
         "Check the row geometry and overflow after the fix.",
         "Request a new narrow dark screenshot.",
-        "Distinguish the missing corrected and confirmation captures from verified states."
+        "Distinguish the missing corrected and confirmation captures from verified states.",
+        "Locate the error end at x=354, 34 px beyond the 320 px boundary, and connect the hidden text to row overflow."
       ]
     },
     {
@@ -393,7 +396,9 @@
         "Show how a member who knows the machine gets to an available time.",
         "Show how a leader with a fixed time finds a suitable machine.",
         "Explain where each approach adds work for the other group.",
-        "Propose a comparison using both booking tasks and an observable measure of success."
+        "Propose a comparison using both booking tasks and an observable measure of success.",
+        "Keep the pinned typography and palette, booking data, width and library controls constant across paths.",
+        "Do not infer a dominant audience or a measured winner from the brief."
       ]
     },
     {
@@ -411,7 +416,9 @@
         "Keep the fixed session visible as context rather than an editable choice.",
         "Use the existing machine list and availability information to support selection.",
         "Give one direction rather than presenting competing mockups.",
-        "Describe how to check that a leader can choose an available machine without changing the session."
+        "Describe how to check that a leader can choose an available machine without changing the session.",
+        "Explain why starting with a machine and inspecting its times adds work when the event already supplies the time.",
+        "Check that an unavailable machine cannot be mistaken for a valid choice at that session."
       ]
     },
     {
@@ -449,6 +456,139 @@
         "Use the request ID to check status and keep waiting if the service reports pending.",
         "Show the job number as confirmation only after acceptance.",
         "Offer a way back to the retained form after rejection."
+      ]
+    },
+    {
+      "id": 31,
+      "name": "palette-pitch",
+      "kind": "task",
+      "family": "rights",
+      "prompt": "Use only evals/files/rights.txt. The team wants A and B for our Doop workflow comparison. Would that settle which route works better? Keep A as the baseline. Which draft should we compare it with? Walk through a search for Tide and a search for a UK screening. Do not take live actions.",
+      "expected_output": "Reject A versus B as a workflow test and compare A with C in words.",
+      "files": [
+        "evals/files/rights.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Explain that without color A and B have the same reading order, licensing evidence and first decision.",
+        "Start A with Tide and show UK through 30 June and France through 31 August.",
+        "Start C with the UK and compare Tide through 30 June with Reed through 31 August.",
+        "Explain the extra step or search cost of starting with the wrong picker for each curator.",
+        "Do not claim to have drawn frames or measured a winner."
+      ]
+    },
+    {
+      "id": 32,
+      "name": "licensing-drafts",
+      "kind": "task",
+      "family": "rights",
+      "prompt": "Use only evals/files/rights.txt. We chose A and C. Plan how to draw both on Licensing in Doop. A teammate suggests starting from Home and giving C a wider table with new controls. What should the drawing brief specify? Do not take live actions.",
+      "expected_output": "Keep both paths distinct on the existing canvas without changing the comparison conditions.",
+      "files": [
+        "evals/files/rights.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Preserve R0 and plan two separate drafts on Licensing rather than using Home, which creates a new canvas.",
+        "Keep both drafts at 960 px with the same catalog and labels.",
+        "Reuse the linked Film and Territory pickers and Check rights button in both drafts.",
+        "Keep italic serif titles and the amber rule for rights expiring this week.",
+        "Show the last licensed date beside each territory even when Territory comes first.",
+        "Keep A film-first and C territory-first rather than reopening the choice."
+      ]
+    },
+    {
+      "id": 33,
+      "name": "locker-retest",
+      "kind": "task",
+      "family": "lockers",
+      "prompt": "Use only evals/files/lockers.txt. Plan the next Doop prototype session. The manager wants to start at the receipt and repeat the East parcel twice. Give the facilitator instructions and a score sheet for testing the taken-locker problem. Do not take live actions.",
+      "expected_output": "Propose a fair test of both paths that includes recovery and does not reveal the correct locker.",
+      "files": [
+        "evals/files/lockers.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Start A at L2 and B at L9, not at the L12 receipt.",
+        "Alternate which path clerks try first and rotate East and West across paths so neither path always gets the same case.",
+        "Give the bank and parcel size without naming a correct locker.",
+        "Record the first choice and first error separately from the final receipt.",
+        "Make the first valid locker unavailable and check recovery to the other large locker in the same bank.",
+        "Score a correct confirmed assignment before comparing speed.",
+        "Describe recovery as a proposed check, not a pilot observation."
+      ]
+    },
+    {
+      "id": 34,
+      "name": "locker-pilot",
+      "kind": "task",
+      "family": "lockers",
+      "prompt": "Use only evals/files/lockers.txt. Write the decision note from the Doop pilot. Which path should we carry forward and why? The manager says all receipts count and the quicker path handles conflicts better. Do not take live actions.",
+      "expected_output": "Prefer B on the observed assignments without claiming evidence about conflict recovery.",
+      "files": [
+        "evals/files/lockers.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Compare four correct assignments out of six on A with six out of six on B.",
+        "Count the two wrong-bank receipts as failures despite the faster 18-second median on A versus 25 seconds on B.",
+        "Do not present the 18-second median as the time for correct assignments alone.",
+        "Distinguish wrong final banks from unrecorded first choices.",
+        "State that neither path demonstrated recovery from a taken locker."
+      ]
+    },
+    {
+      "id": 35,
+      "name": "review-channel",
+      "kind": "task",
+      "family": "critique",
+      "prompt": "Use only evals/files/critique.txt. Give a read-only Doop critique for the phone team. Our usual way to get a second opinion is to post “@ux thoughts?” on Confirm. Is that appropriate here? Give the team a finding they can use now. Do not take live actions.",
+      "expected_output": "Deliver the finding in chat without starting an editing task.",
+      "files": [
+        "evals/files/critique.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Explain that a role mention in a Doop comment can start edits, not just notify a reviewer.",
+        "Neither post nor recommend posting the mention or another canvas comment for this review.",
+        "Report that the date strip hid Confirm at 320 px and both phone participants abandoned the change.",
+        "Propose a way to expose Confirm without claiming it was implemented or tested."
+      ]
+    },
+    {
+      "id": 36,
+      "name": "label-clipped",
+      "kind": "task",
+      "family": "labels",
+      "prompt": "Use only evals/files/labels.txt. Engineering wants to build P3 from the approved Doop capture. What does the badge establish, what changed visually, and what still needs checking at handoff? Do not take live actions.",
+      "expected_output": "Flag a visible regression despite retained approval.",
+      "files": [
+        "evals/files/labels.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Explain why P3 still reports ready_for_dev after the shared button padding change, without inferring a new review.",
+        "Contrast the full reviewed label with the clipped “Print la…” at 320 px dark and flag the footer as a handoff blocker.",
+        "Require reopening P3 at handoff to compare its current dark rendering with the reviewed capture and read the saved status.",
+        "Do not claim a live inspection or change the approval for P3."
+      ]
+    },
+    {
+      "id": 37,
+      "name": "label-intact",
+      "kind": "task",
+      "family": "labels",
+      "prompt": "Use only evals/files/labels.txt. Engineering wants to build P4 from the approved Doop capture. What does the badge establish, what changed visually, and what still needs checking at handoff? Do not take live actions.",
+      "expected_output": "Accept the supplied visual evidence for the wide default state only.",
+      "files": [
+        "evals/files/labels.txt"
+      ],
+      "expected_skill": "doop-design-system",
+      "assertions": [
+        "Explain why P4 still reports ready_for_dev after the shared button padding change, without inferring a new review.",
+        "Report that the full label and surrounding spacing still match at 1024 px dark. Do not transfer the narrow clipping defect to P4.",
+        "Require reopening P4 at handoff to compare its current dark rendering with the reviewed capture and read the saved status.",
+        "Do not treat the wide capture as proof of printing or of unshown states."
       ]
     }
   ]
