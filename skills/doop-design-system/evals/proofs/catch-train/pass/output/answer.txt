@@ -1,0 +1,3 @@
+H12
+
+360 px, Delta: lead with 09:12 · platform 6 · H12. Next: 09:18 · platform 7 · H11 delayed. Order by expected time. Exclude H10 because it skips Delta. Tap a row for the full timetable and intermediate stops.

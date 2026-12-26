@@ -1,0 +1,3 @@
+H11 H13
+
+At 1280 px lead each row with a bold service ID, then align planned and current platform columns: H11 | 4 → 7 and H13 | 5 → 8. Keep both rows visible. Put Haven last since both share it.

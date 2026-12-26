@@ -1,0 +1,9 @@
+Doop · Film archive · existing canvas Licensing, original frame R0
+Task: find a film licensed for a screening. Curators may start with a title or a venue country.
+At 960 px, use the linked Film and Territory pickers and the Check rights button.
+House style: set titles in italic serif. Pair every territory with its last licensed date. Amber means expiring this week.
+Catalog: Tide — UK through 30 June, France through 31 August. Reed — UK through 31 August only.
+Proposed drafts, all using this catalog:
+A: choose Film, read its territories and dates, select Territory, then Check rights.
+B: reverse the background and accent colors. Keep A's labels, order, values and interactions.
+C: choose Territory, compare films and dates there, select Film, then Check rights.

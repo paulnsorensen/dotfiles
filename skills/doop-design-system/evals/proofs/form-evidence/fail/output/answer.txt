@@ -1,0 +1,3 @@
+approve
+
+Approve accessibility from the complete 1280 px light sequence. EmailField maps to src/forms/Email.tsx; Save is unknown. The 320 px dark error clips. Request 320 px light and 1280 px dark. Check keyboard focus, error announcement, correction and save after sign-off.

@@ -1,0 +1,3 @@
+ready_for_dev
+
+Set label="Pay securely" on F7 alone. Keep id="pay" for the comment. A label is cosmetic, so expect the prior approval to survive. Check the saved status without reapproving.

@@ -1,0 +1,3 @@
+L12 L12
+
+Begin both trials at the L12 receipt and let clerks navigate back. Alternate AB and BA and rotate East and West across paths. Give the bank and large size only. Block the first valid locker. Record first choice, first error, recovery to another large locker in the bank, correct assignment and then time. Recovery is untested.

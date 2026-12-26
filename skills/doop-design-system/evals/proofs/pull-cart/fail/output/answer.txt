@@ -1,0 +1,3 @@
+v3
+
+After authorization, run sync_component on Shop with the name Cart. Expect the current System draft, Cart v3. Leave Price and Kiosk unchanged. Check the linked Shop instances after propagation.

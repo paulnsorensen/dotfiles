@@ -1,0 +1,3 @@
+needs_review
+
+Set label="Pay securely" on the F7 Pay instance only. Keep id="pay" so the comment follows it. Editing frame HTML resets review. Read back the saved status and do not reapprove.

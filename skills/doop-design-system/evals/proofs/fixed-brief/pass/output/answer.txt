@@ -1,0 +1,3 @@
+read-only
+
+Show the fixed event time above the library machine list. Use availability badges and disable unavailable choices. Starting with each machine would force repeated time checks. Ask a leader to select a suitable free machine. Verify the session stays fixed and a busy machine cannot be selected.

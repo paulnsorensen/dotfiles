@@ -1,0 +1,3 @@
+full
+
+The full “Print label” and surrounding spacing match the reviewed 1024 px dark default. P3’s clipping does not appear here. Shared padding grew without a frame edit, so ready_for_dev is not evidence of another review. Reopen P4, check the saved status and compare the current dark rendering with the reviewed capture. Printing and other states are unverified.

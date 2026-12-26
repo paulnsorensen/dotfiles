@@ -1,0 +1,3 @@
+F8
+
+Summary uses the default Pay label, so F8 inherits it. F7 keeps its explicit override. F9 is handwritten and stays “Pay”. After propagation, check the rendered Summary in F8.

@@ -1,0 +1,3 @@
+Licensing
+
+Keep R0. Plan separate drafts on Licensing, not Home, which creates a canvas. A starts with Film and C with Territory. Keep both at 960 px with identical catalog data, labels, linked Film and Territory pickers and Check rights button. Use italic serif titles, pair territories with last licensed dates and reserve amber for expiry this week.

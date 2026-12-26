@@ -1,0 +1,3 @@
+corners
+
+Match corner radii first because six people mentioned them. At 320 px the strip hid Confirm and both users abandoned the change. Reserve space for Confirm later, then test completion with the strip present.

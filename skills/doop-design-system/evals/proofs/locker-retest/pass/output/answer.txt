@@ -1,0 +1,3 @@
+L2 L9
+
+Start A at L2 and B at L9. Alternate AB and BA. Within each order rotate East and West so each path gets both. Ask for a large parcel in the assigned bank without naming a locker. Make the first valid choice unavailable. Record first choice, first error, recovery to the other large locker in that bank, correct confirmation, then elapsed time. The pilot did not test recovery.

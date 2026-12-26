@@ -1,0 +1,3 @@
+check status
+
+For bad size, retain file and quantity and return to size selection. Disable Send while processing. On disconnect, look up the original request ID. Keep waiting if pending. Only acceptance shows a receipt with the job number. On rejection return to the retained form for correction.

@@ -1,0 +1,3 @@
+var(--text-muted)
+
+Use var(--text-muted) for both the hint and divider because both are #666666 in light mode. Keep var(--text-danger) for errors. Check that the two grays still match in dark mode.
