@@ -32,8 +32,8 @@
 #   writes it again.
 # - settings_by_os.<os> merges over settings for one OS (CHEZMOI_OS, else
 #   `uname -s`). A null value deletes the key from the live file, so T3
-#   applies its default. Linux servers pin the performance background profile
-#   and workflows. macOS deletes those keys and gets balanced.
+#   applies its default. Linux servers pin the performance background profile.
+#   macOS deletes the background keys and gets balanced.
 # - Each settings_by_os entry must name the same top-level keys. A key that
 #   one OS pins and another OS omits stays in the live file as unknown drift.
 #   Use null only for a top-level key.
@@ -99,6 +99,7 @@ t3:
       - {provider: antigravity, model: gemini-4-neon}
     defaultRuntimeMode: auto
     defaultAutoPull: true
+    workflowsEnabled: true
     # T3 writes both keys; clients from before idleCompaction read the boolean.
     idleCompaction: beforeCacheExpires
     compactIdleThreads: true
@@ -119,10 +120,8 @@ t3:
         overrides: {}
       automaticGitFetchInterval: 15000
       providerHealthRefreshInterval: 60000
-      workflowsEnabled: true
     darwin:
       backgroundActivityProfile: null
       backgroundActivity: null
       automaticGitFetchInterval: null
       providerHealthRefreshInterval: null
-      workflowsEnabled: null

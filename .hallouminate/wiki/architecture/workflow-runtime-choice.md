@@ -51,7 +51,7 @@ Open question: should frequent T3 agent steps use Codex to spread usage across t
 
 T3 workflows are pre-defined by design. The server loads `.ts` definitions from `~/.t3/workflows/` and hot-reloads edits, and a run starts by name, schedule, webhook, issue, or pull request.[^t3]
 
-- Dotfiles turns the feature on for Linux: `chezmoi/.chezmoidata/t3.yaml:122` sets `workflowsEnabled: true`, and `chezmoi/.chezmoidata/t3.yaml:128` leaves macOS unset.
+- Dotfiles turns the feature on for Linux and macOS. The shared settings in `chezmoi/.chezmoidata/t3.yaml` set `workflowsEnabled: true`; see [[architecture/t3-server-settings]].
 - Dotfiles manages `~/.t3/workflows/dotfiles.ts` and `~/.t3/workflows/dotfiles/` from `chezmoi/dot_t3/workflows/`. These hold the six moved Claude workflows ([[architecture/dotfiles-t3-workflows]]).
 - The routines installer writes small versioned files, such as `~/.t3/workflows/local-routines-v8.ts:2`, that import a pinned release under `~/.local/share/routines/releases/`.
 - The T3 docs require older versions to stay defined while they have unfinished runs.[^t3] An `exact_` chezmoi target deletes files that its source does not list, so it would remove those versions. So `chezmoi/dot_t3/workflows/` is a plain directory, not an `exact_` one.
