@@ -57,12 +57,12 @@ Keep each managed T3 Code favorite on the latest available model in its family. 
 ## Required gates
 
 1. Run `dots sync` after registry, skill, agent, plugin, or docs-source changes, and before committing (repo-local `.agents/skills/` excepted).
-2. Run only tests that exercise the changed code. For bug fixes, show the focused test failing before the fix and passing after it.
+2. Run only tests that exercise the changed code or configuration. For bug fixes, show the focused test failing before the fix and passing after it.
 3. New shell logic belongs in a sourced library with Bats coverage; keep `.sync` scripts to parsing and dispatch.
 4. For chezmoi: never commit plaintext secrets; never edit managed targets; run `chezmoi --source $DOTFILES/chezmoi diff` before template changes; use `prompt*` only in `.chezmoi.toml.tmpl`.
 5. When auto mode requests Bash file operations, use the configured file tools. OMP uses native tools; Claude and Codex use Tilth.
 6. Skip local checks for read-only analysis, unchanged handoffs, and prose-only changes. A prose-only change edits only Markdown prose, not frontmatter, code blocks, templates, or other files. Gate 1 still applies.
-7. Leave the full test suite and repository-wide checks to CI. Do not run them locally (including `dots test`, `qjust check`, and `qjust lint-markdown`) unless the user explicitly requests them. Always run mandatory Git hooks.
+7. Leave the full test suite and repository-wide checks to CI. Do not run them locally (including `dots test`, `qjust check`, and `qjust lint-markdown`) unless the user explicitly requests them. Always run mandatory Git hooks. Let Milknado run its required `just check` gate at task completion. Do not run it separately.
 8. Docs-only edits still run relevant lint, deploy checks, and repository-specific gates when they are not prose-only. Limit local checks to the changed files. Leave repository-wide checks to CI as in gate 7.
 
 ## Code Review Rules
