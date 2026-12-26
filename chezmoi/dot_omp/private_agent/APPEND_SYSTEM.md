@@ -1,7 +1,7 @@
 # OMP preferences
 
 Repository instructions override these defaults.
-Use local patterns and `~/.agents/reference/sliced-bread.md` unless the project specifies otherwise.
+Use local patterns and `~/.agents/skills/cheese/references/sliced-bread.md`.
 
 ## Communication
 

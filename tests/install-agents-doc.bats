@@ -91,7 +91,8 @@ teardown() { teardown_test_env; }
     local destination="$TEST_HOME/home"
     local rendered="$TEST_HOME/install-agents-doc.sh"
     local template="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl"
-    mkdir -p "$destination/.gemini"
+    mkdir -p "$destination/.gemini" "$destination/.agents/reference"
+    touch "$destination/.agents/reference/"{sliced-bread,other}.md
     # A user-written ~/.gemini/AGENTS.md is kept as a backup, then replaced by the symlink.
     printf '# my own gemini rules\n' > "$destination/.gemini/AGENTS.md"
     cat > "$cfg" <<TOML
@@ -111,6 +112,9 @@ TOML
     [[ -L "$destination/.gemini/AGENTS.md" ]]
     [ "$(readlink "$destination/.gemini/AGENTS.md")" = "config/AGENTS.md" ]
     cmp -s "$REAL_DOTFILES_DIR/agents/AGENTS.md" "$destination/.gemini/AGENTS.md"
+    # The retired Sliced Bread copy goes; other files under ~/.agents stay.
+    [[ ! -e "$destination/.agents/reference/sliced-bread.md" ]]
+    [[ -f "$destination/.agents/reference/other.md" ]]
     local backups=("$destination"/.gemini/AGENTS.md.bak.*)
     [ "${#backups[@]}" -eq 1 ]
     [ "$(cat "${backups[0]}")" = "# my own gemini rules" ]
@@ -125,10 +129,20 @@ TOML
     [ ! -e "${backups[0]}" ]
 }
 
-@test "run-on-change installs the shared Sliced Bread reference" {
-    local template="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl"
+# The Sliced Bread guide ships with the easy-cheese /cheese skill, so the docs
+# must name that installed file and the registry must keep installing it everywhere.
+@test "agents docs name the Sliced Bread guide that easy-cheese installs" {
+    local guide='.agents/skills/cheese/references/sliced-bread.md'
+    local retired='.agents/reference/sliced-bread.md'
+    local doc
 
-    grep -Fq '%q/../agents/reference/sliced-bread.md' "$template"
-    grep -Fq '"$DOTFILES_ROOT/agents/reference/sliced-bread.md"' "$template"
-    grep -Fq '"$HOME/.agents/reference/sliced-bread.md"' "$template"
+    for doc in agents/AGENTS.md chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md; do
+        grep -Fq "$guide" "$REAL_DOTFILES_DIR/$doc"
+        run grep -Fq "$retired" "$REAL_DOTFILES_DIR/$doc"
+        assert_failure
+    done
+    run yq -r '.sources."paulnsorensen/easy-cheese" | has("skills") or has("harnesses") or has("hosts")' \
+        "$REAL_DOTFILES_DIR/skills/_registry.yaml"
+    assert_success
+    [ "$output" = "false" ]
 }

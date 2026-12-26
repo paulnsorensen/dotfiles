@@ -329,11 +329,23 @@ The complete research report is retained in the durable cheese corpus.[^10]
 
 *Source: effective-global-instruction-stack research · Updated: 2026-07-28 · Supersedes: treating mechanical next-boundary ceilings as ideal target sizes*
 
-Sliced Bread has a harness-neutral source at `agents/reference/sliced-bread.md` and a normative live path at `~/.agents/reference/sliced-bread.md`. The agents-doc installer deploys that copy; Claude/Codex instructions and the OMP addendum name the same path.[^shared-reference]
+### The Sliced Bread guide comes from easy-cheese (2026-12-26)
+
+The global doc and the OMP addendum name `~/.agents/skills/cheese/references/sliced-bread.md`.
+That one-page guide ships inside the easy-cheese `/cheese` skill, so each skill refresh updates it.
+Every machine has the path, because the skill install writes `~/.agents/skills` for Codex and the registry does not limit easy-cheese to a harness or a host.
+The full guide lives in the `sliced-bread-architecture` repository. Dotfiles installs only the skills of that repository, not its `reference/` directory.
+
+Dotfiles used to deploy its own copy to `~/.agents/reference/sliced-bread.md`.
+The copy did not change after 2026-07-28, while the maintained rules did: they now treat two concrete uses as normal evidence, not as a hard requirement.
+The copy also had no stated moment to read it. In the last month 3 Claude sessions opened it, while 184 sessions edited code.
+So the global doc now says to read the guide before a new directory or abstraction. Do not bring back a local copy.[^shared-reference]
+
+The install script deletes the old deployed copy. `.chezmoiremove` cannot do it: `.chezmoiignore` covers `.agents/**`, and an ignore rule wins over a remove rule without an error.
 
 Earlier revisions consolidated numbered rules into behavior and coding-principle sections.
 The September 15 rewrite removes numbered-rule duplication.
 The older thirteen-rule block remains at `archive/agents-rules.md`; the archive does not deploy.[^rules-archive]
 
-[^shared-reference]: `agents/reference/sliced-bread.md`; `chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl`; `agents/AGENTS.md`; `chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md`
+[^shared-reference]: `agents/AGENTS.md` (While editing); `chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md`; `skills/_registry.yaml`; `chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl`; `tests/install-agents-doc.bats`; audit report `~/.local/share/cheese/paulnsorensen-dotfiles/research/global-agents-doc-audit/global-agents-doc-audit.md`.
 [^rules-archive]: `agents/AGENTS.md`; `archive/agents-rules.md`; `archive/README.md`

@@ -48,11 +48,10 @@ Read the affected implementation, exports, callers, and shared helpers.
 ## While editing
 
 Build the smallest complete path first.
-Follow `~/.agents/reference/sliced-bread.md` unless project instructions override it.
-Reuse local patterns, project helpers, the standard library, and maintained dependencies.
+Add only needed directories and abstractions; first read `~/.agents/skills/cheese/references/sliced-bread.md`.
+Reuse local patterns and helpers, the standard library, and maintained dependencies.
 Validate untrusted input at trust boundaries.
 Keep interfaces small and internals private.
-Add abstractions only for demonstrated needs.
 Fix the cause rather than suppressing the symptom.
 Before changing child build files, read workspace configuration and preserve inherited settings.
 Check version compatibility before restructuring a failed build.
