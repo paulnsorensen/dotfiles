@@ -209,7 +209,7 @@ Gotcha: `install-external.sh` installs external sources first, then the local tr
 
 `build-optimize`, `ci-optimize`, and `coderabbit` moved to `paulnsorensen/git-gouda` on 2026-11-29. Gouda names the third skill `config-review-bot`. Before the move, each name had a local copy and a vendored copy. `_cz_copy_encoded` overwrites files and removes none, so the deployed skill mixed both copies: vendored files won, and local-only files survived. Remove the `claude.skills` entry together with the directory; assembly fails on a selected name that has no `skills/<name>`.
 
-`gh-bootstrap` is no longer a skill. Its work is deterministic `gh api` calls, so it is now `bin/gh-bootstrap` plus `bin/lib/gh-bootstrap.sh`: merge defaults, a "main: PR + CI" ruleset upsert, and release-notes and release-workflow scaffolds. A skill added model cost and variance with no judgment to apply.
+`gh-bootstrap` is no longer a skill. Its work is deterministic `gh api` calls, so it is now `bin/gh-bootstrap` plus `bin/lib/gh-bootstrap.sh`: merge defaults, a "main: PR + CI" ruleset upsert, and release-notes and release-workflow scaffolds. A skill added model cost and variance with no judgment to apply. `paulnsorensen/git-gouda` still ships a skill of that name. The `skills/_registry.yaml` allowlist installed it until 2026-12-27.
 
 ## The edit → render → deploy workflow
 

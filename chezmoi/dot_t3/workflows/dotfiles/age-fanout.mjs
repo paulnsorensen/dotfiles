@@ -209,7 +209,7 @@ ${DATA_DIRECTIVE}
 Your assignment from the age-route plan:
 ${data('assignment', assignment)}
 
-Read the packet at ${packetPath}. Investigate each assigned subject per \`~/.claude/skills/age/references/fan-out.md\` § Subject procedures, starting from the assignment targets. Classify each finding by its dimension in \`~/.claude/skills/age/references/dimensions.md\`. For deslop findings, read the matching de-slop language reference for every language present in the diff.
+Read the packet at ${packetPath}. Investigate each assigned subject per \`~/.claude/skills/age/references/fan-out.md\` § Subject procedures, starting from the assignment targets. Classify each finding by its dimension in \`~/.claude/skills/age/references/dimensions.md\`. For deslop findings, read the matching \`~/.claude/skills/age/references/deslop-<language>.md\` for every language present in the diff.
 
 Review only \`git diff ${range}\`. For each finding, compute its full severity per dimensions.md — base tier, then the location bump and compounding bump described in its severity-computation section, capped at blocker. Tag \`also_relevant_to\` with any other dimension a finding also touches. Do NOT dedup against other workers' findings — the orchestrator reconciles those.
 

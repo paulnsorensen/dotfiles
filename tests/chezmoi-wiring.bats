@@ -1736,7 +1736,7 @@ TOML
     # directories at ~/.claude/skills/<name>, deletion-propagating.
     local skills_dir="$HOME/.claude/skills"
     [[ -d "$skills_dir" ]]
-    [[ -d "$skills_dir/de-slop" && ! -L "$skills_dir/de-slop" ]]
+    [[ -d "$skills_dir/hill-climb" && ! -L "$skills_dir/hill-climb" ]]
     # Agents rendered with registry frontmatter.
     grep -q '^name: whey-drainer$' "$HOME/.claude/agents/whey-drainer.md"
     # Hooks land executable (settings.json hooks invoke them directly).
