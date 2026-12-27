@@ -568,6 +568,8 @@ block_sha() {
     local root="$AGENTS_DIR/AGENTS.md"
     local contract
     for contract in \
+        'Before you start work, ask: “What must be true for this to be 100% done?”' \
+        'Before you claim that something is done or true, ask: “What must be true for this to be 100% true?”' \
         'The goal is working behavior, not passing tests or a PR' \
         'Define an acceptance check that rejects the current broken behavior' \
         'Run the acceptance check against the final artifact' \

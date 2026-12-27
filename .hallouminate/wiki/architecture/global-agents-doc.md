@@ -46,7 +46,7 @@ The bare name can fail even when the server is connected.
 Keep the names and array arguments in the shared Tools section and in the two agents that skip it.[^tilth-names]
 
 [^subagent-tools]: `agents/AGENTS.md` `## Tools (including subagents)`; `claude/agents/Explore.md:5`; `chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md:5`; a 10-day hallouminate session review found hook blocks on 57 of 86 Read calls, 13 of 17 Write calls, and 304 of 1751 Bash calls, `jq` "Cannot iterate over null" failures, and 6 of 11 corpus-less `backlinks` failures.
-[^tilth-names]: `agents/AGENTS.md:57-62`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
+[^tilth-names]: `agents/AGENTS.md:58-63`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
 
 *Source: Claude Tilth registration and agent instructions · Updated: 2026-12-18*
 
@@ -106,7 +106,7 @@ Easy Cheese selects the workflow when the user does not name a skill.
 The old blanket PR rule confused write access with permission to publish. Prefer a PR on user-owned repositories; require explicit permission elsewhere.
 A request to open a PR stops short of a request to land it.[^delivery-defaults]
 
-[^delivery-defaults]: `agents/AGENTS.md:3-5`, `agents/AGENTS.md:20-23`, `agents/AGENTS.md:83-93`; operator decision on 2026-12-26.
+[^delivery-defaults]: `agents/AGENTS.md:3-5`, `agents/AGENTS.md:20-23`, `agents/AGENTS.md:86-96`; operator decision on 2026-12-26.
 
 Dispatch validation belongs before spawning, not only inside the worker's refusal gate.
 The parent supplies the review mode or the coder's completion criteria and scope fence.
@@ -122,12 +122,34 @@ Completion then needs proof that the check passes on the final artifact and fail
 Behavioral acceptance research from 2026-10-17, re-checked on 2026-12-20, supports the same shape.
 A check must fail on a known-broken case and pass on a known-working reference, and an unexpected error must not satisfy a success scenario.[^acceptance-research]
 
-[^acceptance-rules]: `agents/AGENTS.md:46-50` and `agents/AGENTS.md:75-76`; PR #1328 description.
+[^acceptance-rules]: `agents/AGENTS.md:47-51` and `agents/AGENTS.md:78-79`; PR #1328 description.
 [^acceptance-research]: easy-cheese wiki `research/behavioral-acceptance-ears-loops.md` (<https://github.com/paulnsorensen/easy-cheese/blob/main/.hallouminate/wiki/research/behavioral-acceptance-ears-loops.md>); refresh report `~/.local/share/cheese/paulnsorensen-dotfiles/research/behavioral-acceptance-ears-loops-refresh/behavioral-acceptance-ears-loops-refresh.md`.
 
 *Source: PR #1328 and behavioral acceptance research refresh · Updated: 2026-12-20*
 
-[^outcome-verification]: `agents/AGENTS.md:38-50`, `agents/preamble.md:41`, `AGENTS.md:57-66`; [focused local checks in skillz-that-grillz](https://github.com/paulnsorensen/skillz-that-grillz/pull/898/changes).
+### Ask what must be true, before work and before a claim (2026-12-27)
+
+The operator wants each agent to question itself at two moments: before it starts work, and before it says that something is done or true.
+The question is “What must be true for this to be 100% done?” or “100% true?”.
+The acceptance rules cover only code and configuration. The question also covers research, reviews, and factual claims.
+
+Each moment has its own rule, next to the step that it controls.
+The first rule is in Verification, before the rule to name one exact input, because the answers become the acceptance conditions.
+The second rule is in Evidence, before the final acceptance run. It also tells the agent to look for evidence against its own claim.
+
+The operator approved higher token ceilings for this rule instead of cuts to other rules.
+OMP does not load the global doc, so it does not have the rule. Its addendum is at its 500-token ceiling.[^must-be-true]
+
+A small live comparison did not show a benefit.
+Two Claude Code runs with the old doc and two with the new doc implemented a four-line spec with one condition that the repository could not prove.
+All four runs reported that condition as unverified, and no run wrote the question in its visible output.
+Use session data or a harder task before you claim that the rule changes behavior.
+
+[^must-be-true]: `agents/AGENTS.md:46` and `agents/AGENTS.md:76-77`; `agents/instruction-budgets.toml`; `tests/phase-agent-handoff.bats`; operator decision on 2026-12-27.
+
+*Source: operator request · Updated: 2026-12-27*
+
+[^outcome-verification]: `agents/AGENTS.md:38-51`, `agents/preamble.md:41`, `AGENTS.md:57-66`; [focused local checks in skillz-that-grillz](https://github.com/paulnsorensen/skillz-that-grillz/pull/898/changes).
 [^dispatch-preflight]: `agents/preamble.md` and `tests/phase-agent-handoff.bats`.
 
 ## eatmydata for throwaway test I/O (2026-10-24)
