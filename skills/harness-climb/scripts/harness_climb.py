@@ -27,6 +27,7 @@ import hc_git
 import hc_ledger
 import hc_policy
 import hc_proposals
+import hc_replay
 import hc_runlog
 import hc_stats
 import soak_check
@@ -291,6 +292,29 @@ def _add_log(sub: Any) -> None:
     p.add_argument("--note", required=True, help="why the run ended there")
 
 
+def _add_replay(sub: Any) -> None:
+    p = _subcommand(sub, "replay", hc_replay.cmd_replay)
+    p.add_argument(
+        "--spec", required=True, help="round spec JSON; its directory is the round"
+    )
+    p.add_argument(
+        "--freeze",
+        action="store_true",
+        help="prove the graders and freeze the inputs; run no trial",
+    )
+    if os.environ.get(hc_replay.LAUNCHER_ENV):
+        p.add_argument("--launcher", help="executable instead of bin/dotsclaude")
+    else:
+        p.set_defaults(launcher=None)
+    if os.environ.get(hc_critic.DENYLIST_ENV):
+        p.add_argument(
+            "--denylist",
+            help="JSON {prompts, projects} instead of the session database",
+        )
+    else:
+        p.set_defaults(denylist=None)
+
+
 def _add_soak_check(sub: Any) -> None:
     p = _subcommand(sub, "soak-check", soak_check.run, thread=False)
     p.add_argument(
@@ -312,6 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
         _add_field_gate,
         _add_ledger,
         _add_log,
+        _add_replay,
         _add_soak_check,
     ):
         add(sub)
