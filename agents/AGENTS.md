@@ -61,7 +61,10 @@ Batch independent reads and searches per turn.
 Claude and Codex: use Tilth for files, including saved output, skills and other worktrees.
 Claude: use full names mcp__tilth__tilth_read, mcp__tilth__tilth_search, mcp__tilth__tilth_write.
 Pass absolute checkout cwd and arrays (paths, queries, edits), not JSON strings.
-You may filter command output with `grep` in a pipe. If Tilth skips a skill, request `SKILL.md#1-40`.
+A shell file reader in any segment of a Bash command blocks the full command.
+Read that file with Tilth in the same turn.
+To filter command output, pipe the command into the filter. Do not save it to a file first.
+If Tilth skips a skill, request `SKILL.md#1-40`.
 Pass hallouminate corpus from list_corpora (repo wikis: `repo:<name>:wiki`).
 Stop grounding there on `not configured for this repo`.
 Guard jq iteration: `.[]?` or `// []`.

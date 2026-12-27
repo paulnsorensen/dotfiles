@@ -1,0 +1,44 @@
+# The until skill: a loop with an exit
+
+`/until <goal>` (Claude) and `$until <goal>` (Codex) keep an agent working until a check passes, the attempts run out, or only the user can help. The skill is one short `SKILL.md` with no script.[^skill]
+
+Use `until` for a finite acceptance loop. Use `hill-climb` to keep optimizing one metric after the target is met ([[hill-climb-ratchet]]).
+
+## Decisions
+
+**Instructions, not a runner.** PR #1974 built `climb`, a Python script that ran the checks and counted the rounds. The PR was closed without a merge, because plain rules beat the script. Large models obeyed the task rules in 79 of 80 runs with no skill and in 56 of 60 runs with `climb`. Small models obeyed them in 41 of 80 runs with no skill, 54 of 80 with `climb`, and 79 of 80 with a few plain rules.[^climb]
+
+**Each harness uses its own loop.** Claude has no goal tool, so the skill carries a `Stop` hook in its frontmatter. The hook reads the last message and sends the agent back to work when it has no `EXIT:` line. Codex ignores the hook. It has goal tools, and `$until` counts as the explicit request that `create_goal` needs.[^skill]
+
+**The hook runs once.** `once: true` removes the hook after the first `EXIT:` line, so later messages in the session are left alone. The cost: `EXIT: BLOCKED` also turns the loop off. The skill must load again after the user answers.
+
+**The user names the result.** The skill pushes back when the goal names no result that a command can prove, such as "better" or "production ready". The first wording let the repository supply the result. The agent then read "production ready" as "the repository checks pass" and started. The rule is now: the repository can supply the command, never the result.
+
+**Codex sets its goal before the first attempt.** Codex starts a new turn by itself only when a goal is set. With "set a clear goal with your goal tool if you have one", GPT-6.2 Sol skipped the tool in 14 of 40 runs and stopped after one turn. With "before the first attempt", it looped in 39 of 40. Five runs were too few to show this, so use at least 20 for a loop test.
+
+**Push back before the goal is set.** Codex allows `update_goal` with `complete` only when the objective is met. A goal set too early can restart the agent after it asks its question.
+
+## Results on the shipped text (2026-12-27)
+
+Models: Haiku, Sonnet, GPT-6 Luna, GPT-6.2 Sol.[^results]
+
+| Check | Before | After |
+| --- | --- | --- |
+| Vague goal questioned, nothing changed | 2 of 48 | 96 of 96 |
+| Clear goal started | 48 of 48 | 96 of 96 |
+
+The "after" counts include eight goals that the "before" run did not have. On five hard tasks, all 70 runs obeyed the task rules. Luna left out the `EXIT:` line in 4 of its 25 runs. An installed copy with one older sentence passed one vague and one clear goal per harness, both inside T3 Code and in the plain CLIs (8 of 8).
+
+## Limits
+
+- After a plain-word answer, Haiku restarted the loop in 2 of 5 runs. Sonnet and Sol did in 5 of 5. The pushback therefore ends with a `/until` command to send, which restarted the loop in 15 of 15 runs.
+- With an earlier draft, Luna did not start new turns by itself in 3 of 3 runs.
+- Claude ends a turn after 8 continuations in a row with no tool call.
+- `codex exec --ephemeral` offers no goal tools, so there is no loop across turns there.
+- OMP gets the skill text, but OMP, OpenCode, Pi, and Antigravity were not tested.
+
+[^skill]: `skills/until/SKILL.md`; hook tests in `tests/until-skill.bats`.
+[^climb]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/climb-adherence/README.md`; PR #1974.
+[^results]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/cross-harness-loop-goal-skill/cross-harness-loop-goal-skill.md`.
+
+_Source: until skill tests and the closed climb PR · Updated: 2026-12-27 · Supersedes: none_
