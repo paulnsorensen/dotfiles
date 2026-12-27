@@ -226,6 +226,36 @@ Codex also sets `model_verbosity`; see [[harnesses/codex]].
 
 *Source: global instructions and operator decision · Updated: 2026-12-26 · Supersedes: verbatim writing guidance and unconditional PR publication*
 
+## Shell reads in compound commands (2026-12-27)
+
+The Tools section says that one shell file reader in any segment of a Bash command blocks the full command.
+It replaces the sentence "You may filter command output with `grep` in a pipe."
+
+**Why:** the old text was correct, but agents did not apply it to compound commands.
+In 30 days of Claude logs, 1,069 of 23,638 Bash calls were blocked by `tool-reroute`, and 1,038 of the blocks (97%) were compound commands.
+One segment read a file, so the hook blocked every segment.
+About 70% of the targets were not files of the current repository: scratch files, logs, saved output, and other checkouts.
+The second half of the rule covers the save-then-filter shape: pipe the command into the filter.
+
+**Evidence:** a replay round ran fresh headless Claude sessions on Opus 5.6 with live hooks and the deployed preamble.[^segments-replay]
+The main session read a copy of this doc with the edit in place.
+
+| Doc version | Tokens (o200k / cl100k) | Blocked trials on the three tasks that block | Right answers |
+|---|---:|---:|---:|
+| Before | 1,267 / 1,269 | 7 of 9 | 10 of 11 |
+| 59-word wording that names each reader | 1,335 / 1,337 | 0 of 9 | 10 of 11 |
+| Shipped wording | 1,302 / 1,304 | 0 of 9 | 10 of 11 |
+
+The longer wording also cut blocked trials from 8 of 24 to 1 of 24 as appended text, and from 6 of 6 to 0 of 6 in a dispatched sub-agent.
+The shipped wording has only the 11 trials in the table. It won because it costs 35 tokens, not 68.
+
+**Limits:** three tasks carry the whole effect, and the tasks were chosen to provoke the block.
+Do not forecast the field drop from the replay drop.
+Sonnet, Codex, and long sessions are untested.
+After deployment, compare the weekly share of blocked Claude Bash calls with the 6.1% to 6.2% of the two weeks before 2026-12-27.
+
+[^segments-replay]: Replay round of 2026-12-27: 24 trials for the longer wording as appended text against 24 with neutral text, 6 against 6 in a sub-agent, and 33 for the doc edit (11 for each row of the table). The scripts and raw results are local evidence in `.cheese/explore/climb/t2/` of the authoring worktree; the pull request that added this section holds the summary.
+
 ## Facts moved out of the agents doc (still true, just not standing context)
 
 - **Agent permission modes**: `acceptEdits` and `bypassPermissions` only
