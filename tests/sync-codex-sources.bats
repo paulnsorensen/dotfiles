@@ -87,6 +87,31 @@ EOF
     [ "$(yq -p=toml -oy -r '.model' "$out")" != "stale-model" ]
 }
 
+@test "modify_config.toml shows skill descriptions and keeps live feature and skill state" {
+    local live="$TEST_HOME/live.toml"
+    cat >"$live" <<'EOF'
+[features]
+omit_skill_descriptions = true
+multi_agent = true
+
+[[skills.config]]
+name = "wat"
+enabled = false
+EOF
+
+    run --separate-stderr sh "$MERGE" <"$live"
+    [ "$status" -eq 0 ]
+    local out="$TEST_HOME/out.toml"
+    printf '%s' "$output" >"$out"
+
+    # The registry overrides the Codex default, which omits each description.
+    [ "$(yq -p=toml -oy -r '.features.omit_skill_descriptions | tostring' "$out")" = "false" ]
+    [ "$(yq -p=toml -oy -r '.skills.max_context_tokens | tostring' "$out")" = "10000" ]
+    # Undeclared siblings in the same tables survive.
+    [ "$(yq -p=toml -oy -r '.features.multi_agent | tostring' "$out")" = "true" ]
+    [ "$(yq -p=toml -oy -r '.skills.config[0].name' "$out")" = "wat" ]
+}
+
 @test "modify_config.toml moves the sandbox temp dir off /tmp with absolute paths" {
     local live="$TEST_HOME/live.toml"
     cat >"$live" <<'EOF'
