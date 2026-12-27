@@ -19,5 +19,6 @@
 - [slot-build-pool](./slot-build-pool.md) — slot
 - [swe-ci-continuous-integration-benchmark](./swe-ci-continuous-integration-benchmark.md) — SWE-CI: Evaluating Agent Capabilities in Maintaining Codebases via Continuous Integration
 - [t3-code-workflows](./t3-code-workflows.md) — Workflows - T3 Code Docs
+- [the-unreasonable-effectiveness-of-html](./the-unreasonable-effectiveness-of-html.md) — Using Claude Code: The unreasonable effectiveness of HTML
 - [turnstile](./turnstile.md) — turnstile
 <!-- HALLOUMINATE:INDEX-END -->

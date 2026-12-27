@@ -568,6 +568,8 @@ block_sha() {
     local root="$AGENTS_DIR/AGENTS.md"
     local contract
     for contract in \
+        'Before you start work, ask: “What must be true for this to be 100% done?”' \
+        'Before you claim that something is done or true, ask: “What must be true for this to be 100% true?”' \
         'The goal is working behavior, not passing tests or a PR' \
         'Define an acceptance check that rejects the current broken behavior' \
         'Run the acceptance check against the final artifact' \
@@ -611,6 +613,16 @@ block_sha() {
     assert_success
 }
 
+@test "preamble keeps the safety rules that the tilth preamble no longer carries" {
+    # tilth#492 limits its preamble to tool use, so these rules live only here.
+    for rule in \
+        'Never skip hooks or safety checks to make a command pass.' \
+        'Do not guess URLs.' \
+        'Do not write code that harms systems or people.'; do
+        run grep -Fq "$rule" "$PREAMBLE"
+        assert_success
+    done
+}
 @test "coder reports exact gate results without treating skips as total failure" {
     local coder="$AGENTS_DIR/agent_definitions/coder.md"
     run grep -Fq 'Map the requested outcome to evidence; green tests do not prove goal completion' "$coder"

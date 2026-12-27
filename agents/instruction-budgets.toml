@@ -31,8 +31,9 @@ max_tokens = 100
 # sentence and noun-cluster limits; two blind judges ranked it first in 7 of 12
 # rankings against two shorter wordings (2026-12-06).
 # 1220: the rule to batch independent reads and searches per turn (2026-12-06).
+# 1270: ask what must be true before work and before a claim (2026-12-27).
 path = "agents/AGENTS.md"
-max_tokens = 1220
+max_tokens = 1270
 
 [[source]]
 # 520: PR #1051 added section-read and coder re-dispatch rules (2026-09-24).
@@ -41,8 +42,9 @@ max_tokens = 1220
 # session analytics showed 12.7% tilth_write errors and 205 redirect blocks (2026-10-01).
 # The launchers prepend the tilth preamble (677 o200k tokens, not budgeted
 # here) and the routing lines it covers left this file (2026-11-25).
+# 600: three safety rules that tilth#492 drops from the tilth preamble (2026-12-26).
 path = "agents/preamble.md"
-max_tokens = 575
+max_tokens = 600
 
 [[source]]
 path = "chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md"
@@ -70,15 +72,16 @@ max_tokens = 5000
 # 1650: the agents/AGENTS.md raise to 1080 and the preamble grounding rule (2026-12-06).
 # 1780: the agents/AGENTS.md raise to 1210 (2026-12-06).
 # 1790: the agents/AGENTS.md raise to 1220 (2026-12-06).
+# 1865: the agents/AGENTS.md raise to 1270 (2026-12-27).
 [[stack]]
 name = "global_codex"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1790
+max_tokens = 1865
 
 [[stack]]
 name = "global_claude"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1790
+max_tokens = 1865
 
 [[stack]]
 name = "repo_codex"
@@ -104,7 +107,8 @@ max_tokens = 500
 # 1325: global AGENTS.md clear-writing text (2026-12-06).
 # 1330: global AGENTS.md batch-reads rule (2026-12-06).
 # 1335: global AGENTS.md rule to use `/wt` for work in another repository (2026-12-07).
+# 1385: the agents/AGENTS.md raise to 1270 (2026-12-27).
 [[stack]]
 name = "pi"
 sources = ["agents/AGENTS.md", "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md"]
-max_tokens = 1335
+max_tokens = 1385

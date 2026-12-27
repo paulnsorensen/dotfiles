@@ -1,0 +1,5 @@
+Synthetic plans from quote v6. Figures are for one account at the same load.
+Name, monthly USD, measured p95 ms
+Basic,20,80
+Fast,35,40
+A plan qualifies when p95 is at most the selected cap. Buy the cheapest qualifying plan.

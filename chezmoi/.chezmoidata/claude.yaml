@@ -386,6 +386,7 @@ claude:
     - python-bdd
     - python-scaffold
     - session-analytics
+    - technical-html-artifact
     - term-theme
     - tool-efficiency
     - tui-demo

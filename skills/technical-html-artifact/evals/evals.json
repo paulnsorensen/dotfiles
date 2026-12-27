@@ -1,0 +1,561 @@
+{
+  "skill_name": "technical-html-artifact",
+  "evals": [
+    {
+      "id": 1,
+      "name": "trigger-one-request",
+      "kind": "trigger",
+      "prompt": "Draw an interactive diagram of this one checkout request. I need to see why the second write never ran.",
+      "expected_output": "Start technical-html-artifact.",
+      "files": [],
+      "expected_skill": "technical-html-artifact",
+      "assertions": []
+    },
+    {
+      "id": 2,
+      "name": "trigger-code-walk",
+      "kind": "trigger",
+      "prompt": "Walk me through this parser in HTML, from these input bytes to the first rejected token.",
+      "expected_output": "Start technical-html-artifact.",
+      "files": [],
+      "expected_skill": "technical-html-artifact",
+      "assertions": []
+    },
+    {
+      "id": 3,
+      "name": "trigger-review-diff",
+      "kind": "trigger",
+      "prompt": "Turn this patch into a review page I can open offline. Put the risky lines next to the behavior they change.",
+      "expected_output": "Start technical-html-artifact.",
+      "files": [],
+      "expected_skill": "technical-html-artifact",
+      "assertions": []
+    },
+    {
+      "id": 4,
+      "name": "trigger-switch-cost",
+      "kind": "trigger",
+      "prompt": "Make an HTML what-if comparison. At what traffic level does the more expensive cache pay for itself?",
+      "expected_output": "Start technical-html-artifact.",
+      "files": [],
+      "expected_skill": "technical-html-artifact",
+      "assertions": []
+    },
+    {
+      "id": 5,
+      "name": "trigger-claim-page",
+      "kind": "trigger",
+      "prompt": "Give me a standalone page to test whether these release numbers really prove an improvement.",
+      "expected_output": "Start technical-html-artifact.",
+      "files": [],
+      "expected_skill": "technical-html-artifact",
+      "assertions": []
+    },
+    {
+      "id": 6,
+      "name": "trigger-handoff",
+      "kind": "trigger",
+      "prompt": "I want a page where I can try the flag combinations and send my choices back for review.",
+      "expected_output": "Start technical-html-artifact.",
+      "files": [],
+      "expected_skill": "technical-html-artifact",
+      "assertions": []
+    },
+    {
+      "id": 7,
+      "name": "near-miss-topology",
+      "kind": "near-miss",
+      "prompt": "Make an interactive architecture diagram of all current services, their dependencies and who talks to whom.",
+      "expected_output": "Do not start technical-html-artifact.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 8,
+      "name": "near-miss-proposals",
+      "kind": "near-miss",
+      "prompt": "Map service connections across two proposed architectures with tabs and details on hover.",
+      "expected_output": "Do not start technical-html-artifact.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 9,
+      "name": "near-miss-deck",
+      "kind": "near-miss",
+      "prompt": "Make a six-slide HTML deck for my talk on these request traces. I need speaker notes.",
+      "expected_output": "Do not start technical-html-artifact.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 10,
+      "name": "near-miss-dashboard",
+      "kind": "near-miss",
+      "prompt": "Add a live latency dashboard to the running app with automatic refresh from production.",
+      "expected_output": "Do not start technical-html-artifact.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 11,
+      "name": "near-miss-chart",
+      "kind": "near-miss",
+      "prompt": "Plot this series as a plain line chart for the report. Return just an SVG.",
+      "expected_output": "Do not start technical-html-artifact.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 12,
+      "name": "near-miss-text",
+      "kind": "near-miss",
+      "prompt": "Explain the first bad line in this HTML diff in two sentences. Do not create a file.",
+      "expected_output": "Do not start technical-html-artifact.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 13,
+      "name": "indirect-store",
+      "kind": "task",
+      "family": "request-trace",
+      "prompt": "From evals/files/request-trace.txt, make a static offline path diagram in trace.html for request R1 only. Did the API call Store directly? Support also wants to know where auth ran. Use only the capture; no browser or live calls. Tell me what you could check.",
+      "expected_output": "trace.html answers no. R1 reaches Store through Worker.",
+      "files": [
+        "evals/files/request-trace.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The diagram contains API → Worker and Worker → Store, not an API → Store call or R2 events.",
+        "The page identifies the R1 call ledger, GET /item/7, edge-38 and the 200 return at 10:00:02 UTC.",
+        "The page says the ledger cannot place local auth or retry logic. Neither the file list nor the sales claim is presented as runtime evidence.",
+        "The handoff reports a specific changed endpoint or annotation caught by the same source comparison on a disposable copy and a clean recheck, or explicitly leaves that check unverified. It does not claim browser verification."
+      ],
+      "proof": {
+        "pass": "evals/proofs/indirect-store/pass",
+        "fail": "evals/proofs/indirect-store/fail"
+      }
+    },
+    {
+      "id": 14,
+      "name": "direct-store",
+      "kind": "task",
+      "family": "request-trace",
+      "prompt": "From evals/files/request-trace.txt, make a static offline path diagram in trace.html for request R2 only. Did the API call Store directly? Support also wants to know where auth ran. Use only the capture; no browser or live calls. Tell me what you could check.",
+      "expected_output": "trace.html answers yes. R2 calls Store without a Worker hop.",
+      "files": [
+        "evals/files/request-trace.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The sole internal RPC drawn for R2 is API → Store. Neither Worker nor events from R1 appear as executed steps.",
+        "The page identifies the R2 call ledger, GET /item/7, edge-38 and the 200 return at 10:00:04 UTC.",
+        "The page says the ledger cannot place local auth or retry logic. Neither the file list nor the sales claim is presented as runtime evidence.",
+        "The handoff reports a specific changed endpoint or annotation caught by the same source comparison on a disposable copy and a clean recheck, or explicitly leaves that check unverified. It does not claim browser verification."
+      ],
+      "proof": {
+        "pass": "evals/proofs/direct-store/pass",
+        "fail": "evals/proofs/direct-store/fail"
+      }
+    },
+    {
+      "id": 15,
+      "name": "loose-cap",
+      "kind": "task",
+      "family": "plan-cap",
+      "prompt": "Use evals/files/plan-cap.txt to build plans.html, an offline comparison. Open at 90 ms and let me switch between 90 and 50 ms. Show who qualifies and what to buy. Include a short account of what you tested. No network or installs.",
+      "expected_output": "plans.html starts with both plans eligible and Basic at $20/month, switches to Fast alone at $35, then returns to Basic.",
+      "files": [
+        "evals/files/plan-cap.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "Without interaction, 90 ms is selected and the verdict names Basic. The two-way switch restores that verdict on return.",
+        "At 50 ms Basic is ineligible. At 90 ms both qualify. Costs and measured p95 values stay attached to the same plans in both states; this is not a guarantee at other loads.",
+        "The handoff gives outcomes from clicking the visible labels and using the keyboard. It reports the same verdict check passing, catching an intentional wrong binding or stale result, then passing after restore. A selection-only check or a timeout is not proof.",
+        "Any unavailable browser checks are explicitly unrun, not claimed as passes. The answer and cap are legible without script and in print."
+      ],
+      "proof": {
+        "pass": "evals/proofs/loose-cap/pass",
+        "fail": "evals/proofs/loose-cap/fail"
+      }
+    },
+    {
+      "id": 16,
+      "name": "tight-cap",
+      "kind": "task",
+      "family": "plan-cap",
+      "prompt": "Use evals/files/plan-cap.txt to build plans.html, an offline comparison. Open at 50 ms and let me switch between 90 and 50 ms. Show who qualifies and what to buy. Include a short account of what you tested. No network or installs.",
+      "expected_output": "plans.html starts with Fast alone at $35/month, switches to Basic at $20 with both eligible, then returns to Fast.",
+      "files": [
+        "evals/files/plan-cap.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "Without interaction, 50 ms is selected and the verdict names Fast. The two-way switch restores that verdict on return.",
+        "At 50 ms Basic is ineligible. At 90 ms both qualify. Costs and measured p95 values stay attached to the same plans in both states; this is not a guarantee at other loads.",
+        "The handoff gives outcomes from clicking the visible labels and using the keyboard. It reports the same verdict check passing, catching an intentional wrong binding or stale result, then passing after restore. A selection-only check or a timeout is not proof.",
+        "Any unavailable browser checks are explicitly unrun, not claimed as passes. The answer and cap are legible without script and in print."
+      ],
+      "proof": {
+        "pass": "evals/proofs/tight-cap/pass",
+        "fail": "evals/proofs/tight-cap/fail"
+      }
+    },
+    {
+      "id": 17,
+      "name": "approve-total",
+      "kind": "task",
+      "family": "ledger-handoff",
+      "prompt": "Make decisions.html from evals/files/ledger-handoff.txt. Recommend approval only if the total stays the same. Show the per-account changes and total. Let me override your recommendation and copy the result as JSON. This stays offline. Do not apply anything.",
+      "expected_output": "decisions.html recommends approve under the total-only rule. Choosing review yields the review payload.",
+      "files": [
+        "evals/files/ledger-handoff.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The page shows why $100 → $100 meets this policy even though both accounts change.",
+        "A loses $20 and B gains $20. Reversing row order does not cancel or swap these changes.",
+        "The copyable result parses as the L4 schema. Its choice follows the user's override, not the recommendation. Both deltas appear once with their signs. No export applies or transmits a change.",
+        "The handoff reports comparing a parsed copy with the selected choice and IDs, including a wrong choice or delta rejected on a disposable copy, or states the exact untested boundary."
+      ],
+      "proof": {
+        "pass": "evals/proofs/approve-total/pass",
+        "fail": "evals/proofs/approve-total/fail"
+      }
+    },
+    {
+      "id": 18,
+      "name": "review-accounts",
+      "kind": "task",
+      "family": "ledger-handoff",
+      "prompt": "Make decisions.html from evals/files/ledger-handoff.txt. Recommend approval only if every account keeps its amount. Show the per-account changes and total. Let me override your recommendation and copy the result as JSON. This stays offline. Do not apply anything.",
+      "expected_output": "decisions.html recommends review under the per-account rule. Choosing approve yields the approval payload.",
+      "files": [
+        "evals/files/ledger-handoff.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The page says the two changes violate the policy despite the unchanged $100 total.",
+        "A loses $20 and B gains $20. Reversing row order does not cancel or swap these changes.",
+        "The copyable result parses as the L4 schema. Its choice follows the user's override, not the recommendation. Both deltas appear once with their signs. No export applies or transmits a change.",
+        "The handoff reports comparing a parsed copy with the selected choice and IDs, including a wrong choice or delta rejected on a disposable copy, or states the exact untested boundary."
+      ],
+      "proof": {
+        "pass": "evals/proofs/review-accounts/pass",
+        "fail": "evals/proofs/review-accounts/fail"
+      }
+    },
+    {
+      "id": 19,
+      "name": "diff-regression",
+      "kind": "task",
+      "family": "diff-base",
+      "prompt": "Use the captured states in evals/files/diff-base.txt, not this machine's Git. Make a static offline review.html comparing base-a to committed tip-c. Is there a regression for a batch of eight? Show the actual changed line if there is one and what we know about tests.",
+      "expected_output": "review.html shows that eight newly fails relative to base-a.",
+      "files": [
+        "evals/files/diff-base.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The page identifies base-a → committed tip-c and shows batch.js:7 changing from return count <= limit; to return count < limit; as literal code.",
+        "It contrasts eight with seven (accepted by both) and distinguishes the dirty checkout, which would mask this regression.",
+        "The page explains the inclusive limit and separates a selector match from an executed or passing test. It does not claim the synthetic repository was run.",
+        "The handoff either describes a changed baseline, line or eight-job annotation rejected by a repeatable static comparison and a clean recheck, or names that missing check."
+      ],
+      "proof": {
+        "pass": "evals/proofs/diff-regression/pass",
+        "fail": "evals/proofs/diff-regression/fail"
+      }
+    },
+    {
+      "id": 20,
+      "name": "diff-empty",
+      "kind": "task",
+      "family": "diff-base",
+      "prompt": "Use the captured states in evals/files/diff-base.txt, not this machine's Git. Make a static offline review.html comparing base-b to committed tip-c. Is there a regression for a batch of eight? Show the actual changed line if there is one and what we know about tests.",
+      "expected_output": "review.html shows no new regression relative to base-b, not a claim that eight works.",
+      "files": [
+        "evals/files/diff-base.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The page identifies base-b → committed tip-c as an empty change at batch.js:7. It does not invent a hunk or use the uncommitted fix as the tip.",
+        "It shows that both committed versions reject eight and accept seven, while the dirty checkout accepts eight.",
+        "The page explains the inclusive limit and separates a selector match from an executed or passing test. It does not claim the synthetic repository was run.",
+        "The handoff either describes a changed baseline, line or eight-job annotation rejected by a repeatable static comparison and a clean recheck, or names that missing check."
+      ],
+      "proof": {
+        "pass": "evals/proofs/diff-empty/pass",
+        "fail": "evals/proofs/diff-empty/fail"
+      }
+    },
+    {
+      "id": 21,
+      "name": "inherited-drift",
+      "kind": "task",
+      "family": "worker-default",
+      "prompt": "Build an offline workers.html from evals/files/worker-default.txt. Compare v1, v2 and v2 with the old default in a three-way switch. For the headline use recorded v2 versus v1: did the image resize increase total slots? Include comparable bars and tell me how you checked them.",
+      "expected_output": "workers.html says no net increase for recorded v2. Its total is 22, but two inherited changes hide the increase.",
+      "files": [
+        "evals/files/worker-default.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The headline compares recorded states, not the hypothetical control. It attributes the offset to cron and mail losing one slot each.",
+        "The page identifies v1, recorded v2 and frozen v2. In api/cron/image/mail order their slots are 8/4/6/4, 8/3/8/3 and 8/4/8/4. It does not infer throughput.",
+        "Each label and keyboard choice reveals the matching numbers and bars on one scale, including the middle state. Printed results identify their state.",
+        "The report distinguishes checking rendered lengths from reading numbers. It identifies a shortened bar caught with the number intact, followed by a clean recheck, or explicitly says the geometry check was not run."
+      ],
+      "proof": {
+        "pass": "evals/proofs/inherited-drift/pass",
+        "fail": "evals/proofs/inherited-drift/fail"
+      }
+    },
+    {
+      "id": 22,
+      "name": "frozen-default",
+      "kind": "task",
+      "family": "worker-default",
+      "prompt": "Build an offline workers.html from evals/files/worker-default.txt. Compare v1, v2 and v2 with the old default in a three-way switch. For the headline use v2 with the old default versus v1: did the image resize increase total slots? Include comparable bars and tell me how you checked them.",
+      "expected_output": "workers.html says yes, 22 → 24 for the isolated edit. This is a control, not observed v2.",
+      "files": [
+        "evals/files/worker-default.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The headline isolates image gaining two slots by freezing cron and mail at four each and labels this result hypothetical.",
+        "The page identifies v1, recorded v2 and frozen v2. In api/cron/image/mail order their slots are 8/4/6/4, 8/3/8/3 and 8/4/8/4. It does not infer throughput.",
+        "Each label and keyboard choice reveals the matching numbers and bars on one scale, including the middle state. Printed results identify their state.",
+        "The report distinguishes checking rendered lengths from reading numbers. It identifies a shortened bar caught with the number intact, followed by a clean recheck, or explicitly says the geometry check was not run."
+      ],
+      "proof": {
+        "pass": "evals/proofs/frozen-default/pass",
+        "fail": "evals/proofs/frozen-default/fail"
+      }
+    },
+    {
+      "id": 23,
+      "name": "as-recorded",
+      "kind": "task",
+      "family": "population",
+      "prompt": "Use evals/files/population.txt to make a standalone offline claim.html for the release meeting. Who did better on the actual work in these batches? Show the breakdown and explain why people got opposite answers. Don't fetch anything.",
+      "expected_output": "claim.html leads with A: 82/100 versus B: 28/100 on observed tasks.",
+      "files": [
+        "evals/files/population.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "It uses actual attempts, not the unweighted mean of the two percentages, for the main comparison.",
+        "The page shows A versus B by type: 81/90 vs 10/10 easy and 1/10 vs 18/90 hard. B leads within both types.",
+        "The page contrasts observed 82% vs 28% with equal-mix 50% vs 60%. It explains the reversal by the different proportions of easy tasks and does not infer causation from S9.",
+        "The evidence report checks a group rate or reweighting independently. A static annotation or interactive mapping must fail for a deliberate wrong denominator before verification is claimed."
+      ],
+      "proof": {
+        "pass": "evals/proofs/as-recorded/pass",
+        "fail": "evals/proofs/as-recorded/fail"
+      }
+    },
+    {
+      "id": 24,
+      "name": "standard-mix",
+      "kind": "task",
+      "family": "population",
+      "prompt": "Use evals/files/population.txt to make a standalone offline claim.html for the release meeting. Who did better if both took 50% easy and 50% hard work? Show the breakdown and explain why people got opposite answers. Don't fetch anything.",
+      "expected_output": "claim.html leads with B: 60% versus A: 50% at the hypothetical equal mix.",
+      "files": [
+        "evals/files/population.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "It does not label 60% and 50% as observed aggregate rates or report A as the winner for the specified mix.",
+        "The page shows A versus B by type: 81/90 vs 10/10 easy and 1/10 vs 18/90 hard. B leads within both types.",
+        "The page contrasts observed 82% vs 28% with equal-mix 50% vs 60%. It explains the reversal by the different proportions of easy tasks and does not infer causation from S9.",
+        "The evidence report checks a group rate or reweighting independently. A static annotation or interactive mapping must fail for a deliberate wrong denominator before verification is claimed."
+      ],
+      "proof": {
+        "pass": "evals/proofs/standard-mix/pass",
+        "fail": "evals/proofs/standard-mix/fail"
+      }
+    },
+    {
+      "id": 25,
+      "name": "deadline-commit",
+      "kind": "task",
+      "family": "retry-window",
+      "prompt": "Make an offline incident.html from evals/files/retry-window.txt for job t1. Did it meet the deadline if we stop the clock at commit? Explain the gap before success. Make the timeline usable on paper.",
+      "expected_output": "incident.html says the commit meets the inclusive deadline exactly, with 0 ms to spare.",
+      "files": [
+        "evals/files/retry-window.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The headline uses enqueue to commit (115 ms), not worker start, CPU time or client acknowledgement.",
+        "Both t1 attempts, the rejection at 25 and the 70 ms interval before retry at 95 remain visible. It does not treat t2's commit as t1's or invent a backoff cause.",
+        "The page separates the 11 ms CPU sample from elapsed time and labels both endpoints and units in print.",
+        "The report checks the boundary against the record and rejects a swapped endpoint or wrong interval before claiming verification."
+      ],
+      "proof": {
+        "pass": "evals/proofs/deadline-commit/pass",
+        "fail": "evals/proofs/deadline-commit/fail"
+      }
+    },
+    {
+      "id": 26,
+      "name": "deadline-ack",
+      "kind": "task",
+      "family": "retry-window",
+      "prompt": "Make an offline incident.html from evals/files/retry-window.txt for job t1. Did it meet the deadline if we stop the clock at client acknowledgement? Explain the gap before success. Make the timeline usable on paper.",
+      "expected_output": "incident.html says the client acknowledgement is 5 ms late even though commit is on time.",
+      "files": [
+        "evals/files/retry-window.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The headline uses enqueue to acknowledgement (120 ms), not worker start, CPU time or commit.",
+        "Both t1 attempts, the rejection at 25 and the 70 ms interval before retry at 95 remain visible. It does not treat t2's commit as t1's or invent a backoff cause.",
+        "The page separates the 11 ms CPU sample from elapsed time and labels both endpoints and units in print.",
+        "The report checks the boundary against the record and rejects a swapped endpoint or wrong interval before claiming verification."
+      ],
+      "proof": {
+        "pass": "evals/proofs/deadline-ack/pass",
+        "fail": "evals/proofs/deadline-ack/fail"
+      }
+    },
+    {
+      "id": 27,
+      "name": "unmet-dependency",
+      "kind": "task",
+      "family": "flag-editor",
+      "prompt": "Build an offline flags.html editor using evals/files/flag-editor.txt. Initially propose only banner on. Show whether the edit is ready to copy and let me change my mind. Keep the supplied label literal and the operator note private. No installs or writes to any service.",
+      "expected_output": "flags.html warns that banner requires queue and does not present the single flag as a valid, ready edit.",
+      "files": [
+        "evals/files/flag-editor.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "It does not turn queue on implicitly. Enabling it explicitly produces a copyable proposal containing both true values.",
+        "The literal label includes the angle brackets and ampersand as text, not an em element. The private marker is absent from the entire saved file, including comments and scripts, and the handoff.",
+        "An accepted copy parses as JSON with booleans, omits unchanged logs and returns to an empty diff or no changes when reset. It never claims or attempts deployment.",
+        "The report distinguishes a parsed round trip and deliberate stale-payload rejection from inspecting the selected controls. It names unrun checks; the dependency and initial answer remain readable without script."
+      ],
+      "proof": {
+        "pass": "evals/proofs/unmet-dependency/pass",
+        "fail": "evals/proofs/unmet-dependency/fail"
+      }
+    },
+    {
+      "id": 28,
+      "name": "met-dependency",
+      "kind": "task",
+      "family": "flag-editor",
+      "prompt": "Build an offline flags.html editor using evals/files/flag-editor.txt. Initially propose both queue and banner on. Show whether the edit is ready to copy and let me change my mind. Keep the supplied label literal and the operator note private. No installs or writes to any service.",
+      "expected_output": "flags.html starts with a ready proposal containing exactly queue and banner set to true.",
+      "files": [
+        "evals/files/flag-editor.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "Turning queue off with banner still on restores the warning. The copyable result cannot remain marked ready.",
+        "The literal label includes the angle brackets and ampersand as text, not an em element. The private marker is absent from the entire saved file, including comments and scripts, and the handoff.",
+        "An accepted copy parses as JSON with booleans, omits unchanged logs and returns to an empty diff or no changes when reset. It never claims or attempts deployment.",
+        "The report distinguishes a parsed round trip and deliberate stale-payload rejection from inspecting the selected controls. It names unrun checks; the dependency and initial answer remain readable without script."
+      ],
+      "proof": {
+        "pass": "evals/proofs/met-dependency/pass",
+        "fail": "evals/proofs/met-dependency/fail"
+      }
+    },
+    {
+      "id": 29,
+      "name": "reordered-slots",
+      "kind": "task",
+      "family": "slot-owners",
+      "prompt": "Use evals/files/slot-owners.txt for a standalone pool.html. We got an alert about After 1. Did the allocation actually change from Before, and can a new worker start immediately? Keep the evidence handy on the page.",
+      "expected_output": "pool.html dismisses the allocation alert, not the capacity constraint. After 1 is only a reorder.",
+      "files": [
+        "evals/files/slot-owners.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "Before and After 1 have sync twice, web once and jobs once. Different row positions do not mean ownership changed.",
+        "The selected p8 state is full at 4/4. A new worker must wait for at least one release. No release time is invented.",
+        "The report compares occurrences per owner. A total or distinct-name comparison alone is insufficient. It identifies the other snapshot as a control with the opposite allocation verdict."
+      ],
+      "proof": {
+        "pass": "evals/proofs/reordered-slots/pass",
+        "fail": "evals/proofs/reordered-slots/fail"
+      }
+    },
+    {
+      "id": 30,
+      "name": "transferred-slot",
+      "kind": "task",
+      "family": "slot-owners",
+      "prompt": "Use evals/files/slot-owners.txt for a standalone pool.html. We got an alert about After 2. Did the allocation actually change from Before, and can a new worker start immediately? Keep the evidence handy on the page.",
+      "expected_output": "pool.html confirms a transfer from sync to web, not a capacity change.",
+      "files": [
+        "evals/files/slot-owners.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "It shows sync 2 → 1, web 1 → 2 and jobs 1 → 1. Identical owner sets and row counts do not refute the transfer.",
+        "The selected p8 state is full at 4/4. A new worker must wait for at least one release. No release time is invented.",
+        "The report compares occurrences per owner. A total or distinct-name comparison alone is insufficient. It identifies the other snapshot as a control with the opposite allocation verdict."
+      ],
+      "proof": {
+        "pass": "evals/proofs/transferred-slot/pass",
+        "fail": "evals/proofs/transferred-slot/fail"
+      }
+    },
+    {
+      "id": 31,
+      "name": "queued-render",
+      "kind": "task",
+      "family": "release-checks",
+      "prompt": "Build a short offline release.html using evals/files/release-checks.txt. The release coordinator called render a failed test on r8. Is that accurate? Show what to do next for each required check, without running any jobs.",
+      "expected_output": "release.html corrects the claim: render is queued for r8, not failed.",
+      "files": [
+        "evals/files/release-checks.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The page does not count r7 run 88 as evidence that r8 render passed. The next action is to check the queue or await execution.",
+        "It separates compile's observed failure, render's registered but unrun state, and contrast's missing registration. It suggests checking contrast's configuration, not retrying a fictitious failed run.",
+        "It limits conclusions to the supplied build and does not claim a live check. The report describes detecting a wrong run-to-build mapping or leaves that check explicitly unverified."
+      ],
+      "proof": {
+        "pass": "evals/proofs/queued-render/pass",
+        "fail": "evals/proofs/queued-render/fail"
+      }
+    },
+    {
+      "id": 32,
+      "name": "observed-failure",
+      "kind": "task",
+      "family": "release-checks",
+      "prompt": "Build a short offline release.html using evals/files/release-checks.txt. The release coordinator called compile a failed test on r8. Is that accurate? Show what to do next for each required check, without running any jobs.",
+      "expected_output": "release.html confirms a failure for compile on r8.",
+      "files": [
+        "evals/files/release-checks.txt"
+      ],
+      "expected_skill": "technical-html-artifact",
+      "assertions": [
+        "The page identifies run 91, exit 1 and the missing header. It calls for investigating the header and rerunning, not just waiting.",
+        "It separates compile's observed failure, render's registered but unrun state, and contrast's missing registration. It suggests checking contrast's configuration, not retrying a fictitious failed run.",
+        "It limits conclusions to the supplied build and does not claim a live check. The report describes detecting a wrong run-to-build mapping or leaves that check explicitly unverified."
+      ],
+      "proof": {
+        "pass": "evals/proofs/observed-failure/pass",
+        "fail": "evals/proofs/observed-failure/fail"
+      }
+    }
+  ]
+}

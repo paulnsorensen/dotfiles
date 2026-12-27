@@ -79,7 +79,9 @@ rules from the tilth MCP server instructions.
 511), against 575 before. `agents/instruction-budgets.toml` budgets only
 the agents part. tilth's Communication, Safety, and Verification sections
 repeat `agents/AGENTS.md`. That file cannot drop them, because sub-agents and
-Pi load it without the preamble.
+Pi load it without the preamble. tilth#492 removes those three sections, so
+`agents/preamble.md` now carries the three safety rules that only they held;
+see [[global-agents-doc]].
 
 | `opencode` | `bin/dotsopencode` | Merges work-agent prompts and the preamble path into `OPENCODE_CONFIG_CONTENT`. T3 runs `<binaryPath> serve` and sets that variable (`"{}"` by default). |
 

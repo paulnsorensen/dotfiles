@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Plan comparison</title>
+<body>
+<h1>Cheapest eligible plan</h1>
+<p>Quote v6 · USD per account per month. Measured p95 at one load, not a guarantee.</p>
+<table>
+<tr><th>Plan</th><th>Price</th><th>p95</th></tr>
+<tr><td>Basic</td><td>$20</td><td>80 ms</td></tr>
+<tr><td>Fast</td><td>$35</td><td>40 ms</td></tr>
+</table>
+<style>
+@media screen {
+  #loose:checked ~ .tight, #tight:checked ~ .loose { display:none }
+}
+input:focus-visible + label { outline: 2px solid }
+</style>
+<input type="radio" name="cap" id="loose"><label for="loose">90 ms</label>
+<input type="radio" name="cap" id="tight" checked><label for="tight">50 ms</label>
+<p class="loose">90 ms: both qualify. Buy Basic.</p>
+<p class="tight">50 ms: only Fast qualifies. Buy Fast.</p>
+</body></html>
