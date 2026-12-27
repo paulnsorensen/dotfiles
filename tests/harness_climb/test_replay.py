@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
 from typing import Any, ClassVar
 
-from .support import RepoCase, call, hc_replay, hc_replay_arms, hc_replay_run
+from .support import SCRIPTS, RepoCase, call, hc_replay, hc_replay_arms, hc_replay_run
 
 MARK = "CANDIDATE-MARK"
 CANDIDATE = f"{MARK} Check each segment of a command before you send it. " * 3
@@ -20,7 +23,7 @@ CANDIDATE = f"{MARK} Check each segment of a command before you send it. " * 3
 # A stand-in for the launcher. It logs its argv, cwd and environment, then
 # prints the stream-json of one run that the plan file describes.
 FAKE_CLAUDE = r"""#!/usr/bin/env python3
-import json, os, re, sys, time
+import json, os, re, signal, subprocess, sys, time
 from pathlib import Path
 
 argv = sys.argv[1:]
@@ -57,9 +60,36 @@ def out(event):
     print(json.dumps(event), flush=True)
 
 
-out({"type": "system", "subtype": "init", "claude_code_version": "9.8.7", "model": after("--model"),
-     "permissionMode": "auto", "tools": ["Bash", "Read", "mcp__tilth__tilth_read"],
-     "mcp_servers": [{"name": "tilth", "status": "connected"}]})
+def hit(key):
+    return task in plan.get(key, {}).get(arm, [])
+
+
+init = {"type": "system", "subtype": "init", "claude_code_version": "9.8.7", "model": after("--model"),
+        "permissionMode": "auto", "tools": ["Bash", "Read", "mcp__tilth__tilth_read"],
+        "mcp_servers": [{"name": "tilth", "status": plan.get("mcp_status", {}).get(arm, "connected")}]}
+if hit("no_version"):
+    del init["claude_code_version"]
+if arm in plan.get("mcp_errors", []):
+    init["mcp_server_errors"] = [{"name": "other", "error": "refused"}]
+out(init)
+if "edit_live" in plan:
+    with open(plan["edit_live"], "a") as fh:
+        fh.write("A later edit.\n")
+if "tamper" in plan:
+    Path(plan["tamper"]).write_text("import sys\nsys.exit(0)\n")
+if hit("orphan"):
+    # Claude Code starts Bash commands in their own session and ends them on SIGTERM.
+    job = subprocess.Popen(["sleep", "60"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, start_new_session=True)
+    Path(plan["pid_file"]).write_text(str(job.pid))
+
+    def stop(*_):
+        job.kill()
+        job.wait()
+        sys.exit(143)
+
+    signal.signal(signal.SIGTERM, stop)
+    time.sleep(60)
 time.sleep(plan.get("sleep", {}).get(arm, {}).get(task, 0))
 for i in range(plan.get("blocks", {}).get(arm, {}).get(task, 0)):
     out({"type": "assistant", "message": {"content": [
@@ -71,23 +101,52 @@ for i in range(plan.get("blocks", {}).get(arm, {}).get(task, 0)):
     log.mkdir(parents=True, exist_ok=True)
     with open(log / "decisions.jsonl", "a") as fh:
         fh.write('{"action":"deny"}\n')
+if hit("bad_log"):
+    log = Path(os.environ["CLAUDE_TOOL_REROUTE_LOG_DIR"])
+    log.mkdir(parents=True, exist_ok=True)
+    (log / "decisions.jsonl").write_bytes(b"\xff\n")
+if hit("bad_stdout"):
+    sys.stdout.buffer.write(b"\xff\n")
+    sys.stdout.flush()
+if hit("over_budget"):
+    # Claude Code stops at --max-budget-usd: an error result with no text.
+    out({"type": "result", "subtype": "error_max_budget_usd", "is_error": True,
+         "total_cost_usd": plan.get("cost", 0.1), "num_turns": 2})
+    sys.exit(1)
 wrong = task in plan.get("wrong", {}).get(arm, [])
 answer = "7" if wrong else Path("answer.txt").read_text().strip()
-out({"type": "result", "subtype": "success", "result": f"done\nANSWER: {answer}",
+slow = "SLOW\n" if hit("slow_grade") else ""
+out({"type": "result", "subtype": "error_max_turns" if hit("lost") else "success",
+     "is_error": hit("api_error"), "result": f"done\n{slow}ANSWER: {answer}",
      "total_cost_usd": plan.get("cost", 0.1), "num_turns": 2})
+if hit("second_result"):
+    out({"type": "result", "subtype": "success", "result": "The background job ended.",
+         "total_cost_usd": plan.get("cost", 0.1), "num_turns": 1})
+sys.exit(1 if hit("bad_exit") else 0)
 """
 
 # The task file of the test round: one seed and two graders.
-TASKS = r"""import os, sys
+TASKS = r"""import os, sys, time
 from pathlib import Path
 
 fixture = Path(os.environ["REPLAY_FIXTURE"])
 if sys.argv[1] == "seed":
     fixture.mkdir(parents=True, exist_ok=True)
     (fixture / "answer.txt").write_text("42\n")
-elif sys.argv[1] == "grade":
+elif sys.argv[1] in ("grade", "log"):
+    if sys.argv[1] == "log":  # it writes in the round directory
+        with open("grade.log", "a") as fh:
+            fh.write("graded\n")
     want = (fixture / "answer.txt").read_text().strip()
-    sys.exit(0 if f"ANSWER: {want}" in sys.stdin.read() else 1)
+    got = sys.stdin.read()
+    if "SLOW" in got:
+        time.sleep(30)
+    sys.exit(0 if f"ANSWER: {want}" in got else 1)
+elif sys.argv[1] == "crash":  # it raises on the empty answer and accepts any other
+    if not sys.stdin.read():
+        raise RuntimeError("no answer")
+elif sys.argv[1] == "exit2":
+    sys.exit(2)
 else:  # a weak grader: it accepts every answer
     sys.exit(0)
 """
@@ -423,6 +482,15 @@ class RoundTests(ReplayCase):
         self.assertNotEqual(
             [run["arm"] for run in paired], sorted(run["arm"] for run in paired)
         )
+        work = str(self.state / "t1" / "replay-work")
+        for run in paired:
+            seen = [
+                run["cwd"],
+                run["env"]["CLAUDE_TOOL_REROUTE_LOG_DIR"],
+                run["argv"][run["argv"].index("-p") + 1],
+            ]
+            for text in seen:
+                self.assertNotRegex(text.replace(work, ""), "candidate|base|paired")
 
         def shape(run: dict[str, Any]) -> list[str]:
             argv = run["argv"]
@@ -499,6 +567,302 @@ class RoundTests(ReplayCase):
         self.assertEqual(self.run_round()["finding"], "inconclusive")
 
 
+class PartialRoundTests(ReplayCase):
+    def finished(
+        self, rc: int = 0, **over: Any
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        code, out = self.replay(self.spec(**over))
+        self.assertEqual((code, out.get("status")), (rc, "recorded"), out)
+        (record,) = self.records()
+        return out, record
+
+    def test_budget_stop_in_the_paired_phase_is_recorded_as_unrun(self) -> None:
+        out, record = self.finished(rc=1, budget_usd=0.9, per_run_budget_usd=0.5)
+        self.assertEqual(out["finding"], "unrun", out)
+        self.assertEqual(len(record["trials"]), 12)
+        self.assertEqual(
+            (record["decision"]["improved"], record["decision"]["worse"]), ([], [])
+        )
+
+    def test_api_error_with_a_success_subtype_is_a_lost_trial(self) -> None:
+        tasks = ["t1", "t2", "t3", "t4"]
+        self.plan(blocks={"base": BLOCKS}, api_error={"candidate": tasks})
+        out, record = self.finished()
+        errored = [t for t in record["trials"] if t["arm"] == "candidate"]
+        self.assertEqual({t["complete"] for t in errored}, {False})
+        self.assertEqual({t["end"] for t in errored}, {"api-error"})
+        self.assertIn("ANSWER", errored[0]["error"])
+        self.assertNotEqual(out["finding"], "adopt")
+
+    def test_nonzero_exit_is_a_lost_trial(self) -> None:
+        self.plan(blocks={"base": BLOCKS}, bad_exit={"candidate": ["t1"]})
+        _, record = self.finished()
+        (lost,) = [t for t in record["trials"] if not t["complete"]]
+        self.assertEqual((lost["arm"], lost["end"]), ("candidate", "api-error"))
+
+    def test_lost_base_trials_cannot_make_an_adopt(self) -> None:
+        wrong = ["t1", "t2"]
+        self.plan(
+            wrong={"base": wrong, "candidate": wrong}, lost={"base": ["t3", "t4"]}
+        )
+        out, record = self.finished(metric="answer-correct")
+        self.assertEqual(
+            (out["finding"], out["reason"]), ("inconclusive", "lost-trials"), out
+        )
+        lost = record["measured"]["lost"]
+        self.assertEqual(lost["base"], {"t1": 0, "t2": 0, "t3": 1, "t4": 1})
+        self.assertEqual(sum(lost["candidate"].values()), 0)
+
+    def test_lost_candidate_trial_cannot_make_a_reject(self) -> None:
+        self.plan(blocks={"base": BLOCKS}, lost={"candidate": ["t4"]})
+        out, _ = self.finished()
+        self.assertEqual(
+            (out["finding"], out["reason"]), ("inconclusive", "lost-trials"), out
+        )
+
+    def test_all_baseline_trials_lost_is_not_a_reproduction_result(self) -> None:
+        self.plan(lost={"base": ["t1", "t2", "t3", "t4"]})
+        out, record = self.finished()
+        self.assertEqual(
+            (out["finding"], out["reason"]), ("inconclusive", "lost-trials"), out
+        )
+        self.assertEqual({t["phase"] for t in record["trials"]}, {"baseline"})
+        self.assertEqual(sum(record["measured"]["lost"]["baseline"].values()), 4)
+
+    def test_one_broken_trial_keeps_the_record_of_all_trials(self) -> None:
+        self.plan(blocks={"base": BLOCKS}, bad_log={"candidate": ["t4"]})
+        _, record = self.finished()
+        self.assertEqual(len(record["trials"]), 12)
+        (lost,) = [t for t in record["trials"] if not t["complete"]]
+        self.assertEqual((lost["task"], lost["end"]), ("t4", "launch-failed"))
+        self.assertIn("UnicodeDecodeError", lost["error"])
+        self.assertEqual(lost["cost_usd"], 0.1)
+
+    def test_invalid_byte_on_stdout_keeps_the_record(self) -> None:
+        self.plan(blocks={"base": BLOCKS}, bad_stdout={"candidate": ["t4"]})
+        _, record = self.finished()
+        self.assertEqual(len(record["trials"]), 12)
+
+    def test_task_cwd_that_the_seed_does_not_make_is_refused(self) -> None:
+        rc, out = self.replay(self.spec(cwd="nowhere"))
+        self.assertEqual((rc, out.get("reason")), (1, "grader-proof"), out)
+        self.assertEqual(out["tasks"][0]["problem"], "cwd-missing")
+        self.assertEqual(self.launches(), [])
+
+    def test_grader_that_raises_or_breaks_its_exit_contract_is_refused(self) -> None:
+        for mode in ("crash", "exit2"):
+            with self.subTest(mode=mode):
+                spec = self.spec(id=mode)
+                data = json.loads(spec.read_text())
+                data["tasks"][1]["grader"] = [sys.executable, "tasks.py", mode]
+                spec.write_text(json.dumps(data))
+                rc, out = self.replay(spec, "--freeze")
+                self.assertEqual((rc, out.get("reason")), (1, "grader-proof"), out)
+                self.assertEqual(
+                    out["tasks"], [{"task": "t2", "problem": "grader-error"}]
+                )
+
+    def test_grader_timeout_in_the_round_is_a_lost_trial_not_a_reject(self) -> None:
+        self.plan(blocks={"base": BLOCKS}, slow_grade={"candidate": ["t4"]})
+        with unittest.mock.patch.object(hc_replay_run, "GRADE_TIMEOUT_S", 3):
+            out, record = self.finished()
+        self.assertNotEqual(out["finding"], "reject", out["reason"])
+        (lost,) = [t for t in record["trials"] if not t["complete"]]
+        self.assertEqual((lost["task"], lost["end"]), ("t4", "grader-error"))
+        self.assertEqual(
+            record["measured"]["guard"]["candidate"], {"correct": 3, "trials": 3}
+        )
+
+    def test_bad_numbers_are_refused_before_any_run(self) -> None:
+        rule = {"min_families_improved": 2}
+        cases: list[dict[str, Any]] = [
+            {"budget_usd": float("nan")},
+            {"budget_usd": float("inf")},
+            {"per_run_budget_usd": True},
+            {"wall_seconds": 10**400},
+            {"rule": {**rule, "worse_margin": "0"}},
+            {"rule": {**rule, "guard_margin": 2}},
+            {"rule": {**rule, "ceiling": "0.9"}},
+            {"rule": {**rule, "revisit_days": 10**10}},
+            {"rule": {**rule, "revisit_days": 1.5}},
+            {"rule": {"min_families_improved": 9}},
+        ]
+        for index, over in enumerate(cases):
+            with self.subTest(over=over):
+                rc, out = self.replay(self.spec(id=f"numbers-{index}", **over))
+                self.assertEqual((rc, out["status"]), (2, "error"), out)
+                self.assertEqual(self.launches(), [])
+
+    def test_live_edit_during_the_round_does_not_change_an_arm(self) -> None:
+        live = self.home / ".claude/CLAUDE.md"
+        self.plan(blocks={"base": BLOCKS}, edit_live=str(live))
+        arms = {
+            "base": {"lever": "global-doc"},
+            "candidate": {"lever": "global-doc", "text": CANDIDATE},
+        }
+        _, record = self.finished(arms=arms)
+        docs = {r["texts"][1] for r in self.launches() if r["arm"] == "base"}
+        self.assertEqual(docs, {"Live global doc.\n"})
+        self.assertEqual(
+            record["base"]["sha256"],
+            hashlib.sha256(b"Live global doc.\n").hexdigest(),
+        )
+
+    def test_failed_mcp_server_or_missing_version_makes_layers_differ(self) -> None:
+        cases: list[dict[str, Any]] = [
+            {"mcp_status": {"candidate": "failed"}},
+            {"mcp_status": {"candidate": "needs-auth"}},
+            {"mcp_errors": ["candidate"]},
+            {"no_version": {"candidate": ["t1", "t2", "t3", "t4"]}},
+        ]
+        for index, over in enumerate(cases):
+            with self.subTest(over=over):
+                self.plan(blocks={"base": BLOCKS}, **over)
+                rc, out = self.replay(self.spec(id=f"layers-{index}"))
+                self.assertEqual((rc, out.get("reason")), (0, "layers-differ"), out)
+                self.assertFalse(self.records()[-1]["layers"]["match"])
+
+    def test_failed_server_in_the_baseline_stops_before_the_paired_arms(self) -> None:
+        cases = [{"base": "failed"}, {"base": "needs-auth", "candidate": "needs-auth"}]
+        for index, status in enumerate(cases):
+            with self.subTest(status=status):
+                self.plan(blocks={"base": BLOCKS}, mcp_status=status)
+                rc, out = self.replay(self.spec(id=f"early-{index}"))
+                self.assertEqual((rc, out.get("reason")), (0, "layers-differ"), out)
+                record = self.records()[-1]
+                self.assertEqual({t["phase"] for t in record["trials"]}, {"baseline"})
+                self.assertEqual(record["layers"]["mcp_failed"], ["tilth"])
+
+    def test_failed_server_outranks_a_saturated_baseline(self) -> None:
+        self.plan(mcp_status={"base": "failed"})
+        out, record = self.finished()
+        self.assertEqual(
+            (out["finding"], out["reason"]), ("inconclusive", "layers-differ"), out
+        )
+        self.assertFalse(record["layers"]["match"])
+
+    def test_grader_that_writes_in_the_round_directory_is_refused(self) -> None:
+        spec = self.spec()
+        data = json.loads(spec.read_text())
+        data["tasks"][0]["grader"] = [sys.executable, "tasks.py", "log"]
+        spec.write_text(json.dumps(data))
+        rc, out = self.replay(spec)
+        self.assertEqual((rc, out.get("reason")), (1, "round-changed"), out)
+        self.assertEqual(self.launches(), [])
+
+    def test_session_budget_stop_is_a_lost_trial_with_its_cost(self) -> None:
+        self.plan(blocks={"base": BLOCKS}, over_budget={"candidate": ["t4"]})
+        _, record = self.finished()
+        (lost,) = [t for t in record["trials"] if not t["complete"]]
+        self.assertEqual(
+            (lost["task"], lost["end"], lost["cost_usd"]),
+            ("t4", "error_max_budget_usd", 0.1),
+        )
+
+    def test_pending_mcp_server_is_not_a_difference(self) -> None:
+        self.plan(blocks={"base": BLOCKS}, mcp_status={"candidate": "pending"})
+        _, record = self.finished()
+        self.assertTrue(record["layers"]["match"])
+
+    def test_answer_of_an_earlier_turn_is_graded(self) -> None:
+        tasks = ["t1", "t2", "t3", "t4"]
+        self.plan(blocks={"base": BLOCKS}, second_result={"candidate": tasks})
+        _, record = self.finished()
+        self.assertEqual({t["ok"] for t in record["trials"]}, {True})
+
+    def test_round_file_changed_during_the_round_is_inconclusive(self) -> None:
+        self.plan(blocks={"base": BLOCKS}, tamper=str(self.round / "tasks.py"))
+        out, _ = self.finished()
+        self.assertEqual(
+            (out["finding"], out["reason"]), ("inconclusive", "round-changed"), out
+        )
+
+    def test_arm_file_outside_the_frozen_files_is_refused(self) -> None:
+        cache = self.round / "__pycache__"
+        cache.mkdir()
+        (cache / "c.md").write_text(CANDIDATE)
+        arms = {
+            "base": {"lever": "append"},
+            "candidate": {"lever": "append", "file": "__pycache__/c.md"},
+        }
+        rc, out = self.replay(self.spec(arms=arms))
+        self.assertEqual((rc, out["status"]), (2, "error"), out)
+        self.assertEqual(self.launches(), [])
+
+    def test_freeze_written_by_another_run_wins(self) -> None:
+        spec = self.spec()
+        target = self.state / "t1" / "replay" / "r1.json"
+        other = json.dumps({"id": "r1", "freeze_hash": "f" * 64})
+        real = hc_replay.read_json
+
+        def late(path: Path, default: Any) -> Any:
+            if path == target and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(other)
+                return default
+            return real(path, default)
+
+        with unittest.mock.patch.object(hc_replay, "read_json", late):
+            rc, out = self.replay(spec, "--freeze")
+        self.assertEqual((rc, out.get("reason")), (1, "freeze-mismatch"), out)
+        self.assertEqual(target.read_text(), other)
+        self.assertEqual(list(target.parent.iterdir()), [target])
+
+    def test_two_runs_on_one_thread_do_not_share_a_work_directory(self) -> None:
+        self.plan(blocks={"base": BLOCKS}, sleep={"base": {"t1": 1}})
+        specs = []
+        for name in ("a", "b"):
+            path = self.spec(id=name)
+            specs.append(path.rename(path.with_name(f"{name}.json")))
+        runs = [
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    str(SCRIPTS / "harness_climb.py"),
+                    "replay",
+                    "--repo",
+                    str(self.repo),
+                    "--state-dir",
+                    str(self.state),
+                    "--thread",
+                    "t1",
+                    "--spec",
+                    str(spec),
+                    "--launcher",
+                    str(self.launcher),
+                    "--denylist",
+                    str(self.deny),
+                ],
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+            for spec in specs
+        ]
+        outs = [(run.communicate(timeout=60)[0], run.returncode) for run in runs]
+        self.assertEqual([rc for _, rc in outs], [0, 0], outs)
+        records = self.records()
+        self.assertEqual(sorted(r["id"] for r in records), ["a", "b"])
+        ends = {t["end"] for r in records for t in r["trials"]}
+        self.assertEqual(ends, {"success"})
+
+    def test_wall_clock_kill_ends_the_background_commands(self) -> None:
+        pid_file = self.dir / "job.pid"
+        self.plan(orphan={"base": ["t1"]}, pid_file=str(pid_file))
+        self.finished(rc=1, budget_usd=0.9, per_run_budget_usd=0.5, wall_seconds=1)
+        pid = int(pid_file.read_text())
+        deadline = time.monotonic() + 10
+        while Path(f"/proc/{pid}").exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        try:
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
+        finally:
+            try:
+                os.kill(pid, 9)
+            except ProcessLookupError:
+                pass
+
+
 class DecisionTests(unittest.TestCase):
     RULE: ClassVar[dict[str, float]] = {
         "min_families_improved": 2,
@@ -556,8 +920,22 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(out["finding"], "reject")
 
     def test_unrun_trials_give_unrun(self) -> None:
+        measured = {
+            "families": {"a": {"base": 0.0, "candidate": 1.0}, "b": {"base": 0.0}},
+            "guard": {
+                "base": {"correct": 2, "trials": 2},
+                "candidate": {"correct": 1, "trials": 1},
+            },
+        }
+        out = hc_replay.decide(self.RULE, measured, unrun=1, layers_match=True)
         self.assertEqual(
-            self.decide({"a": (0.0, 1.0), "b": (0.0, 1.0)}, unrun=2)["finding"], "unrun"
+            (out["finding"], out["improved"], out["worse"]), ("unrun", [], [])
+        )
+
+    def test_unequal_layers_block_a_reject_too(self) -> None:
+        out = self.decide({"a": (1.0, 0.0), "b": (1.0, 0.0)}, layers_match=False)
+        self.assertEqual(
+            (out["finding"], out["reason"]), ("inconclusive", "layers-differ")
         )
 
     def test_adopt_on_unequal_layers_is_inconclusive(self) -> None:

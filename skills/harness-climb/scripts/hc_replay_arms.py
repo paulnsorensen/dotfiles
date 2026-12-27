@@ -96,16 +96,20 @@ def neutral_text(length: int) -> str:
     return text
 
 
-def _arm_text(arm: dict[str, Any], round_dir: Path) -> str:
+def _arm_text(arm: dict[str, Any], round_dir: Path, files: Mapping[str, bytes]) -> str:
+    """The text of an arm. A file must be one that the freeze hash covers."""
     if "file" not in arm:
         return str(arm.get("text", ""))
+    root = round_dir.resolve()
     path = (round_dir / str(arm["file"])).resolve()
-    if round_dir.resolve() not in path.parents:
-        raise InputError("an arm file must be inside the round directory")
-    return path.read_text()
+    if root not in path.parents or path.relative_to(root).as_posix() not in files:
+        raise InputError("an arm file must be a frozen file of the round directory")
+    return files[path.relative_to(root).as_posix()].decode()
 
 
-def resolve_arms(arms: Any, round_dir: Path) -> dict[str, dict[str, Any]]:
+def resolve_arms(
+    arms: Any, round_dir: Path, files: Mapping[str, bytes]
+) -> dict[str, dict[str, Any]]:
     """Check both arms and load their texts. The arms must use one lever."""
     if not isinstance(arms, dict) or set(arms) != {"base", "candidate"}:
         raise InputError("arms must hold exactly base and candidate")
@@ -119,7 +123,7 @@ def resolve_arms(arms: Any, round_dir: Path) -> dict[str, dict[str, Any]]:
             "lever": arm["lever"],
             "op": arm.get("op", "add"),
             "name": arm.get("name"),
-            "text": _arm_text(arm, round_dir),
+            "text": _arm_text(arm, round_dir, files),
         }
     base, candidate = out["base"], out["candidate"]
     if (base["lever"], base["name"]) != (candidate["lever"], candidate["name"]):
@@ -194,11 +198,27 @@ def content(arm: dict[str, Any], home: Path, repo: Path) -> str:
     return f"---\n{front}---\n{_edit(body, arm)}"
 
 
+def snapshot(
+    arms: dict[str, dict[str, Any]], mcp: list[str] | None, home: Path, repo: Path
+) -> None:
+    """Read each effective arm text once, and fail on a bad input before any run.
+
+    Every trial and the record use this text, so a live edit during the round
+    changes neither an arm nor its hash.
+    """
+    for arm in arms.values():
+        arm["content"] = content(arm, home, repo)
+        if arm["lever"] == "agent-def":
+            _agent_json(arm["content"])
+    if mcp is not None:
+        _mcp_config(mcp, home)
+
+
 def _apply(
-    arm: dict[str, Any], run_dir: Path, home: Path, repo: Path
+    arm: dict[str, Any], run_dir: Path, home: Path
 ) -> tuple[list[str], dict[str, str], list[str]]:
     """The flags, variables and excluded instruction files of one arm."""
-    lever, text = arm["lever"], content(arm, home, repo)
+    lever, text = arm["lever"], arm["content"]
     if lever == "append":
         return ["--append-system-prompt", text], {}, []
     if lever == "global-doc":
@@ -250,10 +270,9 @@ def launch(
     run_dir: Path,
     cwd: Path,
     home: Path,
-    repo: Path,
 ) -> tuple[list[str], dict[str, str]]:
     """The argv and the environment of one trial. Both arms differ only in `arm`."""
-    extra, variables, excluded = _apply(arm, run_dir, home, repo)
+    extra, variables, excluded = _apply(arm, run_dir, home)
     settings = {
         "disableClaudeAiConnectors": True,  # T3 launch parity
         "claudeMdExcludes": ancestor_excludes(cwd, home) + excluded,
