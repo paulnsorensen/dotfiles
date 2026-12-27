@@ -56,6 +56,17 @@ codex:
     agents:
       max_concurrent_threads_per_session: 32
       max_depth: 1
+    # Show each skill's description in the skill listing. Codex 0.176.0 and
+    # later omit them by default, and the model then picks a skill by name
+    # only. In a replay on gpt-6.2-sol at high effort (2026-12-27), the right
+    # skill loaded in 73 of 93 trials without descriptions and in 61 of 62
+    # with them. The cost is about 6,300 input tokens on the first turn.
+    # 10000 is the tested listing budget; long descriptions are cut near 440
+    # characters. Both tables are deep-merged, so live sibling keys survive.
+    features:
+      omit_skill_descriptions: false
+    skills:
+      max_context_tokens: 10000
     apps:
       connector_76869538009648d5b282a4bb21c3d157:
         enabled: false
