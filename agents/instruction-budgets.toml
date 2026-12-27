@@ -32,8 +32,12 @@ max_tokens = 100
 # rankings against two shorter wordings (2026-12-06).
 # 1220: the rule to batch independent reads and searches per turn (2026-12-06).
 # 1270: ask what must be true before work and before a claim (2026-12-27).
+# 1305: the rule that one file reader in a segment blocks the full Bash command
+# replaces the pipe-filter sentence. 97% of 1,069 Claude reroute blocks in 30
+# days were compound commands. In replay on Opus 5.6 the edited doc cut blocked
+# trials from 7 of 9 to 0 of 9 on the three tasks that block (2026-12-27).
 path = "agents/AGENTS.md"
-max_tokens = 1270
+max_tokens = 1305
 
 [[source]]
 # 520: PR #1051 added section-read and coder re-dispatch rules (2026-09-24).
@@ -73,15 +77,16 @@ max_tokens = 5000
 # 1780: the agents/AGENTS.md raise to 1210 (2026-12-06).
 # 1790: the agents/AGENTS.md raise to 1220 (2026-12-06).
 # 1865: the agents/AGENTS.md raise to 1270 (2026-12-27).
+# 1900: the agents/AGENTS.md raise to 1305 (2026-12-27).
 [[stack]]
 name = "global_codex"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1865
+max_tokens = 1900
 
 [[stack]]
 name = "global_claude"
 sources = ["agents/AGENTS.md", "agents/preamble.md"]
-max_tokens = 1865
+max_tokens = 1900
 
 [[stack]]
 name = "repo_codex"
@@ -108,7 +113,8 @@ max_tokens = 500
 # 1330: global AGENTS.md batch-reads rule (2026-12-06).
 # 1335: global AGENTS.md rule to use `/wt` for work in another repository (2026-12-07).
 # 1385: the agents/AGENTS.md raise to 1270 (2026-12-27).
+# 1420: the agents/AGENTS.md raise to 1305 (2026-12-27).
 [[stack]]
 name = "pi"
 sources = ["agents/AGENTS.md", "chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md"]
-max_tokens = 1385
+max_tokens = 1420
