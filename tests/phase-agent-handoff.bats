@@ -615,7 +615,6 @@ block_sha() {
     # tilth#492 limits its preamble to tool use, so these rules live only here.
     for rule in \
         'Never skip hooks or safety checks to make a command pass.' \
-        'Run the full gate once, at the end.' \
         'Do not guess URLs.' \
         'Do not write code that harms systems or people.'; do
         run grep -Fq "$rule" "$PREAMBLE"

@@ -46,7 +46,7 @@ The bare name can fail even when the server is connected.
 Keep the names and array arguments in the shared Tools section and in the two agents that skip it.[^tilth-names]
 
 [^subagent-tools]: `agents/AGENTS.md` `## Tools (including subagents)`; `claude/agents/Explore.md:5`; `chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md:5`; a 10-day hallouminate session review found hook blocks on 57 of 86 Read calls, 13 of 17 Write calls, and 304 of 1751 Bash calls, `jq` "Cannot iterate over null" failures, and 6 of 11 corpus-less `backlinks` failures.
-[^tilth-names]: `agents/AGENTS.md:68-73`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
+[^tilth-names]: `agents/AGENTS.md:55-60`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
 
 *Source: Claude Tilth registration and agent instructions · Updated: 2026-12-18*
 
@@ -97,11 +97,16 @@ In the November 7–December 6 session review, four exchanges showed an immediat
 Completion evidence must address the requested outcome, not only a passing test suite.
 For simplification work, the remaining complexity matters as much as the implementation's correctness.[^outcome-verification]
 
-The parent owns the final integrated gates.
-Workers use focused checks during implementation.
-Successful evidence remains reusable only while its relevant code, configuration, dependencies, and environment remain unchanged.
-Read-only analysis and unchanged handoffs do not justify another code test suite.
-These defaults preserve explicit repository gates for changed source and configuration.[^outcome-verification]
+Local checks exercise changed code or configuration. Full suites belong in CI unless requested or required by the repository.
+The preamble asks the parent to verify the integrated result without prescribing a full local run.
+This avoids repeating CI without losing the failing and passing examples for a bug fix.[^outcome-verification]
+
+Checking the base, local edits, and related PRs helps an agent resume work instead of starting a duplicate.
+Easy Cheese selects the workflow when the user does not name a skill.
+The old blanket PR rule confused write access with permission to publish. Prefer a PR on user-owned repositories; require explicit permission elsewhere.
+A request to open a PR stops short of a request to land it.[^delivery-defaults]
+
+[^delivery-defaults]: `agents/AGENTS.md:3-4`, `agents/AGENTS.md:19-22`, `agents/AGENTS.md:81-90`; operator decision on 2026-12-26.
 
 Dispatch validation belongs before spawning, not only inside the worker's refusal gate.
 The parent supplies the review mode or the coder's completion criteria and scope fence.
@@ -110,19 +115,19 @@ This avoids paying for a worker whose only result is a missing-contract refusal.
 Instruction assertions and token budgets verify the deployed contract, not model adherence or a measured speed improvement.
 A later outcome audit must check whether agents satisfy user goals with less repeated work.
 
-The Before editing and While editing acceptance rules (PR #1328, 2026-10-14) answer one failure: agents treated green tests or an open PR as done while the live behavior stayed broken.
+The acceptance rules (PR #1328, 2026-10-14) address a recurring failure: agents reported green tests or an open PR while live behavior stayed broken.
 The rules ask for one representative task with its exact input and real entrypoint, and an acceptance check that rejects the current broken behavior.
 That check keeps the real boundaries; mocks belong only in separate offline tests.
 Completion then needs proof that the check passes on the final artifact and fails on a broken case.[^acceptance-rules]
 Behavioral acceptance research from 2026-10-17, re-checked on 2026-12-20, supports the same shape.
 A check must fail on a known-broken case and pass on a known-working reference, and an unexpected error must not satisfy a success scenario.[^acceptance-research]
 
-[^acceptance-rules]: `agents/AGENTS.md:40-61` (Before editing, While editing); PR #1328 description.
+[^acceptance-rules]: `agents/AGENTS.md:44-48` and `agents/AGENTS.md:73-74`; PR #1328 description.
 [^acceptance-research]: easy-cheese wiki `research/behavioral-acceptance-ears-loops.md` (<https://github.com/paulnsorensen/easy-cheese/blob/main/.hallouminate/wiki/research/behavioral-acceptance-ears-loops.md>); refresh report `~/.local/share/cheese/paulnsorensen-dotfiles/research/behavioral-acceptance-ears-loops-refresh/behavioral-acceptance-ears-loops-refresh.md`.
 
 *Source: PR #1328 and behavioral acceptance research refresh · Updated: 2026-12-20*
 
-[^outcome-verification]: `agents/AGENTS.md`, `agents/agent_definitions/coder.md`, and root `AGENTS.md`.
+[^outcome-verification]: `agents/AGENTS.md:36-48`, `agents/preamble.md:39`, `AGENTS.md:57-66`; [focused local checks in skillz-that-grillz](https://github.com/paulnsorensen/skillz-that-grillz/pull/898/changes).
 [^dispatch-preflight]: `agents/preamble.md` and `tests/phase-agent-handoff.bats`.
 
 ## eatmydata for throwaway test I/O (2026-10-24)
@@ -148,7 +153,7 @@ Do not expect a faster gate on macOS, and do not read a macOS timing as evidence
 The `eatmydata` wrapper treats its first argument as the program, so `eatmydata FOO=1 cmd` fails; use `FOO=1 eatmydata cmd`.
 The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stacks to match.
 
-[^eatmydata]: `agents/AGENTS.md` (While editing); `agents/instruction-budgets.toml`.
+[^eatmydata]: `agents/AGENTS.md` (Verification); `agents/instruction-budgets.toml`.
 [^eatmydata-macos]: Measured on 2026-12-23 with libeatmydata 131 on macOS 26.7.2: `fsync` on a pipe, which fails when it is real, and 200 `F_FULLFSYNC` calls. Upstream issue: <https://github.com/stewartsmith/libeatmydata/issues/34>.
 
 ## Queue heavy commands with qrun and top-level Just calls with qjust (2026-12-17)
@@ -157,18 +162,15 @@ Agents use `qrun` for builds, full test suites, benchmarks and installs, and `qj
 
 A `qrun: waiting:` message means the command has not started. The wrapper retries automatically. By default, after ten minutes of active waiting it gives up with exit 75 and the last reason. Never remove locks or retry unwrapped. After at least two short, low-memory runs, a command such as `qjust lint` can start without a slot. A known short command can start beside one long command despite high load. See the [qrun foreground queue](./qrun.md) for limits, learned cost, overlapping starts and slot ownership.[^qrun]
 
-[^qrun]: `agents/AGENTS.md:63-65`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py#reserve`, `scripts/qrun_monitor.py#History`.
+[^qrun]: `agents/AGENTS.md` (Verification), `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py#reserve`, `scripts/qrun_monitor.py#History`.
 
 *Source: agent rules and queue implementation · Updated: 2026-12-22 · Supersedes: the undefined "large commands" rule of 2026-12-16*
 
 ## Output rules for succinct and clear text (2026-12-06)
 
-`agents/AGENTS.md` § Communication holds one rule for succinct output and Anthropic's text for clear output.
-The succinct rule forbids a restated request, step narration, and a closing summary.
-The clear text is the `# Communicating clearly` text from Anthropic's guide for Claude Fable 5.2, with one sentence on each line.[^fable-prompting]
-It tells the model to write for an intelligent reader who has not seen the tool calls, the reasoning, or the files.
-It forbids a term that the model made up during the work, and it asks for STE100 style "mostly".
-Two more lines apply the style to comments, commits, and specifications, and exclude code identifiers and quoted material.
+The shorter Communication section keeps the reader model from Anthropic's guide: assume the reader did not see the work.
+It replaces repeated advice about clarity with two concrete requests: explain the effect and recommend an option with its tradeoff.[^output-rules]
+The earlier comparison below tested the original guide text, not this revision.[^fable-prompting]
 
 The hard limits are gone: 20 and 25 words for a sentence, one instruction for each sentence, and three words for a noun cluster.
 The guide says that Fable 5.2 follows such limits closely, so they can make its prose choppy.
@@ -189,13 +191,14 @@ Two earlier rules did not help.
 A paragraph limit of six sentences did not make text clear.
 A rule to give the reason with each claim made Codex add "because" to almost every bullet, and both judges marked that pattern as a defect.
 
-The text costs 209 tokens more than the doc before PR #1763.
-The `agents/AGENTS.md` ceiling rises from 1080 to 1210.
-The global Claude and Codex stack ceilings rise from 1650 to 1780, and the Pi stack ceiling rises from 1195 to 1325.
+The December 6 wording cost 209 tokens more than the doc before PR #1763.
+At that point the source ceiling rose from 1080 to 1210, the Claude and Codex stacks from 1650 to 1780, and the Pi stack from 1195 to 1325.[^output-rules]
 Codex also sets `model_verbosity`; see [[harnesses/codex]].
 
 [^output-rules]: `agents/AGENTS.md` (Communication); `AGENTS.md` (Writing style); `agents/instruction-budgets.toml`.
 [^fable-prompting]: Anthropic, “Prompting Claude Fable 5.2.” <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2> (fetched 2026-12-06).
+
+*Source: global instructions and operator decision · Updated: 2026-12-26 · Supersedes: verbatim writing guidance and unconditional PR publication*
 
 ## Facts moved out of the agents doc (still true, just not standing context)
 
@@ -346,25 +349,26 @@ So the global doc now says to read the guide before a new directory or abstracti
 
 The install script deletes the old deployed copy. `.chezmoiremove` cannot do it: `.chezmoiignore` covers `.agents/**`, and an ignore rule wins over a remove rule without an error.
 
-### Why the December audit changed five other rules (2026-12-26)
+### What the December audit added to the shorter doc (2026-12-27)
 
-The session numbers cover 371 Claude sessions from 2026-11-27 to 2026-12-26. 261 of them edited files.
+PR #1983 shortened the global doc while the audit PR was open. Its text is the base, and its rules for publishing, unrelated failures, and local checks won over the audit wording.
+The audit adds these rules:
 
-- **Publishing:** the tilth preamble said to commit or push only when the user asks, while the global doc said to end work with a PR. One rule now gives the permission and excludes merging.
-- **Wheypoint:** the old rule said "on stop", but an agent sees the end of a turn, not the end of a session. 79 of the 261 editing sessions ran it. The new rule names two conditions that an agent can check: unfinished work that no PR holds, or a request for a handoff.
-- **Sub-agents:** they load the whole doc, so one line tells them which publishing rules are not theirs.
-- **Unrelated failing tests:** agents now report the evidence and ask. The old rule told them to have a sub-agent fix the cause in a separate PR, which conflicted with "Stay in scope". The operator chose to ask first and accepts that some failures wait.
-- **Short lines:** five lines had lost their meaning to fit the token limit. Four now use full sentences. The live-call budget line is gone, because it has no default and works only when a task sets a budget.
+- **Wheypoint:** the rule has two parts. Agents checkpoint after a major decision or finished phase, because the operator wants context preserved during a session. On stop, they checkpoint again only for work or discussion that no checkpoint or PR holds. The old rule named only "on stop", but an agent sees the end of a turn, not the end of a session. 79 of 261 Claude sessions that edited files ran it between 2026-11-27 and 2026-12-26.
+- **Sub-agents:** they load the whole doc, so one line tells them which rules are not theirs.
+- **Approval:** the rule names hooks, permission rules, and CI checks, because "guard changes" did not say what a guard is.
+- **Live-call budget:** the line is gone, because it has no default and works only when a task sets a budget.
 
 tilth#492 limits the tilth preamble to tool use.
-`agents/preamble.md` therefore carries four rules that only the tilth preamble held: never skip hooks or safety checks, run the full gate once at the end, do not guess URLs, and do not write harmful code.
-Merge and deploy the dotfiles side first, so that no session runs without those rules.
+`agents/preamble.md` therefore carries three rules that only the tilth preamble held: never skip hooks or safety checks, do not guess URLs, and do not write harmful code.
+Do not add the fourth tilth rule, to run the full gate once at the end. The operator leaves full suites to CI.
+Merge and deploy the dotfiles side first, so that no session runs without the three rules.
 
-The operator approved the higher ceilings: 1290 for `agents/AGENTS.md`, 610 for the preamble, 1895 for the global stacks, and 1405 for Pi.[^december-audit]
+Only the preamble ceiling rises, from 575 to 600.[^december-audit]
 Earlier revisions consolidated numbered rules into behavior and coding-principle sections.
 The September 15 rewrite removes numbered-rule duplication.
 The older thirteen-rule block remains at `archive/agents-rules.md`; the archive does not deploy.[^rules-archive]
 
-[^shared-reference]: `agents/AGENTS.md` (While editing); `chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md`; `skills/_registry.yaml`; `chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl`; `tests/install-agents-doc.bats`.
-[^december-audit]: `agents/AGENTS.md`; `agents/preamble.md`; `agents/instruction-budgets.toml`; PR #1982; <https://github.com/paulnsorensen/tilth/pull/492>; operator decisions on 2026-12-26; audit report `~/.local/share/cheese/paulnsorensen-dotfiles/research/global-agents-doc-audit/global-agents-doc-audit.md`.
+[^shared-reference]: `agents/AGENTS.md` (Implementation); `chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md`; `skills/_registry.yaml`; `chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl`; `tests/install-agents-doc.bats`.
+[^december-audit]: `agents/AGENTS.md`; `agents/preamble.md`; `agents/instruction-budgets.toml`; PR #1982 and PR #1983; <https://github.com/paulnsorensen/tilth/pull/492>; operator decisions on 2026-12-26 and 2026-12-27; audit report `~/.local/share/cheese/paulnsorensen-dotfiles/research/global-agents-doc-audit/global-agents-doc-audit.md`.
 [^rules-archive]: `agents/AGENTS.md`; `archive/agents-rules.md`; `archive/README.md`
