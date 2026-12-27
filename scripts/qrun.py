@@ -14,15 +14,13 @@ from pathlib import Path
 
 # -IS excludes both the caller's project and our scripts. Add only our checkout.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from scripts.qrun_events import Context, describe, record
-from scripts.qrun_monitor import History, Monitor
+from scripts.qrun_events import Context, command_key, describe, record
+from scripts.qrun_monitor import Monitor
 from scripts.qrun_slots import (
     Admission,
     AdmissionStop,
-    Cost,
     QueueTimeout,
     WaitBudget,
-    private_queue,
     reserve,
 )
 
@@ -32,15 +30,17 @@ TIMEOUT_STATUS = os.EX_TEMPFAIL
 DEFAULT_MAX_WAIT = 600.0
 USAGE = f"""usage: qrun COMMAND [ARG ...]
 
-Run a heavy command when this machine has room for it. The command keeps its
-terminal, output and exit status. "qjust RECIPE" runs "qrun just RECIPE".
+Run a foreground command when a slot is free. Each command takes one slot.
+CPU capacity sets the slot limit. Live CPU and memory pressure can reduce it.
+The command keeps its terminal, output and exit status.
+"qjust RECIPE" runs "qrun just RECIPE".
 
 If qrun gives up waiting, it prints "qrun: gave up", returns {TIMEOUT_STATUS} and does not run
 the command. A command can also return {TIMEOUT_STATUS}.
 
 environment:
   QRUN_MAX_WAIT  seconds to wait before giving up (default {DEFAULT_MAX_WAIT:g}, 0 for no limit)
-  QRUN_HISTORY   0 stops qrun from learning what each command needs
+  QRUN_HISTORY   0 stops observed memory sampling
   QRUN_EVENTS    0 stops the event log"""
 
 
@@ -109,7 +109,7 @@ def signal_pipe() -> int:
 
 def run(
     command: list[str],
-    lock: int | None,
+    lock: int,
     ignored: set[signal.Signals],
     stop: AdmissionStop,
     leader: bool,
@@ -135,7 +135,6 @@ def run(
 
     def forward(signum: int, _frame: object) -> None:
         nonlocal pending
-        monitor.cancelled = True
         if child is None:
             pending = signum
         elif leader or signum in (signal.SIGHUP, signal.SIGTERM) or terminal() is None:
@@ -152,7 +151,7 @@ def run(
     if leader:
         budget.check()
         pid = os.posix_spawnp(*args, setpgroup=0, setsigdef=defaults)
-    elif resume is None or lock is None:
+    elif resume is None:
         budget.check()
         pid = os.posix_spawnp(*args, setsigdef=defaults)
     else:
@@ -243,16 +242,15 @@ def run(
                 send(pid, signal.SIGCONT)
         completed = True
     finally:
-        monitor.finish()
-        if lock is not None and completed:
+        monitor.stop_watching()
+        if completed:
             os.ftruncate(lock, 0)
         child = None
         give_terminal(tty, os.getpgrp())
     return os.waitstatus_to_exitcode(result)
 
 
-def exit_status(status: int, monitor: Monitor) -> int:
-    monitor.record(status)
+def exit_status(status: int) -> int:
     if status < 0:
         sig = -status
         if sig != signal.SIGKILL:
@@ -312,21 +310,20 @@ def main() -> int:
         sys.exit(f"qrun: unsafe lock directory: {directory}")
 
     command = sys.argv[1:]
-    history = None
-    if os.environ.get("QRUN_HISTORY", "1") != "0":
+    events = os.environ.get("QRUN_EVENTS", "1") != "0"
+    sampling = events and os.environ.get("QRUN_HISTORY", "1") != "0"
+    key = None
+    if sampling:
         with suppress(OSError):
-            history = History(private_queue(directory), os.getcwd(), command)
-    cost = history.cost() if history is not None else Cost()
+            key = command_key(os.getcwd(), command)
     max_wait = seconds(os.environ.get("QRUN_MAX_WAIT"), DEFAULT_MAX_WAIT)
-    budget = WaitBudget(0 if cost.weight == 0 else max_wait)
-    key = history.key if history is not None else None
-    context = Context(command, key, started, cost, budget)
+    budget = WaitBudget(max_wait)
+    context = Context(command, key, started, budget)
 
     def report(
         status: int | None, admission: Admission | None, monitor: Monitor | None
     ) -> None:
-        # Write after the slot and terminal are free, like the history.
-        if os.environ.get("QRUN_EVENTS", "1") != "0":
+        if events:
             record(directory / "qrun", describe(context, admission, monitor, status))
 
     # Keep dispositions inherited from a background shell or nohup.
@@ -343,26 +340,18 @@ def main() -> int:
         _ = signal.signal(signal.SIGTSTP, stop.request)
     os.environ["QRUN_ACTIVE"] = str(os.getpid())
 
-    def start(admission: Admission | None, monitor: Monitor) -> int | None:
-        slot = admission.slot if admission is not None else None
-        rerun = resume if admission is not None else None
+    def start(admission: Admission, monitor: Monitor) -> int | None:
         try:
-            return run(command, slot, ignored, stop, leader, rerun, monitor, budget)
+            return run(
+                command, admission.slot, ignored, stop, leader, resume, monitor, budget
+            )
         except OSError as error:
             # Only a failed spawn leaves the monitor without a command. The
             # slot stays held for this one write.
             if monitor.pid == 0:
-                monitor.error = errno.errorcode.get(error.errno, "OSError")
+                monitor.error = errno.errorcode.get(error.errno or 0, "OSError")
                 report(None, admission, monitor)
             raise
-
-    if cost.weight == 0:
-        # Recent runs stayed small and short. Run at once without a slot.
-        monitor = Monitor(history, 0)
-        status = start(None, monitor)
-        assert status is not None
-        report(status, None, monitor)
-        return exit_status(status, monitor)
 
     def stop_catching() -> None:
         for sig in CANCEL:
@@ -379,20 +368,22 @@ def main() -> int:
             while True:
                 if resume is not None:
                     resume.stale = False
-                admission = reserve(directory, stop, cost, budget)
+                admission = reserve(directory, stop, budget)
                 try:
                     if resume is not None and resume.stale:
                         continue
                     if not stop.pending:
-                        monitor = Monitor(history, cost.weight)
+                        monitor = Monitor(sampling)
                         status = start(admission, monitor)
                         if status is not None:
                             break
                 finally:
                     os.close(admission.slot)
                 _ = stop.pause_if_pending(budget)
+            # A process table read must not keep a reaped command's slot.
+            monitor.join()
             report(status, admission, monitor)
-            return exit_status(status, monitor)
+            return exit_status(status)
         except QueueTimeout as error:
             # The wait is over, so a signal can no longer cancel it.
             stop_catching()

@@ -1,8 +1,9 @@
-"""Append one JSON line per qrun command, so its queue cost can be analysed."""
+"""Record the wait, admission and observed outcome of each qrun command."""
 
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -12,8 +13,8 @@ from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.qrun_monitor import Monitor, private_file
-from scripts.qrun_slots import Admission, Cost, WaitBudget
+from scripts.qrun_monitor import Monitor
+from scripts.qrun_slots import Admission, WaitBudget
 
 EVENTS = "events.jsonl"
 ROTATED = "events.1.jsonl"
@@ -28,11 +29,37 @@ class Context(NamedTuple):
     """What qrun knows about a command before it waits."""
 
     argv: list[str]
-    # The history key, a hash of the project directory and the command line.
+    # A hash of the project directory and the command line.
     key: str | None
     started: float
-    cost: Cost
     budget: WaitBudget
+
+
+def _project(cwd: str) -> list[str]:
+    """Name a directory by its Git repository and its path in the checkout."""
+    path = Path(cwd)
+    with suppress(OSError, ValueError):
+        for root in (path, *path.parents):
+            shared = root / ".git"
+            if shared.is_file():
+                marker = shared.read_text(encoding="utf-8").strip()
+                kind, _, target = marker.partition("gitdir: ")
+                if kind or not target:
+                    continue
+                # A submodule has no commondir file, and shares nothing.
+                shared = root / target
+                common = shared / "commondir"
+                if common.is_file():
+                    shared /= common.read_text(encoding="utf-8").strip()
+            # A Codex sandbox can temporarily mount an empty .git.
+            if (shared / "HEAD").is_file():
+                return [os.path.realpath(shared), str(path.relative_to(root))]
+    return [cwd]
+
+
+def command_key(cwd: str, argv: list[str]) -> str:
+    identity = json.dumps([_project(cwd), argv]).encode()
+    return hashlib.sha256(identity).hexdigest()
 
 
 def _seconds(value: float) -> float:
@@ -96,8 +123,8 @@ def _queue(context: Context, admission: Admission | None) -> dict[str, object]:
     return {
         "qrun.recipe": recipe,
         "qrun.key": context.key,
-        "qrun.weight": context.cost.weight,
-        "qrun.short": context.cost.short,
+        "qrun.weight": 1,
+        "qrun.short": False,
         "qrun.wait.seconds": _seconds(budget.charged),
         "qrun.wait.causes": {
             cause: _seconds(spent) for cause, spent in budget.causes.items()
@@ -105,6 +132,7 @@ def _queue(context: Context, admission: Admission | None) -> dict[str, object]:
         "qrun.admit.limit": admission.limit if admission is not None else None,
         "qrun.admit.active": admission.active if admission is not None else None,
         "qrun.admit.reason": admission.reason if admission is not None else None,
+        "qrun.admit.overlap_bytes": None,
     }
 
 
@@ -153,8 +181,15 @@ def record(queue: Path, event: dict[str, object]) -> None:
             flags |= os.O_NONBLOCK | os.O_NOCTTY
             fd = os.open(EVENTS, flags, 0o600, dir_fd=directory)
             try:
-                private_file(fd)
-                size = os.fstat(fd).st_size
+                info = os.fstat(fd)
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_uid != os.getuid()
+                    or info.st_nlink != 1
+                    or stat.S_IMODE(info.st_mode) != 0o600
+                ):
+                    return
+                size = info.st_size
                 if size >= ROTATE_BYTES:
                     rotate(directory, fd)
                 _ = os.write(fd, _after_cut(fd, size) + line)

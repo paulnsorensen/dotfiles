@@ -92,3 +92,9 @@ _Code_: skills/harness-climb/scripts/hc_field_gate.py (`field-gate`)
 **Soak window** — the period after a harness-climb gate file merges during which `soak-check` holds Claude and Codex pin bumps, so the field gate compares one harness version.
 _Avoid_: freeze, change freeze
 _Code_: skills/harness-climb/scripts/soak_check.py; .github/workflows/test.yml (`soak-check`)
+
+**qrun slot ceiling** — the most foreground commands the caller's CPU allocation permits under the [[architecture/qrun]] live-queue design. Pressure can lower the start limit without changing the CPU allocation.[^qrun-ceiling]
+_Avoid_: memory budget, worker count
+_Code_: `scripts/qrun_capacity.py#_limits`, `scripts/qrun_capacity.py#_host_limits`, `scripts/qrun_capacity.py#_group_limits`
+
+[^qrun-ceiling]: See the design decision in [[architecture/qrun]] and the resource checks in `scripts/qrun_capacity.py#capacity`.
