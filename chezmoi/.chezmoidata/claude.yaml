@@ -390,6 +390,7 @@ claude:
     - tui-demo
     - tui-design
     - tui-verify
+    - until
     - wat
     - work-recovery
     - wt
