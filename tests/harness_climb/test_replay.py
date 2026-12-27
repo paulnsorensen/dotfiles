@@ -860,7 +860,7 @@ class PartialRoundTests(ReplayCase):
             try:
                 os.kill(pid, 9)
             except ProcessLookupError:
-                pass
+                pass  # The process is already gone.
 
 
 class DecisionTests(unittest.TestCase):

@@ -465,7 +465,6 @@ def _layers(
     failed = sorted({name for m in seen for name in m["mcp_failed"]})
     distinct = {json.dumps(m, sort_keys=True) for m in seen if m["version"]}
     first = json.loads(min(distinct)) if distinct else {}
-    first = json.loads(min(distinct)) if distinct else {}
     return {
         "launcher": "override" if override else launcher.name,
         "settings": ["claudeMdExcludes", "disableClaudeAiConnectors"],
@@ -634,7 +633,6 @@ def _freeze(freeze_file: Path, frozen: dict[str, Any]) -> dict[str, Any]:
     try:
         with os.fdopen(handle, "w") as out:
             out.write(json.dumps(frozen, indent=2) + "\n")
-        os.chmod(temp, 0o644)
         # A link is atomic, and unlike a rename it never replaces another freeze.
         os.link(temp, freeze_file)
     except FileExistsError:

@@ -262,7 +262,7 @@ def _run_child(
             try:
                 child.wait(timeout=KILL_GRACE_S)
             except subprocess.TimeoutExpired:
-                pass
+                pass  # The group ignored SIGTERM. SIGKILL follows.
             _signal_group(child.pid, signal.SIGKILL)
 
         timer = threading.Timer(wall, stop)
