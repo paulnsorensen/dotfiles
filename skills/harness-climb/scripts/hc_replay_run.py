@@ -209,7 +209,7 @@ def _run_child(
             try:
                 os.killpg(child.pid, signal.SIGKILL)
             except ProcessLookupError:
-                pass
+                pass  # The child exited before the timer fired.
 
         timer = threading.Timer(wall, stop)
         timer.start()

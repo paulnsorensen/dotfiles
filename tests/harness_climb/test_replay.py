@@ -265,9 +265,9 @@ class RefusalTests(ReplayCase):
         )
 
     def test_task_text_on_the_denylist_is_refused_without_the_text(self) -> None:
-        secret = "please compare the two nightly ledgers for the quarterly audit report today"
-        spec = self.spec(claim=f"A claim. {secret}")
-        self.deny.write_text(json.dumps({"prompts": [secret], "projects": []}))
+        leaked = "please compare the two nightly ledgers for the quarterly audit report today"
+        spec = self.spec(claim=f"A claim. {leaked}")
+        self.deny.write_text(json.dumps({"prompts": [leaked], "projects": []}))
         rc, out = self.replay(spec)
         self.assertEqual(
             (rc, out["status"], out["reason"]), (1, "refused", "leakage"), out
