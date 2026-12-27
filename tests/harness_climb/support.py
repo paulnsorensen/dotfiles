@@ -27,6 +27,9 @@ import hc_gate
 import hc_git
 import hc_ledger
 import hc_policy
+import hc_replay
+import hc_replay_arms
+import hc_replay_run
 import hc_stats
 import soak_check
 
@@ -53,6 +56,9 @@ __all__ = [
     "hc_git",
     "hc_ledger",
     "hc_policy",
+    "hc_replay",
+    "hc_replay_arms",
+    "hc_replay_run",
     "hc_stats",
     "make_db",
     "soak_check",

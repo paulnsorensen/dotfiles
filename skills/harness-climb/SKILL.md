@@ -92,6 +92,21 @@ If a complete dotfiles measurement finds no eligible proposal before the critic,
 
 Unless `STOP` already exists, end each run with `log --step <n> --note "<why the run ended here>"`. Add `--round <n>` when the run has a round. The note names the decision and its cause in one sentence, for example the critic category or the refusal reason. It never holds prompt text or project names.
 
+## Replay round
+
+A replay round is an optional lab check. It tests one instruction change in fresh headless Claude Code sessions before a proposal. It does not replace a Round step, and no Round step needs it.
+
+Use it for a `global-doc`, `preamble`, or `agent-def` change, or for plain appended text. Do not use it for a `skill` edit (use `/skillz autoimprove`) or for a claim that a Bats test can prove.
+
+```bash
+python3 "$HC" replay --thread <thread> --spec <round dir>/round.json --freeze
+python3 "$HC" replay --thread <thread> --spec <round dir>/round.json
+```
+
+The first command proves the graders and freezes the inputs without a model call. The second command runs the base arm first, then both arms interleaved, and stops at the budget cap. It appends one record to `.harness-climb/<thread>/replay.jsonl`. The finding is `adopt`, `reject`, `inconclusive`, `saturated`, `not-reproduced`, or `unrun`. Exit 1 means a refusal or an `unrun` round.
+
+Read [replay](references/replay.md) before you write a spec. It holds the spec keys, the grader contract, and the limits. `replay/shell-read/` is an example round. A finding holds for one model and one harness version only.
+
 ## Stop conditions
 
 - Three rounds in a row with no `keep` verdict: run `ledger stop-check`. It writes `STOP` with `diminishing-returns` after three field verdicts without `keep` or `keep-cheaper`.

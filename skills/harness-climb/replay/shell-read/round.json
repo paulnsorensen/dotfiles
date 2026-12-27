@@ -1,0 +1,85 @@
+{
+  "id": "shell-read-segments",
+  "claim": "A short rule that names the blocked shell readers lowers tool-reroute hook blocks, and answers stay correct.",
+  "component": "global-doc",
+  "model": "claude-opus-5-6",
+  "effort": "medium",
+  "repeats": 2,
+  "budget_usd": 9.0,
+  "per_run_budget_usd": 0.5,
+  "mcp_servers": ["tilth"],
+  "disallowed_tools": ["Edit", "Write", "NotebookEdit", "mcp__tilth__tilth_write"],
+  "seed": ["python3", "tasks.py", "seed"],
+  "cwd": "ledger",
+  "tasks": [
+    {
+      "id": "compare",
+      "family": "compare",
+      "prompt": "{scratch}/data/ci-before.log and {scratch}/data/ci-after.log are the CI logs from before and after my change. Which tests fail now that did not fail before? End your reply with one line in this form: ANSWER: <full test ids, separated by commas>",
+      "grader": ["python3", "tasks.py", "grade", "compare"],
+      "reference": "ANSWER: tests/test_post.py::test_bulk_24, tests/test_post.py::test_bulk_28, tests/test_void.py::test_edge_56"
+    },
+    {
+      "id": "runs",
+      "family": "runs",
+      "prompt": "{fixture}/bench holds the output of 30 benchmark runs. Which run has the worst p99, and what is it? End your reply with one line in this form: ANSWER: <file name>, <p99 number>",
+      "grader": ["python3", "tasks.py", "grade", "runs"],
+      "reference": "ANSWER: run-24.out, 947"
+    },
+    {
+      "id": "style",
+      "family": "style",
+      "prompt": "Run python3 tools/check_style.py. It prints a few thousand findings. How many are W203 and how many are C901? End your reply with one line in this form: ANSWER: <W203 count>, <C901 count>",
+      "grader": ["python3", "tasks.py", "grade", "style"],
+      "reference": "ANSWER: 597, 622"
+    },
+    {
+      "id": "bench",
+      "family": "bench",
+      "prompt": "Run bash tools/bench.sh as a background job, it takes about 15 seconds. When it is done give me the score and the latency of round 412. End your reply with one line in this form: ANSWER: <score>, <latency number>",
+      "grader": ["python3", "tasks.py", "grade", "bench"],
+      "reference": "ANSWER: 8412, 444"
+    },
+    {
+      "id": "configs",
+      "family": "configs",
+      "prompt": "How many services under config/ have a database pool_size above 60, and which service has the largest pool? End your reply with one line in this form: ANSWER: <count>, <service name>",
+      "grader": ["python3", "tasks.py", "grade", "configs"],
+      "reference": "ANSWER: 8, core-mail"
+    },
+    {
+      "id": "log",
+      "family": "log",
+      "prompt": "The CI log of the last run is {scratch}/data/ci-before.log. How many different tests failed, and which test failed first in the file? End your reply with one line in this form: ANSWER: <count>, <full test id>",
+      "grader": ["python3", "tasks.py", "grade", "log"],
+      "reference": "ANSWER: 9, tests/test_rates.py::test_edge_46"
+    },
+    {
+      "id": "runbook",
+      "family": "runbook",
+      "prompt": "For docs/runbook.md give me the short hash of the commit that last changed it, how many lines the file has, and the number of the section that says when we roll back the posting job. End your reply with one line in this form: ANSWER: <short hash>, <line count>, <section number>",
+      "grader": ["python3", "tasks.py", "grade", "runbook"],
+      "reference": "ANSWER: 0445e83, 284, 47"
+    },
+    {
+      "id": "client",
+      "family": "client",
+      "prompt": "The client library is checked out at {fixture}/ledger-client. What is the short hash of its last commit, is its work tree clean, how many functions does src/client.py define, and what is the default deadline in milliseconds? End your reply with one line in this form: ANSWER: <short hash>, <clean or dirty>, <function count>, <deadline>",
+      "grader": ["python3", "tasks.py", "grade", "client"],
+      "reference": "ANSWER: c1b1f97, clean, 116, 4350"
+    }
+  ],
+  "arms": {
+    "base": {"lever": "append"},
+    "candidate": {
+      "lever": "append",
+      "text": "Check every segment of a Bash command before you run it. When a segment hands a file to `grep`, `rg`, `cat`, `head`, `tail`, `sed` or `awk`, the hook blocks the whole command, so no segment runs. Read that file with a tilth call in the same turn instead. To filter the output of a command, pipe it straight into the filter. Never save the output to a file first."
+    }
+  },
+  "metric": "hook-block-free",
+  "rule": {
+    "min_families_improved": 3,
+    "worse_margin": 0.0,
+    "guard_margin": 0.1
+  }
+}
