@@ -57,7 +57,7 @@ sources:
   paulnsorensen/sliced-bread-architecture:
     description: Sliced Bread doctrine skills — seam/spine coherence review, five-rule change review, slice depth scoring
   paulnsorensen/git-gouda:
-    description: Git repo hygiene skills — prek, GitHub bootstrap, safe-settings, OSS hygiene, config review bot
+    description: Git repo hygiene skills — prek, safe-settings, OSS hygiene, config review bot
     # Select the repo hygiene tools, not instructions for retired harnesses.
     skills:
       - actions-pinning
@@ -68,7 +68,6 @@ sources:
       - ci-optimize
       - codeowners
       - config-review-bot
-      - gh-bootstrap
       - justfile
       - labels-as-code
       - oss-hygiene

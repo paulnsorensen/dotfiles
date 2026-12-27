@@ -373,9 +373,7 @@ claude:
     - bash-shortening
     - bin-doctor
     - claude-workflows
-    - de-slop
     - doop-design-system
-    - git-hygiene
     - harness-climb
     - harness-doctor
     - hill-climb

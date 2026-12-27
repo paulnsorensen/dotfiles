@@ -1,6 +1,6 @@
 # Agent vs Skill: when a behaviour earns its own context
 
-The cheese ecosystem expresses the same review/quality behaviours twice — as a **sub-agent** (in this repo's `agents/registry.yaml`) and often as a paired **skill** (e.g. `/nih-audit`, `/wreck`, `/de-slop`). This looks like duplication. Mostly it isn't — the two sit on orthogonal axes by design. This page records the decision criteria and the cross-repo constraint that govern any cleanup of the cheese agents, the deferred backlog from the 2026-05 registry review, the 2026-07-31 specialist removal that resolved most of it, and the 2026-12-22 and 2026-12-23 removals of unused skills and the `ghostbuster` agent.
+The cheese ecosystem expresses the same review/quality behaviours twice — as a **sub-agent** (in this repo's `agents/registry.yaml`) and often as a paired **skill** (e.g. `/nih-audit`, `/wreck`). This looks like duplication. Mostly it isn't — the two sit on orthogonal axes by design. This page records the decision criteria and the cross-repo constraint that govern any cleanup of the cheese agents, the deferred backlog from the 2026-05 registry review, the 2026-07-31 specialist removal that resolved most of it, the 2026-12-22 and 2026-12-23 removals of unused skills and the `ghostbuster` agent, and the 2026-12-27 removal of three more skills.
 
 See [[agents-dir]] for the registry and deployment paths.
 
@@ -16,7 +16,7 @@ A behaviour is *not* redundant across an agent and a skill when it differs on ei
 
 If none of those hold — the behaviour is a linear procedure the orchestrator runs in its own context — it belongs in a **skill**. "Migrate an agent to a skill" = "this never actually needed isolation." The clearest case found: a skill that does a single spawn, with no fan-out and no isolation beyond a `$TMPDIR` digest (the `/ghostbuster` skill → `ghostbuster` agent relationship; the skill was removed on 2026-12-22 and the agent on 2026-12-23).
 
-**Axis 2 — detect-only vs detect-and-fix.** Review agents and `/age` dimensions *find*; skills like `/de-slop` *fix*. `reviewer` (detect, no source edits) vs `/cure`-routed fixes is complementary, not redundant — the boundary is part of the role, not incidental.
+**Axis 2 — detect-only vs detect-and-fix.** Review agents and `/age` dimensions *find*; skills like `/nih-audit` or `/cure` *fix*. `reviewer` (detect, no source edits) vs `/cure`-routed fixes is complementary, not redundant — the boundary is part of the role, not incidental.
 
 A pair is genuine duplication only when it collapses to a *single point on both axes*: single-shot, no isolation, same detect-or-fix mode.
 
@@ -28,7 +28,7 @@ A dispatch-side audit of the six surviving specialists asked: "if the skill spaw
 
 This is the constraint that governs what is even *doable* in dotfiles:
 
-- **dotfiles owns**: the agent *bodies* (`agents/agent_definitions/` + `agents/registry.yaml`), the **local** skills (`/nih-audit`, `/de-slop`, … the `skills/` tree), and the T3 workflows in `chezmoi/dot_t3/workflows/dotfiles/` (`age-fanout`, `move-my-cheese`, …).
+- **dotfiles owns**: the agent *bodies* (`agents/agent_definitions/` + `agents/registry.yaml`), the **local** skills (`/nih-audit`, `/wt`, … the `skills/` tree), and the T3 workflows in `chezmoi/dot_t3/workflows/dotfiles/` (`age-fanout`, `move-my-cheese`, …).
 - **The external easy-cheese plugin owns** the pipeline skills — `/age`, `/cook`, `/press`, `/cure`, `/affinage`, `/mold`, `/cheese`, etc. These install to `~/.claude/skills/` via `npx skills add` (registry `paulnsorensen/easy-cheese`).
 
 Consequence: editing an **agent body** (scoring vocab, a bugfix, a rename) is dotfiles-local. But changing an agent's *output contract* can break a consumer **across the repo boundary** — so every "modernize" needs to confirm whether the easy-cheese consumer parses the field. And "merge agent into skill" is only doable here when the *skill* is dotfiles-local (e.g. `/nih-audit`); merging into `/age` or `/affinage` is a cross-repo (easy-cheese) change.
@@ -44,7 +44,7 @@ The reduced `/age` (easy-cheese) plus the `age-fanout` workflow dispatch **only 
 - **`fromage-age-arch`, `fromage-secaudit`** — their dimensions (complexity, security) are now `reviewer` lenses reading `references/dimensions.md`. Secaudit's one non-duplicated part, the per-ecosystem audit-tool list (`npm audit`/`uv pip audit`/`cargo audit`/`govulncheck`) plus the unused/overweight/stdlib-replaceable dep checks, was folded into `/nih-audit` as Phase 0.4 rather than kept as a skill: it needs the `depManifest` that skill already builds, and dependency findings skip its library-research phases.
 - **`fromage-age-history`** — `/age` SKILL.md states the reduced workflow "intentionally omits the git-history/precedent dimension"; its arithmetic-modifier wire-protocol had no consumer left. Its engine `bin/git-file-risk` and its interpretation tables were extracted into the dotfiles-local `/git-risk` skill (haiku/low), which reports **high/elevated/low bands** instead of ±modifiers — the arithmetic only ever meant something to the old `/age` orchestrator that consumed it. `/git-risk` is deliberately standalone: `age-fanout.js` was left untouched so history risk stays a human-invoked lens, not a hidden severity multiplier. (`/git-risk` and `bin/git-file-risk` were removed on 2026-12-22; see below.)
 - **`fromage-fort`** — superseded by `/affinage`, which resolves a fresh read-only `reviewer` through the shared resolver. The old `move-my-cheese`/`cheese-convoy` *commands* that spawned it are archived (`archive/claude-commands/`); the current `move-my-cheese` workflow uses `coder`/`reviewer`.
-- **`ricotta-reducer`** — deslop is a `reviewer` lens (per-language `deslop-*.md` refs in the age skill) plus `/de-slop` for fixes.
+- **`ricotta-reducer`** — deslop is a `reviewer` lens (per-language `deslop-*.md` refs in the age skill) plus `/de-slop` for fixes (`/de-slop` was removed on 2026-12-27; `/cure` applies the fixes).
 
 This resolved the 2026-05 backlog items for `fromage-age-history` (collapse obviated) and `fromage-fort` (caller audit came back empty). Removal sites: `agents/registry.yaml`, `agents/agent_definitions/`, the `agents:` selections in `chezmoi/.chezmoidata/{claude,codex}.yaml`, `tests/{sync-codex-sources,phase-agent-handoff}.bats`, `claude/README.md`.
 
@@ -82,9 +82,24 @@ Three deployed copies need an explicit removal:
 
 To restore either one, revert the pull request that removed it and run `dots sync`.
 
-## Remaining backlog
+## 2026-12-27 removal of `de-slop`, `git-hygiene`, and the `gh-bootstrap` skill
 
-- **de-slop catalogue as single source of truth** — `/de-slop` (dotfiles) and `/age`'s per-language `deslop-*.md` refs (easy-cheese) still duplicate the anti-pattern catalogue with no shared source. Unifying is cross-repo.
+- **`/de-slop`** showed no quality gain in a same-day replay. The replay ran 32 fresh headless Claude sessions on two small Python tasks, with code scoring. One arm had no Skill tool. The other arm got the prompt "Use the de-slop skill".
+
+  | Model | Arm | Mutants killed | Slop items removed | Cost (USD) |
+  |---|---|---|---|---|
+  | Opus 5.6 | plain | 76 of 76 | 48 of 48 | 0.39 |
+  | Opus 5.6 | with skill | 76 of 76 | 48 of 48 | 0.50 |
+  | Sonnet 5.6 | plain | 74 of 76 | 47 of 48 | 0.19 |
+  | Sonnet 5.6 | with skill | 70 of 76 | 48 of 48 | 0.25 |
+
+  Limits: Opus is at the ceiling, so a small benefit on harder work stays possible. GPT models were not tested. Codex read the skill in about 230 sessions over 90 days, 24 of them in December. `/age` keeps its own `deslop-<language>.md` references, and `age-fanout` now names them.
+- **`/git-hygiene`** said that a companion hook was the real enforcement. No hook blocks `git show <ref>:<path>` or `git cat-file`: an audit ran copies of the three guard hooks, and all of them allowed both commands. No Claude use was recorded in 90 days.
+- **`gh-bootstrap`** (external, from `paulnsorensen/git-gouda`) was already replaced by `bin/gh-bootstrap`. See [[agents-dir]]. The registry still listed it, so it still installed.
+
+To restore a local skill, revert the pull request that removed it and run `dots sync`. That restores the `claude.yaml` and `omp.yaml` entries too.
+
+## Remaining backlog
 
 KEEP (isolation genuinely load-bearing): `explorer`/`researcher`/`reviewer`/`coder` (phase backbone), `nih-scanner`, `roquefort-wrecker`, `whey-drainer`, `duckdb-expert`, `worktree-content-digest`. `/wreck` (adversarial, standalone) and `/press` (corrective, diff-scoped, pipeline-gated) are distinct phases — not redundant.
 

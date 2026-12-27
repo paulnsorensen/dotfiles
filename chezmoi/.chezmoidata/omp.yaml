@@ -88,7 +88,6 @@ omp:
       # every turn of every agent; these cannot act inside OMP.
       ignoredSkills:
         - claude-workflows
-        - git-hygiene
         - routine-env
         - routine-scaffold
         - ultracook

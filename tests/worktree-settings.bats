@@ -208,7 +208,7 @@ YAML
     result="$(bash "$GENERATOR" "$DOTFILES_DIR")"
     assert_has_entry "$result" "Skill(wt)"
     assert_has_entry "$result" "Skill(harness-doctor)"
-    assert_has_entry "$result" "Skill(de-slop)"
+    assert_has_entry "$result" "Skill(nih-audit)"
 }
 
 @test "worktree-settings: real output includes registry MCPs" {
