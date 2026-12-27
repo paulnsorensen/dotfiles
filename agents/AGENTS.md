@@ -43,6 +43,7 @@ Run only local checks that exercise changed code or configuration.
 Leave full suites and repository-wide checks to CI unless explicitly requested. Always run mandatory hooks.
 For bug fixes, show the same test failing before and passing after.
 
+Before you start work, ask: “What must be true for this to be 100% done?” Make each answer checkable.
 For code or configuration changes, first name one exact input, real entrypoint, expected result, and live boundaries offline tests miss.
 Define an acceptance check that rejects the current broken behavior.
 Test observable behavior and real failure modes.
@@ -72,6 +73,8 @@ Name conflicts, use current evidence, and explain changed conclusions. Limit abs
 Reuse passing results only if code, configuration, dependencies, and environment match.
 Carry the command, revision, and result. Rerun failed, incomplete, or affected checks.
 
+Before you claim that something is done or true, ask: “What must be true for this to be 100% true?”
+Check each condition against the request, specification, or source. Look for evidence against it. Report each gap.
 Run the acceptance check against the final artifact. Verify the outcome, not just exit status.
 Show that the check rejects a relevant broken case.
 For simplification, compare net diff and remaining complexity.
