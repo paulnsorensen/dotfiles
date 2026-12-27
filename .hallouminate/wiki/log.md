@@ -274,6 +274,8 @@
 
 2026-12-26 · b836331aa1703a29 · merged · operations/technical-html-artifacts.md · Check the inputs that must stay fixed in an HTML experiment. Splitting one file changed the default weight of 12 others.
 
+2026-12-27 · until-20261227 · new-page · architecture/until-skill.md · The short loop skill that replaces the unmerged `climb` runner, why the user must name the result, and its measured limits.
+
 2026-12-26 · a791e3d344848f15 · merged · operations/technical-html-artifacts.md · Explain why the technical HTML skill checks the visible label and verifies unchanged values separately from the total.
 
 2026-12-26 · 577d38525e0fe7b5 · merged · operations/technical-html-artifacts.md · Source every material claim and test visible labels. Paired skillz cases keep the same evidence together.
