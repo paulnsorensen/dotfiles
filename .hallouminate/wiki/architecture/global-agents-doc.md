@@ -46,7 +46,7 @@ The bare name can fail even when the server is connected.
 Keep the names and array arguments in the shared Tools section and in the two agents that skip it.[^tilth-names]
 
 [^subagent-tools]: `agents/AGENTS.md` `## Tools (including subagents)`; `claude/agents/Explore.md:5`; `chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md:5`; a 10-day hallouminate session review found hook blocks on 57 of 86 Read calls, 13 of 17 Write calls, and 304 of 1751 Bash calls, `jq` "Cannot iterate over null" failures, and 6 of 11 corpus-less `backlinks` failures.
-[^tilth-names]: `agents/AGENTS.md:55-60`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
+[^tilth-names]: `agents/AGENTS.md:57-62`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
 
 *Source: Claude Tilth registration and agent instructions · Updated: 2026-12-18*
 
@@ -106,7 +106,7 @@ Easy Cheese selects the workflow when the user does not name a skill.
 The old blanket PR rule confused write access with permission to publish. Prefer a PR on user-owned repositories; require explicit permission elsewhere.
 A request to open a PR stops short of a request to land it.[^delivery-defaults]
 
-[^delivery-defaults]: `agents/AGENTS.md:3-4`, `agents/AGENTS.md:19-22`, `agents/AGENTS.md:81-90`; operator decision on 2026-12-26.
+[^delivery-defaults]: `agents/AGENTS.md:3-5`, `agents/AGENTS.md:20-23`, `agents/AGENTS.md:83-93`; operator decision on 2026-12-26.
 
 Dispatch validation belongs before spawning, not only inside the worker's refusal gate.
 The parent supplies the review mode or the coder's completion criteria and scope fence.
@@ -122,12 +122,12 @@ Completion then needs proof that the check passes on the final artifact and fail
 Behavioral acceptance research from 2026-10-17, re-checked on 2026-12-20, supports the same shape.
 A check must fail on a known-broken case and pass on a known-working reference, and an unexpected error must not satisfy a success scenario.[^acceptance-research]
 
-[^acceptance-rules]: `agents/AGENTS.md:44-48` and `agents/AGENTS.md:73-74`; PR #1328 description.
+[^acceptance-rules]: `agents/AGENTS.md:46-50` and `agents/AGENTS.md:75-76`; PR #1328 description.
 [^acceptance-research]: easy-cheese wiki `research/behavioral-acceptance-ears-loops.md` (<https://github.com/paulnsorensen/easy-cheese/blob/main/.hallouminate/wiki/research/behavioral-acceptance-ears-loops.md>); refresh report `~/.local/share/cheese/paulnsorensen-dotfiles/research/behavioral-acceptance-ears-loops-refresh/behavioral-acceptance-ears-loops-refresh.md`.
 
 *Source: PR #1328 and behavioral acceptance research refresh · Updated: 2026-12-20*
 
-[^outcome-verification]: `agents/AGENTS.md:36-48`, `agents/preamble.md:39`, `AGENTS.md:57-66`; [focused local checks in skillz-that-grillz](https://github.com/paulnsorensen/skillz-that-grillz/pull/898/changes).
+[^outcome-verification]: `agents/AGENTS.md:38-50`, `agents/preamble.md:41`, `AGENTS.md:57-66`; [focused local checks in skillz-that-grillz](https://github.com/paulnsorensen/skillz-that-grillz/pull/898/changes).
 [^dispatch-preflight]: `agents/preamble.md` and `tests/phase-agent-handoff.bats`.
 
 ## eatmydata for throwaway test I/O (2026-10-24)
@@ -164,7 +164,11 @@ A `qrun: waiting:` message means the command has not started. The wrapper retrie
 
 [^qrun]: `agents/AGENTS.md` (Verification), `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py#reserve`, `scripts/qrun_monitor.py#History`.
 
-*Source: agent rules and queue implementation · Updated: 2026-12-22 · Supersedes: the undefined "large commands" rule of 2026-12-16*
+PR #1980 added two rules (2026-12-26). Never queue an agent or its launcher, because it can hold a slot while its children wait for one. Report a queue timeout instead of retrying: after 6 of 34 timeouts, the same command appeared again within five minutes. The rule also names focused checks as direct commands, because 12 queued calls in 144 sessions targeted a single JavaScript test file.[^qrun-analytics]
+
+[^qrun-analytics]: PR #1980 description; folded into PR #1982.
+
+*Source: agent rules and queue implementation · Updated: 2026-12-27 · Supersedes: the undefined "large commands" rule of 2026-12-16*
 
 ## Output rules for succinct and clear text (2026-12-06)
 
