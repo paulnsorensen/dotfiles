@@ -8,7 +8,7 @@ hooks:
         - type: command
           once: true
           command: |
-            grep -qE '(\\n|message": ?")[^A-Za-z]*EXIT: (DONE|LIMIT|BLOCKED)' || { echo 'New turn: no EXIT line yet, so continue toward the goal.' >&2; exit 2; }
+            jq -r .last_assistant_message | grep -qE '^[^A-Za-z]*EXIT: (DONE|LIMIT|BLOCKED)' || { echo 'New turn: no EXIT line yet, so continue toward the goal.' >&2; exit 2; }
 ---
 
 The user's text is a goal. It is clear only if it names a result that a command can prove, such as "the tests pass", "green" (every repository check passes) or "100 ms or less". The repository can supply the command, never the result. If the goal is not clear, go to "Unclear goal".

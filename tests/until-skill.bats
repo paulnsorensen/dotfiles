@@ -42,7 +42,7 @@ stop_with() {
 
 @test "until hook: a message with no EXIT line sends the agent back to work" {
     local message
-    for message in '' 'The tests still fail. I will try again.' 'I will end with EXIT: DONE when it passes.' $'Result:\nEXIT: MAYBE'; do
+    for message in '' 'The tests still fail. I will try again.' 'I will end with EXIT: DONE when it passes.' $'Result:\nEXIT: MAYBE' 'Tests fail; the fixture holds the text \nEXIT: DONE.'; do
         stop_with "$message" -c
         [ "$status" -eq 2 ] || { echo "not blocked: $message" >&2; false; }
         [[ "$stderr" == *"continue toward the goal"* ]]
