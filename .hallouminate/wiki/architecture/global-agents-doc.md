@@ -155,11 +155,11 @@ The rule raised the `agents/AGENTS.md` ceiling to 850 and the global and Pi stac
 
 Agents use `qrun` for builds, full test suites, benchmarks and installs, and `qjust` for every top-level Just call in every repository. They run Git, lint, format and single tests directly, because the rule used to say only "large" and each agent guessed. For example, `qrun cargo build` and `qjust check` can run together. Use `VAR=value eatmydata qjust check` for a throwaway gate when available. Omit `eatmydata` for retained writes. Keep servers and watchers outside the queue. Use plain `just` inside recipes. These are agent instructions, not a shell guard.[^qrun]
 
-A `qrun: waiting:` message means the command has not started. The wrapper retries automatically. By default, after ten minutes of active waiting it gives up with exit 75 and the last reason. Never remove locks or retry unwrapped. After at least two short, low-memory runs, a command such as `qjust lint` can start without a slot. A known short command can start beside one long command despite high load. See the [qrun foreground queue](./qrun.md) for limits, learned cost, overlapping starts and slot ownership.[^qrun]
+A `qrun: waiting:` message means the command has not started. The wrapper retries automatically. By default, after ten minutes of active waiting it gives up with exit 75 and the last reason. Never remove locks or retry unwrapped. Every command needs one slot. The [qrun foreground queue](./qrun.md) sizes the queue from the available CPUs and checks live load and memory before each start.[^qrun]
 
-[^qrun]: `agents/AGENTS.md:63-65`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py#reserve`, `scripts/qrun_monitor.py#History`.
+[^qrun]: `agents/AGENTS.md:63-65`, `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py#reserve`, `scripts/qrun_capacity.py#capacity`.
 
-*Source: agent rules and queue implementation · Updated: 2026-12-22 · Supersedes: the undefined "large commands" rule of 2026-12-16*
+*Source: agent rules and queue implementation · Updated: 2026-12-27 · Supersedes: the undefined "large commands" rule of 2026-12-16*
 
 ## Output rules for succinct and clear text (2026-12-06)
 

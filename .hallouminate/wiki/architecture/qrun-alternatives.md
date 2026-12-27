@@ -1,16 +1,16 @@
 # Build queue tools compared with qrun
 
-Keep [[architecture/qrun]] while one queue must serve both macOS and Linux. None of the six tools below measures the memory of each command on both systems. If only Linux needs a queue, try buildlock first. If only macOS needs one, try turnstile first.
+Keep [[architecture/qrun]] while the queue must run foreground commands on both macOS and Linux and check live pressure before each start. A fixed pool cannot see the caller's remaining memory under a T3 parent limit. If only Linux needs a queue, assess buildlock first. If only macOS needs one, assess turnstile first.
 
 We read documentation and some source code. We did not run any of these tools.
 
 ## Comparison of the build queue tools
 
-This table compares each tool with what qrun needs: measured admission, learned memory, arrival order and no daemon, on macOS and Linux.
+The queue needs arrival order and live pressure checks without a daemon. Learned memory is a comparison point, not a requirement.
 
 | Tool | macOS | Linux | Learns memory | Waiting order | Daemon |
 |---|---|---|---|---|---|
-| qrun | yes | yes | yes | arrival; short commands can pass | no |
+| qrun | yes | yes | no | arrival among eligible callers | no |
 | [buildlock](../sources/buildlock.md) | no | yes | yes | arrival, with limited overtaking | no |
 | [turnstile](../sources/turnstile.md) | 26 or later | no | yes | people before agents | yes |
 | [Agent Slots](../sources/agent-slots.md) | yes | yes | no, run time only | set for each pool | no |
@@ -31,7 +31,7 @@ Since systemd 258, a slice can queue unit starts with `ConcurrencySoftMax=`. `Co
 Reading these tools improved qrun, even though none replaced it:
 
 - The swap-growth rule for macOS memory warnings comes from turnstile.
-- Arrival order, and one history for all worktrees of a repository, come from buildlock.
+- Arrival order comes from buildlock. qrun no longer uses earlier runs to predict the cost of a command.
 
 Two ideas are not in qrun. buildlock protects a heavy job after it waits one minute for memory, so light jobs then keep memory free for it, with one exception for short jobs. slot shares one compiler-job pool between builds, which limits the work inside a job and not only its start.
 
@@ -39,7 +39,7 @@ Two ideas are not in qrun. buildlock protects a heavy job after it waits one min
 
 Compare these tools again before you add a feature to qrun, or when one operating system no longer needs a queue. Check the number of users, the number of maintainers and macOS support first.
 
-_Source: the project pages above and the replacement audit of 2026-12-22 · Updated: 2026-12-26 · Supersedes: "Why not use an existing tool" in `architecture/qrun.md` · 2026-12-22_
+_Source: the project pages above and the replacement audit of 2026-12-22 · Updated: 2026-12-27 · Supersedes: "Why not use an existing tool" in `architecture/qrun.md` · 2026-12-22_
 
 [^1]: `scripts/qrun_capacity.py#_cgroup_limits`. On 2026-12-26 a private `sem --memfree 20G` probe started with less than 13 GiB left below the T3 slice’s high threshold. The command only printed a marker.
 [^2]: [GNU Parallel 20261122 source and manuals](https://ftp.gnu.org/gnu/parallel/parallel-20261122.tar.bz2), `src/parallel` lines 16912-16931 and 17630-17638. A private probe with a negative one-second semaphore timeout and an unmet memory threshold was still waiting after five seconds.

@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.qrun_capacity import capacity
+from scripts.qrun_capacity import Limit, capacity
 from scripts.qrun_order import Place
 
 RECORD_PREFIX = 64
@@ -25,26 +25,14 @@ RECORD_SIZE = 128
 ADMISSION = "admission checks"
 
 
-class Cost(NamedTuple):
-    """What a command needs. The defaults are for an unknown command."""
-
-    # The number of slots. A known small command needs none.
-    weight: int = 1
-    # Known to be short, so CPU limits do not hold it behind one command.
-    short: bool = False
-    # Optional budget for one measured command beside a single occupied slot.
-    overlap_bytes: int | None = None
-
-
 class Admission(NamedTuple):
     """A claimed slot and the load that admission compared with its limit."""
 
     slot: int
     limit: int
     active: int
-    # The resource that set the limit, such as "memory headroom in host".
+    # The resource that set the limit, such as "CPU affinity".
     reason: str
-    overlap_bytes: int | None = None
 
 
 def live_pid(fields: list[bytes]) -> int | None:
@@ -122,14 +110,12 @@ class AdmissionStop:
         if self.sampling:
             raise _StopAdmission
 
-    def sample(
-        self, budget: WaitBudget, floor: int, overlap_bytes: int | None
-    ) -> tuple[int, str]:
+    def sample(self, budget: WaitBudget) -> Limit:
         try:
             self.sampling = True
             if self.pending:
                 raise _StopAdmission
-            return capacity(budget.cap_timeout, floor, overlap_bytes)
+            return capacity(budget.cap_timeout)
         finally:
             self.sampling = False
 
@@ -188,8 +174,6 @@ def _try_lock(fd: int) -> bool:
 _STARTING = "another command is starting"
 _CONTENDED = "admission lock is busy"
 _EARLIER = "an earlier command is waiting"
-# Give earlier waiters about twenty polls before using a spare full slot.
-BACKFILL_SECONDS = 10.0
 _UNRECORDED = "another wrapper has not recorded its command yet"
 
 
@@ -207,20 +191,20 @@ def _stopped(pid: int, budget: WaitBudget) -> bool:
     return state.lstrip().startswith(b"T")
 
 
-def _record_weight(record: bytes) -> int | None:
-    if len(record) <= RECORD_PREFIX or not record.endswith(b"\n"):
-        return None
+def _command_record(record: bytes) -> bool:
+    if not record.endswith(b"\n"):
+        return False
     prefix = record[:RECORD_PREFIX].split()
-    fields = record[RECORD_PREFIX:].split()
     if len(prefix) != 3 or not all(field.isdigit() for field in prefix):
-        return None
-    if len(fields) != 3 or not fields[0].isdigit():
-        return None
-    return int(fields[0]) or None
+        return False
+    if len(record) < RECORD_PREFIX:
+        return True
+    fields = record[RECORD_PREFIX:].split()
+    return len(fields) == 3 and fields[0].isdigit() and int(fields[0]) > 0
 
 
-def _probe_slot(fd: int, budget: WaitBudget) -> tuple[int | None, str, int] | None:
-    """Return the survivor PID, start status and weight for an occupied slot."""
+def _probe_slot(fd: int, budget: WaitBudget) -> tuple[int | None, str] | None:
+    """Return the survivor PID and start status for an occupied slot."""
     locked = _try_lock(fd)
     record = os.pread(fd, RECORD_SIZE, 0)
     pid = _orphan(fd) if locked else None
@@ -229,34 +213,22 @@ def _probe_slot(fd: int, budget: WaitBudget) -> tuple[int | None, str, int] | No
     # Read the timestamp after the record. A command PID write marks the start.
     info = os.fstat(fd)
     if 0 <= time.time() - info.st_mtime < 1:
-        return pid, _STARTING, 1
+        return pid, _STARTING
     if len(record) == 5 and record.startswith(b"\0"):
         if not _stopped(int.from_bytes(record[1:], "big"), budget):
-            return pid, _UNRECORDED, 1
+            return pid, _UNRECORDED
         # The wrapper may have published a command before stopping.
         info = os.fstat(fd)
         if info.st_size and 0 <= time.time() - info.st_mtime < 1:
-            return pid, _STARTING, 1
-        return pid, "", 1
-    weight = _record_weight(record)
-    if weight is not None:
-        return pid, "", weight
-    fields = record.split()
-    if (
-        len(record) < RECORD_PREFIX
-        and record.endswith(b"\n")
-        and len(fields) == 3
-        and all(field.isdigit() for field in fields)
-    ):
-        return pid, "", 1
-    return pid, _UNRECORDED, 1
+            return pid, _STARTING
+        return pid, ""
+    return pid, "" if _command_record(record) else _UNRECORDED
 
 
 def _try_reserve(
     directory: Path,
     legacy: set[Path],
     stop: AdmissionStop,
-    cost: Cost,
     budget: WaitBudget,
     place: Place,
 ) -> tuple[Admission | None, str, str]:
@@ -267,12 +239,11 @@ def _try_reserve(
     # Check the directory again on each try, because a wait can be long.
     queue = private_queue(directory)
     numbered = _numbered_slots(queue)
-    active = commands = 0
+    active = 0
     free = None
     survivor = None
     starting = False
     primary = directory / "qrun.lock"
-    primary_busy = False
     try:
         for path in (primary, *numbered, *legacy):
             try:
@@ -282,12 +253,10 @@ def _try_reserve(
                         if free is None and path not in legacy:
                             free = os.dup(fd)
                         continue
-                    primary_busy |= path == primary
-                    pid, reason, used = occupied
+                    pid, reason = occupied
                     if pid is not None:
                         survivor = pid
-                    active += used
-                    commands += 1
+                    active += 1
                     if reason == _UNRECORDED:
                         return None, reason, reason
                     starting |= reason == _STARTING
@@ -297,41 +266,18 @@ def _try_reserve(
 
         if starting:
             return None, _STARTING, _STARTING
-        weight = cost.weight
-        # A CPU limit would hold a short command for as long as a long one runs.
-        # Let one start beside a single other command. Memory limits still apply.
-        floor = active + weight if cost.short and commands == 1 else 1
-        overlap = cost.overlap_bytes if primary_busy and active == 1 else None
-        limit, reason = stop.sample(budget, floor, overlap)
-        # A heavy command can start alone even above the limit, or it would
-        # never start. A zero limit still stops every new command.
-        if limit == 0 or (active and active + weight > limit):
-            # Drop the scope, such as "in host", so causes add up across groups.
-            cause, _, scope = reason.partition(" in ")
-            # Any running command keeps this one below a limit above zero, also
-            # one from another group. So only a zero limit concerns one group.
-            place.scope = "" if limit else scope
-            if limit:
-                need = f", needs {weight}" if weight != 1 else ""
-                reason = f"{active} running{need}, limit {limit} ({reason})"
+        limit, reason, scope = stop.sample(budget)
+        if active >= limit:
+            # Drop diagnostic names so causes add up across cgroups.
+            cause = reason.partition(" in ")[0]
+            if limit == 0:
+                place.scope = scope
+            else:
+                reason = f"{active} running, limit {limit} ({reason})"
             if survivor is not None:
                 reason += f"; command {survivor} outlived its qrun"
             return None, reason, cause
-        # Only time blocked by order counts. An ordinary job still needs a
-        # whole free slot, and cannot join two or more running commands early.
-        waited = (
-            commands == 1
-            and weight == 1
-            and budget.causes.get(_EARLIER, 0) >= BACKFILL_SECONDS
-        )
-        # Never refill the first slot ahead of an older waiter. Otherwise a
-        # stream of jobs can keep a build from ever starting alone.
-        earlier = place.blocker(
-            pass_long=primary_busy and (cost.short or overlap is not None or waited)
-        )
-        if earlier is not None:
-            # This command waits for the same resource as the earlier one.
-            place.scope = earlier
+        if place.blocker():
             return None, _EARLIER, _EARLIER
         if free is None:
             with _open_lock(_next_slot(queue, numbered)) as fd:
@@ -343,7 +289,7 @@ def _try_reserve(
             # than a command record and does not count as an orphan.
             _ = os.write(free, b"\0" + os.getpid().to_bytes(4, "big"))
         slot, free = free, None
-        return Admission(slot, limit, active, reason, overlap), "", ""
+        return Admission(slot, limit, active, reason), "", ""
     finally:
         if free is not None:
             os.close(free)
@@ -373,9 +319,7 @@ class WaitBudget:
         self.charged: float = 0.0
         self.mark: float = time.monotonic()
         self.resumed: float = self.mark
-        # Every process reads this clock alike, so it can order them. A spawn
-        # retry keeps the arrival time, as it keeps the wait limit.
-        self.arrived: int = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+        self.place: Place | None = None
         self.reason: str = ""
         self.cause: str = ADMISSION
         self.causes: dict[str, float] = {}
@@ -412,23 +356,21 @@ class WaitBudget:
         time.sleep(self.cap_timeout(delay))
 
 
-def reserve(
-    directory: Path, stop: AdmissionStop, cost: Cost, budget: WaitBudget
-) -> Admission:
+def reserve(directory: Path, stop: AdmissionStop, budget: WaitBudget) -> Admission:
     """Wait for a slot, and keep this command's place in the order meanwhile."""
-    place = Place(private_queue(directory), budget.arrived, cost.short)
+    queue = private_queue(directory)
     try:
-        return _wait_for_slot(directory, stop, cost, budget, place)
+        return _wait_for_slot(directory, stop, budget, queue)
     finally:
-        place.leave()
+        if budget.place is not None:
+            budget.place.leave()
 
 
 def _wait_for_slot(
     directory: Path,
     stop: AdmissionStop,
-    cost: Cost,
     budget: WaitBudget,
-    place: Place,
+    queue: Path,
 ) -> Admission:
     # Serialize the snapshot and claim, never the sleep or the command.
     legacy: set[Path] = set()
@@ -445,21 +387,28 @@ def _wait_for_slot(
         try:
             with stop.mask(budget), _open_lock(directory / "qrun.admit.lock") as gate:
                 if _try_lock(gate):
-                    legacy, legacy_mtime, missing = _refresh_legacy(
-                        directory, legacy, legacy_mtime, missing
-                    )
-                    admission, reason, cause = _try_reserve(
-                        directory,
-                        legacy,
-                        stop,
-                        cost,
-                        budget,
-                        place,
-                    )
-                    if admission is None:
-                        # Still under the lock, so no later command can start
-                        # before it sees this one.
-                        place.renew()
+                    # Rank starts with the first locked check and survives spawn retries.
+                    if budget.place is None:
+                        budget.place = Place(
+                            queue, time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+                        )
+                    place = budget.place
+                    place.scope = None
+                    checked = False
+                    try:
+                        legacy, legacy_mtime, missing = _refresh_legacy(
+                            directory, legacy, legacy_mtime, missing
+                        )
+                        admission, reason, cause = _try_reserve(
+                            directory, legacy, stop, budget, place
+                        )
+                        checked = True
+                    finally:
+                        # An interrupted check must not leave a registered stop.
+                        if checked and admission is None and not stop.pending:
+                            place.renew()
+                        else:
+                            place.leave()
             if stop.pending:
                 previous = ""
                 continue
