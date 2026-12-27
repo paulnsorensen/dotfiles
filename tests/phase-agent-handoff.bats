@@ -611,6 +611,16 @@ block_sha() {
     assert_success
 }
 
+@test "preamble keeps the safety rules that the tilth preamble no longer carries" {
+    # tilth#492 limits its preamble to tool use, so these rules live only here.
+    for rule in \
+        'Never skip hooks or safety checks to make a command pass.' \
+        'Do not guess URLs.' \
+        'Do not write code that harms systems or people.'; do
+        run grep -Fq "$rule" "$PREAMBLE"
+        assert_success
+    done
+}
 @test "coder reports exact gate results without treating skips as total failure" {
     local coder="$AGENTS_DIR/agent_definitions/coder.md"
     run grep -Fq 'Map the requested outcome to evidence; green tests do not prove goal completion' "$coder"

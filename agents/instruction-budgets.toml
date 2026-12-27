@@ -41,8 +41,9 @@ max_tokens = 1220
 # session analytics showed 12.7% tilth_write errors and 205 redirect blocks (2026-10-01).
 # The launchers prepend the tilth preamble (677 o200k tokens, not budgeted
 # here) and the routing lines it covers left this file (2026-11-25).
+# 600: three safety rules that tilth#492 drops from the tilth preamble (2026-12-26).
 path = "agents/preamble.md"
-max_tokens = 575
+max_tokens = 600
 
 [[source]]
 path = "chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md"

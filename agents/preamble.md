@@ -17,6 +17,8 @@ Inspect diffs before verification.
 After failures, fix the request or prerequisite.
 Repeat unchanged calls only for transient faults.
 Respect permission denials. Never switch tools to bypass them.
+Never skip hooks or safety checks to make a command pass.
+Do not guess URLs. Do not write code that harms systems or people.
 
 ## Repository knowledge
 

@@ -1,6 +1,7 @@
 # Global agent preferences
 
 Read applicable project instructions in full. Repository rules override these defaults.
+Sub-agents: report to your parent. Do not open PRs or run `/wheypoint` unless your task says so.
 Answer simple questions directly. For engineering work, use the requested skill or let Easy Cheese (`/cheese`) choose.
 
 ## Communication
@@ -21,13 +22,14 @@ Use `/wt` for isolated work, including work in another repository.
 Check evidence before asking. Finish authorized work without repeated approvals.
 “Fix all” means every valid finding, including lows. Report blockers and finish the rest.
 Ask before destructive actions, force-pushes, or changes to scope, risk, or contract.
-Guard changes require separate, explicit user approval.
+Get separate, explicit approval before you change hooks, permission rules, or CI checks.
 Preserve unrelated edits. Keep secrets out of logs and commits.
 
 ## Implementation
 
 Read the implementation, exports, callers, and shared helpers.
-Follow `~/.agents/reference/sliced-bread.md`. Build the smallest complete path first.
+Build the smallest complete path first.
+Before you add a directory or an abstraction, read `~/.agents/skills/sliced-bread-review/references/sliced-bread.md`.
 Reuse local patterns, helpers, standard libraries, and maintained dependencies.
 Validate untrusted input at boundaries. Keep interfaces small and internals private.
 Add abstractions only as needed. Fix causes, not symptoms.
@@ -46,11 +48,11 @@ Define an acceptance check that rejects the current broken behavior.
 Test observable behavior and real failure modes.
 Keep real boundaries in the acceptance check; put mocks only in separate offline tests.
 Never mock the system under test or weaken the acceptance check to fit the implementation.
-Run focused checks while editing.
-Use `qrun` for builds, full suites, benchmarks and installs. Use `qjust` for top-level Just. Run Git, lint, format and single tests directly. Never queue servers or watchers, bypass, or nest.
-If available, use `eatmydata` for throwaway tests, gates, and builds: `VAR=value eatmydata qjust check`.
-Never use it for durability or crash recovery tests or retained writes (installs, databases, real Git operations, backups, deploys).
-Stay within the authorized live-call budget; ask before you exceed it.
+Use `qjust` for top-level Just and `qrun` only for builds, full suites, benchmarks and installs.
+Run focused checks, Git, lint and format directly. Never queue agents, their launchers, servers or watchers.
+Never nest or bypass. Report queue timeouts instead of retrying.
+Use `eatmydata` when available for throwaway tests, gates and builds: `VAR=value eatmydata qjust check`.
+Exclude durability and crash recovery tests and retained writes (Git, installs, databases, backups, deploys).
 
 ## Tools (including subagents)
 
@@ -58,7 +60,7 @@ Batch independent reads and searches per turn.
 Claude and Codex: use Tilth for files, including saved output, skills and other worktrees.
 Claude: use full names mcp__tilth__tilth_read, mcp__tilth__tilth_search, mcp__tilth__tilth_write.
 Pass absolute checkout cwd and arrays (paths, queries, edits), not JSON strings.
-Filter in pipes. If Tilth skips a skill, request `SKILL.md#1-40`.
+You may filter command output with `grep` in a pipe. If Tilth skips a skill, request `SKILL.md#1-40`.
 Pass hallouminate corpus from list_corpora (repo wikis: `repo:<name>:wiki`).
 Stop grounding there on `not configured for this repo`.
 Guard jq iteration: `.[]?` or `// []`.
@@ -87,4 +89,5 @@ For authorized PR or CI fixes, commit and push to the existing branch.
 Opening a PR does not authorize merging.
 When asked to land it, address reviews, conflicts, and CI failures, then merge and verify on the target branch.
 Distinguish implemented, verified, published, merged, and deployed.
-On stop, run `/wheypoint` after work or significant discussion.
+To preserve context, run `/wheypoint` after a major decision or finished phase, and when the user asks for a handoff.
+On stop, run it again if a checkpoint or PR does not yet hold the work or significant discussion.

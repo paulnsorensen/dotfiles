@@ -46,7 +46,7 @@ The bare name can fail even when the server is connected.
 Keep the names and array arguments in the shared Tools section and in the two agents that skip it.[^tilth-names]
 
 [^subagent-tools]: `agents/AGENTS.md` `## Tools (including subagents)`; `claude/agents/Explore.md:5`; `chezmoi/dot_pi/private_agent/APPEND_SYSTEM.md:5`; a 10-day hallouminate session review found hook blocks on 57 of 86 Read calls, 13 of 17 Write calls, and 304 of 1751 Bash calls, `jq` "Cannot iterate over null" failures, and 6 of 11 corpus-less `backlinks` failures.
-[^tilth-names]: `agents/AGENTS.md:55-60`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
+[^tilth-names]: `agents/AGENTS.md:57-62`, `agents/registry.yaml:137-140`, `agents/lib/tool-reroute/native.js:52-78`, `claude/agents/Explore.md:5-13`, `claude/agents/Plan.md:5-13`.
 
 *Source: Claude Tilth registration and agent instructions · Updated: 2026-12-18*
 
@@ -106,7 +106,7 @@ Easy Cheese selects the workflow when the user does not name a skill.
 The old blanket PR rule confused write access with permission to publish. Prefer a PR on user-owned repositories; require explicit permission elsewhere.
 A request to open a PR stops short of a request to land it.[^delivery-defaults]
 
-[^delivery-defaults]: `agents/AGENTS.md:3-4`, `agents/AGENTS.md:19-22`, `agents/AGENTS.md:81-90`; operator decision on 2026-12-26.
+[^delivery-defaults]: `agents/AGENTS.md:3-5`, `agents/AGENTS.md:20-23`, `agents/AGENTS.md:83-93`; operator decision on 2026-12-26.
 
 Dispatch validation belongs before spawning, not only inside the worker's refusal gate.
 The parent supplies the review mode or the coder's completion criteria and scope fence.
@@ -122,12 +122,12 @@ Completion then needs proof that the check passes on the final artifact and fail
 Behavioral acceptance research from 2026-10-17, re-checked on 2026-12-20, supports the same shape.
 A check must fail on a known-broken case and pass on a known-working reference, and an unexpected error must not satisfy a success scenario.[^acceptance-research]
 
-[^acceptance-rules]: `agents/AGENTS.md:44-48` and `agents/AGENTS.md:73-74`; PR #1328 description.
+[^acceptance-rules]: `agents/AGENTS.md:46-50` and `agents/AGENTS.md:75-76`; PR #1328 description.
 [^acceptance-research]: easy-cheese wiki `research/behavioral-acceptance-ears-loops.md` (<https://github.com/paulnsorensen/easy-cheese/blob/main/.hallouminate/wiki/research/behavioral-acceptance-ears-loops.md>); refresh report `~/.local/share/cheese/paulnsorensen-dotfiles/research/behavioral-acceptance-ears-loops-refresh/behavioral-acceptance-ears-loops-refresh.md`.
 
 *Source: PR #1328 and behavioral acceptance research refresh · Updated: 2026-12-20*
 
-[^outcome-verification]: `agents/AGENTS.md:36-48`, `agents/preamble.md:39`, `AGENTS.md:57-66`; [focused local checks in skillz-that-grillz](https://github.com/paulnsorensen/skillz-that-grillz/pull/898/changes).
+[^outcome-verification]: `agents/AGENTS.md:38-50`, `agents/preamble.md:41`, `AGENTS.md:57-66`; [focused local checks in skillz-that-grillz](https://github.com/paulnsorensen/skillz-that-grillz/pull/898/changes).
 [^dispatch-preflight]: `agents/preamble.md` and `tests/phase-agent-handoff.bats`.
 
 ## eatmydata for throwaway test I/O (2026-10-24)
@@ -164,7 +164,11 @@ A `qrun: waiting:` message means the command has not started. The wrapper retrie
 
 [^qrun]: `agents/AGENTS.md` (Verification), `bin/qjust:2`, `bin/qrun:3`, `scripts/qrun_slots.py#reserve`, `scripts/qrun_monitor.py#History`.
 
-*Source: agent rules and queue implementation · Updated: 2026-12-22 · Supersedes: the undefined "large commands" rule of 2026-12-16*
+PR #1980 added two rules (2026-12-26). Never queue an agent or its launcher, because it can hold a slot while its children wait for one. Report a queue timeout instead of retrying: after 6 of 34 timeouts, the same command appeared again within five minutes. The rule also names focused checks as direct commands, because 12 queued calls in 144 sessions targeted a single JavaScript test file.[^qrun-analytics]
+
+[^qrun-analytics]: PR #1980 description; folded into PR #1982.
+
+*Source: agent rules and queue implementation · Updated: 2026-12-27 · Supersedes: the undefined "large commands" rule of 2026-12-16*
 
 ## Output rules for succinct and clear text (2026-12-06)
 
@@ -332,11 +336,43 @@ The complete research report is retained in the durable cheese corpus.[^10]
 
 *Source: effective-global-instruction-stack research · Updated: 2026-07-28 · Supersedes: treating mechanical next-boundary ceilings as ideal target sizes*
 
-Sliced Bread has a harness-neutral source at `agents/reference/sliced-bread.md` and a normative live path at `~/.agents/reference/sliced-bread.md`. The agents-doc installer deploys that copy; Claude/Codex instructions and the OMP addendum name the same path.[^shared-reference]
+### The Sliced Bread guide comes from sliced-bread-architecture (2026-12-26)
 
+The global doc and the OMP addendum name `~/.agents/skills/sliced-bread-review/references/sliced-bread.md`.
+The `sliced-bread-architecture` repository owns the guide, and its CI keeps the copy in that skill identical to its `reference/sliced-bread.md`.
+Each `dots sync` installs that repository's skills, so each sync also updates the guide.
+Every machine has the path, because the skill install writes `~/.agents/skills` for Codex and the registry does not limit that repository to a harness or a host.
+
+Do not name the one-page copy at `~/.agents/skills/cheese/references/sliced-bread.md`.
+Easy-cheese writes that copy by hand, and nothing compares it with the owner's guide.
+
+Dotfiles used to deploy its own copy to `~/.agents/reference/sliced-bread.md`.
+The copy did not change after 2026-07-28, while the owner's rules did: they now treat two concrete uses as normal evidence, not as a hard requirement.
+The copy also had no stated moment to read it. In the last month 3 Claude sessions opened it, while 184 sessions edited code.
+So the global doc now says to read the guide before a new directory or abstraction. Do not bring back a local copy.[^shared-reference]
+
+The install script deletes the old deployed copy. `.chezmoiremove` cannot do it: `.chezmoiignore` covers `.agents/**`, and an ignore rule wins over a remove rule without an error.
+
+### What the December audit added to the shorter doc (2026-12-27)
+
+PR #1983 shortened the global doc while the audit PR was open. Its text is the base, and its rules for publishing, unrelated failures, and local checks won over the audit wording.
+The audit adds these rules:
+
+- **Wheypoint:** the rule has two parts. Agents checkpoint after a major decision or finished phase, because the operator wants context preserved during a session. On stop, they checkpoint again only for work or discussion that no checkpoint or PR holds. The old rule named only "on stop", but an agent sees the end of a turn, not the end of a session. 79 of 261 Claude sessions that edited files ran it between 2026-11-27 and 2026-12-26.
+- **Sub-agents:** they load the whole doc, so one line tells them which rules are not theirs.
+- **Approval:** the rule names hooks, permission rules, and CI checks, because "guard changes" did not say what a guard is.
+- **Live-call budget:** the line is gone, because it has no default and works only when a task sets a budget.
+
+tilth#492 limits the tilth preamble to tool use.
+`agents/preamble.md` therefore carries three rules that only the tilth preamble held: never skip hooks or safety checks, do not guess URLs, and do not write harmful code.
+Do not add the fourth tilth rule, to run the full gate once at the end. The operator leaves full suites to CI.
+Merge and deploy the dotfiles side first, so that no session runs without the three rules.
+
+Only the preamble ceiling rises, from 575 to 600.[^december-audit]
 Earlier revisions consolidated numbered rules into behavior and coding-principle sections.
 The September 15 rewrite removes numbered-rule duplication.
 The older thirteen-rule block remains at `archive/agents-rules.md`; the archive does not deploy.[^rules-archive]
 
-[^shared-reference]: `agents/reference/sliced-bread.md`; `chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl`; `agents/AGENTS.md`; `chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md`
+[^shared-reference]: `agents/AGENTS.md` (Implementation); `chezmoi/dot_omp/private_agent/APPEND_SYSTEM.md`; `skills/_registry.yaml`; `chezmoi/.chezmoiscripts/run_onchange_after_install-agents-doc.sh.tmpl`; `tests/install-agents-doc.bats`.
+[^december-audit]: `agents/AGENTS.md`; `agents/preamble.md`; `agents/instruction-budgets.toml`; PR #1982 and PR #1983; <https://github.com/paulnsorensen/tilth/pull/492>; operator decisions on 2026-12-26 and 2026-12-27; audit report `~/.local/share/cheese/paulnsorensen-dotfiles/research/global-agents-doc-audit/global-agents-doc-audit.md`.
 [^rules-archive]: `agents/AGENTS.md`; `archive/agents-rules.md`; `archive/README.md`

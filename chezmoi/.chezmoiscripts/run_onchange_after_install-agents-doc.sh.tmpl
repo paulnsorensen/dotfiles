@@ -1,12 +1,11 @@
 #!/bin/bash
-# run_onchange — re-runs whenever the shared agents-doc files change.
+# run_onchange — re-runs whenever the shared agents doc changes.
 #
-# Reruns when the contents of agents/AGENTS.md or the shared Sliced Bread
-# reference change. The hash below is computed by chezmoi at template render
-# time over the rendered script; chezmoi reruns whenever the embedded hash
-# changes.
+# Reruns when the contents of agents/AGENTS.md change. The hash below is
+# computed by chezmoi at template render time over the rendered script; chezmoi
+# reruns whenever the embedded hash changes.
 #
-# Agents-doc hash: {{ output "sh" "-c" (printf "shasum -a 256 %q/../agents/AGENTS.md %q/../agents/reference/sliced-bread.md 2>/dev/null | shasum -a 256 | cut -d' ' -f1" .chezmoi.sourceDir .chezmoi.sourceDir) }}
+# Agents-doc hash: {{ output "sh" "-c" (printf "shasum -a 256 %q/../agents/AGENTS.md 2>/dev/null | cut -d' ' -f1" .chezmoi.sourceDir) }}
 
 set -euo pipefail
 
@@ -41,6 +40,7 @@ if [[ -f "$gemini_agents" && ! -L "$gemini_agents" ]] \
 fi
 ln -sfn config/AGENTS.md "$gemini_agents"
 
-# Shared architecture reference → harness-neutral location
-"$INSTALLER" "$DOTFILES_ROOT/agents/reference/sliced-bread.md" \
-    "$HOME/.agents/reference/sliced-bread.md"
+# Retired 2026-12-26: this script used to install its own Sliced Bread copy.
+# .chezmoiremove cannot delete it, because .chezmoiignore covers .agents/**.
+rm -f -- "$HOME/.agents/reference/sliced-bread.md"
+rmdir -- "$HOME/.agents/reference" 2>/dev/null || true
