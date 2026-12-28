@@ -47,6 +47,16 @@ Chezmoi merges managed settings into `~/.codex/config.toml` and preserves runtim
 [^codex-165-166]: [0.165.0 release](https://github.com/openai/codex/releases/tag/rust-v0.165.0); [0.166.0 release](https://github.com/openai/codex/releases/tag/rust-v0.166.0).
 [^codex-pr-surveys]: [PR #1150](https://github.com/paulnsorensen/dotfiles/pull/1150/files); [PR #1451](https://github.com/paulnsorensen/dotfiles/pull/1451/files).
 
+## Codex skill description budget
+
+Keep the 10,000-token budget for skill descriptions. Test 6,000 on unseen prompts before lowering it. The smaller budget cut median input by 18.3% on four prompts that used no tools. That is not a saving across complete tasks.[^budget]
+
+With 89 entries, each budget (4,000, 6,000 and 10,000) routed 30 of 31 skill prompts correctly and left all six no-skill prompts alone. Each missed a different prompt. The score measures the first skill choice, not whether the skill loaded or completed the task. Do not pool it with the earlier skill-loading results.
+
+The 4,000-token listing cut the `mold` description before “concurrency”. On a job-locking design prompt, Codex chose `culture` instead of `mold` twice in three attempts at 4,000 and never at the larger budgets. The repeats targeted the initial misses. They suggest a risk from clipping, not proof of the cause.
+
+[^budget]: Local routing replay, 2026-12-28, dotfiles `0c88d528`, Codex CLI 0.180.0, `gpt-6.2-sol` at high effort. Each prompt ran in a fresh read-only process with its own `skills.max_context_tokens` setting. The managed default is in `chezmoi/.chezmoidata/codex.yaml:67-69`. Median input including cache hits on the same four prompts: 14,124, 15,787.5 and 19,320 tokens, respectively. Each of the three missed prompts ran twice more per budget.
+
 ## Skill discovery hypotheses and failure modes
 
 When Codex appears not to have a repo skill, distinguish four different cases:
@@ -79,4 +89,4 @@ If a skill is on disk and not disabled, first suspect wrong invocation syntax, i
 
 [^codex-uv-cache]: `chezmoi/.chezmoidata/codex.yaml:40-46`; `tests/sync-codex-sources.bats:81-109` verifies absolute paths, stale-value replacement, and unchanged writable roots.
 
-_Source: Codex 0.177.3 strict configuration check, OpenAI subagent documentation, and the managed configuration · Updated: 2026-12-11 · Supersedes: copy-once settings and per-agent sandbox enforcement assumptions_
+_Source: Codex 0.177.3 strict configuration check, OpenAI subagent documentation, and the managed configuration; Codex routing replay · Updated: 2026-12-28 · Supersedes: copy-once settings and per-agent sandbox enforcement assumptions_

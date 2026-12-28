@@ -285,3 +285,7 @@
 2026-12-26 · 932167057427ceaf · merged · operations/technical-html-artifacts.md · Distinguish unreadable submissions from setup failures and check print from every selection.
 
 2026-12-26 · 9194c6b555cdc13c · merged · architecture/global-agents-doc.md · Explain focused local checks, shorter writing guidance, and when agents may publish or merge.
+
+2026-12-28 · f3d09650aeaf81ef · merged · harnesses/codex.md · Keep the skill description budget until smaller listings pass unseen routing prompts.
+
+2026-12-28 · 33393f5e1f377cae · merged · architecture/harness-climb.md · Record the Codex reviewer comparisons and why three prompt changes did not improve repeatable detection.

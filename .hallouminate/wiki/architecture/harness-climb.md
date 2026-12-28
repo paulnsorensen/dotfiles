@@ -72,6 +72,43 @@ A round runs the first step that applies: stop check, field gate due, analyze, p
 
 **A replay round is an optional lab check (2026-12-27).** `harness_climb.py replay` runs short synthetic tasks in fresh headless Claude Code sessions, with and without one instruction change. The field gate needs weeks of real sessions and cannot say which wording works; a replay round answers that in minutes for a few dollars. It is additive: no Round step needs it, and it does not use `hc_freeze.py` or `harness-climb/gates/`. Its own freeze is one hash over every file of the round directory, stored in the thread state. The runner works in a fixed order, because each step protects the money of the next one: leak check, grader proof (the untouched seed must fail and the reference answer must pass), freeze, base arm, paired arms, decision. The base arm runs first and ends the round as `saturated` or `not-reproduced` before a candidate session starts. The decision counts task families, not trials, because trials of one task are not independent. No detected difference is `inconclusive`. The record keeps the measured rates apart from the decision, and it names the model, the harness version, and a revisit trigger, because a finding does not transfer. The levers are `global-doc`, `preamble`, `agent-def`, and appended text. A Codex runner and skill or hook levers were deferred. The first real round (5 tasks, 30 sessions, `claude-opus-5-6`, Claude Code 2.1.358) cost 4.17 USD and found `adopt` for a short rule about blocked shell readers.[^replay]
 
+## Codex reviewer prompt replay
+
+Keep the existing reviewer prompt. The reviewer prompt climb stopped after three changes failed to improve repeatable detection. These were local Codex experiments, not runs of the Claude replay command, live T3 reviews or a change to the field gate.[^review-lab]
+
+### What the reviewer read
+
+Reading `worker.md` and `dimensions.md` directly instead of the full `age` skill cut uncached input by 31.7% across ten paired fixtures. Both prompts scored 8.45/10, but the direct prompt returned 24 findings instead of 28. Equal scores do not establish equal coverage.
+
+On four historical regressions and their fixes, direct references cut uncached input by 22.1% but raised tool calls from 43 to 51. Both prompts found one of four regressions on the first pass. The direct prompt found a second on a rerun, but its explanation added an unnecessary condition. Neither the rerun nor the token savings justify changing the default.[^review-input]
+
+### Ranking and caller context
+
+Removing the five-finding limit more than doubled output (15,607 to 32,304 tokens across 12 reviews per prompt). Both prompts caught the target mechanism in four of eight broken-file reviews. In the same uncapped answers, no target first appeared below fifth place. The order of other findings changed. This test does not justify limiting production reviews.[^review-context]
+
+In a separate comparison, a repeatable catch required two hits on the broken file and no repeat on the fixed file. The reviewer achieved this on zero of four cases with a diff and short description, one with added caller context and all four with a concrete runtime example. The examples came from knowledge of the fixes. Naming a numbered Alfred bundle, for example, nearly supplied the answer. This tested whether the reviewer could use a clue, not whether it could discover one.[^review-context]
+
+### Why the climb stopped
+
+A prompt had to find an additional defect in both reviews of the broken file, omit it on the fixed file and retain all previous repeatable catches. The last two changes also had to beat a repeat of the routine example. Five sets of nine reviews gave **45 reviews of three defects**, not 45 independent cases.[^review-stop]
+
+| Prompt | Broken-file hits out of 6 | Repeatable defects out of 3 | Same defect after fix out of 3 |
+| --- | ---: | ---: | ---: |
+| Original | 2 | 1 | 0 |
+| Add the first functional test and its output | 2 | 1 | 0 |
+| Repeat that example as a control | 2 | 1 | 0 |
+| Vary one assumption | 0 | 0 | 0 |
+| Check defaults and partial failures | 2 | 1 | 0 |
+
+Only the failed plugin manifest write surfaced consistently. Varying one assumption narrowed each report to one finding and lost that catch. No prompt caught the worktree cleanup or home-directory fallback failures. The old files did not fully state which generated files cleanup could ignore or where to find the default name bank. The routine example supplied a bank and bypassed the fallback.
+
+Reopen with a different reviewer model or fresh defects with a documented caller contract and a failing regression test. Freeze examples from pre-fix evidence before reading the fix. Score the failure mechanism against a matched fixed file. A clean result for that mechanism does not measure false positives on other findings.
+
+[^review-lab]: Local replay, 2026-12-28, dotfiles `0c88d528`, Codex CLI 0.180.0, `gpt-6.3-astra` at high effort, 10,000-token skill budget. Read-only sessions used the role from `agents/agent_definitions/reviewer.md:1`, not a native delegate. Historical inputs were single-file diffs. The grader knew the fixes even when labels and ranks were hidden.
+[^review-input]: Easy Cheese fixtures at `a6e55d1e` excluded cases 07 and 09. Historical fixes: `b7ca6a32`, `989dc424`, `395e838b`, `0105c294`. The retained comparison used 24 reviews including an unaided baseline. Three triplets ran again because the unaided reviewer had loaded the skill. Uncached input fell from 351,635 to 273,788 tokens.
+[^review-context]: Ranking fixes: `39df6a9d`, `2557881e`, `49c3e0a5`, `303d2a4d`. The 36 caller-context reviews reused the last two and added `9a6fba4d` and `0e2db362`. Six later reviews clarified the Git test entrypoint and are not in those counts.
+[^review-stop]: The routine examples came from the first functional Bats tests on the parents of `dd298089` (manifest), `5a01090b` (cleanup) and `2f9d66e5` (name bank). A fourth script at `bd6daa59` added a feature, not a fix in that file. It had no scored reviews.
+
 ## Gotchas
 
 **The edit takes effect at the sync, not at the merge.** `dots sync` appends `<epoch> <HEAD sha>` to `$DOTFILES_STATE_DIR/sync-history.log` (see [[operations/sync-and-chezmoi]]). The after window starts at the first logged sync whose commit contains the merge. Before the sync grace ends with no such sync, the gate returns `not-due` and records nothing. After the grace it returns `inconclusive` with reason `sync-late`. Every clone and worktree writes the same log. When a sync inside the after window has a SHA without the merge, the gate returns `inconclusive` with reason `sync-regressed`. A sync from a dirty tree never counts as deploying a merge.
@@ -100,7 +137,7 @@ The skill lives in `skills/harness-climb/` and Claude selects it through `claude
 
 The package owns schema and ingestion so `harness-climb` reads one published contract. Its own SQL, statistical rules, and database-error split stay local. Consumer fixtures set an isolated `HOME` because the package discovers OMP and Pi logs below it; configured Claude, Codex, and Cursor roots alone do not prevent personal-log reads.[^package-boundary]
 
-_Source: PR #1224 review and cure; C3/C4 package consumer migration; reviewed metric reference; proposal pause and resumption; T3 loop driver (PR #1919); replay round · Updated: 2026-12-27 · Supersedes: unconditional continuation after field checks and manual-only resumption_
+_Source: PR #1224 review and cure; C3/C4 package consumer migration; reviewed metric reference; proposal pause and resumption; T3 loop driver (PR #1919); replay round; Codex reviewer replay · Updated: 2026-12-28 · Supersedes: unconditional continuation after field checks and manual-only resumption_
 
 [^package-boundary]: `skills/harness-climb/scripts/hc_db.py`; `tests/harness_climb/test_package_integration.py`; `tests/lib/session-analytics-package.bash`.
 [^reviewed-metric]: `skills/harness-climb/scripts/hc_gate.py:26-88`; `skills/harness-climb/scripts/hc_freeze.py:210-229`; `skills/harness-climb/scripts/hc_field_gate.py:187-201`; `tests/harness_climb/test_reviewed_metric.py`.
