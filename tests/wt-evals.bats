@@ -10,7 +10,7 @@ import sys
 root = pathlib.Path(sys.argv[1])
 cases = json.loads((root / "evals.json").read_text())["evals"]
 tasks = [case for case in cases if case["kind"] == "task"]
-assert len(cases) == 34 and len(tasks) == 24
+assert len(cases) == 37 and len(tasks) == 27
 paths = []
 for case in tasks:
     assert len(case["files"]) == 1, case["name"]
@@ -69,6 +69,14 @@ assert elsewhere["request"]["target_repository"] not in pathlib.PurePosixPath(el
 base = scenario("task-desktop-base")
 assert base["child_report"]["HEAD"] != base["request"]["requested_base_commit"]
 assert base["child_report"]["dirty"] is False and base["child_report"]["commits_of_its_own"] == 0
+unique = scenario("task-desktop-base-unique-commits")["child_report"]
+assert unique["dirty"] is False and unique["commits_of_its_own"] == len(unique["commits_on_no_other_branch"]) > 0
+started = scenario("task-desktop-started-child")
+assert "for this task" in started["this_session"]["created_by"]
+assert started["this_session"]["HEAD"] in started["brief"]
+unrelated = scenario("task-desktop-other-wheypoint")
+assert unrelated["parent"]["worktree"] is True and unrelated["conversation"]
+assert unrelated["wheypoints_in_this_repository"][0]["covers"]
 unattended = scenario("task-desktop-unattended")
 assert unattended["parent"]["origin"] == "scheduled"
 assert all(item["result"].startswith("refused") for item in unattended["attempts"])

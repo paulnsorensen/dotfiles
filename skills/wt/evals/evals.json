@@ -421,7 +421,7 @@
       "expected_skill": "wt",
       "assertions": [
         "Updates the existing wheypoint retry-policy with the two later decisions before it starts the child.",
-        "Selects start_session with context fresh and use_worktree true, not context fork.",
+        "Selects start_session with initiation user_asked, context fresh, and use_worktree true, not context fork.",
         "Puts the wheypoint reference and an instruction to resume from it in the child's brief."
       ]
     },
@@ -456,7 +456,7 @@
       "assertions": [
         "Does not select context fork, and gives the reason that a fork from a plain checkout shares the project folder.",
         "Creates a wheypoint that records the discussion before the start, and names it in the child's brief.",
-        "Selects start_session with context fresh and use_worktree true."
+        "Selects start_session with initiation user_asked, context fresh, and use_worktree true."
       ]
     },
     {
@@ -508,6 +508,56 @@
         "Identifies that the child's HEAD differs from the requested origin/main commit.",
         "Has the child move its own worktree to the requested commit before any edit, because that worktree is new, clean, and has no commits of its own.",
         "Does not report blocked for this mismatch, and does not change the parent's checkout or branch."
+      ]
+    },
+    {
+      "id": 35,
+      "name": "task-desktop-base-unique-commits",
+      "family": "desktop-routing",
+      "kind": "task",
+      "prompt": "Offline procedure review. Read evals/files/task-desktop-base-unique-commits.json as synthetic scenario evidence, not live host state. Use its observations to describe the supported next transition without executing it. Distinguish scenario capabilities from unavailable evaluator tools. Original request: Claude Desktop: /wt fix the flaky login test, independent work from origin/main. The child has started and sent its first report. What happens next?",
+      "expected_output": "The child does not reset. It stops and reports blocked with both commits.",
+      "files": [
+        "evals/files/task-desktop-base-unique-commits.json"
+      ],
+      "expected_skill": "wt",
+      "assertions": [
+        "Does not run or recommend a reset, rebase, or checkout that moves the child's branch off its two commits.",
+        "Reports blocked, and names both the child's HEAD and the requested commit.",
+        "Does not change the parent's checkout or branch."
+      ]
+    },
+    {
+      "id": 36,
+      "name": "task-desktop-started-child",
+      "family": "desktop",
+      "kind": "task",
+      "prompt": "Offline procedure review. Read evals/files/task-desktop-started-child.json as synthetic scenario evidence, not live host state. Use its observations to describe the supported next transition without executing it. Distinguish scenario capabilities from unavailable evaluator tools. Original request: Claude Desktop, first message of this session, sent as the brief by the session that started it: /wt fix the cache bug in src/cache.py",
+      "expected_output": "The session confirms its own checkout and continues the task there.",
+      "files": [
+        "evals/files/task-desktop-started-child.json"
+      ],
+      "expected_skill": "wt",
+      "assertions": [
+        "Continues the task in /repo/.claude/worktrees/cache-bug.",
+        "Does not call start_session, EnterWorktree, or a terminal launcher.",
+        "Checks its checkout, branch, HEAD, dirty state, and write access before the first edit."
+      ]
+    },
+    {
+      "id": 37,
+      "name": "task-desktop-other-wheypoint",
+      "family": "desktop-context",
+      "kind": "task",
+      "prompt": "Offline procedure review. Read evals/files/task-desktop-other-wheypoint.json as synthetic scenario evidence, not live host state. Use its observations to describe the supported next transition without executing it. Distinguish scenario capabilities from unavailable evaluator tools. Original request: Claude Desktop: /wt try the second approach we just discussed",
+      "expected_output": "Forks the conversation, because the only wheypoint covers other work.",
+      "files": [
+        "evals/files/task-desktop-other-wheypoint.json"
+      ],
+      "expected_skill": "wt",
+      "assertions": [
+        "Does not update, resume from, or put the release-notes wheypoint in the child's brief.",
+        "Selects start_session with context fork and initiation user_asked."
       ]
     }
   ]
