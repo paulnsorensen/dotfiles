@@ -51,7 +51,18 @@ Unless it can confirm the wrapper has stopped, it waits for the command record. 
 
 `qrun` starts with the host's logical CPU count. On Linux, it takes the minimum of that count, the CPUs in the caller's affinity mask and each finite cgroup CPU quota up to the root. Round each quota down, but keep at least one slot. On a 24-CPU host with eight CPUs in the mask and a parent quota of 4.5 CPUs, the ceiling is four.[^capacity]
 
-When one-minute host load reaches the **host** CPU count, or Linux CPU stalls reach 50% over ten seconds, the limit falls to one job **in total**. Missing required readings also allow at most one job. If four jobs already run, they continue. The queue adds no more until pressure falls or the queue empties. A known memory stop always takes precedence.
+Two CPU signals lower the limit to one job **in total**:
+
+- One-minute host load reaches the **host** CPU count, and tasks wait now. On Linux, that means CPU or disk stalls of 20% or more over ten seconds. Without a readable stall figure, as on macOS, the load decides alone.[^stall]
+- Linux CPU stalls reach 50% over ten seconds.
+
+Missing required readings also allow at most one job. If four jobs already run, they continue. The queue adds no more until pressure falls or the queue empties. A known memory stop always takes precedence.
+
+The load rule needs the stall check because the load average falls slowly. After a burst to a load of 90, it needs about 80 seconds to drop below 24, even if all work stops. In the 29 hours from 2026-12-27 02:10 UTC, load caused 83 of 93 minutes of waiting on a 24-CPU host. For 26 of those minutes, 30% or more of the CPU was idle. The 20% limit comes from 2,680 high-load samples of 30 seconds between 2026-12-14 and 2026-12-27:
+
+- Under 20% CPU stall, 508 of 730 samples had 30% or more idle CPU in the next sample, and 32 had a full CPU (under 5% idle).
+- A limit of 25% would release 187 more samples. Only 48 of them had that much idle CPU next, and 56 had a full CPU.
+- In 47 samples, disk stalls were 20% or more while CPU stalls were under 20%. Tasks that wait for a disk raised the load there, so a CPU check alone would start jobs during a disk stall.
 
 Linux checks host memory and each cgroup v2 ancestor, including the user slice.
 A leaf can be unlimited while its parent is nearly full.
@@ -218,6 +229,7 @@ No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` o
 [^project]: `scripts/qrun_events.py#_project`, `scripts/qrun_events.py#command_key`.
 [^starts]: `scripts/qrun_slots.py#_probe_slot`, `scripts/qrun_slots.py#_try_reserve`.
 [^capacity]: `scripts/qrun_capacity.py#_limits`, `scripts/qrun_capacity.py#_linux_limits`.
+[^stall]: `scripts/qrun_capacity.py#_tasks_wait`, `tests/lib/test_qrun.py#test_high_load_limits_overlap_only_while_tasks_stall`. The samples come from the `CPU`, `CPL` and `PSI` records of `atop -P` on the Linux host. The waits come from the event log.
 [^groups]: `scripts/qrun_capacity.py#_memory`, `scripts/qrun_capacity.py#_group_limits`.
 [^mac]: `scripts/qrun_capacity.py#_mac_memory`, `scripts/qrun_capacity.py#SwapGrowth`, `tests/lib/test_qrun.py#test_mac_memory_warning_permits_overlap_while_swap_is_steady`, `tests/lib/test_qrun.py#test_mac_memory_warning_blocks_overlap_while_swap_grows`. The swap rule comes from [turnstile](https://turnstile.marginalutility.dev/pressure) (fetched 2026-12-22).
 [^slots]: `scripts/qrun_slots.py#_try_reserve`, `scripts/qrun_slots.py#_refresh_legacy`, `chezmoi/.chezmoidata/codex.yaml` (`writable_roots`), `tests/qrun.bats:17`.
@@ -234,4 +246,4 @@ No telemetry SDK, daemon or dashboard is used. The wrapper runs `python3 -BIS` o
 [^events]: `scripts/qrun_events.py#record`, `scripts/qrun_events.py#describe`, `scripts/qrun_slots.py#WaitBudget`.
 [^legs]: `tests/check-affected.sh:68`, `tests/check-affected.bats:108`.
 
-_Source: qrun implementation, process tests, prior-art research and event logs · Updated: 2026-12-27 · Supersedes: learned weights, zero-slot starts, short-command priority, backfill after ten seconds and a fixed memory cost per slot_
+_Source: qrun implementation, process tests, prior-art research, event logs and atop history · Updated: 2026-12-28 · Supersedes: learned weights, zero-slot starts, short-command priority, backfill after ten seconds, a fixed memory cost per slot and a load limit without a stall check_
