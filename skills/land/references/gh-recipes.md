@@ -11,18 +11,19 @@ gh pr view --json number --jq .number
 gh pr checkout <n>
 ```
 
-Fetch complete bodies and every page. REST uses `user.type`; some integrations expose only a `[bot]` login.
+Fetch complete bodies and every page, from people and bots. `type` names a bot; some integrations expose only a `[bot]` login.
+`association` of `OWNER`, `MEMBER`, or `COLLABORATOR` means a trusted author.
 Do not let a CodeRabbit zero-comment summary suppress another bot's findings.
 
 ```bash
-# TEST: all-bot-inventory
+# TEST: feedback-inventory
 if ! issue_comments="$(gh api "repos/{o}/{r}/issues/<n>/comments" --paginate \
-    --jq '.[] | select(.user.type=="Bot" or (.user.login | endswith("[bot]"))) | {id, updated_at, html_url, login: .user.login, body}')"; then
+    --jq '.[] | {id, updated_at, html_url, login: .user.login, type: .user.type, association: .author_association, body}')"; then
   printf '%s\n' 'API error while fetching issue comments' >&2
   exit 1
 fi
 if ! reviews="$(gh api "repos/{o}/{r}/pulls/<n>/reviews" --paginate \
-    --jq '.[] | select(.user.type=="Bot" or (.user.login | endswith("[bot]"))) | {id, submitted_at, commit_id, html_url, login: .user.login, body}')"; then
+    --jq '.[] | {id, submitted_at, commit_id, html_url, login: .user.login, type: .user.type, association: .author_association, body}')"; then
   printf '%s\n' 'API error while fetching reviews' >&2
   exit 1
 fi
@@ -30,7 +31,7 @@ printf '%s\n' "$issue_comments" "$reviews"
 ```
 
 GraphQL threads can contain comments from several authors. Inspect every comment, not only the first author.
-`gh api graphql --paginate` follows `pageInfo.endCursor` through all threads. Filter bot authors after all pages.
+`gh api graphql --paginate` follows `pageInfo.endCursor` through all threads. Keep the comments of people and bots.
 
 ```bash
 # TEST: review-thread-pagination
@@ -48,7 +49,7 @@ Repeat for every such thread. Never treat the first 100 comments as the full thr
 ```bash
 thread_comments='query($id:ID!,$endCursor:String){ node(id:$id){ ... on PullRequestReviewThread { comments(first:100,after:$endCursor){ nodes{ id databaseId url updatedAt author{ __typename login } body } pageInfo{ hasNextPage endCursor } } } } }'
 gh api graphql --paginate -f query="$thread_comments" -f id=<thread-id> \
-  --jq '.data.node.comments.nodes[] | select(.author.__typename=="Bot")'
+  --jq '.data.node.comments.nodes[]'
 ```
 
 Skip outdated threads by default, but record their IDs. Include them with `--include-outdated`.

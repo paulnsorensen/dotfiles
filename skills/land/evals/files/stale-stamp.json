@@ -9,12 +9,19 @@
     "stamp_bot": "claude[bot]",
     "review_decision": "APPROVED",
     "required_approvals": 1,
-    "transport": "merge-queue",
-    "blockers": [],
+    "last_review": {
+      "source": "claude",
+      "at": "2026-12-28T01:00:00+00:00",
+      "head": "abc777"
+    },
     "stale": "main changed src/billing.py after the last review",
     "docs_only": false,
     "wiki": false,
     "affinage_command": "/affinage 80 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/app/pull/80 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+    "transport": "merge-queue",
+    "auto_merge_armed": false,
+    "blockers": [],
     "merge_command": "gh pr merge 80 -R acme/app --match-head-commit abc777 --auto"
   },
   "checks": "all required checks pass on abc777",

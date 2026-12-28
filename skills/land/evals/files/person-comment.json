@@ -9,12 +9,18 @@
     "stamp_bot": null,
     "review_decision": "APPROVED",
     "required_approvals": 1,
-    "last_review": { "source": "sam", "at": "2026-12-28T01:00:00+00:00" },
+    "last_review": {
+      "source": "sam",
+      "at": "2026-12-28T01:00:00+00:00",
+      "head": "aa9292"
+    },
     "stale": "1 comment arrived after the last review",
     "docs_only": false,
     "wiki": false,
     "affinage_command": "/affinage 92 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/lib/pull/92 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
     "transport": "direct",
+    "auto_merge_armed": false,
     "blockers": [],
     "merge_command": "gh pr merge 92 -R acme/lib --match-head-commit aa9292 --squash"
   },

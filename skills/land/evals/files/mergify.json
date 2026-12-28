@@ -9,12 +9,19 @@
     "stamp_bot": null,
     "review_decision": null,
     "required_approvals": 0,
-    "transport": "mergify",
-    "blockers": [],
+    "last_review": {
+      "source": "affinage",
+      "at": "2026-12-28T01:00:00+00:00",
+      "head": "ddd444"
+    },
     "stale": null,
     "docs_only": false,
     "wiki": false,
     "affinage_command": "/affinage 927 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/skills/pull/927 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+    "transport": "mergify",
+    "auto_merge_armed": false,
+    "blockers": [],
     "merge_command": "gh pr comment 927 -R acme/skills --body '@mergifyio queue'"
   },
   "checks": "all required checks pass on ddd444",

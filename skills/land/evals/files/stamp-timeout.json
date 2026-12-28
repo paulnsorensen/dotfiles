@@ -1,0 +1,28 @@
+{
+  "merge_policy": {
+    "pr": 95,
+    "repo": "acme/app",
+    "state": "OPEN",
+    "base": "main",
+    "head": "aa9595",
+    "gate": "bot-stamp",
+    "stamp_bot": "claude[bot]",
+    "review_decision": "REVIEW_REQUIRED",
+    "required_approvals": 1,
+    "last_review": null,
+    "stale": null,
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 95 --auto --plate --no-age",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/app/pull/95 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+    "transport": "merge-queue",
+    "auto_merge_armed": false,
+    "blockers": [],
+    "merge_command": "gh pr merge 95 -R acme/app --match-head-commit aa9595 --auto"
+  },
+  "checks": "all required checks pass on aa9595",
+  "other": [
+    "No thread or review body is unanswered",
+    "claude[bot] did not review aa9595; you waited 20 minutes for it"
+  ]
+}

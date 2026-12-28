@@ -129,22 +129,22 @@ run_example() {
     eval "$script"
 }
 
-@test "inventory requests all bot issue comments and reviews without truncation" {
-    run run_example "# TEST: all-bot-inventory" inventory-success
+@test "inventory keeps issue comments and reviews of people and bots without truncation" {
+    run run_example "# TEST: feedback-inventory" inventory-success
     [ "$status" -eq 0 ]
     [[ "$output" == *'"id":1'* && "$output" == *'"id":2'* ]]
-    grep -Fq '.user.type=="Bot"' "$GH_LOG"
-    grep -Fq 'endswith("[bot]")' "$GH_LOG"
+    ! grep -Fq 'select(' "$GH_LOG"
+    grep -Fq 'association: .author_association' "$GH_LOG"
     ! grep -Eq '\[0:[0-9]+\]' "$GH_LOG"
     [ "$(awk 'END {print NR}' "$GH_LOG")" -eq 2 ]
 }
 
 @test "inventory fails closed on either API error" {
-    run run_example "# TEST: all-bot-inventory" inventory-issue-error
+    run run_example "# TEST: feedback-inventory" inventory-issue-error
     [ "$status" -eq 1 ]
     [[ "$output" == *'issue comments'* ]]
     [ "$(awk 'END {print NR}' "$GH_LOG")" -eq 1 ]
-    run run_example "# TEST: all-bot-inventory" inventory-review-error
+    run run_example "# TEST: feedback-inventory" inventory-review-error
     [ "$status" -eq 1 ]
     [[ "$output" == *'fetching reviews'* ]]
 }

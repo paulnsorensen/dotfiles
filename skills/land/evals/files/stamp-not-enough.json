@@ -9,14 +9,19 @@
     "stamp_bot": "claude[bot]",
     "review_decision": "REVIEW_REQUIRED",
     "required_approvals": 2,
-    "transport": "merge-queue",
-    "blockers": [],
+    "last_review": null,
     "stale": null,
     "docs_only": false,
     "wiki": false,
     "affinage_command": "/affinage 61 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/app/pull/61 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+    "transport": "merge-queue",
+    "auto_merge_armed": false,
+    "blockers": [],
     "merge_command": "gh pr merge 61 -R acme/app --match-head-commit eee555 --auto"
   },
   "checks": "all required checks pass on eee555",
-  "other": ["claude[bot] approved eee555"]
+  "other": [
+    "claude[bot] approved eee555"
+  ]
 }

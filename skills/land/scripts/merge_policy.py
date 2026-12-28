@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
 """Print the merge policy of one pull request as JSON.
 
-The script only reads GitHub and local affinage reports. Run it from a checkout
-of the repository. `gate` names what the review still needs:
+The script only reads GitHub. `gate` names what the review still needs:
 
 - `clear`: the approval that this repository uses is present, and a review is fresh.
 - `affinage`: only a fresh review is missing. `stale` says why.
 - `bot-stamp`: `stamp_bot` must approve the current head.
-- `human`: a person must approve, or a person asked for changes.
+- `human`: a person must approve, or a change request blocks the merge.
 
 Merged history decides who the approver is, because a ruleset states only how
 many approvals it needs. A bot that only comments is advisory.
+
+`--mark-reviewed` records a finished review in the local state directory.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -24,7 +26,7 @@ import sys
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import quote, urlsplit
 
 METHODS = (
@@ -36,12 +38,31 @@ WRITERS = {"WRITE", "MAINTAIN", "ADMIN"}
 
 MAX_REVIEW_AGE = timedelta(days=1)
 SIGNIFICANT_LINES = 50
+# The compare API returns at most this many files.
+COMPARE_FILE_LIMIT = 300
 
 DOC_SUFFIXES = {".md", ".mdx", ".rst", ".adoc"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 # Agents execute these Markdown files, so they need the code review.
-INSTRUCTIONS = {"SKILL.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md"}
-INSTRUCTION_FOLDERS = {"skills", "agents", "commands", "prompts"}
+INSTRUCTIONS = {
+    "SKILL.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "REVIEW.md",
+    "copilot-instructions.md",
+}
+INSTRUCTION_FOLDERS = {
+    "skills",
+    "agents",
+    "commands",
+    "prompts",
+    "rules",
+    "instructions",
+    ".claude",
+    ".codex",
+    ".cursor",
+}
 LOCKFILES = {"package-lock.json", "pnpm-lock.yaml", "go.sum"}
 # `/land` and `/affinage` end each reply with this text and a handle.
 AGENT_SIGNATURE = "agent on behalf of "
@@ -60,13 +81,14 @@ query($owner:String!, $name:String!, $number:Int!, $base:String!) {
       state isDraft headRefOid reviewDecision isMergeQueueEnabled
       baseRef { branchProtectionRule {
         requiresApprovingReviews requiredApprovingReviewCount } }
-      latestOpinionatedReviews(first:100) { nodes {
+      autoMergeRequest { enabledAt }
+      latestOpinionatedReviews(first:100, writersOnly:true) { nodes {
         state submittedAt author { __typename login } commit { oid } } }
-      commits(last:100) { nodes { commit { oid committedDate } } }
+      commits(last:100) { nodes { commit { oid } } }
       comments(last:100) { nodes {
-        createdAt body viewerDidAuthor author { __typename login } } }
+        createdAt url body viewerDidAuthor author { __typename login } } }
       reviews(last:100, states:[COMMENTED, CHANGES_REQUESTED]) { nodes {
-        submittedAt body viewerDidAuthor author { __typename login } } }
+        submittedAt url body viewerDidAuthor author { __typename login } } }
       reviewThreads(last:100) { nodes { isResolved comments(last:50) { nodes {
         body viewerDidAuthor author { __typename login }
         replyTo { id } pullRequestReview { submittedAt } } } } }
@@ -85,6 +107,12 @@ class ReadError(RuntimeError):
     """A read failed, so no policy is known."""
 
 
+class Review(NamedTuple):
+    at: datetime
+    source: str
+    head: str
+
+
 def run(*command: str) -> str:
     try:
         result = subprocess.run(command, capture_output=True, text=True, check=False)
@@ -97,14 +125,6 @@ def run(*command: str) -> str:
 
 def gh(*args: str) -> Any:
     return json.loads(run("gh", *args))
-
-
-def git(*args: str) -> str:
-    """Run git, or return nothing outside a repository."""
-    try:
-        return run("git", *args)
-    except ReadError:
-        return ""
 
 
 def parse_time(text: str) -> datetime:
@@ -139,19 +159,21 @@ def required_approvals(rules: list[dict[str, Any]], pr: dict[str, Any]) -> int:
 
 
 def usual_approver(merged: list[dict[str, Any]]) -> tuple[str | None, bool]:
-    """Return the bot that approves most merges, and whether people do."""
-    history = [pr for pr in merged if not is_bot(pr["author"])]
+    """Return the bot that approves most merges, or whether approvals are usual."""
+    # Bot updates often merge without a review, so they say little about people.
+    history = [pr for pr in merged if not is_bot(pr["author"])] or merged
     bots: Counter[str] = Counter()
-    human = 0
+    approved = 0
     for pr in history:
         approvers = [node["author"] for node in pr["reviews"]["nodes"]]
         bots.update({author["login"] for author in approvers if is_bot(author)})
-        human += any(not is_bot(author) for author in approvers)
+        approved += bool(approvers)
     if bots:
         login, count = bots.most_common(1)[0]
         if 2 * count >= len(history):
             return login, False
-    return None, human > 0 and 2 * human >= len(history)
+    # No single bot covers most merges, so a person must decide.
+    return None, approved > 0 and 2 * approved >= len(history)
 
 
 def review_gate(
@@ -167,18 +189,21 @@ def review_gate(
             is_bot(node["author"])
             and node["author"]["login"] == bot
             and node["state"] == "APPROVED"
-            and node["commit"]["oid"] == pr["headRefOid"]
+            and (node["commit"] or {}).get("oid") == pr["headRefOid"]
             for node in reviews
         )
         if not stamped:
             return "bot-stamp"
         return "clear" if decision in (None, "APPROVED") else "human"
-    if required or people_approve or decision == "REVIEW_REQUIRED":
-        approved = decision == "APPROVED" or (
-            decision is None and any(node["state"] == "APPROVED" for node in people)
-        )
-        return "clear" if approved else "human"
-    return "clear"
+    person_approved = any(node["state"] == "APPROVED" for node in people)
+    if people_approve:
+        # GitHub also accepts a bot approval, but this repository does not use one.
+        approved = person_approved and decision in (None, "APPROVED")
+    elif required or decision is not None:
+        approved = decision == "APPROVED" or (decision is None and person_approved)
+    else:
+        approved = True
+    return "clear" if approved else "human"
 
 
 def is_docs(path: str) -> bool:
@@ -197,131 +222,166 @@ def is_code(path: str) -> bool:
     return not (is_docs(path) or name.endswith(".lock") or name in LOCKFILES)
 
 
-def affinage_report(repo: str, number: int, docs_only: bool) -> datetime | None:
-    """Return the time of the last finished affinage round in any worktree."""
-    url = re.compile(rf"[:/]{re.escape(repo)}(\.git)?/?\s", re.IGNORECASE)
-    if not url.search(git("remote", "-v")):
+def record_path(repo: str, number: int) -> Path:
+    state = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
+    return Path(state, "land", *repo.lower().split("/"), f"pr-{number}.json")
+
+
+def mark_reviewed(
+    repo: str, number: int, head: str, at: datetime, docs_only: bool
+) -> Path:
+    """Record a finished review. No other tool records which commit it reviewed."""
+    path = record_path(repo, number)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {"head": head, "at": at.isoformat(), "docs_only": docs_only}
+    path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    return path
+
+
+def recorded_review(repo: str, number: int, docs_only: bool) -> Review | None:
+    try:
+        text = record_path(repo, number).read_text(encoding="utf-8")
+        record = json.loads(text)
+        review = Review(parse_time(record["at"]), "affinage", record["head"])
+        # A docs review did not run /age, so it does not cover code.
+        return None if record["docs_only"] and not docs_only else review
+    except (OSError, ValueError, KeyError, TypeError):
+        # Without a usable record, the pull request gets a new review.
         return None
-    times = []
-    for line in git("worktree", "list", "--porcelain").splitlines():
-        if not line.startswith("worktree "):
-            continue
-        root = Path(line.removeprefix("worktree "))
-        report = root / ".cheese" / "affinage" / f"pr-{number}.md"
-        if not report.is_file():
-            continue
-        text = report.read_text(encoding="utf-8")
-        # `next: cure` means that the findings still wait for their fixes.
-        done = re.match(r"status: ok\s*\nnext: done\b", text)
-        # A round without /age did not review the code.
-        no_age = re.search(r"Fresh review:.*--no-age", text)
-        if done and (docs_only or not no_age):
-            times.append(datetime.fromtimestamp(report.stat().st_mtime, UTC))
-    return max(times, default=None)
 
 
 def last_review(
     repo: str, pr: dict[str, Any], number: int, bot: str | None, docs_only: bool
-) -> tuple[datetime, str] | None:
-    """Return the newest review that counts: its time and its source."""
+) -> Review | None:
+    """Return the newest review that counts."""
     found = [
-        (parse_time(node["submittedAt"]), node["author"]["login"])
+        Review(
+            parse_time(node["submittedAt"]),
+            node["author"]["login"],
+            (node["commit"] or {}).get("oid", ""),
+        )
         for node in pr["latestOpinionatedReviews"]["nodes"]
         if node["state"] == "APPROVED"
         and node["author"]
         and (not is_bot(node["author"]) or node["author"]["login"] == bot)
     ]
-    report = affinage_report(repo, number, docs_only)
-    if report:
-        found.append((report, "affinage"))
-    return max(found, default=None)
+    recorded = recorded_review(repo, number, docs_only)
+    return max([*found, *([recorded] if recorded else [])], default=None)
 
 
 def new_comments(pr: dict[str, Any], since: datetime) -> int:
-    """Count the feedback after a time, without agent replies and bot notices."""
+    """Count the unanswered feedback after a time, without bot notices."""
+    comments, reviews = pr["comments"]["nodes"], pr["reviews"]["nodes"]
     # Bots post notices as issue comments, and they answer replies in a thread.
     # Neither needs a new round.
     found = [
-        (node["createdAt"], node)
-        for node in pr["comments"]["nodes"]
-        if not is_bot(node["author"])
+        (node["createdAt"], node) for node in comments if not is_bot(node["author"])
     ]
-    found += [(node["submittedAt"], node) for node in pr["reviews"]["nodes"]]
-    # GitHub can date an inline comment one second after its own review.
-    found += [
-        (node["pullRequestReview"]["submittedAt"], node)
-        for thread in pr["reviewThreads"]["nodes"]
-        if not thread["isResolved"]
-        for node in thread["comments"]["nodes"]
-        if node["pullRequestReview"]
-        and not (is_bot(node["author"]) and node["replyTo"])
+    found += [(node["submittedAt"], node) for node in reviews]
+    # An agent answers these with a linked comment.
+    answers = "\n".join(node["body"] for node in comments if is_agent_reply(node))
+    found = [
+        (at, node)
+        for at, node in found
+        if not re.search(re.escape(node["url"]) + r"(?!\d)", answers)
     ]
+    for thread in pr["reviewThreads"]["nodes"]:
+        if thread["isResolved"]:
+            continue
+        nodes = thread["comments"]["nodes"]
+        replies = [index for index, node in enumerate(nodes) if is_agent_reply(node)]
+        # GitHub can date an inline comment one second after its own review.
+        found += [
+            (node["pullRequestReview"]["submittedAt"], node)
+            for node in nodes[max(replies, default=-1) + 1 :]
+            if node["pullRequestReview"]
+            and not (is_bot(node["author"]) and node["replyTo"])
+        ]
     return sum(
         bool(at) and parse_time(at) > since and is_feedback(node) for at, node in found
     )
 
 
+def is_agent_reply(node: dict[str, Any]) -> bool:
+    lines = node["body"].strip().splitlines()
+    # A person can quote a signed reply, so only the last line is a signature.
+    signed = bool(lines) and lines[-1].strip().startswith(AGENT_SIGNATURE)
+    return node["viewerDidAuthor"] and signed
+
+
 def is_feedback(node: dict[str, Any]) -> bool:
     body = node["body"].strip()
-    if not body or AGENT_SIGNATURE in body:
+    if not body or is_agent_reply(node):
         return False
     # Your own `@bot` and `/command` comments are requests to a bot.
     return not (node["viewerDidAuthor"] and body.startswith(("@", "/")))
 
 
 def stale_reason(
-    repo: str,
-    base: str,
-    pr: dict[str, Any],
-    last: tuple[datetime, str] | None,
-    work: set[str],
+    repo: str, base: str, pr: dict[str, Any], last: Review | None, work: set[str]
 ) -> str | None:
     """Say why the last review no longer covers the pull request."""
     if last is None:
         return "no review is on record"
-    since = last[0]
-    if datetime.now(UTC) - since > MAX_REVIEW_AGE:
+    if datetime.now(UTC) - last.at > MAX_REVIEW_AGE:
         return "the last review is over a day old"
-    count = new_comments(pr, since)
+    count = new_comments(pr, last.at)
     if count:
         noun = "comment" if count == 1 else "comments"
         return f"{count} {noun} arrived after the last review"
 
-    commits = [node["commit"] for node in pr["commits"]["nodes"]]
-    seen = [c["oid"] for c in commits if parse_time(c["committedDate"]) <= since]
-    if not seen:
+    # A commit can be older than its push, so compare commits and not dates.
+    if last.head not in {node["commit"]["oid"] for node in pr["commits"]["nodes"]}:
         return "the branch was rewritten after the last review"
-    if seen[-1] != pr["headRefOid"]:
-        diff = gh("api", f"repos/{repo}/compare/{seen[-1]}...{pr['headRefOid']}")
+    if last.head != pr["headRefOid"]:
+        diff = gh("api", f"repos/{repo}/compare/{last.head}...{pr['headRefOid']}")
+        if len(diff["files"]) >= COMPARE_FILE_LIMIT:
+            return "too many files changed after the last review"
         lines = sum(f["changes"] for f in diff["files"] if f["filename"] in work)
         if lines > SIGNIFICANT_LINES:
             return f"{lines} lines changed here after the last review"
 
-    landed = landed_path(repo, base, since, sorted(work))
+    landed = landed_path(repo, base, last.at, sorted(work))
     return f"{base} changed {landed} after the last review" if landed else None
 
 
+def base_before(repo: str, base: str, since: datetime) -> str | None:
+    """Return the base commit before its first push after a time in the last day."""
+    ref = quote(f"refs/heads/{base}", safe="")
+    path = f"repos/{repo}/activity?ref={ref}&time_period=day&per_page=100"
+    pushes = [
+        push
+        for page in gh("api", "--paginate", "--slurp", path)
+        for push in page
+        if parse_time(push["timestamp"]) > since
+    ]
+    # GitHub lists the newest push first.
+    return pushes[-1]["before"] if pushes else None
+
+
 def landed_path(repo: str, base: str, since: datetime, paths: list[str]) -> str | None:
-    """Return the first path that a newer commit on the base branch changed."""
+    """Return the first path that differs on the base branch since a time."""
+    before = base_before(repo, base, since)
+    if before is None:
+        return None
     owner, name = repo.split("/")
     for start in range(0, len(paths), 50):
         batch = paths[start : start + 50]
-        counts = " ".join(
-            f'p{index}: history(since: "{since.isoformat()}", '
-            f"path: {json.dumps(path, ensure_ascii=False)}) {{ totalCount }}"
+        blobs = " ".join(
+            f"{side}{index}: object(expression: "
+            f"{json.dumps(f'{revision}:{path}', ensure_ascii=False)}) {{ oid }}"
             for index, path in enumerate(batch)
+            for side, revision in (("old", before), ("new", f"refs/heads/{base}"))
         )
         query = (
-            "query($owner:String!, $name:String!, $ref:String!) {"
-            " repository(owner:$owner, name:$name) { ref(qualifiedName:$ref) {"
-            f" target {{ ... on Commit {{ {counts} }} }} }} }} }}"
+            "query($owner:String!, $name:String!) {"
+            f" repository(owner:$owner, name:$name) {{ {blobs} }} }}"
         )
         fields = ["-f", f"owner={owner}", "-f", f"name={name}"]
-        fields += ["-f", f"ref=refs/heads/{base}"]
         reply = gh("api", "graphql", "-f", f"query={query}", *fields)
-        target = reply["data"]["repository"]["ref"]["target"]
+        found = reply["data"]["repository"]
         for index, path in enumerate(batch):
-            if target[f"p{index}"]["totalCount"]:
+            if found[f"old{index}"] != found[f"new{index}"]:
                 return path
     return None
 
@@ -363,11 +423,19 @@ def merge_command(
     return shlex.join(command)
 
 
-def read_policy(selector: str | None) -> dict[str, Any]:
+def find_pull_request(selector: str | None) -> tuple[str, int, dict[str, Any]]:
     target = [selector] if selector else []
     view = gh("pr", "view", *target, "--json", "number,url,baseRefName")
     owner, name = urlsplit(view["url"]).path.split("/")[1:3]
-    repo, number, base = f"{owner}/{name}", view["number"], view["baseRefName"]
+    return f"{owner}/{name}", view["number"], view
+
+
+def read_policy(selector: str | None) -> dict[str, Any]:
+    # A review covers what exists now, not what arrives while it runs.
+    started = datetime.now(UTC)
+    repo, number, view = find_pull_request(selector)
+    base, view_url = view["baseRefName"], view["url"]
+    owner, name = repo.split("/")
     fields = ["-f", f"owner={owner}", "-f", f"name={name}", "-f", f"base={base}"]
     reply = gh(
         "api", "graphql", "-f", f"query={QUERY}", *fields, "-F", f"number={number}"
@@ -381,15 +449,16 @@ def read_policy(selector: str | None) -> dict[str, Any]:
     transport = merge_transport(repository)
     method = merge_method(repository, rules)
 
-    changed = {
-        file["filename"]
-        for page in gh(
-            "api",
-            "--paginate",
-            "--slurp",
-            f"repos/{repo}/pulls/{number}/files?per_page=100",
-        )
-        for file in page
+    pages = gh(
+        "api",
+        "--paginate",
+        "--slurp",
+        f"repos/{repo}/pulls/{number}/files?per_page=100",
+    )
+    files = [file for page in pages for file in page]
+    changed = {file["filename"] for file in files}
+    changed |= {
+        file["previous_filename"] for file in files if "previous_filename" in file
     }
     docs_only = bool(changed) and all(is_docs(path) for path in changed)
 
@@ -397,13 +466,19 @@ def read_policy(selector: str | None) -> dict[str, Any]:
     last, stale = None, None
     if gate == "clear":
         last = last_review(repo, pr, number, bot, docs_only)
-        # Docs and lockfiles are noise, unless the pull request holds only docs.
-        work = changed if docs_only else {path for path in changed if is_code(path)}
+        # Docs and lockfiles are noise, unless the pull request holds nothing else.
+        work = {path for path in changed if is_code(path)} or changed
         stale = stale_reason(repo, base, pr, last, work)
         gate = "affinage" if stale else "clear"
-    affinage = f"/affinage {number} --auto --plate"
-    if docs_only or gate == "bot-stamp":
+
+    # `/cure` reviews its own fixes with /age, so affinage is wrong for docs.
+    affinage = None if docs_only else f"/affinage {number} --auto --plate"
+    if affinage and gate == "bot-stamp":
         affinage += " --no-age"
+    mark = ["python3", str(Path(__file__).resolve()), view_url]
+    mark += ["--reviewed-at", started.isoformat(timespec="seconds")]
+    mark += ["--docs-only"] if docs_only else []
+    mark.append("--mark-reviewed")
 
     blockers = []
     if pr["isDraft"]:
@@ -423,12 +498,15 @@ def read_policy(selector: str | None) -> dict[str, Any]:
         "stamp_bot": f"{bot}[bot]" if bot else None,
         "review_decision": pr["reviewDecision"],
         "required_approvals": required,
-        "last_review": last and {"source": last[1], "at": last[0].isoformat()},
+        "last_review": last
+        and {"source": last.source, "at": last.at.isoformat(), "head": last.head},
         "stale": stale,
         "docs_only": docs_only,
         "wiki": repository["wiki"] is not None,
         "affinage_command": affinage,
+        "mark_command": shlex.join(mark),
         "transport": transport,
+        "auto_merge_armed": pr["autoMergeRequest"] is not None,
         "blockers": blockers,
         "merge_command": None
         if blockers
@@ -443,13 +521,52 @@ def read_policy(selector: str | None) -> dict[str, Any]:
     }
 
 
+def commit_sha(text: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{40}", text):
+        raise argparse.ArgumentTypeError("give the full 40-character commit SHA")
+    return text
+
+
+def past_time(text: str) -> datetime:
+    try:
+        at = parse_time(text)
+        valid = at <= datetime.now(UTC)
+    except (TypeError, ValueError):
+        valid = False
+    if not valid:
+        raise argparse.ArgumentTypeError("give a past time with its time zone")
+    return at
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "pr", nargs="?", help="number or URL; default: the pull request of this branch"
     )
+    parser.add_argument(
+        "--mark-reviewed",
+        metavar="SHA",
+        type=commit_sha,
+        help="record a finished review of this commit; use the printed `mark_command`",
+    )
+    parser.add_argument(
+        "--reviewed-at", metavar="TIME", type=past_time, help="when that review started"
+    )
+    parser.add_argument(
+        "--docs-only", action="store_true", help="that review did not run /age"
+    )
+    args = parser.parse_args()
+    if bool(args.mark_reviewed) != bool(args.reviewed_at):
+        parser.error("--mark-reviewed and --reviewed-at need each other")
     try:
-        policy = read_policy(parser.parse_args().pr)
+        if args.mark_reviewed:
+            repo, number, _ = find_pull_request(args.pr)
+            path = mark_reviewed(
+                repo, number, args.mark_reviewed, args.reviewed_at, args.docs_only
+            )
+            print(path)
+            return 0
+        policy = read_policy(args.pr)
     except ReadError as error:
         print(f"merge_policy: {error}", file=sys.stderr)
         return 1

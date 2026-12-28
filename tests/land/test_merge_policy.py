@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "skills" / "land" / "scripts" / "merge_policy.py"
 
 # A stand-in for `gh`: it serves one JSON reply for each call shape.
-# `landed` maps a path to its number of new commits on the base branch.
+# `landed` lists the paths that differ between the base commits BEFORE and now.
 FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, re, sys
 state = json.load(open(os.environ["FAKE_GH_STATE"]))
@@ -22,23 +23,27 @@ args = sys.argv[1:]
 if args[:2] == ["pr", "view"]:
     key = "view"
 elif args[:2] == ["api", "graphql"]:
-    key = "landed" if "history(" in " ".join(args) else "graphql"
+    key = "landed" if "old0:" in " ".join(args) else "graphql"
 elif args[0] == "api":
-    path = args[-1]
-    key = next(name for name in ("rules", "files", "compare") if f"/{name}" in path)
+    names = ("rules", "files", "compare", "activity")
+    key = next(name for name in names if f"/{name}" in args[-1])
 else:
     sys.exit(f"unexpected gh call: {args}")
 reply = state[key]
 if "error" in reply:
     print(reply["error"], file=sys.stderr)
     sys.exit(1)
+if key == "graphql" and "writersOnly:true" in " ".join(args):
+    reviews = reply["ok"]["data"]["repository"]["pullRequest"]["latestOpinionatedReviews"]
+    reviews["nodes"] = [node for node in reviews["nodes"] if node.get("writer", True)]
 if key == "landed":
-    asked = re.findall(r'(\w+): history\([^)]*path: ("[^"]*")', " ".join(args))
-    target = {
-        alias: {"totalCount": reply["ok"].get(json.loads(path), 0)}
-        for alias, path in asked
-    }
-    reply = {"ok": {"data": {"repository": {"ref": {"target": target}}}}}
+    blobs = {}
+    asked = re.findall(r'(\w+): object\(expression: ("[^"]*")\)', " ".join(args))
+    for alias, expression in asked:
+        revision, path = json.loads(expression).split(":", 1)
+        changed = path in reply["ok"] and revision == "BEFORE"
+        blobs[alias] = {"oid": "old" if changed else "now"}
+    reply = {"ok": {"data": {"repository": blobs}}}
 print(json.dumps(reply["ok"]))
 """
 
@@ -46,8 +51,8 @@ BOT = {"__typename": "Bot", "login": "claude"}
 HUMAN = {"__typename": "User", "login": "sam"}
 AUTHOR = {"__typename": "User", "login": "paul"}
 HOUR = timedelta(hours=1)
-DONE = "status: ok\nnext: done\nartifact: none\n"
-NO_AGE = "- Fresh review: skipped (--no-age)\n"
+HEAD, OLD = "c" * 40, "d" * 40
+SIGNATURE = "agent on behalf of paul"
 
 
 def merged(
@@ -64,7 +69,7 @@ def ago(age: timedelta) -> str:
 
 
 def review(
-    author: dict[str, str], state: str, oid: str = "HEAD", age: timedelta = HOUR
+    author: dict[str, str], state: str, oid: str = HEAD, age: timedelta = HOUR
 ) -> dict[str, Any]:
     return {
         "author": author,
@@ -74,8 +79,8 @@ def review(
     }
 
 
-def commit(oid: str, age: timedelta) -> dict[str, Any]:
-    return {"commit": {"oid": oid, "committedDate": ago(age)}}
+def commit(oid: str) -> dict[str, Any]:
+    return {"commit": {"oid": oid}}
 
 
 def comment(
@@ -83,11 +88,13 @@ def comment(
     age: timedelta = HOUR,
     body: str = "This flag also deletes the newest file.",
     mine: bool = False,
+    url: str = "https://example.test/#comment",
 ) -> dict[str, Any]:
     """Build one issue comment, review body, or thread comment."""
     return {
         "author": author,
         "body": body,
+        "url": url,
         "viewerDidAuthor": mine,
         "createdAt": ago(age),
         "submittedAt": ago(age),
@@ -100,11 +107,6 @@ def thread(*comments: dict[str, Any], resolved: bool = False) -> dict[str, Any]:
     nodes = [{**opening, "replyTo": None}]
     nodes += [{**reply, "replyTo": {"id": "opening"}} for reply in replies]
     return {"isResolved": resolved, "comments": {"nodes": nodes}}
-
-
-def git(cwd: Path, *args: str) -> None:
-    identity = ["-c", "user.name=t", "-c", "user.email=t@example.test"]
-    subprocess.run(["git", *identity, *args], cwd=cwd, check=True, capture_output=True)
 
 
 def pull_request_rule(count: int, methods: list[str] | None = None) -> dict[str, Any]:
@@ -128,13 +130,14 @@ class MergePolicyCase(unittest.TestCase):
         self.pr: dict[str, Any] = {
             "state": "OPEN",
             "isDraft": False,
-            "headRefOid": "HEAD",
+            "headRefOid": HEAD,
             "reviewDecision": None,
             "isMergeQueueEnabled": False,
             "author": AUTHOR,
             "baseRef": {"branchProtectionRule": None},
             "latestOpinionatedReviews": {"nodes": []},
-            "commits": {"nodes": [commit("HEAD", timedelta(days=3))]},
+            "autoMergeRequest": None,
+            "commits": {"nodes": [commit(HEAD)]},
             "comments": {"nodes": []},
             "reviews": {"nodes": []},
             "reviewThreads": {"nodes": []},
@@ -165,13 +168,18 @@ class MergePolicyCase(unittest.TestCase):
             "rules": {"ok": [pull_request_rule(0)]},
             "files": {"ok": [[{"filename": "src/app.py", "changes": 80}]]},
             "compare": {"ok": {"files": []}},
-            "landed": {"ok": {}},
+            "landed": {"ok": []},
+            # The base branch got one push three hours ago and one 90 minutes ago.
+            "activity": {
+                "ok": [
+                    [{"before": "MIDDLE", "timestamp": ago(1.5 * HOUR)}],
+                    [
+                        {"before": "BEFORE", "timestamp": ago(3 * HOUR)},
+                        {"before": "ANCIENT", "timestamp": ago(20 * HOUR)},
+                    ],
+                ]
+            },
         }
-        self.clone = self.dir / "clone"
-        git(self.dir, "init", "-q", str(self.clone))
-        git(self.clone, "remote", "add", "origin", "git@github.com:Acme/app.git")
-        git(self.clone, "commit", "-q", "--allow-empty", "-m", "start")
-        git(self.clone, "worktree", "add", "-q", str(self.dir / "linked"))
 
     def history(self, *nodes: dict[str, Any]) -> None:
         self.repository["pullRequests"]["nodes"] = list(nodes)
@@ -188,29 +196,29 @@ class MergePolicyCase(unittest.TestCase):
             [{"filename": name, "changes": count}] for name, count in changes.items()
         ]
 
-    def report(self, age: timedelta, text: str = DONE) -> None:
-        """Write an affinage report in a linked worktree of the clone."""
-        report = self.dir / "linked" / ".cheese" / "affinage" / "pr-7.md"
-        report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text(text)
-        written = (datetime.now(UTC) - age).timestamp()
-        os.utime(report, (written, written))
+    def mark(self, age: timedelta, head: str = HEAD, *flags: str) -> Path:
+        """Record a finished review through the command line."""
+        args = ["--reviewed-at", ago(age), *flags, "--mark-reviewed", head]
+        result = self.run_cli("7", *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return Path(result.stdout.strip())
 
-    def run_cli(self) -> subprocess.CompletedProcess[str]:
+    def run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
         state = self.dir / "state.json"
         state.write_text(json.dumps(self.state))
         env = {
             **os.environ,
             "PATH": f"{self.dir}{os.pathsep}{os.environ['PATH']}",
             "FAKE_GH_STATE": str(state),
+            "XDG_STATE_HOME": str(self.dir / "xdg"),
         }
         return subprocess.run(
-            [sys.executable, str(SCRIPT), "7"],
+            [sys.executable, str(SCRIPT), *(args or ["7"])],
             capture_output=True,
             text=True,
             check=False,
             env=env,
-            cwd=self.clone,
+            cwd=self.dir,
         )
 
     def policy(self) -> dict[str, Any]:
@@ -236,7 +244,7 @@ class GateTest(MergePolicyCase):
 
     def test_stamp_on_an_old_head_does_not_count(self) -> None:
         self.history(merged(BOT), merged(BOT))
-        self.reviews(review(BOT, "APPROVED", "OLD"))
+        self.reviews(review(BOT, "APPROVED", OLD))
         self.pr["reviewDecision"] = "APPROVED"
         self.assertEqual(self.policy()["gate"], "bot-stamp")
 
@@ -278,12 +286,30 @@ class GateTest(MergePolicyCase):
                 self.assertEqual(self.policy()["gate"], "clear")
 
     def test_human_change_request_blocks_a_solo_repo(self) -> None:
-        self.reviews(review(HUMAN, "CHANGES_REQUESTED", "OLD"))
+        self.reviews(review(HUMAN, "CHANGES_REQUESTED", OLD))
         self.assertEqual(self.policy()["gate"], "human")
 
     def test_human_change_request_beats_a_bot_stamp(self) -> None:
         self.history(merged(BOT), merged(BOT))
         self.reviews(review(BOT, "APPROVED"), review(HUMAN, "CHANGES_REQUESTED"))
+        self.assertEqual(self.policy()["gate"], "human")
+
+    def test_bot_approval_does_not_replace_the_usual_person(self) -> None:
+        self.state["rules"]["ok"] = [pull_request_rule(1)]
+        self.history(merged(HUMAN), merged(HUMAN))
+        self.reviews(review(BOT, "APPROVED"))
+        self.pr["reviewDecision"] = "APPROVED"
+        self.mark(HOUR)
+        self.assertEqual(self.policy()["gate"], "human")
+
+    def test_mixed_approvers_need_a_human(self) -> None:
+        self.history(*[merged(BOT)] * 4, *[merged(HUMAN)] * 4, merged())
+        self.mark(HOUR)
+        self.assertEqual(self.policy()["gate"], "human")
+
+    def test_approved_bot_updates_count_without_other_history(self) -> None:
+        self.history(*[merged(HUMAN, author=BOT)] * 9)
+        self.mark(HOUR)
         self.assertEqual(self.policy()["gate"], "human")
 
     def test_bot_authored_merges_do_not_count_as_history(self) -> None:
@@ -312,13 +338,13 @@ class FreshnessTest(MergePolicyCase):
         self.assertIsNone(policy["stale"])
         self.assertEqual(policy["gate"], "clear")
 
-    def test_recent_affinage_report_is_a_fresh_review(self) -> None:
-        self.report(23 * HOUR)
+    def test_recent_affinage_round_is_a_fresh_review(self) -> None:
+        self.mark(23 * HOUR)
         self.assert_fresh()
         self.assertEqual(self.policy()["last_review"]["source"], "affinage")
 
-    def test_report_over_a_day_old_is_stale(self) -> None:
-        self.report(25 * HOUR)
+    def test_round_over_a_day_old_is_stale(self) -> None:
+        self.mark(25 * HOUR)
         self.assert_stale("the last review is over a day old")
 
     def test_approval_over_a_day_old_is_stale(self) -> None:
@@ -329,34 +355,47 @@ class FreshnessTest(MergePolicyCase):
     def test_newer_affinage_round_refreshes_an_old_approval(self) -> None:
         self.history(merged(HUMAN), merged(HUMAN))
         self.reviews(review(HUMAN, "APPROVED", age=25 * HOUR))
-        self.report(HOUR)
+        self.mark(HOUR)
         self.assert_fresh()
 
     def test_advisory_bot_approval_is_not_a_review(self) -> None:
         self.reviews(review(BOT, "APPROVED"))
         self.assert_stale("no review is on record")
 
-    def test_round_without_a_fresh_review_does_not_count(self) -> None:
-        self.report(HOUR, DONE + NO_AGE)
+    def test_approval_without_write_access_is_not_a_review(self) -> None:
+        self.reviews({**review(HUMAN, "APPROVED"), "writer": False})
         self.assert_stale("no review is on record")
 
-    def test_unfinished_round_does_not_count(self) -> None:
-        for slug in (
-            "status: ok\nnext: cure\n",
-            "status: halt: merge-conflicts-need-human\nnext: done\n",
-        ):
-            with self.subTest(slug=slug):
-                self.report(HOUR, slug)
+    def test_unusable_record_does_not_count(self) -> None:
+        path = self.mark(HOUR)
+        for text in ("", "[]", '{"head": 1}', "not json"):
+            with self.subTest(text=text):
+                path.write_text(text)
                 self.assert_stale("no review is on record")
 
-    def test_report_of_another_repository_does_not_count(self) -> None:
-        self.report(HOUR)
-        git(self.clone, "remote", "set-url", "origin", "git@github.com:acme/other.git")
+    def test_printed_mark_command_records_the_round(self) -> None:
+        command = shlex.split(self.policy()["mark_command"])
+        self.assertEqual(command[:2], ["python3", str(SCRIPT)])
+        self.assertEqual(self.run_cli(*command[2:], HEAD).returncode, 0)
+        self.assert_fresh()
+        self.assertEqual(self.policy()["last_review"]["head"], HEAD)
+
+    def test_mark_refuses_input_that_could_extend_a_review(self) -> None:
+        past, future = ago(HOUR), ago(-HOUR)
+        for args in (
+            ["--mark-reviewed", HEAD],
+            ["--reviewed-at", past],
+            ["--mark-reviewed", "HEAD", "--reviewed-at", past],
+            ["--mark-reviewed", HEAD, "--reviewed-at", future],
+            ["--mark-reviewed", HEAD, "--reviewed-at", past.rstrip("Z")],
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(self.run_cli("7", *args).returncode, 2)
         self.assert_stale("no review is on record")
 
     def test_significant_work_on_the_pull_request_is_stale(self) -> None:
-        self.report(5 * HOUR)
-        self.pr["commits"]["nodes"] = [commit("OLD", 9 * HOUR), commit("HEAD", HOUR)]
+        self.mark(5 * HOUR, OLD)
+        self.pr["commits"]["nodes"] = [commit(OLD), commit(HEAD)]
         for changes, stale in ((50, False), (51, True)):
             with self.subTest(changes=changes):
                 self.state["compare"]["ok"]["files"] = [
@@ -369,30 +408,74 @@ class FreshnessTest(MergePolicyCase):
                 else:
                     self.assert_fresh()
 
+    def test_late_push_after_an_approval_of_an_older_commit_is_stale(self) -> None:
+        self.history(merged(HUMAN), merged(HUMAN))
+        self.reviews(review(HUMAN, "APPROVED", OLD))
+        self.pr["commits"]["nodes"] = [commit(OLD), commit(HEAD)]
+        self.state["compare"]["ok"]["files"] = [
+            {"filename": "src/app.py", "changes": 900}
+        ]
+        self.assert_stale("900 lines changed here after the last review")
+
+    def test_truncated_compare_is_stale(self) -> None:
+        self.mark(5 * HOUR, OLD)
+        self.pr["commits"]["nodes"] = [commit(OLD), commit(HEAD)]
+        self.state["compare"]["ok"]["files"] = [
+            {"filename": f"src/main{index}.py", "changes": 1} for index in range(300)
+        ]
+        self.assert_stale("too many files changed after the last review")
+
+    def test_lockfile_only_work_is_significant(self) -> None:
+        self.files({"uv.lock": 4000})
+        self.mark(5 * HOUR, OLD)
+        self.pr["commits"]["nodes"] = [commit(OLD), commit(HEAD)]
+        self.state["compare"]["ok"]["files"] = [
+            {"filename": "uv.lock", "changes": 4000}
+        ]
+        self.assert_stale("4000 lines changed here after the last review")
+
     def test_rewritten_branch_is_stale(self) -> None:
-        self.report(5 * HOUR)
-        self.pr["commits"]["nodes"] = [commit("HEAD", HOUR)]
+        self.mark(5 * HOUR, OLD)
         self.assert_stale("the branch was rewritten after the last review")
 
     def test_landed_work_in_the_same_code_is_stale(self) -> None:
-        self.report(5 * HOUR)
-        self.state["landed"]["ok"] = {"src/app.py": 2}
+        self.mark(5 * HOUR)
+        self.state["landed"]["ok"] = ["src/app.py"]
         self.assert_stale("main changed src/app.py after the last review")
 
+    def test_work_that_landed_before_the_review_is_not_new(self) -> None:
+        self.mark(HOUR)
+        self.state["landed"]["ok"] = ["src/app.py"]
+        self.assert_fresh()
+
+    def test_landed_work_in_a_renamed_file_is_stale(self) -> None:
+        self.mark(5 * HOUR)
+        self.state["files"]["ok"] = [
+            [
+                {
+                    "filename": "src/new.py",
+                    "previous_filename": "src/old.py",
+                    "changes": 1,
+                }
+            ]
+        ]
+        self.state["landed"]["ok"] = ["src/old.py"]
+        self.assert_stale("main changed src/old.py after the last review")
+
     def test_landed_docs_and_lockfiles_are_not_significant(self) -> None:
-        self.report(5 * HOUR)
+        self.mark(5 * HOUR)
         self.files({"src/app.py": 80, "README.md": 4, "uv.lock": 9})
-        self.state["landed"]["ok"] = {"README.md": 2, "uv.lock": 3}
+        self.state["landed"]["ok"] = ["README.md", "uv.lock"]
         self.assert_fresh()
 
     def test_landed_work_is_found_past_the_first_batch(self) -> None:
-        self.report(5 * HOUR)
+        self.mark(5 * HOUR)
         self.files({f"src/f{index}.py": 1 for index in range(120)})
-        self.state["landed"]["ok"] = {"src/f119.py": 1}
-        self.assert_stale("main changed src/f119.py after the last review")
+        self.state["landed"]["ok"] = ["src/f99.py"]
+        self.assert_stale("main changed src/f99.py after the last review")
 
     def test_new_comments_are_stale(self) -> None:
-        self.report(5 * HOUR)
+        self.mark(5 * HOUR)
         cases = {
             "bot thread": {"reviewThreads": [thread(comment(BOT))]},
             "person thread": {"reviewThreads": [thread(comment(HUMAN))]},
@@ -402,6 +485,21 @@ class FreshnessTest(MergePolicyCase):
             "bot review body": {"reviews": [comment(BOT)]},
             "person issue comment": {"comments": [comment(HUMAN)]},
             "own issue comment": {"comments": [comment(AUTHOR, mine=True)]},
+            "person answers the agent": {
+                "reviewThreads": [
+                    thread(
+                        comment(BOT, 9 * HOUR),
+                        comment(AUTHOR, 2 * HOUR, body="No.\n" + SIGNATURE, mine=True),
+                        comment(HUMAN),
+                    )
+                ]
+            },
+            "person quotes the agent": {
+                "comments": [comment(HUMAN, body=f"> {SIGNATURE}\n\nStill broken.")]
+            },
+            "other person signs as an agent": {
+                "comments": [comment(HUMAN, body=f"Still broken.\n{SIGNATURE}")]
+            },
         }
         for name, feedback in cases.items():
             with self.subTest(name):
@@ -411,7 +509,7 @@ class FreshnessTest(MergePolicyCase):
         self.assert_stale("2 comments arrived after the last review")
 
     def test_comments_that_need_no_new_round_are_fresh(self) -> None:
-        self.report(5 * HOUR)
+        self.mark(5 * HOUR)
         signed = "Fixed.\n\nagent on behalf of paul"
         cases = {
             "before the review": {
@@ -436,6 +534,23 @@ class FreshnessTest(MergePolicyCase):
             },
             "own bot command": {
                 "comments": [comment(AUTHOR, body="@mergifyio queue", mine=True)]
+            },
+            "answered thread": {
+                "reviewThreads": [
+                    thread(
+                        comment(BOT, 2 * HOUR), comment(AUTHOR, body=signed, mine=True)
+                    )
+                ]
+            },
+            "answered issue comment": {
+                "comments": [
+                    comment(HUMAN, 2 * HOUR, url="https://example.test/#issue-1"),
+                    comment(
+                        AUTHOR,
+                        body=f"Regarding https://example.test/#issue-1: {signed}",
+                        mine=True,
+                    ),
+                ]
             },
         }
         for name, feedback in cases.items():
@@ -472,19 +587,20 @@ class DocsAndWikiTest(MergePolicyCase):
         policy = self.policy()
         self.assertTrue(policy["docs_only"])
         self.assertEqual(policy["gate"], "affinage")
-        self.assertEqual(
-            policy["affinage_command"], "/affinage 7 --auto --plate --no-age"
-        )
+        self.assertIsNone(policy["affinage_command"])
+        self.assertIn("--docs-only", policy["mark_command"])
 
-    def test_docs_only_round_without_age_counts(self) -> None:
+    def test_docs_review_covers_docs_only(self) -> None:
         self.files({"README.md": 9})
-        self.report(HOUR, DONE + NO_AGE)
+        self.mark(2 * HOUR, HEAD, "--docs-only")
         self.assertEqual(self.policy()["gate"], "clear")
+        self.files({"README.md": 9, "src/app.py": 1})
+        self.assertEqual(self.policy()["stale"], "no review is on record")
 
     def test_landed_work_in_the_same_docs_is_stale_for_docs(self) -> None:
         self.files({"README.md": 9})
-        self.report(HOUR, DONE + NO_AGE)
-        self.state["landed"]["ok"] = {"README.md": 1}
+        self.mark(5 * HOUR, HEAD, "--docs-only")
+        self.state["landed"]["ok"] = ["README.md"]
         self.assertEqual(
             self.policy()["stale"], "main changed README.md after the last review"
         )
@@ -498,10 +614,25 @@ class DocsAndWikiTest(MergePolicyCase):
             "skills/land/references/recipes.md",
             "claude/agents/Plan.md",
             "assets/logo.png",
+            "REVIEW.md",
+            ".github/copilot-instructions.md",
+            ".claude/rules/style.md",
         ):
             with self.subTest(name=name):
                 self.files({"README.md": 9, name: 1})
                 self.assertFalse(self.policy()["docs_only"])
+
+    def test_moving_instructions_into_docs_is_not_docs_only(self) -> None:
+        self.state["files"]["ok"] = [
+            [
+                {
+                    "filename": "docs/old-agents.md",
+                    "previous_filename": "AGENTS.md",
+                    "changes": 0,
+                }
+            ]
+        ]
+        self.assertFalse(self.policy()["docs_only"])
 
     def test_wiki_is_reported_when_the_repository_has_one(self) -> None:
         self.assertFalse(self.policy()["wiki"])
@@ -517,7 +648,7 @@ class TransportTest(MergePolicyCase):
         self.assertEqual(policy["transport"], "auto")
         self.assertEqual(
             policy["merge_command"],
-            "gh pr merge 7 -R acme/app --match-head-commit HEAD --auto --rebase",
+            f"gh pr merge 7 -R acme/app --match-head-commit {HEAD} --auto --rebase",
         )
 
     def test_direct_merge_deletes_the_branch_when_the_repo_does_not(self) -> None:
@@ -527,7 +658,7 @@ class TransportTest(MergePolicyCase):
         self.assertEqual(policy["transport"], "direct")
         self.assertEqual(
             policy["merge_command"],
-            "gh pr merge 7 -R acme/app --match-head-commit HEAD"
+            f"gh pr merge 7 -R acme/app --match-head-commit {HEAD}"
             " --squash --delete-branch",
         )
 
@@ -539,7 +670,7 @@ class TransportTest(MergePolicyCase):
         self.assertEqual(policy["transport"], "merge-queue")
         self.assertEqual(
             policy["merge_command"],
-            "gh pr merge 7 -R acme/app --match-head-commit HEAD --auto",
+            f"gh pr merge 7 -R acme/app --match-head-commit {HEAD} --auto",
         )
 
     def test_mergify_queue_rules_select_the_queue_comment(self) -> None:
@@ -556,6 +687,11 @@ class TransportTest(MergePolicyCase):
             "text": "# queue_rules: none\npull_request_rules: []\n"
         }
         self.assertEqual(self.policy()["transport"], "auto")
+
+    def test_armed_auto_merge_is_reported(self) -> None:
+        self.assertFalse(self.policy()["auto_merge_armed"])
+        self.pr["autoMergeRequest"] = {"enabledAt": ago(HOUR)}
+        self.assertTrue(self.policy()["auto_merge_armed"])
 
 
 class BlockerTest(MergePolicyCase):
@@ -574,8 +710,10 @@ class BlockerTest(MergePolicyCase):
 
 class FailureTest(MergePolicyCase):
     def test_each_failed_read_stops_without_a_policy(self) -> None:
-        self.report(HOUR)
-        for call in ("view", "graphql", "rules", "files", "landed"):
+        self.pr["commits"]["nodes"] = [commit(OLD), commit(HEAD)]
+        self.mark(5 * HOUR, OLD)
+        calls = ("view", "graphql", "rules", "files", "compare", "activity", "landed")
+        for call in calls:
             with self.subTest(call=call):
                 saved = self.state[call]
                 self.state[call] = {"error": "HTTP 502"}
