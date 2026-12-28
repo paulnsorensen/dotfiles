@@ -4,6 +4,7 @@
     "repo": "acme/dots",
     "state": "OPEN",
     "base": "main",
+    "default_branch": "main",
     "head": "aa9696",
     "gate": "affinage",
     "stamp_bot": null,
@@ -21,8 +22,11 @@
     "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/dots/pull/96 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
     "transport": "auto",
     "auto_merge_armed": false,
+    "queue_entry": null,
+    "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 96 -R acme/dots --match-head-commit aa9696 --auto --squash"
+    "merge_command": "gh pr merge 96 -R acme/dots --match-head-commit aa9696 --auto --squash",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/96 --base main --head aa9696"
   },
   "checks": "all required checks pass on aa9696",
   "other": [

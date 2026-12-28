@@ -144,7 +144,7 @@ The workflow identifies bot authors by API type instead of a reviewer-name list.
 This prevents one bot's empty summary from hiding another bot's findings.
 Queue entry or auto-merge acceptance is not completion.
 The workflow diagnoses queue removal before repair and requeue.
-It verifies the merge commit against current `main`, because squash and rebase can change the PR head SHA.[^land-workflow]
+It verifies the merge commit against the current default branch, because squash and rebase can change the PR head SHA.[^land-workflow]
 
 `skills/land/scripts/merge_policy.py` decides the review gate and the merge command (2026-12-28).[^land-policy]
 Rulesets alone cannot name the approver, so the script reads who approved the last 40 merged PRs. PRs that bots wrote do not count, unless there are no others.
@@ -186,10 +186,18 @@ Reason: `gh pr merge` always uses the auto-merge mutation for a queue, with or w
 Affinage always adds its own signature, so `/land` posts the drafted replies itself when a policy sets the format.
 A queued pull request can merge before its review, and `auto_merge_armed` does not show that state. The script prints `queue_entry` and `dequeue_command`, and `/land` leaves the queue before a review round or a push.
 
+`skills/land/scripts/watch_merge.py` watches the merge (2026-12-28).[^land-watch] It replaces a shell loop that each agent copied from the recipes and filled in.
+It halts after five failed reads in a row, because one API error is common in a 30-minute watch.
+`--started` sets the time limit, so a watch that restarts after a recovery cannot extend it.
+Claude Code stops a foreground command after at most 10 minutes. `/land` therefore runs the CI wait, the review wait, and the watch in the background.
+`/land` accepts several pull requests. Each one is a separate run. Those that change the same file land one after the other, because the first merge makes the next review stale.
+A subagent reads `SKILL.md` by path, because `disable-model-invocation` stops it from calling the skill by name.
+
 [^land-workflow]: `skills/land/SKILL.md`; `skills/land/references/gh-recipes.md`; `skills/land/agents/openai.yaml`; user decision, 2026-10-06.
 [^land-policy]: `skills/land/scripts/merge_policy.py`; `tests/land/test_merge_policy.py`; `.github/workflows/dependency-review.yml:14`; `pkg/cmd/pr/merge/merge.go` in `cli/cli`; live runs on 11 repositories, 2026-12-28.
 [^land-freshness]: `skills/land/SKILL.md`; `stale_reason`, `mark_reviewed`, `base_before`, and `is_docs` in `skills/land/scripts/merge_policy.py`; user decision, 2026-12-28.
 [^land-repo-policy]: `enqueue_command` and `is_agent_reply` in `skills/land/scripts/merge_policy.py`; `skills/land/SKILL.md`, Repository policy; `shouldAddToMergeQueue` in `pkg/cmd/pr/merge/merge.go` in `cli/cli`; issue #2004.
+[^land-watch]: `skills/land/scripts/watch_merge.py`; `tests/land/test_watch_merge.py`; `skills/land/SKILL.md`, Several pull requests and Long waits; user decision, 2026-12-28.
 
 #### Python scaffold assets (2026-10-08)
 

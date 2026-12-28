@@ -114,21 +114,16 @@ done
 
 ## Reply and resolve
 
-These are the default formats. A repository policy can replace them; see § Repository policy in `SKILL.md`.
-Reply to actionable inline findings in the thread. Use a linked PR comment for issue comments or review bodies.
-Both accepted and rejected findings get a response. By default, resolve only accepted, fixed threads.
+§ Feedback and § Repository policy in `SKILL.md` hold the rules. These commands use the default format.
 
 ```bash
 gh api "repos/{o}/{r}/pulls/<n>/comments/<comment-id>/replies" -f body="Fixed in <sha> — <what>.
 
 agent on behalf of <handle>"
-gh pr comment <n> --body="Regarding <source-url>: Not applied — <reason>.
-
-agent on behalf of <handle>"
 gh api graphql -f query='mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ isResolved } } }' -f id=<thread-id>
 ```
 
-Use the same linked PR-comment form for accepted and rejected non-thread findings.
+For an issue comment or a review body, post a linked PR comment:
 
 ```bash
 # TEST: top-level-reply
@@ -144,9 +139,26 @@ Resolve `<handle>` from `RESPOND_GH_HANDLE`, then `gh api user --jq .login`, the
 
 ## CI and recovery evidence
 
+`gh pr checks` exits 0 when all checks pass, 1 when one fails, and 8 while one is pending.
+It also exits 1 on an API error, or when the head has no checks yet. Read the output before you call it a failure.
+Just after a push, wait one minute first.
+
 ```bash
-gh pr checks <n> --watch --fail-fast
-gh pr checks <n> --json name,bucket,link
+# TEST: ci-wait
+for ((poll=1; poll<=120; poll++)); do
+  checks="$(gh pr checks <n> -R {o}/{r} 2>&1)"
+  status=$?
+  if ((status != 8)); then
+    printf '%s\n' "$checks"
+    exit "$status"
+  fi
+  sleep 30
+done
+printf '%s\n' "$checks" 'checks are still pending after one hour' >&2
+exit 8
+```
+
+```bash
 gh run view <run-id> --log-failed
 gh api "repos/{o}/{r}/commits/<queue-head-sha>/check-runs" \
   --jq '.check_runs[] | {name, status, conclusion, details_url}'
@@ -162,129 +174,48 @@ A human removal, policy change, authorization failure, or out-of-scope failure n
 
 `scripts/merge_policy.py` prints the merge command. Run it as printed.
 The Mergify command is a PR comment and holds no SHA check, so compare `head` just before you post it.
-Set `QUEUED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)` just before that comment. Set it again before each requeue.
-With a queue and no auto-merge, the command is an `enqueuePullRequest` mutation that prints the queue entry ID.
-Save that ID as `SAVED_QUEUE_ID` before the first watch, so that the watcher sees a lost entry.
 
-The watcher emits one of `ready-for-main-verification`, `recover:<reason>`, or `halt:<reason>`.
-Exit 2 means recovery, not success. Set `WATCH_DEADLINE=$(($(date +%s)+1800))` once before the first watch.
-Carry that value through recovery; a missing value halts rather than starting another window.
-Save `SAVED_QUEUE_ID` with `SAVED_QUEUE_HEAD`. Reuse a head SHA only for the same queue entry.
-Clear both only after a verified requeue. An entry without a head SHA stays pending under the original deadline.
-With `QUEUED_AT`, the watcher reads the newest Mergify status comment instead of auto-merge.
-That comment names the dequeue reason and the failed checks.
+`watch_command` runs `scripts/watch_merge.py`. Add these options to it.
+Get each time with `date -u +%Y-%m-%dT%H:%M:%SZ`.
 
-```bash
-# TEST: merge-watcher
-HEAD_SHA="${HEAD_SHA:?set validated head SHA}"
-WATCH_DEADLINE="${WATCH_DEADLINE:?set original watch deadline}"
-watch_query='query($o:String!,$r:String!,$n:Int!){ repository(owner:$o,name:$r){ autoMergeAllowed pullRequest(number:$n){ state mergedAt mergeCommit{oid} baseRefName headRefOid mergeStateStatus autoMergeRequest{enabledAt} mergeQueueEntry{ id state enqueuedAt headCommit{oid} } } } }'
-for ((poll=1; poll<=60; poll++)); do
-  if (( $(date +%s) >= WATCH_DEADLINE )); then
-    printf '%s\n' 'halt:merge timed out' >&2
-    exit 1
-  fi
-  if ! snapshot="$(gh api graphql -f query="$watch_query" -f o={o} -f r={r} -F n=<n> \
-      --jq '.data.repository | .autoMergeAllowed as $allowed | .pullRequest | [.state, (.mergedAt//"-"), (.mergeCommit.oid//"-"), .baseRefName, .headRefOid, .mergeStateStatus, (if .autoMergeRequest then "enabled" elif $allowed then "disabled" else "unavailable" end), (.mergeQueueEntry.id//"-"), (.mergeQueueEntry.headCommit.oid//"-")] | join("|")')"; then
-    printf '%s\n' 'halt:API error while polling merge state' >&2
-    exit 1
-  fi
-  IFS='|' read -r state merged_at merge_sha base head merge_status auto queue_id queue_head <<< "$snapshot"
-  if [[ -z "$state" || -z "$base" || -z "$head" || -z "$merge_status" || -z "$auto" || -z "$queue_id" || -z "$queue_head" ]]; then
-    printf '%s\n' 'halt:malformed PR snapshot' >&2
-    exit 1
-  fi
-  if [[ "$base" != main ]]; then
-    printf '%s\n' 'halt:base changed; ask before retargeting' >&2
-    exit 1
-  fi
-  if [[ "$state" == MERGED ]]; then
-    if [[ "$merged_at" == - || "$merge_sha" == - ]]; then
-      printf '%s\n' 'halt:merge metadata incomplete' >&2
-      exit 1
-    fi
-    printf 'ready-for-main-verification:%s\n' "$merge_sha"
-    exit 0
-  fi
-  if [[ "$state" == CLOSED ]]; then
-    printf '%s\n' 'halt:pull request closed without merge' >&2
-    exit 1
-  fi
-  if [[ "$head" != "$HEAD_SHA" ]]; then
-    printf '%s\n' 'recover:head changed; revalidate bots and CI' >&2
-    exit 2
-  fi
-  if [[ "$merge_status" == DIRTY ]]; then
-    printf '%s\n' 'recover:merge conflicts' >&2
-    exit 2
-  fi
-  if [[ "$queue_id" != - ]]; then
-    if [[ "${SAVED_QUEUE_ID:-}" != "$queue_id" ]]; then
-      SAVED_QUEUE_ID="$queue_id"
-      unset SAVED_QUEUE_HEAD
-    fi
-    if [[ "$queue_head" != - ]]; then
-      SAVED_QUEUE_HEAD="$queue_head"
-    elif [[ -n "${SAVED_QUEUE_HEAD:-}" ]]; then
-      queue_head="$SAVED_QUEUE_HEAD"
-    fi
-    if [[ "$queue_head" != - ]]; then
-      if ! failed="$(gh api "repos/{o}/{r}/commits/$queue_head/check-runs" --paginate \
-          --jq '.check_runs[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | .id')"; then
-        printf '%s\n' 'halt:API error while checking merge group' >&2
-        exit 1
-      fi
-      if [[ -n "$failed" ]]; then
-        printf 'recover:merge-group checks failed on %s\n' "$queue_head" >&2
-        exit 2
-      fi
-    fi
-  elif [[ -n "${SAVED_QUEUE_ID:-}" ]]; then
-    printf 'recover:queue entry disappeared from %s\n' "${SAVED_QUEUE_HEAD:-$SAVED_QUEUE_ID}" >&2
-    exit 2
-  elif [[ -n "${QUEUED_AT:-}" ]]; then
-    # Mergify edits its status comment in place. The last line is the newest.
-    export QUEUED_AT
-    if ! mergify="$(gh api "repos/{o}/{r}/issues/<n>/comments?since=$QUEUED_AT" --paginate \
-        --jq '.[] | select(.user.login=="mergify[bot]" and .created_at>=env.QUEUED_AT) | .body | select(contains("Mergify Payload")) | capture("\"state\": \"(?<s>[a-z_]+)\"").s')"; then
-      printf '%s\n' 'halt:API error while reading the Mergify queue' >&2
-      exit 1
-    fi
-    if [[ "${mergify##*$'\n'}" == dequeued ]]; then
-      printf '%s\n' 'recover:Mergify dequeued the pull request' >&2
-      exit 2
-    fi
-  elif [[ "$auto" == disabled ]]; then
-    printf '%s\n' 'recover:auto-merge disabled' >&2
-    exit 2
-  fi
-  if (( poll == 60 )); then
-    printf '%s\n' 'halt:merge timed out' >&2
-    exit 1
-  fi
-  sleep 30
-done
-```
+| Option | Value |
+|---|---|
+| `--started <time>` | Always. The time just before the first watch. Pass the same time after each recovery. |
+| `--queue-entry <id>` | The ID that an `enqueuePullRequest` command printed. It lets the watcher see a lost entry. |
+| `--queue-head <sha>` | The merge-group commit from the last `queue:` line, for the same entry only. |
+| `--queued-at <time>` | Mergify only. The time just before the last queue comment. |
 
-Pending `BLOCKED` with active auto-merge or queue membership waits. An absent queue entry with enabled auto-merge can be pending entry.
-In a repository that never allows auto-merge, a missing queue entry waits, unless `SAVED_QUEUE_ID` names a lost one.
-Diagnose each `recover` result from timeline and logs. Requeue only after a concrete repair and renewed validation.
+The watcher reads GitHub each 30 seconds. The last line of its output is the result:
+
+| Result | Exit | Action |
+|---|---|---|
+| `ready-for-verification:<sha>` | 0 | Verify that the default branch holds this merge commit. |
+| `halt:<reason>` | 1 | Halt with this reason. |
+| `recover:<reason>` | 2 | Diagnose the reason from the timeline and the logs. This is not success. |
+
+When the host stops the watcher, start it again with the same `--started` and the options of its last `queue:` line.
+After a requeue, pass the new entry. Do not pass the old entry or its head.
+With `--queued-at`, the newest Mergify status comment names the dequeue reason and the failed checks.
+
+After `halt:merge timed out`, the pull request can still merge. Report its queue or auto-merge state.
+An absent queue entry with enabled auto-merge can be a pending entry, so the watcher waits.
+Requeue only after a concrete repair and renewed validation.
 Count the recovery once against `--rounds`; never retry the same unchanged failure.
 
-## Verify main inclusion
+## Verify default-branch inclusion
 
 Do this for an already merged PR too. A PR head SHA is not a safe ancestry witness for squash or rebase.
-Use the merge commit as the base and refreshed main as the head. `identical` or `ahead` proves ancestry.
+Use the merge commit as the base and the current default branch as the head. `identical` or `ahead` proves ancestry.
 
 ```bash
-# TEST: main-ancestry
+# TEST: base-ancestry
 MERGE_SHA="${MERGE_SHA:?set mergeCommit.oid}"
-if ! comparison="$(gh api "repos/{o}/{r}/compare/$MERGE_SHA...main" --jq .status)"; then
-  printf '%s\n' 'API error while checking main ancestry' >&2
+if ! comparison="$(gh api "repos/{o}/{r}/compare/$MERGE_SHA...<default-branch>" --jq .status)"; then
+  printf '%s\n' 'API error while checking ancestry' >&2
   exit 1
 fi
 case "$comparison" in
-  identical|ahead) printf '%s\n' 'merged into main' ;;
-  *) printf 'merge commit not in main: %s\n' "$comparison" >&2; exit 1 ;;
+  identical|ahead) printf '%s\n' 'merged into <default-branch>' ;;
+  *) printf 'merge commit not in <default-branch>: %s\n' "$comparison" >&2; exit 1 ;;
 esac
 ```

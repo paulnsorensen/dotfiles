@@ -1,13 +1,12 @@
 ---
 name: land
 description: >
-  Land a pull request by the merge policy of its repository: update the wiki, get a
-  fresh review and the bot stamp, then queue or merge and verify main.
-  Use when the user says "land this", "land the PR", "queue this PR", "fix bot
-  comments and merge", "merge once review is complete", or invokes /land [<pr>].
+  Use when the user wants one or more pull requests merged by the rules of their
+  repository: "land this", "land these PRs", "queue this PR", "fix bot comments and
+  merge", "merge once review is complete", or /land [<pr>...].
   Do NOT use for a review without a merge (/age) or feedback triage alone (/affinage).
 disable-model-invocation: true
-argument-hint: "[<pr>] [--full-review] [--no-merge] [--rounds <n>] [--include-outdated]"
+argument-hint: "[<pr>...] [--full-review] [--no-merge] [--rounds <n>] [--include-outdated]"
 license: MIT
 metadata:
   author: paulnsorensen
@@ -16,7 +15,7 @@ metadata:
 
 # /land
 
-Land one pull request without a prompt for each step. The repository decides what review it needs.
+Land one or more pull requests without a prompt for each step. The repository decides what review each one needs.
 Use `gh` as the shared GitHub transport. Use an installed skill by capability, not by host slash-command syntax.
 Read [`references/gh-recipes.md`](references/gh-recipes.md) before fetching feedback or watching a merge.
 
@@ -25,12 +24,13 @@ Read [`references/gh-recipes.md`](references/gh-recipes.md) before fetching feed
 Read the flags from the user's request text. The Claude argument hint is not a required parser.
 
 ```text
-/land [<pr>] [--full-review] [--no-merge] [--rounds <n>] [--include-outdated]
+/land [<pr>...] [--full-review] [--no-merge] [--rounds <n>] [--include-outdated]
 ```
 
 - `<pr>` accepts a number, `PR#<n>`, or URL. Default: the current branch's PR.
+  For more than one, follow § Several pull requests.
 - `--full-review` asks CodeRabbit for a full review when CodeRabbit participates.
-- `--no-merge` stops after validation and reports ready without claiming main inclusion.
+- `--no-merge` stops after validation and reports ready without claiming default-branch inclusion.
 - `--rounds <n>` sets the shared review, fix, and recovery limit. Default: 3.
 - `--include-outdated` includes outdated threads. Otherwise, record and skip them.
 
@@ -44,6 +44,7 @@ Auto-merge can merge a push before its review. When `auto_merge_armed` is true, 
 `gh pr merge <n> -R <repo> --disable-auto`. Only step 6 arms it again.
 A queued pull request can merge before its review too, and auto-merge does not show that state.
 When `queue_entry` is set, run `dequeue_command` before any review round or push. Only step 6 queues it again.
+Then run the script again. For `MERGED`, go to step 8. Halt when `queue_entry` is still set.
 Do not report success from a merge command or `MERGED` alone.
 
 ## Flow
@@ -51,7 +52,7 @@ Do not report success from a merge command or `MERGED` alone.
 1. **Read the policy.** Run this skill's `scripts/merge_policy.py [<pr>]` with `python3`.
    Pass only a number or a URL. A number needs a checkout of the PR's repository as the current directory.
    For `MERGED`, skip to step 8. Halt on a nonzero exit, a `blockers` entry, or a `CLOSED` state.
-   Require base `main`; ask before any retargeting.
+   A base other than `default_branch` is a blocker. Ask before any retargeting.
    Tell the user the `gate`, `stale` reason, `stamp_bot`, and `transport` in one line.
    Check out the head branch when needed. Preserve unrelated worktree changes.
    Before the first reply or push, find the repository's own merge policy by § Repository policy.
@@ -65,33 +66,54 @@ Do not report success from a merge command or `MERGED` alone.
    Affinage does not cover them, and the script does not count issue comments from bots.
    When a thread or a new review body has no answer, run one more round as in § Review gates.
    After a push, return to step 3.
-5. **Validate CI.** Watch checks on the current head SHA and inspect failed job logs.
+5. **Validate CI.** Wait for the checks on the current head SHA with the CI recipe, by § Long waits.
+   When its one-hour limit ends, halt and name the pending checks. Inspect failed job logs.
    Fix a contained failure, commit, and push.
    After each push, return to step 3. The script decides whether the review is still fresh.
    Stop on an out-of-scope failure or exhausted rounds with the owner and open items.
 6. **Merge or hold.** Run the script again just before the merge.
    Require a `head` equal to the validated SHA. If the gate is not `clear`, return to step 3.
-   When `queue_entry` is set and the gate is `clear`, the pull request is already queued, and `merge_command` is null.
-   Save that ID as `SAVED_QUEUE_ID` and go to step 7. With `--no-merge`, report the queue entry instead.
-   With `--no-merge`, report `ready; not merged` and show `merge_command`.
+   With `--no-merge`, stop here. Report the queue entry, or report `ready; not merged` and show `merge_command`.
+   When `queue_entry` is set, the pull request is already queued, and `merge_command` is null. Go to step 7.
    Otherwise, meet the enqueue conditions of the repository policy, then run `merge_command` exactly as printed.
-   It holds the right queue and method. When it prints a queue entry ID, save it as `SAVED_QUEUE_ID`.
-   For the `mergify` transport, set `QUEUED_AT` from the recipes just before the command.
-   Start one 30-minute watch deadline. Do not restart it after recovery.
-7. **Watch and recover.** Run the watcher from the recipes.
+   It holds the right queue and method.
+7. **Watch and recover.** Run `watch_command` with the options in the recipes, by § Long waits.
+   The first watch starts one 30-minute limit. A recovery does not extend it.
    Pending `BLOCKED` with active auto-merge or queue membership is not a terminal failure.
    When a queue drops the PR, read its reason, the timeline, and the failed PR or merge-group logs.
    Diagnose the reason before requeueing. Do not retry the same failure without a change.
    Apply contained fixes or conflicts using installed melt, coder, and plate capabilities, or an inline fallback.
    Commit and push actual repairs, then return to step 3.
-   Clear saved queue membership only after a verified requeue starts a new watch epoch.
    Count one recovery cycle per diagnosed failure. Halt on human removal, policy, authorization, or out-of-scope changes.
-   Halt on `CLOSED` without merge, wrong base, API error, deadline, or exhausted rounds.
-8. **Verify main inclusion.** Require `MERGED`, `mergedAt`, and `mergeCommit.oid`.
-   Refresh main and compare from merge commit to main.
+   Halt on each `halt` result and on exhausted rounds.
+8. **Verify default-branch inclusion.** Require `MERGED`, `mergedAt`, and `mergeCommit.oid`.
+   Compare from the merge commit to `default_branch` with the recipe.
    Only `identical` or `ahead` proves ancestry. Do not compare the PR head SHA; squash and rebase change it.
    If the merged change was reverted, ask the user before repair. Do not automatically revert a revert.
    Report success only after the ancestry check. Do not add unrelated post-merge gates.
+
+### Several pull requests
+
+`/land` authorizes each pull request that the user named, and no other.
+
+1. Treat each one as its own run, with its own policy, rounds, checkout, and report. The flags apply to each run.
+2. Read each policy first, and list the changed files of each pull request.
+3. Land pull requests that change the same file one after the other. Start with one whose gate is `clear`.
+   Otherwise, use the user's order. The first merge can make the next review stale.
+   After it is in the default branch, read the next policy again, and only then review that pull request.
+4. When one pull request is the base of another, land the base first. Then read the next policy again.
+5. Run the other ones at the same time when the host has subagents. Use one new subagent and one worktree for each.
+   Give it the path of this file, the pull request, the flags, and the user's authorization.
+   Tell it to read this file, because it cannot invoke this skill by name. Without subagents, land them in order.
+6. A halt stops only that pull request and the ones that are based on it.
+
+### Long waits
+
+The CI wait, the review wait, and the merge watch can take longer than the host lets a foreground command run.
+
+1. Run each one as a background command, or with the host's monitor tool. Continue when it exits.
+2. Without a background command, split the wait into foreground calls that are shorter than the host's limit.
+3. A wait that the host stopped has no result. Start it again under its original time limit.
 
 ### Repository policy
 
@@ -185,16 +207,17 @@ Run the project's own checks before each push. Commit and push only actual fixes
 
 ## Output
 
+Give one block for each pull request.
+
 ```markdown
 status: ok | ready; not merged | halt: <reason>
 next: done | <owner or recovery capability>
 artifact: <PR URL>
 <policy: gate, stamp bot, transport; the `stale` reason of each affinage round; the repository policy file, or none>
 <wiki: pages checked, corrected, added; or no wiki>
-<rounds used; bot findings fixed / rejected / noticed / open; CI; queue or merge state; main ancestry>
+<rounds used; bot findings fixed / rejected / noticed / open; CI; queue or merge state; default-branch ancestry>
 | Source | Decision | Reply or reason |
 |---|---|---|
 ```
 
 Never force-push. Never silently retarget the base.
-Never resolve a rejected thread, unless the repository policy requires it.

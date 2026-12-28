@@ -4,6 +4,7 @@
     "repo": "acme/app",
     "state": "OPEN",
     "base": "main",
+    "default_branch": "main",
     "head": "ab9797",
     "gate": "affinage",
     "stamp_bot": null,
@@ -21,8 +22,11 @@
     "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/app/pull/97 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
     "transport": "merge-queue",
     "auto_merge_armed": false,
+    "queue_entry": null,
+    "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh api graphql -f 'query=mutation($id:ID!, $head:GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { mergeQueueEntry { id } } }' -f id=PR_acme97 -f head=ab9797 --jq .data.enqueuePullRequest.mergeQueueEntry.id"
+    "merge_command": "gh api graphql -f 'query=mutation($id:ID!, $head:GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { mergeQueueEntry { id } } }' -f id=PR_acme97 -f head=ab9797 --jq .data.enqueuePullRequest.mergeQueueEntry.id",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/97 --base main --head ab9797"
   },
   "checks": "all required checks pass on ab9797",
   "files_on_main": {

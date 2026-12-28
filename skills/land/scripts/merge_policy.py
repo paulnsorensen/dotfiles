@@ -72,7 +72,7 @@ AGENT_SIGNATURE = "agent on behalf of "
 QUERY = """
 query($owner:String!, $name:String!, $number:Int!, $base:String!) {
   repository(owner:$owner, name:$name) {
-    viewerPermission autoMergeAllowed deleteBranchOnMerge
+    viewerPermission autoMergeAllowed deleteBranchOnMerge defaultBranchRef { name }
     squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
     mergify0: object(expression:"HEAD:.mergify.yml") { ... on Blob { text } }
     mergify1: object(expression:"HEAD:.mergify/config.yml") { ... on Blob { text } }
@@ -514,7 +514,10 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     mark += ["--docs-only"] if docs_only else []
     mark.append("--mark-reviewed")
 
+    default = repository["defaultBranchRef"]["name"]
     blockers = []
+    if base != default:
+        blockers.append(f"the base is {base}, but the default branch is {default}")
     if pr["isDraft"]:
         blockers.append("the pull request is a draft")
     if repository["viewerPermission"] not in WRITERS:
@@ -533,11 +536,16 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
         delete = not repository["deleteBranchOnMerge"]
         merge = merge_command(repo, number, head, transport, method, delete)
 
+    watcher = Path(__file__).resolve().with_name("watch_merge.py")
+    watch = ["python3", str(watcher), view_url, "--base", base, "--head", head]
+    watch += ["--queue-entry", entry["id"]] if entry else []
+
     return {
         "pr": number,
         "repo": repo,
         "state": pr["state"],
         "base": base,
+        "default_branch": default,
         "head": head,
         "gate": gate,
         "stamp_bot": f"{bot}[bot]" if bot else None,
@@ -556,6 +564,7 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
         "dequeue_command": dequeue_command(pr["id"]) if entry else None,
         "blockers": blockers,
         "merge_command": merge,
+        "watch_command": shlex.join(watch),
     }
 
 

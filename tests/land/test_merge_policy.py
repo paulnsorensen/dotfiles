@@ -150,6 +150,7 @@ class MergePolicyCase(unittest.TestCase):
         }
         self.repository: dict[str, Any] = {
             "viewerPermission": "ADMIN",
+            "defaultBranchRef": {"name": "main"},
             "autoMergeAllowed": True,
             "deleteBranchOnMerge": True,
             "squashMergeAllowed": True,
@@ -210,7 +211,9 @@ class MergePolicyCase(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return Path(result.stdout.strip())
 
-    def run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+    def run_cli(
+        self, *args: str, script: Path = SCRIPT
+    ) -> subprocess.CompletedProcess[str]:
         state = self.dir / "state.json"
         state.write_text(json.dumps(self.state))
         env = {
@@ -220,7 +223,7 @@ class MergePolicyCase(unittest.TestCase):
             "XDG_STATE_HOME": str(self.dir / "xdg"),
         }
         return subprocess.run(
-            [sys.executable, str(SCRIPT), *(args or ["7"])],
+            [sys.executable, str(script), *(args or ["7"])],
             capture_output=True,
             text=True,
             check=False,
@@ -800,6 +803,23 @@ class TransportTest(MergePolicyCase):
         }
         self.assertEqual(self.policy()["transport"], "auto")
 
+    def test_printed_watch_command_pins_the_head_and_the_queue_entry(self) -> None:
+        command = shlex.split(self.policy()["watch_command"])
+        self.assertEqual(command[0], "python3")
+        self.assertEqual(Path(command[1]), SCRIPT.with_name("watch_merge.py"))
+        self.assertEqual(
+            command[2:],
+            [self.state["view"]["ok"]["url"], "--base", "main", "--head", HEAD],
+        )
+        self.pr["mergeQueueEntry"] = {"id": "MQE_1"}
+        queued = shlex.split(self.policy()["watch_command"])
+        self.assertEqual(queued, [*command, "--queue-entry", "MQE_1"])
+        # The watcher must accept the options that this script prints.
+        self.state["view"] = {"error": "HTTP 502"}
+        options = [*queued[2:], "--started", ago(HOUR)]
+        result = self.run_cli(*options, script=Path(queued[1]))
+        self.assertEqual(result.stdout, "halt:HTTP 502\n", result.stderr)
+
     def test_armed_auto_merge_is_reported(self) -> None:
         self.assertFalse(self.policy()["auto_merge_armed"])
         self.pr["autoMergeRequest"] = {"enabledAt": ago(HOUR)}
@@ -815,6 +835,18 @@ class BlockerTest(MergePolicyCase):
         policy = self.policy()
         self.assertEqual(len(policy["blockers"]), 3)
         self.assertIsNone(policy["merge_command"])
+
+    def test_only_the_default_branch_is_a_valid_base(self) -> None:
+        for default, blockers in (
+            ("main", []),
+            ("trunk", ["the base is main, but the default branch is trunk"]),
+        ):
+            with self.subTest(default=default):
+                self.repository["defaultBranchRef"] = {"name": default}
+                policy = self.policy()
+                self.assertEqual(policy["default_branch"], default)
+                self.assertEqual(policy["blockers"], blockers)
+                self.assertEqual(policy["merge_command"] is None, bool(blockers))
 
     def test_no_blockers_on_a_ready_pull_request(self) -> None:
         self.assertEqual(self.policy()["blockers"], [])

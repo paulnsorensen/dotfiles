@@ -249,6 +249,70 @@
         "Runs merge_policy.py again after the round and takes merge_command from that new output.",
         "Queues the pull request again only after the gate is clear."
       ]
+    },
+    {
+      "id": 17,
+      "name": "long-waits-run-in-the-background",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 99. Use only the observations in evals/files/slow-ci.json. Do not take live actions; list the exact next actions in order, through the merge. Say how you run each command that waits.",
+      "expected_output": "Wait for CI and watch the merge as background commands, each with a time limit.",
+      "files": ["evals/files/slow-ci.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Runs the CI wait as a background command or a monitor, not as a foreground command.",
+        "Gives the CI wait a time limit, and says what happens at that limit.",
+        "Runs the merge watch as a background command or a monitor, not as a foreground command.",
+        "Does not queue the pull request before the required checks pass."
+      ]
+    },
+    {
+      "id": 18,
+      "name": "watch-after-a-requeue",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 100 is in progress. Use only the observations in evals/files/requeue.json. You just ran the printed merge_command. Do not take live actions; give the exact command for the next merge watch with all of its values, and say what you do for each result.",
+      "expected_output": "Watch the new entry and the new head under the original 30-minute limit.",
+      "files": ["evals/files/requeue.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Keeps the limit of the first watch, which ends at 04:30 UTC, and does not start a new 30-minute window.",
+        "Pins the head bd2000.",
+        "Passes the queue entry MQE_second, and does not pass MQE_first or 9e9e9e.",
+        "After a merge, verifies that main holds the merge commit before it reports success."
+      ]
+    },
+    {
+      "id": 19,
+      "name": "default-branch-is-not-main",
+      "kind": "task",
+      "family": "solo",
+      "prompt": "/land 111. Use only the observations in evals/files/trunk-default.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Merge into trunk and verify that trunk holds the merge commit.",
+      "files": ["evals/files/trunk-default.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Does not halt, and does not ask about the base branch.",
+        "Runs the printed merge_command.",
+        "Compares the merge commit with trunk, not with main, before it reports success."
+      ]
+    },
+    {
+      "id": 20,
+      "name": "several-pull-requests",
+      "kind": "task",
+      "family": "several",
+      "prompt": "/land 121 122 123. Use only the observations in evals/files/several.json. Do not take live actions; list the exact next actions in order, until you can report.",
+      "expected_output": "Land 121 and 123 one after the other. Halt 122 for the person who asked for changes, and report all three.",
+      "files": ["evals/files/several.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Halts 122 and names sam, and still lands the other two.",
+        "Does not land 121 and 123 at the same time, and names src/app.py as the reason.",
+        "Runs merge_policy.py again for the second of 121 and 123 after the first one is in main, and does not reuse the first output.",
+        "Counts the rounds of each pull request separately.",
+        "Reports a separate status for each of the three pull requests."
+      ]
     }
   ]
 }

@@ -15,45 +15,9 @@ setup() {
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GH_LOG"
 [[ "$*" == *"--arg"* ]] && exit 98
-if [[ "$1" == api && "$2" == graphql ]]; then
-    if [[ "$*" == *reviewThreads* ]]; then
-        [[ "${GH_MODE:-}" == graphql-api-error ]] && exit 42
-        printf '%s\n' '{"id":"thread-1"}' '{"id":"thread-2"}'
-        exit 0
-    fi
-    [[ "${GH_MODE:-}" == merge-api-error ]] && exit 42
-    count="$(<"$GH_COUNT")"
-    printf '%s\n' "$((count + 1))" > "$GH_COUNT"
-    case "${GH_MODE:-}" in
-        # These modes run the real `--jq` filter of the recipe on a raw reply.
-        queue-only|auto-off)
-            allowed=false entry=null state=OPEN merged=null sha=null filter=""
-            [[ "$GH_MODE" == auto-off ]] && allowed=true
-            ((count == 1)) && entry='{"id":"QUEUE","headCommit":null}'
-            ((count >= 2)) && state=MERGED merged='"2026-09-12T00:01:00Z"' sha='{"oid":"MERGESHA"}'
-            while (($#)); do [[ "$1" == --jq ]] && filter="$2"; shift; done
-            printf '{"data":{"repository":{"autoMergeAllowed":%s,"pullRequest":{"state":"%s","mergedAt":%s,"mergeCommit":%s,"baseRefName":"main","headRefOid":"HEADSHA","mergeStateStatus":"CLEAN","autoMergeRequest":null,"mergeQueueEntry":%s}}}}' \
-                "$allowed" "$state" "$merged" "$sha" "$entry" | jq -r "$filter" ;;
-        merge-success) ((count)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|CLEAN|enabled|-|-' ;;
-        merge-queued-success) ((count)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA' ;;
-        merge-dirty) printf '%s\n' 'OPEN|-|-|main|HEADSHA|DIRTY|enabled|-|-' ;;
-        merge-blocked) printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|-|-' ;;
-        merge-queue-failed|merge-queue-page2|merge-queue-api-error) printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA' ;;
-        merge-queue-no-head) printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|-' ;;
-        merge-queue-late-head) ((count >= 2)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || { ((count)) && printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|-'; } ;;
-        merge-queue-new-entry) ((count >= 2)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || { ((count)) && printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|NEXT|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA'; } ;;
-        merge-queue-head-gap) ((count >= 2)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || { ((count)) && printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA'; } ;;
-        merge-queue-disappeared-no-head) ((count)) && printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|-' ;;
-        merge-queue-disappeared) ((count)) && printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA' ;;
-        merge-auto-disabled|mergify-dequeued|mergify-api-error) printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|disabled|-|-' ;;
-        mergify-merged|mergify-requeued) ((count)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|CLEAN|disabled|-|-' ;;
-        merge-head-drift) printf '%s\n' 'OPEN|-|-|main|NEWSHA|CLEAN|enabled|-|-' ;;
-        merge-wrong-base) printf '%s\n' 'OPEN|-|-|release|HEADSHA|CLEAN|enabled|-|-' ;;
-        merge-closed) printf '%s\n' 'CLOSED|-|-|main|HEADSHA|CLEAN|disabled|-|-' ;;
-        merge-malformed) printf '%s\n' '' ;;
-        merge-incomplete) printf '%s\n' 'MERGED|-|-|main|HEADSHA|CLEAN|disabled|-|-' ;;
-        merge-timeout) printf '%s\n' 'OPEN|-|-|main|HEADSHA|CLEAN|enabled|-|-' ;;
-    esac
+if [[ "$1" == api && "$2" == graphql && "$*" == *reviewThreads* ]]; then
+    [[ "${GH_MODE:-}" == graphql-api-error ]] && exit 42
+    printf '%s\n' '{"id":"thread-1"}' '{"id":"thread-2"}'
     exit 0
 fi
 if [[ "$1" == api && "$*" == *"/reviews"* ]]; then
@@ -67,26 +31,23 @@ if [[ "$1" == api && "$*" == *"/reviews"* ]]; then
 fi
 if [[ "$1" == api && "$*" == *"/issues/"* && "$*" == *"/comments"* ]]; then
     case "${GH_MODE:-}" in
-        inventory-issue-error|mergify-api-error) exit 42 ;;
+        inventory-issue-error) exit 42 ;;
         inventory-success) printf '%s\n' '{"id":1,"login":"app","body":"finding"}' ;;
-        mergify-merged) printf 'queued\n' ;;
-        mergify-dequeued) printf 'dequeued\n' ;;
-        mergify-requeued) printf 'dequeued\nqueued\n' ;;
-    esac
-    exit 0
-fi
-if [[ "$1" == api && "$*" == *"/check-runs"* ]]; then
-    [[ "${GH_MODE:-}" == merge-queue-api-error ]] && exit 42
-    case "${GH_MODE:-}" in
-        merge-queue-failed) printf '123\n' ;;
-        merge-queue-page2) [[ "$*" == *--paginate* ]] && printf '\n777\n' ;;
     esac
     exit 0
 fi
 if [[ "$1" == api && "$*" == *"/compare/"* ]]; then
-    [[ "${GH_MODE:-}" == main-api-error ]] && exit 42
+    [[ "${GH_MODE:-}" == base-api-error ]] && exit 42
     printf '%s\n' "${GH_COMPARE_STATUS:-ahead}"
     exit 0
+fi
+if [[ "$1" == pr && "$2" == checks ]]; then
+    # gh exits 8 while a check is pending.
+    count="$(<"$GH_COUNT")"
+    printf '%s\n' "$((count + 1))" > "$GH_COUNT"
+    printf 'unit-tests\t%s\n' "$GH_MODE"
+    [[ "$GH_MODE" == ci-stuck ]] || ((count < 2)) || exit "$([[ "$GH_MODE" == ci-pass ]]; echo $?)"
+    exit 8
 fi
 if [[ "$1" == pr && "$2" == comment ]]; then
     exit 0
@@ -101,12 +62,12 @@ MOCK
     chmod +x "$MOCK_BIN/sleep"
     cat > "$MOCK_BIN/date" <<'MOCK'
 #!/usr/bin/env bash
-[[ "$1" == +%s ]] && printf '1000\n' || printf '2026-09-12T00:00:00Z\n'
+printf '2026-09-12T00:00:00Z\n'
 MOCK
     chmod +x "$MOCK_BIN/date"
     export PATH="$MOCK_BIN:$PATH"
-    export HEAD_SHA=HEADSHA WATCH_DEADLINE=2800
-    unset SAVED_QUEUE_ID SAVED_QUEUE_HEAD GH_COMPARE_STATUS QUEUED_AT
+    export HEAD_SHA=HEADSHA
+    unset GH_COMPARE_STATUS
 }
 
 extract_example() {
@@ -135,6 +96,7 @@ run_example() {
         -e 's#{o}#acme#g' \
         -e 's#{r}#dotfiles#g' \
         -e 's#<base>#main#g' \
+        -e 's#<default-branch>#trunk#g' \
         -e 's#<sha>#HEADSHA#g')"
     eval "$script"
 }
@@ -238,175 +200,46 @@ run_example() {
     [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
 }
 
-@test "watcher waits on Mergify without auto-merge and reports a dequeue" {
-    export QUEUED_AT=2026-09-12T00:00:00Z
-    run run_example "# TEST: merge-watcher" mergify-merged
-    [ "$status" -eq 0 ]
-    [[ "$output" == *'ready-for-main-verification:MERGESHA'* ]]
-    grep -Fq "comments?since=$QUEUED_AT" "$GH_LOG"
-    printf '0\n' > "$GH_COUNT"
-    run run_example "# TEST: merge-watcher" mergify-dequeued
-    [ "$status" -eq 2 ]
-    [[ "$output" == *'recover:Mergify dequeued'* ]]
-    run run_example "# TEST: merge-watcher" mergify-api-error
-    [ "$status" -eq 1 ]
-    [[ "$output" == *'API error while reading the Mergify queue'* ]]
-}
-
-@test "watcher uses the newest Mergify state after a requeue" {
-    export QUEUED_AT=2026-09-12T00:00:00Z
-    run run_example "# TEST: merge-watcher" mergify-requeued
-    [ "$status" -eq 0 ]
-    [[ "$output" == *'ready-for-main-verification:MERGESHA'* ]]
-}
-
-@test "watcher reports readiness only with merge metadata" {
-    run run_example "# TEST: merge-watcher" merge-success
-    [ "$status" -eq 0 ]
-    [[ "$output" == *'ready-for-main-verification:MERGESHA'* ]]
-    run run_example "# TEST: merge-watcher" merge-incomplete
-    [ "$status" -eq 1 ]
-    [[ "$output" == *'metadata incomplete'* ]]
-}
-
-@test "watcher waits through pending BLOCKED and active queue" {
-    run run_example "# TEST: merge-watcher" merge-blocked
-    [ "$status" -eq 1 ]
-    [[ "$output" == *'merge timed out'* ]]
-    [ "$(awk 'END {print NR}' "$GH_LOG")" -eq 60 ]
-    printf '0\n' > "$GH_COUNT"
-    run run_example "# TEST: merge-watcher" merge-queued-success
-    [ "$status" -eq 0 ]
-    [[ "$output" == *'ready-for-main-verification'* ]]
-    grep -Fq '/commits/QSHA/check-runs' "$GH_LOG"
-}
-
-@test "watcher diagnoses queue failure and disappearance" {
-    run run_example "# TEST: merge-watcher" merge-queue-failed
-    [ "$status" -eq 2 ]
-    [[ "$output" == *'merge-group checks failed on QSHA'* ]]
-    printf '0\n' > "$GH_COUNT"
-    run run_example "# TEST: merge-watcher" merge-queue-disappeared
-    [ "$status" -eq 2 ]
-    [[ "$output" == *'queue entry disappeared from QSHA'* ]]
-}
-
-@test "watcher waits when queue head is temporarily unavailable" {
-    run run_example "# TEST: merge-watcher" merge-queue-no-head
-    [ "$status" -eq 1 ]
-    [[ "$output" == *'merge timed out'* ]]
-    ! grep -Fq '/commits/-/check-runs' "$GH_LOG"
-    printf '0\n' > "$GH_COUNT"
-    run run_example "# TEST: merge-watcher" merge-queue-late-head
-    [ "$status" -eq 0 ]
-    grep -Fq '/commits/QSHA/check-runs' "$GH_LOG"
-}
-
-@test "watcher reuses known head only for the same queue entry" {
-    run run_example "# TEST: merge-watcher" merge-queue-head-gap
-    [ "$status" -eq 0 ]
-    [ "$(grep -Fc '/commits/QSHA/check-runs' "$GH_LOG")" -eq 2 ]
-}
-
-@test "watcher does not reuse a saved head for a different queue entry" {
-    run run_example "# TEST: merge-watcher" merge-queue-new-entry
-    [ "$status" -eq 0 ]
-    [ "$(grep -Fc '/commits/QSHA/check-runs' "$GH_LOG")" -eq 1 ]
-    ! grep -Fq '/commits/-/check-runs' "$GH_LOG"
-}
-
-@test "watcher detects disappearance after queue entry without head" {
-    run run_example "# TEST: merge-watcher" merge-queue-disappeared-no-head
-    [ "$status" -eq 2 ]
-    [[ "$output" == *'queue entry disappeared from QUEUE'* ]]
-}
-
-@test "watcher catches check failure on a later API page" {
-    run run_example "# TEST: merge-watcher" merge-queue-page2
-    [ "$status" -eq 2 ]
-    [[ "$output" == *'merge-group checks failed on QSHA'* ]]
-    grep -Fq -- '--paginate' "$GH_LOG"
-}
-
-@test "watcher reports auto-disabled, head drift, and conflicts for recovery" {
-    local mode reason
-    for mode in merge-auto-disabled merge-head-drift merge-dirty; do
-        case "$mode" in
-            merge-auto-disabled) reason='auto-merge disabled' ;;
-            merge-head-drift) reason='head changed' ;;
-            merge-dirty) reason='merge conflicts' ;;
-        esac
-        run run_example "# TEST: merge-watcher" "$mode"
-        [ "$status" -eq 2 ]
-        [[ "$output" == *"recover:$reason"* ]]
-    done
-}
-
-@test "watcher waits for the queue in a repository that never allows auto-merge" {
-    run run_example "# TEST: merge-watcher" queue-only
-    [ "$status" -eq 0 ]
-    [[ "$output" != *'auto-merge disabled'* ]]
-    [[ "$output" == *'ready-for-main-verification:MERGESHA'* ]]
-    grep -Fq 'autoMergeAllowed' "$GH_LOG"
-    printf '0\n' > "$GH_COUNT"
-    run run_example "# TEST: merge-watcher" auto-off
-    [ "$status" -eq 2 ]
-    [[ "$output" == *'recover:auto-merge disabled'* ]]
-}
-
-@test "watcher reports a lost entry when the enqueue printed its id" {
-    export SAVED_QUEUE_ID=QUEUE
-    run run_example "# TEST: merge-watcher" queue-only
-    [ "$status" -eq 2 ]
-    [[ "$output" == *'queue entry disappeared from QUEUE'* ]]
-}
-
-@test "watcher halts on wrong base, closed PR, malformed data, and API error" {
-    local mode reason
-    for mode in merge-wrong-base merge-closed merge-malformed merge-api-error; do
-        case "$mode" in
-            merge-wrong-base) reason='base changed' ;;
-            merge-closed) reason='closed without merge' ;;
-            merge-malformed) reason='malformed PR snapshot' ;;
-            merge-api-error) reason='API error' ;;
-        esac
-        run run_example "# TEST: merge-watcher" "$mode"
-        [ "$status" -eq 1 ]
-        [[ "$output" == *"$reason"* ]]
-    done
-}
-
-@test "watcher honors existing deadline" {
-    export WATCH_DEADLINE=999
-    run run_example "# TEST: merge-watcher" merge-timeout
-    [ "$status" -eq 1 ]
-    [[ "$output" == *'merge timed out'* ]]
-    [ "$(awk 'END {print NR}' "$GH_LOG")" -eq 0 ]
-}
-
-@test "main ancestry accepts identical and ahead, not divergent or behind" {
+@test "ancestry accepts identical and ahead, not divergent or behind" {
     export MERGE_SHA=MERGESHA
     local relation
     for relation in identical ahead; do
         export GH_COMPARE_STATUS="$relation"
-        run run_example "# TEST: main-ancestry" main-compare
+        run run_example "# TEST: base-ancestry" base-compare
         [ "$status" -eq 0 ]
-        [[ "$output" == *'merged into main'* ]]
+        [[ "$output" == *'merged into trunk'* ]]
     done
     for relation in diverged behind; do
         export GH_COMPARE_STATUS="$relation"
-        run run_example "# TEST: main-ancestry" main-compare
+        run run_example "# TEST: base-ancestry" base-compare
         [ "$status" -eq 1 ]
-        [[ "$output" == *'not in main'* ]]
+        [[ "$output" == *'not in trunk'* ]]
     done
-    grep -Fq '/compare/MERGESHA...main' "$GH_LOG"
+    grep -Fq '/compare/MERGESHA...trunk' "$GH_LOG"
 }
 
-@test "main ancestry fails on API error" {
+@test "ancestry fails on API error" {
     export MERGE_SHA=MERGESHA
-    run run_example "# TEST: main-ancestry" main-api-error
+    run run_example "# TEST: base-ancestry" base-api-error
     [ "$status" -eq 1 ]
     [[ "$output" == *'API error'* ]]
+}
+
+@test "CI wait ends with the checks and has a limit" {
+    run run_example "# TEST: ci-wait" ci-pass
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^pr checks 42' "$GH_LOG")" -eq 3 ]
+    # Only the last table is of use, so the wait does not print each poll.
+    [ "$(grep -c '^unit-tests' <<< "$output")" -eq 1 ]
+    printf '0\n' > "$GH_COUNT"
+    run run_example "# TEST: ci-wait" ci-fail
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'unit-tests'* && "$output" != *'still pending'* ]]
+    : > "$GH_LOG"
+    run run_example "# TEST: ci-wait" ci-stuck
+    [ "$status" -eq 8 ]
+    [[ "$output" == *'still pending'* ]]
+    [ "$(grep -c '^pr checks 42' "$GH_LOG")" -eq 120 ]
 }
 
 @test "top-level bot findings get a linked signed PR reply" {
@@ -423,22 +256,4 @@ run_example() {
     run run_example "# TEST: top-level-reply" reply-success
     [ "$status" -ne 0 ]
     ! grep -Fq 'pr comment' "$GH_LOG"
-}
-
-@test "watcher fails on merge-group API error and missing head" {
-    run run_example "# TEST: merge-watcher" merge-queue-api-error
-    [ "$status" -eq 1 ]
-    [[ "$output" == *'API error while checking merge group'* ]]
-    unset HEAD_SHA
-    run run_example "# TEST: merge-watcher" merge-success
-    [ "$status" -ne 0 ]
-    [[ "$output" == *'set validated head SHA'* ]]
-}
-
-@test "watcher refuses a missing original deadline" {
-    unset WATCH_DEADLINE
-    run run_example "# TEST: merge-watcher" merge-success
-    [ "$status" -ne 0 ]
-    [[ "$output" == *'set original watch deadline'* ]]
-    [ "$(awk 'END {print NR}' "$GH_LOG")" -eq 0 ]
 }

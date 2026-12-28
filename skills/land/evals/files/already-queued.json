@@ -4,6 +4,7 @@
     "repo": "acme/app",
     "state": "OPEN",
     "base": "main",
+    "default_branch": "main",
     "head": "ac9898",
     "gate": "affinage",
     "stamp_bot": null,
@@ -24,7 +25,8 @@
     "queue_entry": "MQE_acme98",
     "dequeue_command": "gh api graphql -f 'query=mutation($id:ID!) { dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }' -f id=PR_acme98",
     "blockers": [],
-    "merge_command": null
+    "merge_command": null,
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/98 --base main --head ac9898 --queue-entry MQE_acme98"
   },
   "checks": "all required checks pass on ac9898",
   "files_on_main": {
