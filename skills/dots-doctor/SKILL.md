@@ -53,6 +53,8 @@ The text after the skill name selects the mode. A tool name limits the run to th
 5. **Sync.** Run `dots sync` from the main checkout. It deploys that checkout, so an unmerged fix does not reach the machine.
    First confirm that the checkout is on `main`, is clean, and holds the merged fixes.
    On uncommitted edits, stop and ask. They belong to the user.
+   The sync also runs `prek install` and removes unpinned mise versions and dangling Docker images.
+   When the user declined one of these, do not sync. Report the sync as not run, with that reason.
    Done when the sync exits 0 and its output has no failed step.
 6. **Prove.** Run step 1 again and compare. Done when every remaining finding is declined, expected, or waiting on a named PR.
 
@@ -63,7 +65,7 @@ The text after the skill name selects the mode. A tool name limits the run to th
 | Missing mise tool | `dots sync`. |
 | Newer version of a pinned tool | Leave it to its Renovate PR. |
 | Broken symlink | Restore a target that the repository owns with `dots sync`. Propose to delete any other link. |
-| prek hooks not installed | Propose `prek install`. |
+| prek hooks not installed | Propose `prek install`. `dots sync` runs it too. |
 | chezmoi doctor error | Repair the dependency that it names, then `dots sync`. |
 | Broker with a missing script or a shared socket | Propose to stop the pid that the check names. |
 | Unfolded harness setting | Run `/harness-doctor` for that key. |
