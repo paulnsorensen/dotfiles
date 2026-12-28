@@ -30,6 +30,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 WAITING = "qrun: waiting: 1 running, limit 1 (system load)\n"
 EARLIER = "qrun: waiting: an earlier command is waiting\n"
+BUSY = "qrun: waiting: admission lock is busy\n"
 CACHE = Path(".cache/codex-tmp")
 MAC_NORMAL = "1\n50\n17179869184\n"
 # A hang guard, not an expected duration. A first launch can take seconds on
@@ -1669,7 +1670,11 @@ sys.exit(child.returncode if child else 0)
         late = self.start(
             "true", command="qrun", extra={**outside, "QRUN_MAX_WAIT": "12"}
         )
-        self.assertEqual(self.first_line(late.stderr), EARLIER)
+        reason = self.first_line(late.stderr)
+        if reason == BUSY:
+            # The older command held the admission lock at that moment.
+            reason = self.first_line(late.stderr)
+        self.assertEqual(reason, EARLIER)
         self.assertEqual(late.communicate(timeout=HANG)[0], "")
         self.assertEqual(late.returncode, 75)
         self.assertIsNone(older.poll())
