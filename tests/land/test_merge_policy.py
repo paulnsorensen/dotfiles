@@ -130,6 +130,7 @@ class MergePolicyCase(unittest.TestCase):
         gh.write_text(FAKE_GH)
         gh.chmod(0o755)
         self.pr: dict[str, Any] = {
+            "id": "PR_7",
             "state": "OPEN",
             "isDraft": False,
             "headRefOid": HEAD,
@@ -601,6 +602,36 @@ class FreshnessTest(MergePolicyCase):
                 self.feedback(**feedback)
                 self.assert_fresh()
 
+    def test_reply_marker_names_the_reply_format_of_the_repository(self) -> None:
+        self.mark(5 * HOUR)
+        marker = ["--reply-marker", "[agent] declined:"]
+        reply = "[agent] declined: the loop has a limit."
+        mine = comment(AUTHOR, body=reply, mine=True)
+        cases = {
+            "own reply": ({"comments": [mine]}, None),
+            "answered thread": (
+                {"reviewThreads": [thread(comment(BOT, 2 * HOUR), mine)]},
+                None,
+            ),
+            "another person copies the format": (
+                {"comments": [comment(HUMAN, body=reply)]},
+                "1 comment arrived after the last review",
+            ),
+            "own comment quotes the format": (
+                {"comments": [comment(AUTHOR, body=f"> {reply}\n\nNo.", mine=True)]},
+                "1 comment arrived after the last review",
+            ),
+        }
+        for name, (feedback, stale) in cases.items():
+            with self.subTest(name):
+                self.feedback(**feedback)
+                self.assertEqual(self.policy()["gate"], "affinage")
+                result = self.run_cli("7", *marker, "--reply-marker", "[agent] fixed:")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["stale"], stale)
+        # An empty marker would match every comment.
+        self.assertEqual(self.run_cli("7", "--reply-marker", " ").returncode, 2)
+
     def test_inline_comments_of_the_approval_are_not_new(self) -> None:
         self.history(merged(BOT), merged(BOT))
         approval = review(BOT, "APPROVED")
@@ -707,7 +738,6 @@ class TransportTest(MergePolicyCase):
 
     def test_native_queue_never_deletes_the_branch(self) -> None:
         self.pr["isMergeQueueEnabled"] = True
-        self.repository["autoMergeAllowed"] = False
         self.repository["deleteBranchOnMerge"] = False
         policy = self.policy()
         self.assertEqual(policy["transport"], "merge-queue")
@@ -715,6 +745,21 @@ class TransportTest(MergePolicyCase):
             policy["merge_command"],
             f"gh pr merge 7 -R acme/app --match-head-commit {HEAD} --auto",
         )
+
+    def test_native_queue_without_auto_merge_enqueues_the_pinned_head(self) -> None:
+        self.pr["isMergeQueueEnabled"] = True
+        self.repository["autoMergeAllowed"] = False
+        policy = self.policy()
+        self.assertEqual(policy["transport"], "merge-queue")
+        command = shlex.split(policy["merge_command"])
+        self.assertEqual(command[:3], ["gh", "api", "graphql"])
+        self.assertNotIn("--auto", command)
+        self.assertIn("id=PR_7", command)
+        self.assertIn(f"head={HEAD}", command)
+        query = next(part for part in command if part.startswith("query="))
+        self.assertIn("enqueuePullRequest", query)
+        self.assertRegex(query, r"pullRequestId:\s*\$id\b")
+        self.assertRegex(query, r"expectedHeadOid:\s*\$head\b")
 
     def test_mergify_queue_rules_select_the_queue_comment(self) -> None:
         self.repository["mergify1"] = {"text": "queue_rules:\n  - name: default\n"}

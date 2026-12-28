@@ -56,6 +56,19 @@ Skip outdated threads by default, but record their IDs. Include them with `--inc
 Record source ID, body, updated time, and disposition. Check existing agent replies before posting.
 Notices and duplicates need a recorded reason, not another PR comment.
 
+## Find the repository policy
+
+Run this in a checkout of the repository. Read the base branch, because a pull request can change its own copy.
+`git grep` exits 1 when nothing matches. Read each match with `git show origin/<base>:<path>`.
+
+```bash
+git fetch origin <base>
+git grep -liE 'merge queue|enqueue|auto-?merge|merge polic|land(ing)? (a|the) (pr|pull request)' origin/<base> -- \
+  '*AGENTS.md' '*CLAUDE.md' '*CONTRIBUTING.md' '*REVIEW.md' .github docs
+```
+
+Also read the root `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md`, and each merge document that they name.
+
 ## Conditional review
 
 Read CodeRabbit signals only when CodeRabbit participates. Its `Review rate limited` check is not a review.
@@ -99,8 +112,9 @@ done
 
 ## Reply and resolve
 
+These are the default formats. A repository policy can replace them; see § Repository policy in `SKILL.md`.
 Reply to actionable inline findings in the thread. Use a linked PR comment for issue comments or review bodies.
-Both accepted and rejected findings get a response. Resolve only accepted, fixed threads.
+Both accepted and rejected findings get a response. By default, resolve only accepted, fixed threads.
 
 ```bash
 gh api "repos/{o}/{r}/pulls/<n>/comments/<comment-id>/replies" -f body="Fixed in <sha> — <what>.
@@ -147,6 +161,8 @@ A human removal, policy change, authorization failure, or out-of-scope failure n
 `scripts/merge_policy.py` prints the merge command. Run it as printed.
 The Mergify command is a PR comment and holds no SHA check, so compare `head` just before you post it.
 Set `QUEUED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)` just before that comment. Set it again before each requeue.
+With a queue and no auto-merge, the command is an `enqueuePullRequest` mutation that prints the queue entry ID.
+Save that ID as `SAVED_QUEUE_ID` before the first watch, so that the watcher sees a lost entry.
 
 The watcher emits one of `ready-for-main-verification`, `recover:<reason>`, or `halt:<reason>`.
 Exit 2 means recovery, not success. Set `WATCH_DEADLINE=$(($(date +%s)+1800))` once before the first watch.
@@ -160,14 +176,14 @@ That comment names the dequeue reason and the failed checks.
 # TEST: merge-watcher
 HEAD_SHA="${HEAD_SHA:?set validated head SHA}"
 WATCH_DEADLINE="${WATCH_DEADLINE:?set original watch deadline}"
-watch_query='query($o:String!,$r:String!,$n:Int!){ repository(owner:$o,name:$r){ pullRequest(number:$n){ state mergedAt mergeCommit{oid} baseRefName headRefOid mergeStateStatus autoMergeRequest{enabledAt} mergeQueueEntry{ id state enqueuedAt headCommit{oid} } } } }'
+watch_query='query($o:String!,$r:String!,$n:Int!){ repository(owner:$o,name:$r){ autoMergeAllowed pullRequest(number:$n){ state mergedAt mergeCommit{oid} baseRefName headRefOid mergeStateStatus autoMergeRequest{enabledAt} mergeQueueEntry{ id state enqueuedAt headCommit{oid} } } } }'
 for ((poll=1; poll<=60; poll++)); do
   if (( $(date +%s) >= WATCH_DEADLINE )); then
     printf '%s\n' 'halt:merge timed out' >&2
     exit 1
   fi
   if ! snapshot="$(gh api graphql -f query="$watch_query" -f o={o} -f r={r} -F n=<n> \
-      --jq '.data.repository.pullRequest | [.state, (.mergedAt//"-"), (.mergeCommit.oid//"-"), .baseRefName, .headRefOid, .mergeStateStatus, (if .autoMergeRequest then "enabled" else "disabled" end), (.mergeQueueEntry.id//"-"), (.mergeQueueEntry.headCommit.oid//"-")] | join("|")')"; then
+      --jq '.data.repository | .autoMergeAllowed as $allowed | .pullRequest | [.state, (.mergedAt//"-"), (.mergeCommit.oid//"-"), .baseRefName, .headRefOid, .mergeStateStatus, (if .autoMergeRequest then "enabled" elif $allowed then "disabled" else "unavailable" end), (.mergeQueueEntry.id//"-"), (.mergeQueueEntry.headCommit.oid//"-")] | join("|")')"; then
     printf '%s\n' 'halt:API error while polling merge state' >&2
     exit 1
   fi
@@ -249,6 +265,7 @@ done
 ```
 
 Pending `BLOCKED` with active auto-merge or queue membership waits. An absent queue entry with enabled auto-merge can be pending entry.
+In a repository that never allows auto-merge, a missing queue entry waits, unless `SAVED_QUEUE_ID` names a lost one.
 Diagnose each `recover` result from timeline and logs. Requeue only after a concrete repair and renewed validation.
 Count the recovery once against `--rounds`; never retry the same unchanged failure.
 

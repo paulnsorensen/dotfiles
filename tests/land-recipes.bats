@@ -25,6 +25,15 @@ if [[ "$1" == api && "$2" == graphql ]]; then
     count="$(<"$GH_COUNT")"
     printf '%s\n' "$((count + 1))" > "$GH_COUNT"
     case "${GH_MODE:-}" in
+        # These modes run the real `--jq` filter of the recipe on a raw reply.
+        queue-only|auto-off)
+            allowed=false entry=null state=OPEN merged=null sha=null filter=""
+            [[ "$GH_MODE" == auto-off ]] && allowed=true
+            ((count == 1)) && entry='{"id":"QUEUE","headCommit":null}'
+            ((count >= 2)) && state=MERGED merged='"2026-09-12T00:01:00Z"' sha='{"oid":"MERGESHA"}'
+            while (($#)); do [[ "$1" == --jq ]] && filter="$2"; shift; done
+            printf '{"data":{"repository":{"autoMergeAllowed":%s,"pullRequest":{"state":"%s","mergedAt":%s,"mergeCommit":%s,"baseRefName":"main","headRefOid":"HEADSHA","mergeStateStatus":"CLEAN","autoMergeRequest":null,"mergeQueueEntry":%s}}}}' \
+                "$allowed" "$state" "$merged" "$sha" "$entry" | jq -r "$filter" ;;
         merge-success) ((count)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|CLEAN|enabled|-|-' ;;
         merge-queued-success) ((count)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA' ;;
         merge-dirty) printf '%s\n' 'OPEN|-|-|main|HEADSHA|DIRTY|enabled|-|-' ;;
@@ -308,6 +317,25 @@ run_example() {
         [ "$status" -eq 2 ]
         [[ "$output" == *"recover:$reason"* ]]
     done
+}
+
+@test "watcher waits for the queue in a repository that never allows auto-merge" {
+    run run_example "# TEST: merge-watcher" queue-only
+    [ "$status" -eq 0 ]
+    [[ "$output" != *'auto-merge disabled'* ]]
+    [[ "$output" == *'ready-for-main-verification:MERGESHA'* ]]
+    grep -Fq 'autoMergeAllowed' "$GH_LOG"
+    printf '0\n' > "$GH_COUNT"
+    run run_example "# TEST: merge-watcher" auto-off
+    [ "$status" -eq 2 ]
+    [[ "$output" == *'recover:auto-merge disabled'* ]]
+}
+
+@test "watcher reports a lost entry when the enqueue printed its id" {
+    export SAVED_QUEUE_ID=QUEUE
+    run run_example "# TEST: merge-watcher" queue-only
+    [ "$status" -eq 2 ]
+    [[ "$output" == *'queue entry disappeared from QUEUE'* ]]
 }
 
 @test "watcher halts on wrong base, closed PR, malformed data, and API error" {

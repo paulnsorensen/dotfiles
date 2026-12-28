@@ -178,9 +178,17 @@ A docs-only PR gets one normal read instead of affinage, because `/cure` inside 
 Auto-merge stays armed after a push, so `/land` disarms it before a push. Otherwise, a repair can merge before its review.
 `/land` updates and validates the wiki before the review gate, because a later push voids a bot stamp.
 
+The merge policy of the target repository overrides the reply, resolve, and enqueue rules of `/land`, but never the review gate (2026-12-28).[^land-repo-policy]
+`/land` reads that policy from the base branch, because a pull request can change its own copy.
+With a native queue and auto-merge disabled, `merge_policy.py` prints an `enqueuePullRequest` mutation with `expectedHeadOid`.
+Reason: `gh pr merge` always uses the auto-merge mutation for a queue, with or without `--auto`, and GitHub refuses it there.
+`--reply-marker` names the reply format of the repository. Without it, the script counts the agent's own replies as new comments and asks for another round.
+Affinage always adds its own signature, so `/land` posts the drafted replies itself when a policy sets the format.
+
 [^land-workflow]: `skills/land/SKILL.md`; `skills/land/references/gh-recipes.md`; `skills/land/agents/openai.yaml`; user decision, 2026-10-06.
 [^land-policy]: `skills/land/scripts/merge_policy.py`; `tests/land/test_merge_policy.py`; `.github/workflows/dependency-review.yml:14`; `pkg/cmd/pr/merge/merge.go` in `cli/cli`; live runs on 11 repositories, 2026-12-28.
 [^land-freshness]: `skills/land/SKILL.md`; `stale_reason`, `mark_reviewed`, `base_before`, and `is_docs` in `skills/land/scripts/merge_policy.py`; user decision, 2026-12-28.
+[^land-repo-policy]: `enqueue_command` and `is_agent_reply` in `skills/land/scripts/merge_policy.py`; `skills/land/SKILL.md`, Repository policy; `shouldAddToMergeQueue` in `pkg/cmd/pr/merge/merge.go` in `cli/cli`; issue #2004.
 
 #### Python scaffold assets (2026-10-08)
 
