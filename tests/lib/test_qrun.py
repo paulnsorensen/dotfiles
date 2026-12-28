@@ -22,7 +22,6 @@ import unittest
 from collections.abc import Generator
 from contextlib import contextmanager, redirect_stderr, suppress
 from functools import cached_property
-from itertools import pairwise
 from pathlib import Path
 from typing import IO, cast
 from unittest import mock
@@ -2097,7 +2096,8 @@ sys.exit(child.returncode if child else 0)
             {str(job.pid) for job in running},
         )
         starts = sorted(float((launches / str(job.pid)).read_text()) for job in running)
-        for first, second in pairwise(starts):
+        # The macOS system Python 3.9 has no itertools.pairwise.
+        for first, second in zip(starts, starts[1:]):  # noqa: RUF007
             self.assertGreaterEqual(second - first, 1)
         cancelled, *launched = self.events()
         self.assertIs(cancelled["qrun.cancelled"], True)
