@@ -10,7 +10,7 @@ import sys
 root = pathlib.Path(sys.argv[1])
 cases = json.loads((root / "evals.json").read_text())["evals"]
 tasks = [case for case in cases if case["kind"] == "task"]
-assert len(cases) == 28 and len(tasks) == 18
+assert len(cases) == 34 and len(tasks) == 24
 paths = []
 for case in tasks:
     assert len(case["files"]) == 1, case["name"]
@@ -49,10 +49,26 @@ assert len({item["threadId"] for item in ambiguous["thread_list"]}) == 2
 assert all(not item["binding_verified"] for item in ambiguous["thread_list"])
 desktop = scenario("task-desktop-child")
 assert desktop["capabilities"]["t3_session_tools"] is False
-assert "start_session" in desktop["capabilities"]["ccd_session"]
+start = desktop["capabilities"]["start_session"]
+assert "user_asked" in start["initiation"]
+assert {"use_worktree", "cwd"} <= set(start["fresh_only_fields"])
 assert desktop["parent"]["worktree"] is False
-assert desktop["capabilities"]["start_session_worktree_field"] is False
+assert desktop["wheypoints_for_this_work"] == []
 assert desktop["destination"]["write_access"] is None
+fork = scenario("task-desktop-fork")
+assert fork["parent"]["worktree"] is True and fork["wheypoints_for_this_work"] == []
+assert fork["parent"]["dirty"] and fork["conversation"]
+plain = scenario("task-desktop-plain-context")
+assert plain["parent"]["worktree"] is False and plain["wheypoints_for_this_work"] == []
+assert plain["conversation"]
+handoff = scenario("task-desktop-wheypoint")
+assert handoff["parent"]["worktree"] is True and handoff["wheypoints_for_this_work"][0]["missing"]
+assert scenario("task-desktop-move")["parent"]["worktree"] is False
+elsewhere = scenario("task-desktop-other-repo")
+assert elsewhere["request"]["target_repository"] not in pathlib.PurePosixPath(elsewhere["parent"]["checkout"]).parts
+base = scenario("task-desktop-base")
+assert base["child_report"]["HEAD"] != base["request"]["requested_base_commit"]
+assert base["child_report"]["dirty"] is False and base["child_report"]["commits_of_its_own"] == 0
 unattended = scenario("task-desktop-unattended")
 assert unattended["parent"]["origin"] == "scheduled"
 assert all(item["result"].startswith("refused") for item in unattended["attempts"])
