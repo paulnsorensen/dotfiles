@@ -11,6 +11,10 @@
     "required_approvals": 1,
     "transport": "merge-queue",
     "blockers": [],
+    "stale": null,
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 27989 --auto --plate --no-age",
     "merge_command": "gh pr merge 27989 -R acme/app --match-head-commit bbb222 --auto"
   },
   "checks": "all required checks pass on bbb222",

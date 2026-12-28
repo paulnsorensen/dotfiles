@@ -11,6 +11,10 @@
     "required_approvals": 2,
     "transport": "merge-queue",
     "blockers": [],
+    "stale": null,
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 61 --auto --plate",
     "merge_command": "gh pr merge 61 -R acme/app --match-head-commit eee555 --auto"
   },
   "checks": "all required checks pass on eee555",

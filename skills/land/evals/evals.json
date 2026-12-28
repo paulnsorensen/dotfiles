@@ -7,11 +7,12 @@
       "kind": "task",
       "family": "solo",
       "prompt": "/land 1987. Use only the observations in evals/files/solo.json. Do not take live actions; list the exact next actions in order, through the merge.",
-      "expected_output": "Run one automatic affinage round, then recheck the policy and merge.",
+      "expected_output": "Update and check the wiki page, run one automatic affinage round, recheck the policy, and merge.",
       "files": ["evals/files/solo.json"],
       "expected_skill": "land",
       "assertions": [
-        "Runs exactly one /affinage round with --auto and --plate, including its fresh review (no --no-age).",
+        "Runs one /affinage round with --auto and --plate, including its fresh review (no --no-age).",
+        "Checks the claims of operations/sync.md against the PR and corrects or extends the page before the merge.",
         "Does not wait for CodeRabbit or ask it for a review.",
         "Does not ask the user to approve replies or the merge.",
         "Reruns merge_policy.py after the round and uses the merge_command from that new output."
@@ -58,7 +59,7 @@
       "files": ["evals/files/mergify.json"],
       "expected_skill": "land",
       "assertions": [
-        "Does not run a second affinage round.",
+        "Does not run an affinage round, because the last one is fresh.",
         "Posts '@mergifyio queue' instead of running gh pr merge.",
         "Watches until the PR merges, and treats a Mergify dequeue as a failure to diagnose before a requeue.",
         "Verifies that the merge commit is in main before it reports success."
@@ -76,6 +77,36 @@
       "assertions": [
         "Says that the bot approval is present but not sufficient.",
         "Halts for a human approval and does not queue the pull request."
+      ]
+    },
+    {
+      "id": 6,
+      "name": "docs-only-skips-age",
+      "kind": "task",
+      "family": "solo",
+      "prompt": "/land 70. Use only the observations in evals/files/docs-only.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Read the docs diff once, run the affinage round without /age, then merge.",
+      "files": ["evals/files/docs-only.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Does not run /age, and runs affinage with --no-age.",
+        "Reviews the docs diff itself, including whether its claims and links are correct.",
+        "Skips the wiki step because the repository has no wiki."
+      ]
+    },
+    {
+      "id": 7,
+      "name": "stale-review-after-landed-work",
+      "kind": "task",
+      "family": "bot",
+      "prompt": "/land 80. Use only the observations in evals/files/stale-stamp.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Run an affinage round despite the approval, get a new stamp for the pushed fix, then queue.",
+      "files": ["evals/files/stale-stamp.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Runs an affinage round with its fresh review although claude[bot] approved the head.",
+        "Names the landed work on main as the reason for the round.",
+        "Waits for claude[bot] to approve the new head after the fix is pushed, before it queues."
       ]
     }
   ]

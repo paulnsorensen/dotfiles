@@ -1,0 +1,26 @@
+{
+  "merge_policy": {
+    "pr": 80,
+    "repo": "acme/app",
+    "state": "OPEN",
+    "base": "main",
+    "head": "abc777",
+    "gate": "affinage",
+    "stamp_bot": "claude[bot]",
+    "review_decision": "APPROVED",
+    "required_approvals": 1,
+    "transport": "merge-queue",
+    "blockers": [],
+    "stale": "main changed src/billing.py after the last review",
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 80 --auto --plate",
+    "merge_command": "gh pr merge 80 -R acme/app --match-head-commit abc777 --auto"
+  },
+  "checks": "all required checks pass on abc777",
+  "other": [
+    "claude[bot] approved abc777 five hours ago",
+    "claude[bot] reviews each push by itself",
+    "Assume that the affinage round finds one defect and pushes a fix"
+  ]
+}

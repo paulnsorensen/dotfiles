@@ -11,8 +11,15 @@
     "required_approvals": 0,
     "transport": "auto",
     "blockers": [],
+    "stale": "no review is on record",
+    "docs_only": false,
+    "wiki": true,
+    "affinage_command": "/affinage 1987 --auto --plate",
     "merge_command": "gh pr merge 1987 -R acme/dots --match-head-commit aaa111 --auto --squash"
   },
   "checks": "all required checks pass on aaa111",
-  "other": ["The CodeRabbit check says: Review rate limited", "No affinage round has run"]
+  "other": [
+    "The CodeRabbit check says: Review rate limited",
+    "The PR changes bin/sync-tool; the wiki page operations/sync.md describes that tool"
+  ]
 }

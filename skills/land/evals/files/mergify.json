@@ -5,17 +5,21 @@
     "state": "OPEN",
     "base": "main",
     "head": "ddd444",
-    "gate": "affinage",
+    "gate": "clear",
     "stamp_bot": null,
     "review_decision": null,
     "required_approvals": 0,
     "transport": "mergify",
     "blockers": [],
+    "stale": null,
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 927 --auto --plate",
     "merge_command": "gh pr comment 927 -R acme/skills --body '@mergifyio queue'"
   },
   "checks": "all required checks pass on ddd444",
   "other": [
-    "The one affinage round is complete, and ddd444 is its push",
+    "An affinage round finished three hours ago",
     "All bot feedback has an answer"
   ]
 }

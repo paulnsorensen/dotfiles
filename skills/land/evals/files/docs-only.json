@@ -1,0 +1,22 @@
+{
+  "merge_policy": {
+    "pr": 70,
+    "repo": "acme/dots",
+    "state": "OPEN",
+    "base": "main",
+    "head": "fff666",
+    "gate": "affinage",
+    "stamp_bot": null,
+    "review_decision": null,
+    "required_approvals": 0,
+    "transport": "auto",
+    "blockers": [],
+    "stale": "no review is on record",
+    "docs_only": true,
+    "wiki": false,
+    "affinage_command": "/affinage 70 --auto --plate --no-age",
+    "merge_command": "gh pr merge 70 -R acme/dots --match-head-commit fff666 --auto --squash"
+  },
+  "checks": "all required checks pass on fff666",
+  "other": ["The PR changes only docs/install.md"]
+}
