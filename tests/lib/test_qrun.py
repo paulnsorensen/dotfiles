@@ -22,7 +22,6 @@ import unittest
 from collections.abc import Generator
 from contextlib import contextmanager, redirect_stderr, suppress
 from functools import cached_property
-from itertools import pairwise
 from pathlib import Path
 from typing import IO, cast
 from unittest import mock
@@ -30,6 +29,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 WAITING = "qrun: waiting: 1 running, limit 1 (system load)\n"
 EARLIER = "qrun: waiting: an earlier command is waiting\n"
+BUSY = "qrun: waiting: admission lock is busy\n"
 CACHE = Path(".cache/codex-tmp")
 MAC_NORMAL = "1\n50\n17179869184\n"
 # A hang guard, not an expected duration. A first launch can take seconds on
@@ -1669,7 +1669,11 @@ sys.exit(child.returncode if child else 0)
         late = self.start(
             "true", command="qrun", extra={**outside, "QRUN_MAX_WAIT": "12"}
         )
-        self.assertEqual(self.first_line(late.stderr), EARLIER)
+        reason = self.first_line(late.stderr)
+        if reason == BUSY:
+            # The older command held the admission lock at that moment.
+            reason = self.first_line(late.stderr)
+        self.assertEqual(reason, EARLIER)
         self.assertEqual(late.communicate(timeout=HANG)[0], "")
         self.assertEqual(late.returncode, 75)
         self.assertIsNone(older.poll())
@@ -2092,7 +2096,8 @@ sys.exit(child.returncode if child else 0)
             {str(job.pid) for job in running},
         )
         starts = sorted(float((launches / str(job.pid)).read_text()) for job in running)
-        for first, second in pairwise(starts):
+        # The macOS system Python 3.9 has no itertools.pairwise.
+        for first, second in zip(starts, starts[1:]):  # noqa: RUF007
             self.assertGreaterEqual(second - first, 1)
         cancelled, *launched = self.events()
         self.assertIs(cancelled["qrun.cancelled"], True)
