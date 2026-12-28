@@ -1,0 +1,7 @@
+{
+  "main_checkout": {"path": "~/Dev/dotfiles", "branch": "main", "clean": false, "modified": ["zsh/aliases.zsh"], "behind_origin": 2},
+  "dots_doctor": {"exit": 0, "findings": ["1 unfolded harness setting recorded by the last sync"]},
+  "bin_doctor_check_plain_shell": "every binary has one install path",
+  "mise_doctor_fresh_shell": "No problems found",
+  "last_sync": "9 days ago"
+}

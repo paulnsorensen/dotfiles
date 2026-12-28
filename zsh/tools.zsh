@@ -48,7 +48,8 @@ fi
 # ─── bun (JS/TS runtime) ─────────────────────────────────────────────────
 if [[ -d "$HOME/.bun" ]]; then
     export BUN_INSTALL="$HOME/.bun"
-    export PATH="$BUN_INSTALL/bin:$PATH"
+    # Append: mise is already active, and its pins must win over `bun add -g`.
+    export PATH="$PATH:$BUN_INSTALL/bin"
     [[ -s "$BUN_INSTALL/_bun" ]] && source "$BUN_INSTALL/_bun"
 fi
 

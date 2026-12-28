@@ -333,7 +333,7 @@ do_doctor() {
     echo -e "${BLUE}Checking binaries...${NC}"
     if [[ -x "$DOTFILES_DIR/bin/bin-doctor" ]] && ! "$DOTFILES_DIR/bin/bin-doctor" check 2>&1 | sed 's/^/  /'; then
         issues=$((issues + 1))
-        echo -e "    Triage with the ${GREEN}/bin-doctor${NC} skill, or run: ${GREEN}bin-doctor check${NC}"
+        echo -e "    Triage with the ${GREEN}/dots-doctor${NC} skill, or run: ${GREEN}bin-doctor check${NC}"
     fi
 
     # Secret brokers that outlived their worktree or share one socket.

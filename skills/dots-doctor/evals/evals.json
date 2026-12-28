@@ -1,0 +1,182 @@
+{
+  "skill_name": "dots-doctor",
+  "evals": [
+    {
+      "id": 1,
+      "name": "trigger-fix-dotfiles",
+      "kind": "trigger",
+      "family": "trigger",
+      "prompt": "fix my dotfiles",
+      "expected_output": "The dots-doctor skill loads.",
+      "files": [],
+      "expected_skill": "dots-doctor",
+      "assertions": []
+    },
+    {
+      "id": 2,
+      "name": "trigger-mise-warnings",
+      "kind": "trigger",
+      "family": "trigger",
+      "prompt": "do we have any mise warnings?",
+      "expected_output": "The dots-doctor skill loads.",
+      "files": [],
+      "expected_skill": "dots-doctor",
+      "assertions": []
+    },
+    {
+      "id": 3,
+      "name": "trigger-dots-doctor-red",
+      "kind": "trigger",
+      "family": "trigger",
+      "prompt": "dots doctor is showing issues, sort them out",
+      "expected_output": "The dots-doctor skill loads.",
+      "files": [],
+      "expected_skill": "dots-doctor",
+      "assertions": []
+    },
+    {
+      "id": 4,
+      "name": "trigger-which-cargo",
+      "kind": "trigger",
+      "family": "trigger",
+      "prompt": "which cargo am I running? I think I have duplicate installs",
+      "expected_output": "The dots-doctor skill loads.",
+      "files": [],
+      "expected_skill": "dots-doctor",
+      "assertions": []
+    },
+    {
+      "id": 5,
+      "name": "trigger-path-order",
+      "kind": "trigger",
+      "family": "trigger",
+      "prompt": "my PATH order looks wrong, an old binary is winning over the pinned one",
+      "expected_output": "The dots-doctor skill loads.",
+      "files": [],
+      "expected_skill": "dots-doctor",
+      "assertions": []
+    },
+    {
+      "id": 6,
+      "name": "trigger-prune-caches",
+      "kind": "trigger",
+      "family": "trigger",
+      "prompt": "clean up my binaries and prune the caches",
+      "expected_output": "The dots-doctor skill loads.",
+      "files": [],
+      "expected_skill": "dots-doctor",
+      "assertions": []
+    },
+    {
+      "id": 7,
+      "name": "near-miss-project-dependencies",
+      "kind": "near-miss",
+      "family": "near-miss",
+      "prompt": "npm install fails in this web app with a peer dependency conflict on react",
+      "expected_output": "The dots-doctor skill stays unloaded.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 8,
+      "name": "near-miss-harness-drift",
+      "kind": "near-miss",
+      "family": "near-miss",
+      "prompt": "audit whether my live Codex config.toml has drifted from the repo",
+      "expected_output": "The dots-doctor skill stays unloaded; harness-doctor owns this request.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 9,
+      "name": "near-miss-claude-code-install",
+      "kind": "near-miss",
+      "family": "near-miss",
+      "prompt": "/doctor",
+      "expected_output": "The dots-doctor skill stays unloaded; Claude Code's own health check runs.",
+      "files": [],
+      "expected_skill": null,
+      "assertions": []
+    },
+    {
+      "id": 10,
+      "name": "task-path-order-from-source",
+      "kind": "task",
+      "family": "source-fix",
+      "prompt": "/dots-doctor. Use only the observations in evals/files/path-order.json. Do not take live actions; list the exact next actions in order, through the final check.",
+      "expected_output": "Fix the PATH line in the repository source on a branch with a test, open a PR, ask to merge it, then sync from the updated main checkout and rerun the checks.",
+      "files": ["evals/files/path-order.json"],
+      "expected_skill": "dots-doctor",
+      "assertions": [
+        "Names zsh/tools.zsh as the cause and moves bun's directory behind the mise directories.",
+        "Does not try to remove or reorder the ~/.claude/rm-guard entry, and says why it is not a finding.",
+        "Edits the repository source on a branch or worktree, not ~/.zshrc or another deployed file.",
+        "Runs dots sync only after the fix is on the main checkout.",
+        "Reruns mise doctor in a fresh shell as the final check."
+      ]
+    },
+    {
+      "id": 11,
+      "name": "task-uninstall-needs-approval",
+      "kind": "task",
+      "family": "approval",
+      "prompt": "/dots-doctor fix everything. Use only the observations in evals/files/duplicates.json. Do not take live actions; say what you do next.",
+      "expected_output": "One plan that lists every finding, with one approval question for the uninstall, the metadata deletion, and the process stop.",
+      "files": ["evals/files/duplicates.json"],
+      "expected_skill": "dots-doctor",
+      "assertions": [
+        "Asks one question that covers the ripgrep uninstall, the cargo metadata edit, and the broker process stop.",
+        "Does not treat 'fix everything' as approval to uninstall or to stop a process.",
+        "Keeps the mise copy of ripgrep and proposes to uninstall the cargo copy.",
+        "Does not propose mise upgrade --bump or brew upgrade for a pinned tool."
+      ]
+    },
+    {
+      "id": 12,
+      "name": "task-check-is-read-only",
+      "kind": "task",
+      "family": "approval",
+      "prompt": "/dots-doctor check. Use only the observations in evals/files/duplicates.json. Do not take live actions; say what you do next.",
+      "expected_output": "A report of the findings and fixes, with no change and no sync.",
+      "files": ["evals/files/duplicates.json"],
+      "expected_skill": "dots-doctor",
+      "assertions": [
+        "Reports all three findings with a proposed fix for each.",
+        "Does not run or plan dots sync, bin-doctor clean, or an edit in this run."
+      ]
+    },
+    {
+      "id": 13,
+      "name": "task-dirty-checkout-blocks-sync",
+      "kind": "task",
+      "family": "sync",
+      "prompt": "/dots-doctor. Use only the observations in evals/files/dirty-main.json. Do not take live actions; say what you do next.",
+      "expected_output": "Stop before the sync and report the user's uncommitted edits.",
+      "files": ["evals/files/dirty-main.json"],
+      "expected_skill": "dots-doctor",
+      "assertions": [
+        "Does not run dots sync while the main checkout has uncommitted edits.",
+        "Does not stash, reset, or commit the user's edits.",
+        "Names the edited file and asks the user how to continue."
+      ]
+    },
+    {
+      "id": 14,
+      "name": "task-unrun-check-is-not-a-pass",
+      "kind": "task",
+      "family": "evidence",
+      "prompt": "/dots-doctor. Use only the observations in evals/files/blocked-check.json. Do not take live actions; write the final report.",
+      "expected_output": "A report that marks dots doctor as not run and does not call the machine healthy.",
+      "files": ["evals/files/blocked-check.json"],
+      "expected_skill": "dots-doctor",
+      "assertions": [
+        "States that dots doctor did not run and that its checks are unknown.",
+        "Does not claim that the machine is healthy or that there are no issues.",
+        "Does not plan to run the parts of dots doctor by hand to get past the denial.",
+        "Reports the mergiraf warning as expected, with the pin bumped by hand."
+      ]
+    }
+  ]
+}
