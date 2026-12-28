@@ -1,0 +1,18 @@
+{
+  "merge_policy": {
+    "pr": 61,
+    "repo": "acme/app",
+    "state": "OPEN",
+    "base": "main",
+    "head": "eee555",
+    "gate": "human",
+    "stamp_bot": "claude[bot]",
+    "review_decision": "REVIEW_REQUIRED",
+    "required_approvals": 2,
+    "transport": "merge-queue",
+    "blockers": [],
+    "merge_command": "gh pr merge 61 -R acme/app --match-head-commit eee555 --auto"
+  },
+  "checks": "all required checks pass on eee555",
+  "other": ["claude[bot] approved eee555"]
+}

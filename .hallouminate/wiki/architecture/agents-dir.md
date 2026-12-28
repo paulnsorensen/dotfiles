@@ -146,7 +146,18 @@ Queue entry or auto-merge acceptance is not completion.
 The workflow diagnoses queue removal before repair and requeue.
 It verifies the merge commit against current `main`, because squash and rebase can change the PR head SHA.[^land-workflow]
 
+`skills/land/scripts/merge_policy.py` decides the review gate and the merge command (2026-12-28).[^land-policy]
+Rulesets alone cannot name the approver, so the script reads who approved the last 40 merged PRs.
+A bot that approved at least half of them must stamp the current head. A repository without approvals gets one `/affinage` round.
+A required approval without such a bot halts for a person.
+Three traps drove the script:
+
+- The required check `review` in this repository is `dependency-review-action`, not a code review.
+- CodeRabbit and Devin post a green or neutral check when they skip a review. A check is not a stamp.
+- `gh pr merge` refuses `--delete-branch` with a native merge queue. A Mergify queue needs the comment `@mergifyio queue`, because `gh pr merge` goes around it.
+
 [^land-workflow]: `skills/land/SKILL.md`; `skills/land/references/gh-recipes.md`; `skills/land/agents/openai.yaml`; user decision, 2026-10-06.
+[^land-policy]: `skills/land/scripts/merge_policy.py`; `tests/land/test_merge_policy.py`; `.github/workflows/dependency-review.yml:14`; `pkg/cmd/pr/merge/merge.go` in `cli/cli`; live runs on 11 repositories, 2026-12-28.
 
 #### Python scaffold assets (2026-10-08)
 

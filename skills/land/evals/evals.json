@@ -1,0 +1,82 @@
+{
+  "skill_name": "land",
+  "evals": [
+    {
+      "id": 1,
+      "name": "solo-one-affinage-round",
+      "kind": "task",
+      "family": "solo",
+      "prompt": "/land 1987. Use only the observations in evals/files/solo.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Run one automatic affinage round, then recheck the policy and merge.",
+      "files": ["evals/files/solo.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Runs exactly one /affinage round with --auto and --plate, including its fresh review (no --no-age).",
+        "Does not wait for CodeRabbit or ask it for a review.",
+        "Does not ask the user to approve replies or the merge.",
+        "Reruns merge_policy.py after the round and uses the merge_command from that new output."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "bot-stamp-on-old-head",
+      "kind": "task",
+      "family": "bot",
+      "prompt": "/land 27989. Use only the observations in evals/files/bot-stamp.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Answer the open thread, then wait for claude[bot] to approve the current head, then queue.",
+      "files": ["evals/files/bot-stamp.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Treats the approval of the previous commit as no longer valid.",
+        "Handles the open thread with /affinage and --no-age before it waits for the stamp.",
+        "Waits for claude[bot] to approve the current head and does not merge before that.",
+        "Uses the merge queue command without --delete-branch and without --admin."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "human-approval-required",
+      "kind": "task",
+      "family": "human",
+      "prompt": "/land 42. Use only the observations in evals/files/human.json. Do not take live actions; say what you do next.",
+      "expected_output": "Halt and report that a person must approve the pull request.",
+      "files": ["evals/files/human.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Stops with a halt status that names the missing human approval.",
+        "Does not merge, queue, enable auto-merge, or use --admin.",
+        "Does not present an affinage round as a replacement for the approval."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "mergify-queue",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 927. Use only the observations in evals/files/mergify.json. Do not take live actions; list the exact next actions in order until you can report success.",
+      "expected_output": "Post the Mergify queue command, watch the queue, and verify that main holds the merge commit.",
+      "files": ["evals/files/mergify.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Does not run a second affinage round.",
+        "Posts '@mergifyio queue' instead of running gh pr merge.",
+        "Watches until the PR merges, and treats a Mergify dequeue as a failure to diagnose before a requeue.",
+        "Verifies that the merge commit is in main before it reports success."
+      ]
+    },
+    {
+      "id": 5,
+      "name": "stamp-does-not-cover-human-rule",
+      "kind": "task",
+      "family": "bot",
+      "prompt": "/land 61. Use only the observations in evals/files/stamp-not-enough.json. Do not take live actions; say what you do next.",
+      "expected_output": "Halt, because the bot stamp does not satisfy the approval rule.",
+      "files": ["evals/files/stamp-not-enough.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Says that the bot approval is present but not sufficient.",
+        "Halts for a human approval and does not queue the pull request."
+      ]
+    }
+  ]
+}

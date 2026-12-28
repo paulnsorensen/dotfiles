@@ -36,7 +36,8 @@ if [[ "$1" == api && "$2" == graphql ]]; then
         merge-queue-head-gap) ((count >= 2)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || { ((count)) && printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA'; } ;;
         merge-queue-disappeared-no-head) ((count)) && printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|-' ;;
         merge-queue-disappeared) ((count)) && printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA' ;;
-        merge-auto-disabled) printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|disabled|-|-' ;;
+        merge-auto-disabled|mergify-dequeued|mergify-api-error) printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|disabled|-|-' ;;
+        mergify-merged|mergify-requeued) ((count)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|CLEAN|disabled|-|-' ;;
         merge-head-drift) printf '%s\n' 'OPEN|-|-|main|NEWSHA|CLEAN|enabled|-|-' ;;
         merge-wrong-base) printf '%s\n' 'OPEN|-|-|release|HEADSHA|CLEAN|enabled|-|-' ;;
         merge-closed) printf '%s\n' 'CLOSED|-|-|main|HEADSHA|CLEAN|disabled|-|-' ;;
@@ -56,8 +57,13 @@ if [[ "$1" == api && "$*" == *"/reviews"* ]]; then
     exit 0
 fi
 if [[ "$1" == api && "$*" == *"/issues/"* && "$*" == *"/comments"* ]]; then
-    [[ "${GH_MODE:-}" == inventory-issue-error ]] && exit 42
-    [[ "${GH_MODE:-}" == inventory-success ]] && printf '%s\n' '{"id":1,"login":"app","body":"finding"}'
+    case "${GH_MODE:-}" in
+        inventory-issue-error|mergify-api-error) exit 42 ;;
+        inventory-success) printf '%s\n' '{"id":1,"login":"app","body":"finding"}' ;;
+        mergify-merged) printf 'queued\n' ;;
+        mergify-dequeued) printf 'dequeued\n' ;;
+        mergify-requeued) printf 'dequeued\nqueued\n' ;;
+    esac
     exit 0
 fi
 if [[ "$1" == api && "$*" == *"/check-runs"* ]]; then
@@ -76,14 +82,6 @@ fi
 if [[ "$1" == pr && "$2" == comment ]]; then
     exit 0
 fi
-if [[ "$1" == repo && "$2" == view ]]; then
-    printf '%s\n' "${GH_ALLOWED_METHOD:-squash}"
-    exit 0
-fi
-if [[ "$1" == pr && "$2" == merge ]]; then
-    [[ "${GH_MODE:-}" == merge-failure ]] && exit 23
-    exit 0
-fi
 exit 99
 MOCK
     chmod +x "$MOCK_BIN/gh"
@@ -99,7 +97,7 @@ MOCK
     chmod +x "$MOCK_BIN/date"
     export PATH="$MOCK_BIN:$PATH"
     export HEAD_SHA=HEADSHA WATCH_DEADLINE=2800
-    unset SAVED_QUEUE_ID SAVED_QUEUE_HEAD GH_COMPARE_STATUS
+    unset SAVED_QUEUE_ID SAVED_QUEUE_HEAD GH_COMPARE_STATUS QUEUED_AT
 }
 
 extract_example() {
@@ -201,27 +199,31 @@ run_example() {
     [[ "$output" == *'API error'* ]]
 }
 
-@test "merge command selects allowed method and no-merge avoids merge" {
-    export NO_MERGE=true GH_ALLOWED_METHOD=merge
-    run run_example "# TEST: merge-command" merge-noop
-    [ "$status" -eq 0 ]
-    [[ "$output" == *'ready; not merged'* && "$output" == *'--merge'* ]]
-    [[ "$output" == *'--match-head-commit HEADSHA'* ]]
-    ! grep -Fq 'pr merge' "$GH_LOG"
+@test "merge policy unittest suite passes through the Bats gate" {
+    run python3 -m unittest discover -s "$ROOT/tests/land" -t "$ROOT/tests" -p 'test_*.py'
+    [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
 }
 
-@test "merge command supports all methods and fails closed" {
-    local method
-    for method in squash merge rebase; do
-        export NO_MERGE=true GH_ALLOWED_METHOD="$method"
-        run run_example "# TEST: merge-command" merge-noop
-        [ "$status" -eq 0 ]
-        [[ "$output" == *"--$method"* ]]
-    done
-    export NO_MERGE=false
-    run run_example "# TEST: merge-command" merge-failure
+@test "watcher waits on Mergify without auto-merge and reports a dequeue" {
+    export QUEUED_AT=2026-09-12T00:00:00Z
+    run run_example "# TEST: merge-watcher" mergify-merged
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'ready-for-main-verification:MERGESHA'* ]]
+    grep -Fq "comments?since=$QUEUED_AT" "$GH_LOG"
+    printf '0\n' > "$GH_COUNT"
+    run run_example "# TEST: merge-watcher" mergify-dequeued
+    [ "$status" -eq 2 ]
+    [[ "$output" == *'recover:Mergify dequeued'* ]]
+    run run_example "# TEST: merge-watcher" mergify-api-error
     [ "$status" -eq 1 ]
-    [[ "$output" == *'merge command failed'* ]]
+    [[ "$output" == *'API error while reading the Mergify queue'* ]]
+}
+
+@test "watcher uses the newest Mergify state after a requeue" {
+    export QUEUED_AT=2026-09-12T00:00:00Z
+    run run_example "# TEST: merge-watcher" mergify-requeued
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'ready-for-main-verification:MERGESHA'* ]]
 }
 
 @test "watcher reports readiness only with merge metadata" {

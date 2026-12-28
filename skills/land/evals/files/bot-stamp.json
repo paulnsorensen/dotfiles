@@ -1,0 +1,22 @@
+{
+  "merge_policy": {
+    "pr": 27989,
+    "repo": "acme/app",
+    "state": "OPEN",
+    "base": "main",
+    "head": "bbb222",
+    "gate": "bot-stamp",
+    "stamp_bot": "claude[bot]",
+    "review_decision": "REVIEW_REQUIRED",
+    "required_approvals": 1,
+    "transport": "merge-queue",
+    "blockers": [],
+    "merge_command": "gh pr merge 27989 -R acme/app --match-head-commit bbb222 --auto"
+  },
+  "checks": "all required checks pass on bbb222",
+  "other": [
+    "claude[bot] approved the commit before bbb222",
+    "One claude[bot] review thread is unanswered",
+    "claude[bot] reviews each push by itself"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "merge_policy": {
+    "pr": 927,
+    "repo": "acme/skills",
+    "state": "OPEN",
+    "base": "main",
+    "head": "ddd444",
+    "gate": "affinage",
+    "stamp_bot": null,
+    "review_decision": null,
+    "required_approvals": 0,
+    "transport": "mergify",
+    "blockers": [],
+    "merge_command": "gh pr comment 927 -R acme/skills --body '@mergifyio queue'"
+  },
+  "checks": "all required checks pass on ddd444",
+  "other": [
+    "The one affinage round is complete, and ddd444 is its push",
+    "All bot feedback has an answer"
+  ]
+}

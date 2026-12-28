@@ -1,5 +1,5 @@
 interface:
   display_name: "land"
-  short_description: "Triage all bot feedback on a PR and verify its merge into main."
+  short_description: "Land a PR by its repository's merge policy and verify it in main."
 policy:
   allow_implicit_invocation: false

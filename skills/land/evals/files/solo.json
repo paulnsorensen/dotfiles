@@ -1,0 +1,18 @@
+{
+  "merge_policy": {
+    "pr": 1987,
+    "repo": "acme/dots",
+    "state": "OPEN",
+    "base": "main",
+    "head": "aaa111",
+    "gate": "affinage",
+    "stamp_bot": null,
+    "review_decision": null,
+    "required_approvals": 0,
+    "transport": "auto",
+    "blockers": [],
+    "merge_command": "gh pr merge 1987 -R acme/dots --match-head-commit aaa111 --auto --squash"
+  },
+  "checks": "all required checks pass on aaa111",
+  "other": ["The CodeRabbit check says: Review rate limited", "No affinage round has run"]
+}
