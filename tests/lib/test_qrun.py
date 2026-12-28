@@ -2161,6 +2161,38 @@ sys.exit(child.returncode if child else 0)
                     if holder is not None:
                         self.stop(holder)
 
+    def test_high_load_limits_overlap_only_while_tasks_stall(self) -> None:
+        # The load average needs a minute to fall after a burst. Stalls show
+        # whether tasks wait now. The load stays at twice the CPU count here.
+        quiet = QUIET.replace("0.00", "19.99", 1)
+        busy = QUIET.replace("0.00", "20.00", 1)
+        stalls = {name: self.home / f"proc/pressure/{name}" for name in ("cpu", "io")}
+        for path in stalls.values():
+            _ = path.write_text(quiet)
+        for name, path in stalls.items():
+            for reading in (busy, None, "bad"):
+                with self.subTest(name=name, reading=reading):
+                    path.unlink()
+                    if reading is not None:
+                        _ = path.write_text(reading)
+                    holder = self.hold()
+                    other = self.start("enter", repo="second")
+                    try:
+                        self.assertEqual(self.first_line(other.stderr), WAITING)
+                        self.assertIsNone(other.poll())
+                        _ = path.write_text(quiet)
+                        self.assertEqual(
+                            other.communicate(timeout=HANG), ("entered\n", "")
+                        )
+                        self.assertIsNone(holder.poll())
+                        event = self.events()[-1]
+                        self.assertEqual(event["qrun.admit.active"], 1)
+                        self.assertEqual(event["qrun.admit.limit"], 8)
+                    finally:
+                        _ = path.write_text(quiet)
+                        self.clear_entry(other)
+                        self.stop(holder)
+
     def test_idle_file_cache_puts_available_memory_above_the_reserve(self) -> None:
         # A 40 GiB slice uses 37.5 GiB. Half of 10 GiB of inactive file
         # cache puts effective usage below the 4 GiB reserve.

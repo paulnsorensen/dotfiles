@@ -36,6 +36,11 @@ SWAP_RATE = 256 / 20
 # A longer window can hide a burst in its average, so it starts again.
 SWAP_WINDOW_MAX = 3 * SWAP_WINDOW
 
+# In two weeks of 30-second samples from a 24-CPU host, a high load with CPU
+# stalls under 20% left 30% or more of the CPU idle in most cases. See
+# .hallouminate/wiki/architecture/qrun.md.
+LOAD_STALL = 20
+
 
 def capacity(cap_timeout: Callable[[float], float]) -> Limit:
     """Return the tightest limit. A broad stop takes precedence over a local one."""
@@ -51,7 +56,7 @@ def _limits(cap_timeout: Callable[[float], float]) -> Iterator[Limit]:
         cpus = os.cpu_count()
         if not cpus or not math.isfinite(load) or load < 0:
             yield UNKNOWN
-        elif load >= cpus:
+        elif load >= cpus and _tasks_wait():
             # Load alone never blocks the first command.
             yield Limit(1, "system load")
         else:
@@ -189,6 +194,21 @@ def _memory(
         yield Limit(0, f"low memory in {name}", scope)
 
 
+def _stall(data: str) -> float | None:
+    # PSI reports the percentage of time at least one task was stalled.
+    match = re.search(r"^some avg10=([0-9]+(?:\.[0-9]+)?)(?:\s|$)", data, re.MULTILINE)
+    stall = float(match[1]) if match else math.inf
+    return stall if stall <= 100 else None
+
+
+def _tasks_wait() -> bool:
+    """Tell a busy host from a load average that still falls after a burst."""
+    # Tasks that wait for a disk raise the load too, so check both. Without a
+    # reading, as on macOS, trust the load.
+    stalls = [_stall(_read(Path("/proc/pressure", name))) for name in ("cpu", "io")]
+    return any(stall is None or stall >= LOAD_STALL for stall in stalls)
+
+
 def _pressure(
     path: Path,
     name: str,
@@ -196,10 +216,9 @@ def _pressure(
     scope: str | None = None,
     optional: bool = False,
 ) -> Iterator[Limit]:
-    # PSI reports the percentage of time at least one task was stalled.
     data = _read(path)
-    match = re.search(r"^some avg10=([0-9]+(?:\.[0-9]+)?)(?:\s|$)", data, re.MULTILINE)
-    if not match or (stall := float(match[1])) > 100:
+    stall = _stall(data)
+    if stall is None:
         if data or not optional:
             yield UNKNOWN
     elif path.name == "cpu.pressure":
