@@ -42,6 +42,8 @@ A required check named `review` can be a dependency scan. Only `merge_policy.py`
 A changed head SHA, lost queue entry, disabled auto-merge, or stale review requires a new decision.
 Auto-merge can merge a push before its review. When `auto_merge_armed` is true, disarm it before any push:
 `gh pr merge <n> -R <repo> --disable-auto`. Only step 6 arms it again.
+A queued pull request can merge before its review too, and auto-merge does not show that state.
+When `queue_entry` is set, run `dequeue_command` before any review round or push. Only step 6 queues it again.
 Do not report success from a merge command or `MERGED` alone.
 
 ## Flow
@@ -69,6 +71,8 @@ Do not report success from a merge command or `MERGED` alone.
    Stop on an out-of-scope failure or exhausted rounds with the owner and open items.
 6. **Merge or hold.** Run the script again just before the merge.
    Require a `head` equal to the validated SHA. If the gate is not `clear`, return to step 3.
+   When `queue_entry` is set and the gate is `clear`, the pull request is already queued, and `merge_command` is null.
+   Save that ID as `SAVED_QUEUE_ID` and go to step 7. With `--no-merge`, report the queue entry instead.
    With `--no-merge`, report `ready; not merged` and show `merge_command`.
    Otherwise, meet the enqueue conditions of the repository policy, then run `merge_command` exactly as printed.
    It holds the right queue and method. When it prints a queue entry ID, save it as `SAVED_QUEUE_ID`.

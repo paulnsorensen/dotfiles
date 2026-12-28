@@ -184,6 +184,7 @@ With a native queue and auto-merge disabled, `merge_policy.py` prints an `enqueu
 Reason: `gh pr merge` always uses the auto-merge mutation for a queue, with or without `--auto`, and GitHub refuses it there.
 `--reply-marker` names the reply format of the repository. Without it, the script counts the agent's own replies as new comments and asks for another round.
 Affinage always adds its own signature, so `/land` posts the drafted replies itself when a policy sets the format.
+A queued pull request can merge before its review, and `auto_merge_armed` does not show that state. The script prints `queue_entry` and `dequeue_command`, and `/land` leaves the queue before a review round or a push.
 
 [^land-workflow]: `skills/land/SKILL.md`; `skills/land/references/gh-recipes.md`; `skills/land/agents/openai.yaml`; user decision, 2026-10-06.
 [^land-policy]: `skills/land/scripts/merge_policy.py`; `tests/land/test_merge_policy.py`; `.github/workflows/dependency-review.yml:14`; `pkg/cmd/pr/merge/merge.go` in `cli/cli`; live runs on 11 repositories, 2026-12-28.

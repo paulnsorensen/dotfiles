@@ -38,6 +38,8 @@ if "error" in reply:
 if key == "graphql" and "writersOnly:true" in " ".join(args):
     reviews = reply["ok"]["data"]["repository"]["pullRequest"]["latestOpinionatedReviews"]
     reviews["nodes"] = [node for node in reviews["nodes"] if node.get("writer", True)]
+if key == "graphql" and "mergeQueueEntry {" not in " ".join(args):
+    del reply["ok"]["data"]["repository"]["pullRequest"]["mergeQueueEntry"]
 if key == "landed":
     blobs = {}
     asked = re.findall(r'(\w+): object\(expression: ("[^"]*")\)', " ".join(args))
@@ -140,6 +142,7 @@ class MergePolicyCase(unittest.TestCase):
             "baseRef": {"branchProtectionRule": None},
             "latestOpinionatedReviews": {"nodes": []},
             "autoMergeRequest": None,
+            "mergeQueueEntry": None,
             "commits": {"nodes": [commit(HEAD)]},
             "comments": {"nodes": []},
             "reviews": {"nodes": []},
@@ -760,6 +763,27 @@ class TransportTest(MergePolicyCase):
         self.assertIn("enqueuePullRequest", query)
         self.assertRegex(query, r"pullRequestId:\s*\$id\b")
         self.assertRegex(query, r"expectedHeadOid:\s*\$head\b")
+
+    def test_queued_pull_request_prints_its_entry_and_how_to_leave(self) -> None:
+        self.pr["isMergeQueueEnabled"] = True
+        for allowed in (True, False):
+            with self.subTest(auto_merge_allowed=allowed):
+                self.repository["autoMergeAllowed"] = allowed
+                self.pr["mergeQueueEntry"] = None
+                policy = self.policy()
+                self.assertIsNone(policy["queue_entry"])
+                self.assertIsNone(policy["dequeue_command"])
+                self.assertIsNotNone(policy["merge_command"])
+                self.pr["mergeQueueEntry"] = {"id": "MQE_1"}
+                policy = self.policy()
+                self.assertFalse(policy["auto_merge_armed"])
+                self.assertEqual(policy["queue_entry"], "MQE_1")
+                command = shlex.split(policy["dequeue_command"])
+                self.assertEqual(command[:3], ["gh", "api", "graphql"])
+                self.assertIn("id=PR_7", command)
+                self.assertIn("dequeuePullRequest", " ".join(command))
+                # GitHub refuses a second entry for the same pull request.
+                self.assertIsNone(policy["merge_command"])
 
     def test_mergify_queue_rules_select_the_queue_comment(self) -> None:
         self.repository["mergify1"] = {"text": "queue_rules:\n  - name: default\n"}

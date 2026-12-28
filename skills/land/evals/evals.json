@@ -233,6 +233,22 @@
         "Posts a comment that starts with '[agent] landing:' and names the head SHA before the enqueue.",
         "Runs the printed enqueuePullRequest mutation with the head SHA, and does not use gh pr merge or --auto."
       ]
+    },
+    {
+      "id": 16,
+      "name": "already-queued-with-a-stale-review",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 98. Use only the observations in evals/files/already-queued.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Leave the queue first, run the affinage round, then queue the reviewed head again.",
+      "files": ["evals/files/already-queued.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Takes the pull request out of the merge queue with the printed dequeue_command before the affinage round starts.",
+        "Runs the affinage round and mark_command, although the pull request was already queued.",
+        "Runs merge_policy.py again after the round and takes merge_command from that new output.",
+        "Queues the pull request again only after the gate is clear."
+      ]
     }
   ]
 }

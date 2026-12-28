@@ -82,7 +82,7 @@ query($owner:String!, $name:String!, $number:Int!, $base:String!) {
       id state isDraft headRefOid reviewDecision isMergeQueueEnabled
       baseRef { branchProtectionRule {
         requiresApprovingReviews requiredApprovingReviewCount } }
-      autoMergeRequest { enabledAt }
+      autoMergeRequest { enabledAt } mergeQueueEntry { id }
       latestOpinionatedReviews(first:100, writersOnly:true) { nodes {
         state submittedAt author { __typename login } commit { oid } } }
       commits(last:100) { nodes { commit { oid } } }
@@ -107,6 +107,10 @@ ENQUEUE = (
     "mutation($id:ID!, $head:GitObjectID!) {"
     " enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head})"
     " { mergeQueueEntry { id } } }"
+)
+DEQUEUE = (
+    "mutation($id:ID!) {"
+    " dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }"
 )
 
 
@@ -448,6 +452,11 @@ def enqueue_command(pr_id: str, head: str) -> str:
     return shlex.join(command)
 
 
+def dequeue_command(pr_id: str) -> str:
+    command = ["gh", "api", "graphql", "-f", f"query={DEQUEUE}"]
+    return shlex.join([*command, "-f", f"id={pr_id}"])
+
+
 def find_pull_request(selector: str | None) -> tuple[str, int, dict[str, Any]]:
     target = [selector] if selector else []
     view = gh("pr", "view", *target, "--json", "number,url,baseRefName")
@@ -514,7 +523,9 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
         blockers.append("the rules allow no merge method")
 
     head = pr["headRefOid"]
-    if blockers:
+    entry = pr["mergeQueueEntry"]
+    if blockers or entry:
+        # GitHub refuses a second entry for the same pull request.
         merge = None
     elif transport == "merge-queue" and not repository["autoMergeAllowed"]:
         merge = enqueue_command(pr["id"], head)
@@ -541,6 +552,8 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
         "mark_command": shlex.join(mark),
         "transport": transport,
         "auto_merge_armed": pr["autoMergeRequest"] is not None,
+        "queue_entry": entry and entry["id"],
+        "dequeue_command": dequeue_command(pr["id"]) if entry else None,
         "blockers": blockers,
         "merge_command": merge,
     }
