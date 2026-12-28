@@ -58,7 +58,7 @@ Two CPU signals lower the limit to one job **in total**:
 
 Missing required readings also allow at most one job. If four jobs already run, they continue. The queue adds no more until pressure falls or the queue empties. A known memory stop always takes precedence.
 
-The load rule needs the stall check because the load average falls slowly. After a burst to a load of 90, it needs about 80 seconds to drop below 24, even if all work stops. On 2026-12-27, load caused 83 of 93 minutes of waiting on a 24-CPU host, and 30% or more of the CPU was idle for 26 of those minutes. The 20% limit comes from 2,680 high-load samples of 30 seconds between 2026-12-14 and 2026-12-27:
+The load rule needs the stall check because the load average falls slowly. After a burst to a load of 90, it needs about 80 seconds to drop below 24, even if all work stops. In the 29 hours from 2026-12-27 02:10 UTC, load caused 83 of 93 minutes of waiting on a 24-CPU host. For 26 of those minutes, 30% or more of the CPU was idle. The 20% limit comes from 2,680 high-load samples of 30 seconds between 2026-12-14 and 2026-12-27:
 
 - Under 20% CPU stall, 508 of 730 samples had 30% or more idle CPU in the next sample, and 32 had a full CPU (under 5% idle).
 - A limit of 25% would release 187 more samples. Only 48 of them had that much idle CPU next, and 56 had a full CPU.
