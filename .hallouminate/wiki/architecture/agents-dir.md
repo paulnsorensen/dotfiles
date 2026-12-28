@@ -161,11 +161,13 @@ The script asks for an `/affinage` round in each of these cases:
 
 - No review is on record.
 - The last review is over a day old.
+- New comments arrived after it.
 - More than 50 code lines changed on the PR after it.
 - The branch was rewritten after it.
 - `main` changed a code file of the PR after it.
 
 The last review is the newest approval or finished affinage report. An affinage report holds no reliable SHA, so the script compares times.
+New comments exclude signed agent replies, resolved threads, bot answers in a thread, and bot issue comments. Bots post notices as issue comments, so counting them would start a round after each push.
 An unfinished round leaves `next: cure` in the report, so only `next: done` counts.
 `/land` sets that line and touches the report after the push. Without this, the round's own fixes look like new work.
 

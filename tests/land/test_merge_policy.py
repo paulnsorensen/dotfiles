@@ -78,6 +78,30 @@ def commit(oid: str, age: timedelta) -> dict[str, Any]:
     return {"commit": {"oid": oid, "committedDate": ago(age)}}
 
 
+def comment(
+    author: dict[str, str],
+    age: timedelta = HOUR,
+    body: str = "This flag also deletes the newest file.",
+    mine: bool = False,
+) -> dict[str, Any]:
+    """Build one issue comment, review body, or thread comment."""
+    return {
+        "author": author,
+        "body": body,
+        "viewerDidAuthor": mine,
+        "createdAt": ago(age),
+        "submittedAt": ago(age),
+        "pullRequestReview": {"submittedAt": ago(age)},
+    }
+
+
+def thread(*comments: dict[str, Any], resolved: bool = False) -> dict[str, Any]:
+    opening, *replies = comments
+    nodes = [{**opening, "replyTo": None}]
+    nodes += [{**reply, "replyTo": {"id": "opening"}} for reply in replies]
+    return {"isResolved": resolved, "comments": {"nodes": nodes}}
+
+
 def git(cwd: Path, *args: str) -> None:
     identity = ["-c", "user.name=t", "-c", "user.email=t@example.test"]
     subprocess.run(["git", *identity, *args], cwd=cwd, check=True, capture_output=True)
@@ -111,6 +135,9 @@ class MergePolicyCase(unittest.TestCase):
             "baseRef": {"branchProtectionRule": None},
             "latestOpinionatedReviews": {"nodes": []},
             "commits": {"nodes": [commit("HEAD", timedelta(days=3))]},
+            "comments": {"nodes": []},
+            "reviews": {"nodes": []},
+            "reviewThreads": {"nodes": []},
         }
         self.repository: dict[str, Any] = {
             "viewerPermission": "ADMIN",
@@ -151,6 +178,10 @@ class MergePolicyCase(unittest.TestCase):
 
     def reviews(self, *nodes: dict[str, Any]) -> None:
         self.pr["latestOpinionatedReviews"]["nodes"] = list(nodes)
+
+    def feedback(self, **connections: list[dict[str, Any]]) -> None:
+        for name in ("comments", "reviews", "reviewThreads"):
+            self.pr[name] = {"nodes": connections.get(name, [])}
 
     def files(self, changes: dict[str, int]) -> None:
         self.state["files"]["ok"] = [
@@ -359,6 +390,69 @@ class FreshnessTest(MergePolicyCase):
         self.files({f"src/f{index}.py": 1 for index in range(120)})
         self.state["landed"]["ok"] = {"src/f119.py": 1}
         self.assert_stale("main changed src/f119.py after the last review")
+
+    def test_new_comments_are_stale(self) -> None:
+        self.report(5 * HOUR)
+        cases = {
+            "bot thread": {"reviewThreads": [thread(comment(BOT))]},
+            "person thread": {"reviewThreads": [thread(comment(HUMAN))]},
+            "person answer": {
+                "reviewThreads": [thread(comment(BOT, 9 * HOUR), comment(HUMAN))]
+            },
+            "bot review body": {"reviews": [comment(BOT)]},
+            "person issue comment": {"comments": [comment(HUMAN)]},
+            "own issue comment": {"comments": [comment(AUTHOR, mine=True)]},
+        }
+        for name, feedback in cases.items():
+            with self.subTest(name):
+                self.feedback(**feedback)
+                self.assert_stale("1 comment arrived after the last review")
+        self.feedback(comments=[comment(HUMAN)], reviews=[comment(BOT)])
+        self.assert_stale("2 comments arrived after the last review")
+
+    def test_comments_that_need_no_new_round_are_fresh(self) -> None:
+        self.report(5 * HOUR)
+        signed = "Fixed.\n\nagent on behalf of paul"
+        cases = {
+            "before the review": {
+                "comments": [comment(HUMAN, 6 * HOUR)],
+                "reviews": [comment(BOT, 6 * HOUR)],
+                "reviewThreads": [thread(comment(BOT, 6 * HOUR))],
+            },
+            "resolved thread": {"reviewThreads": [thread(comment(BOT), resolved=True)]},
+            "bot answer": {
+                "reviewThreads": [thread(comment(BOT, 9 * HOUR), comment(BOT))]
+            },
+            "bot notice": {"comments": [comment(BOT)]},
+            "empty review body": {"reviews": [comment(HUMAN, body="")]},
+            "agent reply": {
+                "comments": [comment(AUTHOR, body=signed, mine=True)],
+                "reviewThreads": [
+                    thread(
+                        comment(BOT, 9 * HOUR),
+                        comment(AUTHOR, body=signed, mine=True),
+                    )
+                ],
+            },
+            "own bot command": {
+                "comments": [comment(AUTHOR, body="@mergifyio queue", mine=True)]
+            },
+        }
+        for name, feedback in cases.items():
+            with self.subTest(name):
+                self.feedback(**feedback)
+                self.assert_fresh()
+
+    def test_inline_comments_of_the_approval_are_not_new(self) -> None:
+        self.history(merged(BOT), merged(BOT))
+        approval = review(BOT, "APPROVED")
+        self.reviews(approval)
+        inline = comment(BOT)
+        # GitHub can date an inline comment one second after its review.
+        inline["createdAt"] = ago(HOUR - timedelta(seconds=1))
+        inline["pullRequestReview"]["submittedAt"] = approval["submittedAt"]
+        self.feedback(reviewThreads=[thread(inline)])
+        self.assert_fresh()
 
     def test_a_missing_approval_outranks_a_stale_review(self) -> None:
         self.state["rules"]["ok"] = [pull_request_rule(1)]

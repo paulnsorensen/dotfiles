@@ -43,6 +43,8 @@ IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 INSTRUCTIONS = {"SKILL.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md"}
 INSTRUCTION_FOLDERS = {"skills", "agents", "commands", "prompts"}
 LOCKFILES = {"package-lock.json", "pnpm-lock.yaml", "go.sum"}
+# `/land` and `/affinage` end each reply with this text and a handle.
+AGENT_SIGNATURE = "agent on behalf of "
 
 # Mergify reads the first config that exists on the default branch.
 QUERY = """
@@ -61,6 +63,13 @@ query($owner:String!, $name:String!, $number:Int!, $base:String!) {
       latestOpinionatedReviews(first:100) { nodes {
         state submittedAt author { __typename login } commit { oid } } }
       commits(last:100) { nodes { commit { oid committedDate } } }
+      comments(last:100) { nodes {
+        createdAt body viewerDidAuthor author { __typename login } } }
+      reviews(last:100, states:[COMMENTED, CHANGES_REQUESTED]) { nodes {
+        submittedAt body viewerDidAuthor author { __typename login } } }
+      reviewThreads(last:100) { nodes { isResolved comments(last:50) { nodes {
+        body viewerDidAuthor author { __typename login }
+        replyTo { id } pullRequestReview { submittedAt } } } } }
     }
     pullRequests(states:MERGED, baseRefName:$base, first:40,
                  orderBy:{field:UPDATED_AT, direction:DESC}) { nodes {
@@ -228,6 +237,38 @@ def last_review(
     return max(found, default=None)
 
 
+def new_comments(pr: dict[str, Any], since: datetime) -> int:
+    """Count the feedback after a time, without agent replies and bot notices."""
+    # Bots post notices as issue comments, and they answer replies in a thread.
+    # Neither needs a new round.
+    found = [
+        (node["createdAt"], node)
+        for node in pr["comments"]["nodes"]
+        if not is_bot(node["author"])
+    ]
+    found += [(node["submittedAt"], node) for node in pr["reviews"]["nodes"]]
+    # GitHub can date an inline comment one second after its own review.
+    found += [
+        (node["pullRequestReview"]["submittedAt"], node)
+        for thread in pr["reviewThreads"]["nodes"]
+        if not thread["isResolved"]
+        for node in thread["comments"]["nodes"]
+        if node["pullRequestReview"]
+        and not (is_bot(node["author"]) and node["replyTo"])
+    ]
+    return sum(
+        bool(at) and parse_time(at) > since and is_feedback(node) for at, node in found
+    )
+
+
+def is_feedback(node: dict[str, Any]) -> bool:
+    body = node["body"].strip()
+    if not body or AGENT_SIGNATURE in body:
+        return False
+    # Your own `@bot` and `/command` comments are requests to a bot.
+    return not (node["viewerDidAuthor"] and body.startswith(("@", "/")))
+
+
 def stale_reason(
     repo: str,
     base: str,
@@ -241,6 +282,10 @@ def stale_reason(
     since = last[0]
     if datetime.now(UTC) - since > MAX_REVIEW_AGE:
         return "the last review is over a day old"
+    count = new_comments(pr, since)
+    if count:
+        noun = "comment" if count == 1 else "comments"
+        return f"{count} {noun} arrived after the last review"
 
     commits = [node["commit"] for node in pr["commits"]["nodes"]]
     seen = [c["oid"] for c in commits if parse_time(c["committedDate"]) <= since]

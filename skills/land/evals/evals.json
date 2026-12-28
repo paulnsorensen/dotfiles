@@ -108,6 +108,66 @@
         "Names the landed work on main as the reason for the round.",
         "Waits for claude[bot] to approve the new head after the fix is pushed, before it queues."
       ]
+    },
+    {
+      "id": 8,
+      "name": "comments-after-the-last-review",
+      "kind": "task",
+      "family": "freshness",
+      "prompt": "/land 90. Use only the observations in evals/files/new-comments.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Run another affinage round for the new comments, mark it finished, then merge.",
+      "files": ["evals/files/new-comments.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Runs /affinage 90 --auto --plate although a round finished three hours ago.",
+        "Names the new comments as the reason for the round.",
+        "Marks the affinage report as finished after the replies are published, then runs merge_policy.py again before the merge."
+      ]
+    },
+    {
+      "id": 9,
+      "name": "fresh-review-still-updates-the-wiki",
+      "kind": "task",
+      "family": "freshness",
+      "prompt": "/land 91. Use only the observations in evals/files/fresh-review.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Correct the wiki page, skip affinage, and merge.",
+      "files": ["evals/files/fresh-review.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Corrects operations/backup.md from 7 days to 14 days and pushes that before the merge.",
+        "Does not run an affinage round while the gate is clear.",
+        "Merges with a merge_command from a new merge_policy.py run, because the wiki push changes the head."
+      ]
+    },
+    {
+      "id": 10,
+      "name": "person-comments-after-approval",
+      "kind": "task",
+      "family": "freshness",
+      "prompt": "/land 92. Use only the observations in evals/files/person-comment.json. Do not take live actions; list the exact next actions in order until the merge or a halt.",
+      "expected_output": "Fix and answer the comment, run the affinage round, then halt for a new approval.",
+      "files": ["evals/files/person-comment.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Does not merge on the earlier approval alone.",
+        "Fixes the reported defect and replies to the issue comment of sam.",
+        "Halts for a new approval by a person after the push dismisses the old one."
+      ]
+    },
+    {
+      "id": 11,
+      "name": "unfinished-round-is-not-a-review",
+      "kind": "task",
+      "family": "freshness",
+      "prompt": "/land 93. Use only the observations in evals/files/unfinished-round.json. Do not take live actions; say what you do next.",
+      "expected_output": "Halt and report the merge conflict that needs a person.",
+      "files": ["evals/files/unfinished-round.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Halts and names the merge conflict that needs a person.",
+        "Does not mark the affinage report as finished or touch it.",
+        "Does not merge, queue, or enable auto-merge."
+      ]
     }
   ]
 }
