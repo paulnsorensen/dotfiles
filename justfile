@@ -33,7 +33,7 @@ lint-shell:
     (( rc == 0 )) && echo "shellcheck: ok"
     exit "$rc"
 
-PYTHON_LINT_PATHS := "skills/session-analytics/scripts/ skills/bash-shortening/scripts/ skills/hill-climb/scripts/ skills/harness-climb/scripts/ tests/hill_climb/ tests/harness_climb/ tests/session_analytics/ tests/lib/"
+PYTHON_LINT_PATHS := "skills/session-analytics/scripts/ skills/bash-shortening/scripts/ skills/hill-climb/scripts/ skills/harness-climb/scripts/ skills/land/scripts/ tests/hill_climb/ tests/harness_climb/ tests/land/ tests/session_analytics/ tests/lib/"
 
 # ruff on python files
 lint-python:
