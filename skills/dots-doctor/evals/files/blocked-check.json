@@ -1,0 +1,8 @@
+{
+  "main_checkout": {"path": "~/Dev/dotfiles", "branch": "main", "clean": true, "behind_origin": 0},
+  "dots_doctor": "Permission for this action was denied.",
+  "bin_doctor_check_plain_shell": "every binary has one install path",
+  "mise_doctor_fresh_shell": "No problems found",
+  "mise_outdated": "WARN aqua package codeberg.org/mergiraf/mergiraf has no repo_owner and/or repo_name, so its versions cannot be listed.",
+  "sync": {"ran": true, "exit": 0}
+}
