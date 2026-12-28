@@ -132,6 +132,7 @@ For `bot-stamp`:
 
 1. When unanswered threads or new review bodies exist, run `affinage_command`.
    It holds `--no-age`, because the bot is the reviewer.
+   When `docs_only` is true, triage them by § Feedback instead.
    Do step 4 of the flow now too, so that a later fix does not void the stamp.
 2. Wait at most 20 minutes for the approval of each head. Run the script again after each wait.
    Most bots review each push. Ask for a review only with a trigger that the repository or the bot documents.

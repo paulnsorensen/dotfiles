@@ -133,9 +133,10 @@ run_example() {
     run run_example "# TEST: feedback-inventory" inventory-success
     [ "$status" -eq 0 ]
     [[ "$output" == *'"id":1'* && "$output" == *'"id":2'* ]]
-    ! grep -Fq 'select(' "$GH_LOG"
     grep -Fq 'association: .author_association' "$GH_LOG"
-    ! grep -Eq '\[0:[0-9]+\]' "$GH_LOG"
+    # Bats ignores a failed `! command` before the last line.
+    run grep -Eq 'select\(|\[0:[0-9]+\]' "$GH_LOG"
+    [ "$status" -eq 1 ]
     [ "$(awk 'END {print NR}' "$GH_LOG")" -eq 2 ]
 }
 
@@ -188,7 +189,8 @@ run_example() {
     [[ "$output" == *'thread-1'* && "$output" == *'thread-2'* ]]
     grep -Fq -- '--paginate' "$GH_LOG"
     grep -Fq "after:\$endCursor" "$GH_LOG"
-    ! grep -Fq 'select(.comments.nodes[]?.author' "$GH_LOG"
+    run grep -Fq 'select(' "$GH_LOG"
+    [ "$status" -eq 1 ]
     grep -Fq 'comments(first:100)' "$RECIPES"
     grep -Fq 'pageInfo{ hasNextPage endCursor }' "$RECIPES"
 }

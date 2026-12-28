@@ -25,8 +25,10 @@ if args[:2] == ["pr", "view"]:
 elif args[:2] == ["api", "graphql"]:
     key = "landed" if "old0:" in " ".join(args) else "graphql"
 elif args[0] == "api":
-    names = ("rules", "files", "compare", "activity")
-    key = next(name for name in names if f"/{name}" in args[-1])
+    # The compare from the base lists the files of the reviewed pull request.
+    shapes = {"rules": "/rules", "files": "/files", "activity": "/activity"}
+    shapes |= {"reviewed": "/compare/main...", "compare": "/compare/"}
+    key = next(name for name, part in shapes.items() if part in args[-1])
 else:
     sys.exit(f"unexpected gh call: {args}")
 reply = state[key]
@@ -168,6 +170,7 @@ class MergePolicyCase(unittest.TestCase):
             "rules": {"ok": [pull_request_rule(0)]},
             "files": {"ok": [[{"filename": "src/app.py", "changes": 80}]]},
             "compare": {"ok": {"files": []}},
+            "reviewed": {"ok": {"files": []}},
             "landed": {"ok": []},
             # The base branch got one push three hours ago and one 90 minutes ago.
             "activity": {
@@ -302,6 +305,30 @@ class GateTest(MergePolicyCase):
         self.mark(HOUR)
         self.assertEqual(self.policy()["gate"], "human")
 
+    def test_advisory_bot_cannot_fill_a_required_approval(self) -> None:
+        self.state["rules"]["ok"] = [pull_request_rule(1)]
+        self.reviews(review(BOT, "APPROVED"))
+        self.pr["reviewDecision"] = "APPROVED"
+        self.mark(HOUR)
+        for history in ([], [merged(HUMAN), *[merged()] * 4]):
+            with self.subTest(history=len(history)):
+                self.history(*history)
+                self.assertEqual(self.policy()["gate"], "human")
+
+    def test_stamp_does_not_replace_a_person_who_also_approves(self) -> None:
+        self.history(merged(BOT, HUMAN), merged(BOT, HUMAN))
+        self.reviews(review(BOT, "APPROVED"))
+        self.assertEqual(self.policy()["gate"], "human")
+        self.reviews(review(BOT, "APPROVED"), review(HUMAN, "APPROVED"))
+        self.assertEqual(self.policy()["gate"], "clear")
+
+    def test_one_approval_does_not_fill_a_rule_of_two(self) -> None:
+        self.state["rules"]["ok"] = [pull_request_rule(2)]
+        self.history(merged(HUMAN), merged(HUMAN))
+        self.reviews(review(HUMAN, "APPROVED"))
+        self.pr["reviewDecision"] = "REVIEW_REQUIRED"
+        self.assertEqual(self.policy()["gate"], "human")
+
     def test_mixed_approvers_need_a_human(self) -> None:
         self.history(*[merged(BOT)] * 4, *[merged(HUMAN)] * 4, merged())
         self.mark(HOUR)
@@ -408,6 +435,17 @@ class FreshnessTest(MergePolicyCase):
                 else:
                     self.assert_fresh()
 
+    def test_reviewed_file_that_leaves_the_pull_request_is_stale(self) -> None:
+        self.mark(5 * HOUR, OLD)
+        self.pr["commits"]["nodes"] = [commit(OLD), commit(HEAD)]
+        self.state["reviewed"]["ok"]["files"] = [
+            {"filename": "src/dropped.py", "changes": 900}
+        ]
+        self.state["compare"]["ok"]["files"] = [
+            {"filename": "src/dropped.py", "changes": 900}
+        ]
+        self.assert_stale("900 lines changed here after the last review")
+
     def test_late_push_after_an_approval_of_an_older_commit_is_stale(self) -> None:
         self.history(merged(HUMAN), merged(HUMAN))
         self.reviews(review(HUMAN, "APPROVED", OLD))
@@ -496,6 +534,11 @@ class FreshnessTest(MergePolicyCase):
             },
             "person quotes the agent": {
                 "comments": [comment(HUMAN, body=f"> {SIGNATURE}\n\nStill broken.")]
+            },
+            "own comment quotes the agent": {
+                "comments": [
+                    comment(AUTHOR, body=f"> {SIGNATURE}\n\nStill broken.", mine=True)
+                ]
             },
             "other person signs as an agent": {
                 "comments": [comment(HUMAN, body=f"Still broken.\n{SIGNATURE}")]
@@ -712,7 +755,16 @@ class FailureTest(MergePolicyCase):
     def test_each_failed_read_stops_without_a_policy(self) -> None:
         self.pr["commits"]["nodes"] = [commit(OLD), commit(HEAD)]
         self.mark(5 * HOUR, OLD)
-        calls = ("view", "graphql", "rules", "files", "compare", "activity", "landed")
+        calls = (
+            "view",
+            "graphql",
+            "rules",
+            "files",
+            "compare",
+            "reviewed",
+            "activity",
+            "landed",
+        )
         for call in calls:
             with self.subTest(call=call):
                 saved = self.state[call]

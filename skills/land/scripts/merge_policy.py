@@ -159,19 +159,19 @@ def required_approvals(rules: list[dict[str, Any]], pr: dict[str, Any]) -> int:
 
 
 def usual_approver(merged: list[dict[str, Any]]) -> tuple[str | None, bool]:
-    """Return the bot that approves most merges, or whether approvals are usual."""
+    """Return the bot that approves most merges, and whether a person must too."""
     # Bot updates often merge without a review, so they say little about people.
     history = [pr for pr in merged if not is_bot(pr["author"])] or merged
     bots: Counter[str] = Counter()
-    approved = 0
+    approved = human = 0
     for pr in history:
         approvers = [node["author"] for node in pr["reviews"]["nodes"]]
         bots.update({author["login"] for author in approvers if is_bot(author)})
+        human += any(not is_bot(author) for author in approvers)
         approved += bool(approvers)
-    if bots:
-        login, count = bots.most_common(1)[0]
-        if 2 * count >= len(history):
-            return login, False
+    login, count = bots.most_common(1)[0] if bots else (None, 0)
+    if login and 2 * count >= len(history):
+        return login, 2 * human >= len(history)
     # No single bot covers most merges, so a person must decide.
     return None, approved > 0 and 2 * approved >= len(history)
 
@@ -184,6 +184,7 @@ def review_gate(
     people = [node for node in reviews if not is_bot(node["author"])]
     if any(node["state"] == "CHANGES_REQUESTED" for node in people):
         return "human"
+    person_approved = any(node["state"] == "APPROVED" for node in people)
     if bot:
         stamped = any(
             is_bot(node["author"])
@@ -194,16 +195,10 @@ def review_gate(
         )
         if not stamped:
             return "bot-stamp"
-        return "clear" if decision in (None, "APPROVED") else "human"
-    person_approved = any(node["state"] == "APPROVED" for node in people)
-    if people_approve:
-        # GitHub also accepts a bot approval, but this repository does not use one.
-        approved = person_approved and decision in (None, "APPROVED")
-    elif required or decision is not None:
-        approved = decision == "APPROVED" or (decision is None and person_approved)
-    else:
-        approved = True
-    return "clear" if approved else "human"
+    # GitHub also accepts the approval of an advisory bot, but this gate does not.
+    needs_person = people_approve or (required > 0 and not bot)
+    approved = person_approved or not needs_person
+    return "clear" if approved and decision in (None, "APPROVED") else "human"
 
 
 def is_docs(path: str) -> bool:
@@ -334,10 +329,14 @@ def stale_reason(
     if last.head not in {node["commit"]["oid"] for node in pr["commits"]["nodes"]}:
         return "the branch was rewritten after the last review"
     if last.head != pr["headRefOid"]:
-        diff = gh("api", f"repos/{repo}/compare/{last.head}...{pr['headRefOid']}")
-        if len(diff["files"]) >= COMPARE_FILE_LIMIT:
+        head, ref = pr["headRefOid"], quote(base, safe="")
+        # A push can also drop a reviewed file from the pull request.
+        reviewed = gh("api", f"repos/{repo}/compare/{ref}...{last.head}")["files"]
+        diff = gh("api", f"repos/{repo}/compare/{last.head}...{head}")["files"]
+        if max(len(reviewed), len(diff)) >= COMPARE_FILE_LIMIT:
             return "too many files changed after the last review"
-        lines = sum(f["changes"] for f in diff["files"] if f["filename"] in work)
+        ours = work | {f["filename"] for f in reviewed if is_code(f["filename"])}
+        lines = sum(f["changes"] for f in diff if f["filename"] in ours)
         if lines > SIGNIFICANT_LINES:
             return f"{lines} lines changed here after the last review"
 
