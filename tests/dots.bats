@@ -368,6 +368,15 @@ STUB
     assert_output_contains "Profiling shell startup"
 }
 
+@test "dots doctor reports broken symlinks but ignores the Trash" {
+    mkdir -p "$HOME/.Trash"
+    ln -s "$HOME/no-such-target" "$HOME/.Trash/latest"
+    ln -s "$HOME/no-such-target" "$HOME/.broken-link"
+    run dots doctor
+    assert_output_contains "Broken: $HOME/.broken-link"
+    assert_output_not_contains ".Trash/latest"
+}
+
 @test "dots doctor reports unfolded harness settings drift" {
     mkdir -p "$DOTFILES_STATE_DIR/harness-drift"
     printf 'preserved futureSetting\n' > "$DOTFILES_STATE_DIR/harness-drift/pi-settings"

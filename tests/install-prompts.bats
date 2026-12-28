@@ -205,3 +205,41 @@ TOML
         "$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/opencode.yaml"
     assert_success
 }
+
+# ── chezmoi script order ─────────────────────────────────────────────────────
+
+@test "one chezmoi apply installs the preamble of the tilth build that it upgrades to" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+
+    # chezmoi orders scripts by name, so keep the real file names. Only the
+    # body of the tilth installer is a stub.
+    local real="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts"
+    local repo="$TEST_HOME/repo" bin="$TEST_HOME/bin" prompts_tmpl
+    prompts_tmpl="$(grep -l 'lib/install-prompts.sh"' "$real"/*)"
+    assert_file_exists "$prompts_tmpl"
+    assert_file_exists "$real/run_after_install-tilth.sh.tmpl"
+    mkdir -p "$repo/chezmoi/.chezmoiscripts" "$repo/chezmoi/lib" "$repo/agents" "$bin"
+    cp "$prompts_tmpl" "$repo/chezmoi/.chezmoiscripts/"
+    cp "$LIB" "$repo/chezmoi/lib/"
+    cp "$PREAMBLE_SRC" "$repo/agents/preamble.md"
+
+    echo old > "$TEST_HOME/tilth-build"
+    cat > "$bin/tilth" <<SH
+#!/bin/sh
+printf 'tilth build %s\n' "\$(cat "$TEST_HOME/tilth-build")"
+cat "\$3"
+SH
+    chmod +x "$bin/tilth"
+    printf '#!/bin/sh\necho new > "%s"\n' "$TEST_HOME/tilth-build" \
+        > "$repo/chezmoi/.chezmoiscripts/run_after_install-tilth.sh.tmpl"
+
+    run env -u TILTH_BIN HOME="$TEST_HOME" PATH="$bin:$PATH" \
+        OPENCODE_HOME="$TEST_HOME/.config/opencode" INSTALL_PROMPTS_HAVE_CODEX=1 \
+        chezmoi --source "$repo/chezmoi" --destination "$TEST_HOME" \
+        --config "$TEST_HOME/chezmoi.toml" \
+        --persistent-state "$TEST_HOME/chezmoistate.boltdb" \
+        --cache "$TEST_HOME/chezmoi-cache" apply --force
+    assert_success
+    [ "$(head -n1 "$CODEX_HOME/preamble.md")" = "tilth build new" ]
+    [ "$(head -n1 "$TEST_HOME/.config/opencode/preamble.md")" = "tilth build new" ]
+}

@@ -265,7 +265,8 @@ do_doctor() {
 
     local issues=0
 
-    # Check for broken symlinks
+    # Check for broken symlinks. Skip the Trash: cask upgrades leave dead
+    # `latest` links there.
     echo -e "${BLUE}Checking symlinks...${NC}"
     local broken_links=0
     while IFS= read -r link; do
@@ -274,7 +275,7 @@ do_doctor() {
             ((broken_links += 1))
             ((issues += 1))
         fi
-    done < <(find "$HOME" -maxdepth 2 -type l 2>/dev/null)
+    done < <(find "$HOME" -maxdepth 2 -path "$HOME/.Trash" -prune -o -type l -print 2>/dev/null)
 
     if ((broken_links == 0)); then
         echo -e "  ${GREEN}✓ All symlinks valid${NC}"
