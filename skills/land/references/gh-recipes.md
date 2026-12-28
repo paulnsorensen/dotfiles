@@ -11,18 +11,19 @@ gh pr view --json number --jq .number
 gh pr checkout <n>
 ```
 
-Fetch complete bodies and every page. REST uses `user.type`; some integrations expose only a `[bot]` login.
+Fetch complete bodies and every page, from people and bots. `type` names a bot; some integrations expose only a `[bot]` login.
+`association` of `OWNER`, `MEMBER`, or `COLLABORATOR` means a trusted author.
 Do not let a CodeRabbit zero-comment summary suppress another bot's findings.
 
 ```bash
-# TEST: all-bot-inventory
+# TEST: feedback-inventory
 if ! issue_comments="$(gh api "repos/{o}/{r}/issues/<n>/comments" --paginate \
-    --jq '.[] | select(.user.type=="Bot" or (.user.login | endswith("[bot]"))) | {id, updated_at, html_url, login: .user.login, body}')"; then
+    --jq '.[] | {id, updated_at, html_url, login: .user.login, type: .user.type, association: .author_association, body}')"; then
   printf '%s\n' 'API error while fetching issue comments' >&2
   exit 1
 fi
 if ! reviews="$(gh api "repos/{o}/{r}/pulls/<n>/reviews" --paginate \
-    --jq '.[] | select(.user.type=="Bot" or (.user.login | endswith("[bot]"))) | {id, submitted_at, commit_id, html_url, login: .user.login, body}')"; then
+    --jq '.[] | {id, submitted_at, commit_id, html_url, login: .user.login, type: .user.type, association: .author_association, body}')"; then
   printf '%s\n' 'API error while fetching reviews' >&2
   exit 1
 fi
@@ -30,7 +31,7 @@ printf '%s\n' "$issue_comments" "$reviews"
 ```
 
 GraphQL threads can contain comments from several authors. Inspect every comment, not only the first author.
-`gh api graphql --paginate` follows `pageInfo.endCursor` through all threads. Filter bot authors after all pages.
+`gh api graphql --paginate` follows `pageInfo.endCursor` through all threads. Keep the comments of people and bots.
 
 ```bash
 # TEST: review-thread-pagination
@@ -48,7 +49,7 @@ Repeat for every such thread. Never treat the first 100 comments as the full thr
 ```bash
 thread_comments='query($id:ID!,$endCursor:String){ node(id:$id){ ... on PullRequestReviewThread { comments(first:100,after:$endCursor){ nodes{ id databaseId url updatedAt author{ __typename login } body } pageInfo{ hasNextPage endCursor } } } } }'
 gh api graphql --paginate -f query="$thread_comments" -f id=<thread-id> \
-  --jq '.data.node.comments.nodes[] | select(.author.__typename=="Bot")'
+  --jq '.data.node.comments.nodes[]'
 ```
 
 Skip outdated threads by default, but record their IDs. Include them with `--include-outdated`.
@@ -143,38 +144,17 @@ A human removal, policy change, authorization failure, or out-of-scope failure n
 
 ## Merge and watch
 
-Select an allowed method before the no-merge stop. Set `NO_MERGE=true` for `--no-merge`.
-Set `USE_AUTO=true` for protected branches or merge queues. Bind the command to the validated head SHA.
-
-```bash
-# TEST: merge-command
-HEAD_SHA="${HEAD_SHA:?set the validated head SHA}"
-allowed_method="$(gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed \
-  --jq 'if .squashMergeAllowed then "squash" elif .mergeCommitAllowed then "merge" elif .rebaseMergeAllowed then "rebase" else empty end')" || exit 1
-case "$allowed_method" in squash|merge|rebase) ;;
-  *) printf '%s\n' 'no supported merge method' >&2; exit 1 ;;
-esac
-merge_cmd=(gh pr merge <n> "--$allowed_method" --delete-branch --match-head-commit "$HEAD_SHA")
-if [[ "${USE_AUTO:-false}" == true ]]; then
-  merge_cmd+=(--auto)
-fi
-if [[ "${NO_MERGE:-false}" == true ]]; then
-  printf 'ready; not merged. Merge command:'
-  printf ' %q' "${merge_cmd[@]}"
-  printf '\n'
-  exit 0
-fi
-"${merge_cmd[@]}" || {
-  printf '%s\n' 'merge command failed' >&2
-  exit 1
-}
-```
+`scripts/merge_policy.py` prints the merge command. Run it as printed.
+The Mergify command is a PR comment and holds no SHA check, so compare `head` just before you post it.
+Set `QUEUED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)` just before that comment. Set it again before each requeue.
 
 The watcher emits one of `ready-for-main-verification`, `recover:<reason>`, or `halt:<reason>`.
 Exit 2 means recovery, not success. Set `WATCH_DEADLINE=$(($(date +%s)+1800))` once before the first watch.
 Carry that value through recovery; a missing value halts rather than starting another window.
 Save `SAVED_QUEUE_ID` with `SAVED_QUEUE_HEAD`. Reuse a head SHA only for the same queue entry.
 Clear both only after a verified requeue. An entry without a head SHA stays pending under the original deadline.
+With `QUEUED_AT`, the watcher reads the newest Mergify status comment instead of auto-merge.
+That comment names the dequeue reason and the failed checks.
 
 ```bash
 # TEST: merge-watcher
@@ -244,6 +224,18 @@ for ((poll=1; poll<=60; poll++)); do
   elif [[ -n "${SAVED_QUEUE_ID:-}" ]]; then
     printf 'recover:queue entry disappeared from %s\n' "${SAVED_QUEUE_HEAD:-$SAVED_QUEUE_ID}" >&2
     exit 2
+  elif [[ -n "${QUEUED_AT:-}" ]]; then
+    # Mergify edits its status comment in place. The last line is the newest.
+    export QUEUED_AT
+    if ! mergify="$(gh api "repos/{o}/{r}/issues/<n>/comments?since=$QUEUED_AT" --paginate \
+        --jq '.[] | select(.user.login=="mergify[bot]" and .created_at>=env.QUEUED_AT) | .body | select(contains("Mergify Payload")) | capture("\"state\": \"(?<s>[a-z_]+)\"").s')"; then
+      printf '%s\n' 'halt:API error while reading the Mergify queue' >&2
+      exit 1
+    fi
+    if [[ "${mergify##*$'\n'}" == dequeued ]]; then
+      printf '%s\n' 'recover:Mergify dequeued the pull request' >&2
+      exit 2
+    fi
   elif [[ "$auto" == disabled ]]; then
     printf '%s\n' 'recover:auto-merge disabled' >&2
     exit 2

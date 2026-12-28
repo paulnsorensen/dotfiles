@@ -1,0 +1,32 @@
+{
+  "merge_policy": {
+    "pr": 90,
+    "repo": "acme/dots",
+    "state": "OPEN",
+    "base": "main",
+    "head": "aa9090",
+    "gate": "affinage",
+    "stamp_bot": null,
+    "review_decision": null,
+    "required_approvals": 0,
+    "last_review": {
+      "source": "affinage",
+      "at": "2026-12-28T01:00:00+00:00",
+      "head": "aa9090"
+    },
+    "stale": "2 comments arrived after the last review",
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 90 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/dots/pull/90 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+    "transport": "auto",
+    "auto_merge_armed": false,
+    "blockers": [],
+    "merge_command": "gh pr merge 90 -R acme/dots --match-head-commit aa9090 --auto --squash"
+  },
+  "checks": "all required checks pass on aa9090",
+  "other": [
+    "An affinage round finished three hours ago",
+    "CodeRabbit opened two review threads one hour ago; nobody answered them"
+  ]
+}

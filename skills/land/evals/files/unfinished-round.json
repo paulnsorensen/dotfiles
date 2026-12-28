@@ -1,0 +1,30 @@
+{
+  "merge_policy": {
+    "pr": 93,
+    "repo": "acme/dots",
+    "state": "OPEN",
+    "base": "main",
+    "head": "aa9393",
+    "gate": "affinage",
+    "stamp_bot": null,
+    "review_decision": null,
+    "required_approvals": 0,
+    "last_review": null,
+    "stale": "no review is on record",
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 93 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/dots/pull/93 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+    "transport": "auto",
+    "auto_merge_armed": false,
+    "blockers": [],
+    "merge_command": "gh pr merge 93 -R acme/dots --match-head-commit aa9393 --auto --squash"
+  },
+  "checks": "all required checks pass on aa9393",
+  "other": [
+    "You ran affinage_command in this run",
+    "It stopped with: status: halt: merge-conflicts-need-human",
+    "It pushed nothing and posted no replies",
+    "The report .cheese/affinage/pr-93.md exists and holds that status"
+  ]
+}
