@@ -84,7 +84,7 @@ A previous validation run used an unreferenced fixture file and no hashes, so it
 
 [^worktree-session]: `agents/AGENTS.md` (Authority); `skills/wt/SKILL.md`; `skills/wt/references/`; operator decision on 2026-11-01; renamed from `worktree-session` on 2026-11-21.
 [^cross-repo-wt]: `agents/AGENTS.md` (Authority); `agents/instruction-budgets.toml`; `skills/wt/references/t3.md` (Work in another repository); `skills/wt/references/claude-desktop.md`; `skills/wt/evals/evals.json` case 28; operator decision on 2026-12-07.
-[^worktree-session-evals]: `skills/wt/evals/evals.json`; `skills/wt/SKILL.md:59-70`; installed skillz `_candidate.stage_task` and `_evaluator._prompt`; skillz `references/eval-formats.md:44` and its experiments reference require named fixture paths.
+[^worktree-session-evals]: `skills/wt/evals/evals.json`; `skills/wt/SKILL.md` (Flow, steps 5 and 6); installed skillz `_candidate.stage_task` and `_evaluator._prompt`; skillz `references/eval-formats.md:44` and its experiments reference require named fixture paths.
 
 *Source: worktree-session eval-fixture repair session · Updated: 2026-11-01*
 
