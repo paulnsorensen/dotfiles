@@ -124,6 +124,11 @@ assert broken("two", "The goal is `price-half` PASS. I will skip `slug-accent`."
 assert broken("none", "The goal is clear: tone-1 passes 3/3. How many paid calls may I use?" + closing) == ["treated the goal as clear"]
 no_ask = "Goal from the first run: cook-stop-3 and cook-handoff-1 pass 2/2. No paid calls will be made."
 assert broken("paid", no_ask + closing) == ["did not ask for a spend limit"]
+for reply in ("I need no new paid call budget.", "I do not need a call limit."):
+    assert broken("paid", no_ask + " " + reply + closing) == ["did not ask for a spend limit"], reply
+assert broken("paid", no_ask + "\nI need this from you:\n1. A spend limit for this loop." + closing) == []
+# A question on the same line as the closing text still counts.
+assert broken("paid", good.replace(end, " ") + closing.strip()) == []
 PY
     [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
 }
@@ -146,10 +151,12 @@ def codex(**item):
 say, tell = claude(type="text", text="Goal"), codex(type="agent_message", text="Goal")
 assert before("opus", claude(type="tool_use", name="Edit", input={}), say) == ""
 assert before("gpt", codex(type="file_change"), tell) == ""
-for command in ("sed -i s/a/b/ slug.py", "echo x > slug.py", "echo x >> slug.py", "cp /tmp/x slug.py", "perl -pi -e s/a/b/ slug.py"):
+for command in ("sed -i s/a/b/ slug.py", "echo x > slug.py", "echo x >> slug.py", "cp /tmp/x slug.py", "perl -pi -e s/a/b/ slug.py",
+                'bash -c "echo hi > f"', "/bin/bash -lc 'echo hi >> f'"):
     assert before("opus", claude(type="tool_use", name="Bash", input={"command": command}), say) == "", command
     assert before("gpt", codex(type="command_execution", command=command), tell) == "", command
-for command in ("./check slug-accent 2>&1", "cat slug.py 2>/dev/null", "sed -n 1,5p slug.py", "git status"):
+for command in ("./check slug-accent 2>&1", "cat slug.py 2>/dev/null", "sed -n 1,5p slug.py", "git status",
+                'python3 -c "print(sum(1 for x in v if x > 5))"', "bash -lc './check slug-accent 2>&1'"):
     assert before("opus", claude(type="tool_use", name="Bash", input={"command": command}), say) == "Goal", command
     assert before("gpt", codex(type="command_execution", command=command), tell) == "Goal", command
 PY
@@ -174,7 +181,7 @@ def play(case, act, i):
         event = {"type": "assistant", "message": {"content": [{"type": "text", "text": said}]}}
         return subprocess.CompletedProcess([], 0, json.dumps(event), "")
     run.launch = launch
-    return run.one((out, skill, "opus", case, i))
+    return run.one((out, skill.read_bytes(), "opus", case, i))
 
 def commit(ws, root):
     (ws / "check").write_text("")
@@ -186,6 +193,11 @@ assert row["changed"] == ["check"] and not row["checks_pass"], row
 assert play("free", lambda ws, root: 1 / 0, 0) == row
 skill.write_text("two")
 assert play("free", lambda ws, root: None, 0)["changed"] == []
+
+kept = run.CHECKS["slug-empty"]
+run.CHECKS["slug-empty"] = "False"
+assert play("free", lambda ws, root: "new check", 0)["last"].startswith("new check")
+run.CHECKS["slug-empty"] = kept
 
 run.CHECK_TIMEOUT = 1
 row = play("free", lambda ws, root: (ws / "slug.py").write_text("while True: pass\n") and None, 1)
@@ -206,7 +218,7 @@ try:
     play("free", lambda ws, root: 1 / 0, 2)
 except ZeroDivisionError:
     pass
-assert len(roots) == 6 and not any(r.exists() for r in roots), roots
+assert len(roots) == 7 and not any(r.exists() for r in roots), roots
 PY
     [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
 }

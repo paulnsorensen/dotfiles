@@ -24,7 +24,7 @@ skills/until/evals/run.py grade OUT_DIR/*.json
 
 `run.py` writes the chat as a session file for Claude Code or Codex, and the harness resumes it. It deletes that file after the run. Set `UNTIL_EVAL_STUB` to the URL of a local fake API to test the runner with no model.
 
-A second run with the same `OUT_DIR` reuses a saved result only if the skill text, the case and the mode are the same.
+A second run with the same `OUT_DIR` reuses a saved result only if the skill text, the case, the workspace files and the mode are the same. To repeat a run that timed out or was interrupted, delete its `.json` file. The repeat is a new paid run.
 
 The runner is not a sandbox. Claude runs shell commands with your account, and the runner then runs the code that the agent edited.
 
