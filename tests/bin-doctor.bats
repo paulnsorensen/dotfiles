@@ -451,6 +451,27 @@ EOF
     [[ "$(cat "$LOG")" == "mise -C $HOME ls --json rust"$'\n'"mise prune --dry-run --tools"$'\n'"mise prune -y" ]]
 }
 
+@test "mise prune step: trusts the tracked manifest for the prune and its dry run only" {
+    # mise 2026.12.20 keeps every version that an untrusted tracked config
+    # needed before. Without this trust, each pin bump leaves the old version.
+    link_real jq || skip "jq not installed"
+    # shellcheck disable=SC2016  # the variables belong to the stub script
+    stub mise 'echo "$1 $2|${MISE_TRUSTED_CONFIG_PATHS-unset}" >> '"'$LOG'"'; [[ "$3" == ls ]] && echo "[]"; exit 0'
+    local manifest="$DOTFILES_DIR/chezmoi/dot_config/mise/config.toml"
+    unset MISE_TRUSTED_CONFIG_PATHS
+
+    bd_run_step mise prune -y
+    grep -qxF "prune --dry-run|$manifest" "$LOG"
+    grep -qxF "prune -y|$manifest" "$LOG"
+    [[ -z "${MISE_TRUSTED_CONFIG_PATHS+set}" ]]
+
+    : > "$LOG"
+    export MISE_TRUSTED_CONFIG_PATHS="/other/mise.toml"
+    bd_run_step mise prune -y
+    grep -qxF "prune -y|/other/mise.toml:$manifest" "$LOG"
+    [[ "$MISE_TRUSTED_CONFIG_PATHS" == "/other/mise.toml" ]]
+}
+
 @test "stale agents: restarts the rc-loop Remote Control server before the prune" {
     # mise keeps a version while a process runs it. rc-loop relaunches the
     # server through the shims, so stopping it moves it to the pinned version.

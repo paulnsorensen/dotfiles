@@ -361,11 +361,15 @@ bd_run_step() {
 # If the unlink fails, prune could uninstall rustup toolchains, so skip it.
 # bd_refresh_stale_agents runs first, so a restarted agent server no longer
 # keeps its old version.
+# Both prune calls trust the tracked manifest. mise keeps every version that an
+# untrusted config needed before, so each pin bump would leave the old version.
 bd_mise_prune() {
     if ! bd_unlink_mise_rust; then
         echo "bin-doctor: could not unlink the unused mise rust installs; mise prune skipped" >&2
         return 1
     fi
+    local manifest="${DOTFILES_DIR:-$HOME/Dev/dotfiles}/chezmoi/dot_config/mise/config.toml"
+    local -x MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$manifest"
     bd_refresh_stale_agents
     mise prune -y
 }
