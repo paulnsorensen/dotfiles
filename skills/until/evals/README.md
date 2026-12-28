@@ -24,6 +24,10 @@ skills/until/evals/run.py grade OUT_DIR/*.json
 
 `run.py` writes the chat as a session file for Claude Code or Codex, and the harness resumes it. It deletes that file after the run. Set `UNTIL_EVAL_STUB` to the URL of a local fake API to test the runner with no model.
 
+A second run with the same `OUT_DIR` reuses a saved result only if the skill text, the case and the mode are the same.
+
+The runner is not a sandbox. Claude runs shell commands with your account, and the runner then runs the code that the agent edited.
+
 The grader uses text patterns. Read the replies before you trust a pass. `tests/until-skill.bats` tests the fixtures and the grader offline.
 
 Results are in the wiki page `architecture/until-skill`.

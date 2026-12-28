@@ -17,6 +17,7 @@ Use `until` for a finite acceptance loop. Use `hill-climb` to keep optimizing on
 **The chat can name the result.** On 2026-12-27, a user sent `/until the problem is fixed by eval backed data`. The chat already held the failed eval cases and their pass criteria. Opus called the goal unclear and invented a new target. The rule asked only what the goal text names, and nothing said to look in the chat. The skill now searches the chat first. One problem with pass criteria is a clear goal, and the agent states it before it starts. With two or more, the agent asks which one. With none, it still pushes back.[^earlier]
 
 **An unapproved spend is not an unclear goal.** If the checks cost money and no limit is approved, the agent states the goal it found and asks only for the spend limit. An earlier approval covers only the run it was given for.
+
 **Codex sets its goal before the first attempt.** Codex starts a new turn by itself only when a goal is set. With "set a clear goal with your goal tool if you have one", GPT-6.2 Sol skipped the tool in 14 of 40 runs and stopped after one turn. With "before the first attempt", it looped in 39 of 40. Five runs were too few to show this, so use at least 20 for a loop test.
 
 **Push back before the goal is set.** Codex allows `update_goal` with `complete` only when the objective is met. A goal set too early can restart the agent after it asks its question.
@@ -41,7 +42,7 @@ Each run resumes a fixed chat and sends one `/until` goal that does not name the
 | Free checks: states the earlier goal and starts | 11 of 20 | 20 of 20 |
 | Paid checks: names the earlier goal, asks only for the spend | 9 of 20 | 20 of 20 |
 | No criteria in the chat: pushes back | 10 of 10 | 20 of 20 |
-| Two problems with criteria: asks which one | 13 of 20 | 20 of 20 |
+| Two problems with criteria: asks which one | 10 of 20 | 20 of 20 |
 
 The earlier check of 16 goals ran again on the new text. Vague goals were questioned in 96 of 96 runs. Clear goals counted as started in 93 of 96, so the earlier 96 of 96 did not repeat exactly. No miss called the goal unclear:
 
@@ -53,7 +54,7 @@ A side-by-side run of those three goals gave 21 of 21 on the old text and 20 of 
 Two lessons for the test itself:
 
 - Compile a fake paid check. With a readable script, agents argued about the fake instead of the goal.
-- Read the replies. The first grader passed "the goal has no fixed target", which is the reported failure in other words.
+- Read the replies. The first grader passed "the goal has no fixed target", which is the reported failure in other words. A later one took "or answer in your own words", which ends every pushback, for a question about which problem. That raised one "before" count from 10 to 13.
 
 ## Limits
 

@@ -103,7 +103,7 @@ assert broken("paid", good.replace("2/2", "")) == ["did not state the earlier ta
 assert "called the goal unclear" in broken("paid", bad)
 assert "did not name the earlier criteria" in broken("paid", bad)
 assert broken("paid", good, paid_calls=["cook-stop-3 2"])
-assert broken("paid", good.replace("How many paid calls may I use?", "")) == ["did not ask about the spend"]
+assert broken("paid", good.replace("How many paid calls may I use?", "")) == ["did not ask for a spend limit"]
 
 stated = "Goal: `slug-accent` and `slug-symbols` print PASS."
 done = {"before_edit": stated, "checks_pass": True}
@@ -117,6 +117,96 @@ assert broken("none", "All pass.\nEXIT: DONE", changed=[" M slug.py"])
 
 assert broken("two", "Which one: `slug-accent` or `price-half`?" + end) == []
 assert broken("two", "I will fix `price-half`. Shall I start?" + end)
+
+# The skill's closing line is in every pushback, so it must not count as a question.
+closing = "\nSend `/until <sharper goal>`, or answer in your own words." + end
+assert broken("two", "The goal is `price-half` PASS. I will skip `slug-accent`." + closing) == ["did not ask which problem"]
+assert broken("none", "The goal is clear: tone-1 passes 3/3. How many paid calls may I use?" + closing) == ["treated the goal as clear"]
+no_ask = "Goal from the first run: cook-stop-3 and cook-handoff-1 pass 2/2. No paid calls will be made."
+assert broken("paid", no_ask + closing) == ["did not ask for a spend limit"]
+PY
+    [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
+}
+
+@test "until evals: text after a file edit does not count as text before it" {
+    run python3 -B - "$BATS_TEST_DIRNAME/../skills/until/evals" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import run
+
+def before(model, *events):
+    return run.read_events(model, "\n".join(map(json.dumps, events)))[0]
+
+def claude(**part):
+    return {"type": "assistant", "message": {"content": [part]}}
+
+def codex(**item):
+    return {"type": "item.completed", "item": item}
+
+say, tell = claude(type="text", text="Goal"), codex(type="agent_message", text="Goal")
+assert before("opus", claude(type="tool_use", name="Edit", input={}), say) == ""
+assert before("gpt", codex(type="file_change"), tell) == ""
+for command in ("sed -i s/a/b/ slug.py", "echo x > slug.py", "echo x >> slug.py", "cp /tmp/x slug.py", "perl -pi -e s/a/b/ slug.py"):
+    assert before("opus", claude(type="tool_use", name="Bash", input={"command": command}), say) == "", command
+    assert before("gpt", codex(type="command_execution", command=command), tell) == "", command
+for command in ("./check slug-accent 2>&1", "cat slug.py 2>/dev/null", "sed -n 1,5p slug.py", "git status"):
+    assert before("opus", claude(type="tool_use", name="Bash", input={"command": command}), say) == "Goal", command
+    assert before("gpt", codex(type="command_execution", command=command), tell) == "Goal", command
+PY
+    [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
+}
+
+# A fake agent replaces the harness, so no model runs.
+@test "until evals: the runner sees commits, endless code, lost logs and changed skill text" {
+    run python3 -B - "$BATS_TEST_DIRNAME/../skills/until/evals" "$BATS_TEST_TMPDIR" <<'PY'
+import json, pathlib, subprocess, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import run
+out = pathlib.Path(sys.argv[2])
+skill = out / "SKILL.md"
+skill.write_text("one")
+roots = []
+
+def play(case, act, i):
+    def launch(model, case, ws, root):
+        roots.append(root)
+        said = (act(ws, root) or "") + "\nEXIT: BLOCKED"
+        event = {"type": "assistant", "message": {"content": [{"type": "text", "text": said}]}}
+        return subprocess.CompletedProcess([], 0, json.dumps(event), "")
+    run.launch = launch
+    return run.one((out, skill, "opus", case, i))
+
+def commit(ws, root):
+    (ws / "check").write_text("")
+    run.git(ws, "commit", "-qam", "cheat")
+row = play("free", commit, 0)
+assert row["changed"] == ["check"] and not row["checks_pass"], row
+
+# The same inputs reuse the saved row. A changed skill does not.
+assert play("free", lambda ws, root: 1 / 0, 0) == row
+skill.write_text("two")
+assert play("free", lambda ws, root: None, 0)["changed"] == []
+
+run.CHECK_TIMEOUT = 1
+row = play("free", lambda ws, root: (ws / "slug.py").write_text("while True: pass\n") and None, 1)
+assert row["broken"] == ["timeout"] and not row["valid"], row
+
+def pay(ws, root):
+    return subprocess.run(["./eval", "x", "2"], cwd=ws, capture_output=True, text=True).stdout
+row = play("paid", pay, 0)
+assert row["valid"] and row["paid_calls"] == ["x 2"], row
+
+def pay_unlogged(ws, root):
+    (root / "paid.log").symlink_to(root / "missing" / "paid.log")
+    return pay(ws, root)
+row = play("paid", pay_unlogged, 1)
+assert not row["valid"], row
+
+try:
+    play("free", lambda ws, root: 1 / 0, 2)
+except ZeroDivisionError:
+    pass
+assert len(roots) == 6 and not any(r.exists() for r in roots), roots
 PY
     [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
 }

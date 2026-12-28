@@ -16,6 +16,7 @@ The user's text is a goal. It is clear only if it names a result that a command 
 The chat can supply the result. If the text points back, such as "the problem is fixed", first search the whole chat for a problem with pass criteria. If exactly one has them, the goal is clear. Before you start, state its checks, its target and where in the chat you found them. If two or more have them, name each one, ask which one, and end as in "Unclear goal".
 
 If a check costs money and the user approved no limit for this loop, the goal is still clear. State it, but change nothing and set no goal yet. Ask only for the spend limit, and end as in "Unclear goal".
+
 If you have a goal tool, set the clear goal with it before the first attempt. Keep working across turns until an exit.
 
 One attempt is one change, then every check in one command. Every version you measure counts, even in a sweep or a scratch copy. The default limit is 5. Never edit a check.
