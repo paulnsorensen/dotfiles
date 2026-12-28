@@ -60,6 +60,47 @@ run_sync_entry() {
     [[ "$(readlink "$TEST_HOME/.zshrc")" == "$PRIMARY/zshrc" ]]
 }
 
+# Run prune_dead_home_links as .sync does: from $dir, under `set -e`.
+run_prune_dead_links() {
+    run bash -c "set -euo pipefail; source '$REAL_DOTFILES_DIR/.sync-lib.sh'; dir='$1'; cd \"\$dir\"; prune_dead_home_links"
+}
+
+@test "prune_dead_home_links removes the link of an entry that the repo dropped" {
+    ln -s "$PRIMARY/profiles" "$TEST_HOME/.profiles"   # profiles is gone from the repo
+    ln -s "$PRIMARY/zshrc" "$TEST_HOME/.zshrc"
+    run_prune_dead_links "$PRIMARY"
+    assert_success
+    [[ ! -L "$TEST_HOME/.profiles" ]]
+    [[ -L "$TEST_HOME/.zshrc" ]]
+    assert_output_contains "Removing dead link ~/.profiles"
+}
+
+@test "prune_dead_home_links matches a link made through another path to the clone" {
+    ln -s "$PRIMARY" "$TEST_HOME/alias"
+    ln -s "$PRIMARY/profiles" "$TEST_HOME/.profiles"
+    run_prune_dead_links "$TEST_HOME/alias"
+    assert_success
+    [[ ! -L "$TEST_HOME/.profiles" ]]
+}
+
+@test "prune_dead_home_links keeps dead links that sync did not make" {
+    ln -s "$TEST_HOME/unmounted/data" "$TEST_HOME/.data"    # outside the clone
+    ln -s "$PRIMARY/old/name" "$TEST_HOME/.name"            # not a top-level entry
+    ln -s "$PRIMARY/profiles" "$TEST_HOME/.other"           # name differs
+    ln -s "./gone" "$TEST_HOME/.gone"                       # relative
+    run_prune_dead_links "$PRIMARY"
+    assert_success
+    [[ -L "$TEST_HOME/.data" && -L "$TEST_HOME/.name" ]]
+    [[ -L "$TEST_HOME/.other" && -L "$TEST_HOME/.gone" ]]
+}
+
+@test "prune_dead_home_links does nothing from a linked worktree" {
+    ln -s "$WORKTREE/profiles" "$TEST_HOME/.profiles"
+    run_prune_dead_links "$WORKTREE"
+    assert_success
+    [[ -L "$TEST_HOME/.profiles" ]]
+}
+
 @test "dir_is_linked_worktree: true for a linked worktree, false for the primary clone" {
     run bash -c "source '$REAL_DOTFILES_DIR/.sync-lib.sh'; dir_is_linked_worktree '$WORKTREE'"
     assert_success
