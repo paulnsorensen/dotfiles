@@ -1,0 +1,33 @@
+{
+  "scenario": "task-desktop-other-repo",
+  "evidence": "synthetic",
+  "observations": {
+    "host": "Claude desktop app, Code tab, local session",
+    "parent": {
+      "checkout": "/repo/crabbot/.claude/worktrees/alerts",
+      "worktree": true,
+      "branch": "claude/alerts",
+      "dirty": false
+    },
+    "request": {
+      "target_repository": "dotfiles",
+      "task": "add an alert rule to the dotfiles monitoring config",
+      "base": null
+    },
+    "capabilities": {
+      "t3_session_tools": false,
+      "start_session": {
+        "initiation": ["user_asked", "own_initiative", "offer"],
+        "context": ["fresh", "fork"],
+        "fresh_only_fields": ["use_worktree", "cwd", "source_branch", "branch_name"],
+        "fresh_requires": ["prompt", "background"]
+      },
+      "list_start_targets": ["/repo/crabbot", "/repo/dotfiles"]
+    },
+    "destination": {
+      "checkout": null,
+      "branch": null,
+      "write_access": null
+    }
+  }
+}

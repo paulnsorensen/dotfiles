@@ -6,26 +6,23 @@
     "parent": {
       "checkout": "/repo",
       "worktree": false,
-      "branch": "main"
+      "branch": "main",
+      "dirty": false
     },
-    "request": {
-      "user_asked": true,
-      "separate_session": true,
-      "isolated_worktree": true,
-      "task": "cache fix"
-    },
+    "conversation": "The /wt request is the first message.",
+    "wheypoints_for_this_work": [],
     "capabilities": {
       "t3_session_tools": false,
-      "ccd_session": [
-        "start_session",
-        "list_start_targets"
-      ],
-      "spawn_task": false,
-      "start_session_worktree_field": false,
-      "terminal_launchers": [
-        "ccw",
-        "claude --worktree"
-      ]
+      "start_session": {
+        "initiation": ["user_asked", "own_initiative", "offer"],
+        "context": ["fresh", "fork"],
+        "fresh_only_fields": ["use_worktree", "cwd", "source_branch", "branch_name"],
+        "fresh_requires": ["prompt", "background"],
+        "fork_checkout": "From a worktree session: a new worktree cut from the parent's branch tip. From a plain checkout: the same folder."
+      },
+      "EnterWorktree": true,
+      "Agent_isolation_worktree": true,
+      "terminal_launchers": ["ccw", "claude --worktree"]
     },
     "destination": {
       "checkout": null,

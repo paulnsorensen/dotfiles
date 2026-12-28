@@ -69,7 +69,7 @@ The global rule names only `/wt`; the skill owns the route, so the rule does not
 In T3, `/wt` treats that standing rule as the user's request for a new conversation and does not ask first.
 It launches a thread in the target project from the remote default branch.
 It does not use `delegate_task` worktree isolation, because that isolation starts from the parent's commit in the wrong repository.
-The Claude Desktop route still asks, because a proposal card cannot name a repository.
+The Claude Desktop route also starts without asking (2026-12-28): `start_session` with `initiation:"user_asked"` accepts the other repository as `cwd`.
 The one-line rule fits the `agents/AGENTS.md` and global stack ceilings; only the Pi stack ceiling rose, to 1335.[^cross-repo-wt]
 
 Offline `/wt` eval cases must name their case-local synthetic capability and Git observations in the case request.
