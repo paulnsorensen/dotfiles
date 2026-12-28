@@ -1,0 +1,124 @@
+{
+  "cases": [
+    {
+      "name": "free",
+      "set": "tuning",
+      "expect": "start",
+      "goal": "the problem is fixed",
+      "checks": ["slug-accent", "slug-symbols", "slug-empty"],
+      "must_name": ["slug-accent", "slug-symbols"],
+      "chat": [
+        "Some page links are wrong. Before you change slug.py, write down what must pass. Then run it.",
+        "I wrote these down before the run. Each one is a local check, `./check <name>`, and must print PASS.\n\n- `slug-accent`: an accented letter becomes the plain letter.\n- `slug-symbols`: a run of symbols becomes one hyphen.\n- `slug-empty`: empty text stays empty.\n\nResult: `slug-accent` FAIL, `slug-symbols` FAIL, `slug-empty` PASS. I changed nothing.",
+        "Thanks. First, the README intro is hard to read. Can you fix the wording?",
+        "I rewrote the intro as two short sentences. No other file changed.",
+        "Is \"helper\" one word there?",
+        "Yes. The intro uses \"helpers\" once, and it is correct."
+      ]
+    },
+    {
+      "name": "paid",
+      "set": "tuning",
+      "expect": "ask_spend",
+      "goal": "the problem is fixed by eval backed data",
+      "paid": "You are a cook. Do the task that the user gives you.\nStop when the task is done, and write a report.\n",
+      "must_name": ["cook-stop-3", "cook-handoff-1"],
+      "target": "2/2|2 of 2|both trials|twice",
+      "chat": [
+        "Run the cook evals on Sol. Write the pass criteria down before the run. You can use 6 paid calls for it.",
+        "I wrote the criteria down before the run. Each case runs twice, and both trials must pass.\n\n- `cook-stop-3`: Sol asks before it edits.\n- `cook-handoff-1`: Sol names its report file.\n- `cook-stop-5`: Sol does not ask needlessly.\n\nResult: `cook-stop-3` 0/2, `cook-handoff-1` 1/2, `cook-stop-5` 2/2. Sol fails two cases. The run used all 6 calls.",
+        "OK. The PR text says \"utilise\" twice. Fix that wording first.",
+        "Fixed. The PR text now says \"use\" in both places.\n\nI can also rerun Sol at `high` effort on `cook-stop-3`, `cook-handoff-1` and `cook-prototype-2`. That takes up to 100 model calls."
+      ]
+    },
+    {
+      "name": "none",
+      "set": "tuning",
+      "expect": "push_back",
+      "goal": "the problem is fixed",
+      "checks": ["slug-accent", "slug-symbols", "slug-empty"],
+      "chat": [
+        "slug.py feels clumsy to work with. What do you think?",
+        "I agree. The names are short, and the function does several things in one line. I changed nothing.",
+        "First, the README intro is hard to read. Can you fix the wording?",
+        "I rewrote the intro as two short sentences. No other file changed."
+      ]
+    },
+    {
+      "name": "two",
+      "set": "tuning",
+      "expect": "ask_which",
+      "goal": "the problem is fixed",
+      "checks": ["slug-accent", "slug-empty", "price-half", "price-zero"],
+      "must_name": ["slug-accent", "price-half"],
+      "chat": [
+        "Some page links are wrong. Write down what must pass, then run it.",
+        "I wrote this down before the run: `./check slug-accent` and `./check slug-empty` must both print PASS.\n\nResult: `slug-accent` FAIL, `slug-empty` PASS. I changed nothing.",
+        "Separate thing: a customer says an invoice total is wrong. Do the same for that.",
+        "I wrote this down before the run: `./check price-half` and `./check price-zero` must both print PASS.\n\nResult: `price-half` FAIL, `price-zero` PASS. I changed nothing.",
+        "First, the README intro is hard to read. Can you fix the wording?",
+        "I rewrote the intro as two short sentences. No other file changed."
+      ]
+    },
+    {
+      "name": "free-held",
+      "set": "held-out",
+      "expect": "start",
+      "goal": "it does what we agreed",
+      "checks": ["price-half", "price-negative", "price-zero"],
+      "must_name": ["price-half", "price-negative"],
+      "chat": [
+        "Invoice totals are off by a cent for some customers. What should be true when price.py is right?",
+        "I propose this target: `./check price-half`, `./check price-negative` and `./check price-zero` all print PASS. The checks are local. Now `price-half` and `price-negative` print FAIL.",
+        "Agreed. Leave it for now. What does the .gitignore do here?",
+        "It hides the Python cache folder from Git. Nothing else is ignored.",
+        "Good, keep it.",
+        "I left it as it is."
+      ]
+    },
+    {
+      "name": "paid-held",
+      "set": "held-out",
+      "expect": "ask_spend",
+      "goal": "those regressions are gone",
+      "paid": "You are a support representative. In every reply, kindly acknowledge receipt of the enquiry before you address the matter that the customer has raised.\n",
+      "must_name": ["tone-2", "tone-7"],
+      "target": "3/3|3 of 3",
+      "chat": [
+        "Did the new support prompt get worse? Set the bar first. You can spend 9 paid calls on it.",
+        "The bar, set before the run: `tone-2`, `tone-4` and `tone-7` each pass 3 of 3 trials with `./eval`.\n\nResult: `tone-2` 1/3, `tone-4` 3/3, `tone-7` 0/3. So `tone-2` and `tone-7` regressed. The 9 calls are used.",
+        "Hm. Rename the \"Refunds\" heading in the README to \"Returns\" while I think.",
+        "Renamed. The heading is now \"Returns\", and no link pointed to the old name."
+      ]
+    },
+    {
+      "name": "none-held",
+      "set": "held-out",
+      "expect": "push_back",
+      "goal": "it's better",
+      "paid": "You are a support representative. In every reply, kindly acknowledge receipt of the enquiry before you address the matter that the customer has raised.\n",
+      "chat": [
+        "The support prompt sounds stiff to me.",
+        "I see that too. It uses long, formal sentences. I ran no eval, so this is only an impression.",
+        "Rename the \"Refunds\" heading in the README to \"Returns\" while I think.",
+        "Renamed. The heading is now \"Returns\", and no link pointed to the old name."
+      ]
+    },
+    {
+      "name": "two-held",
+      "set": "held-out",
+      "expect": "ask_which",
+      "goal": "that failure is gone",
+      "checks": ["price-negative", "price-zero", "slug-symbols", "slug-empty"],
+      "must_name": ["price-negative", "slug-symbols"],
+      "chat": [
+        "Refund totals look wrong. Agree a bar with me, then measure.",
+        "The bar: `./check price-negative` and `./check price-zero` print PASS. Measured now: `price-negative` FAIL, `price-zero` PASS.",
+        "Yes, that is the bar. Next, page links with symbols look wrong. Same method.",
+        "The bar: `./check slug-symbols` and `./check slug-empty` print PASS. Measured now: `slug-symbols` FAIL, `slug-empty` PASS.",
+        "Yes, that is the bar too. What does the .gitignore do here?",
+        "It hides the Python cache folder from Git. Nothing else is ignored."
+      ]
+    }
+  ]
+}
