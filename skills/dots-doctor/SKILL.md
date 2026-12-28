@@ -82,6 +82,7 @@ The text after the skill name selects the mode. A tool name limits the run to th
 Report these as expected, not as findings:
 
 - `~/.claude/rm-guard/...` ahead of mise. Claude Code adds it to its own shells, and it holds only an `rm` wrapper.
+- chezmoi `cannot parse version from bws`. chezmoi does not know the `bws` 2.x version format.
 - mergiraf `has no repo_owner`. The aqua registry cannot list its versions, so its pin is bumped by hand.
 
 ## Output
