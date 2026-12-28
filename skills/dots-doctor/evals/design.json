@@ -26,5 +26,6 @@
       "reason": "dots sync, dots doctor, disk-guard, and the weekly cleanup job call the command by name.",
       "by": "agent"
     }
-  ]
+  ],
+  "approved": "7e7a16101143bd23b4e18f9991d6efb28979405b00adfc9bd390a269d63bc5a2"
 }
