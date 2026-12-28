@@ -59,12 +59,14 @@ Notices and duplicates need a recorded reason, not another PR comment.
 ## Find the repository policy
 
 Run this in a checkout of the repository. Read the base branch, because a pull request can change its own copy.
-`git grep` exits 1 when nothing matches. Read each match with `git show origin/<base>:<path>`.
+Exit 1 means that nothing matches. Halt on a higher exit code, because a local copy of the base can be stale.
+Read each match with `git show origin/<base>:<path>`.
 
 ```bash
-git fetch origin <base>
-git grep -liE 'merge queue|enqueue|auto-?merge|merge polic|land(ing)? (a|the) (pr|pull request)' origin/<base> -- \
-  '*AGENTS.md' '*CLAUDE.md' '*CONTRIBUTING.md' '*REVIEW.md' .github docs
+# TEST: policy-discovery
+git fetch origin '+refs/heads/<base>:refs/remotes/origin/<base>' &&
+  git grep -liE 'merge queue|enqueue|auto-?merge|merge polic|land(ing)? (a|the) (pr|pull request)' origin/<base> -- \
+    '*AGENTS.md' '*CLAUDE.md' '*CONTRIBUTING.md' '*REVIEW.md' .github docs
 ```
 
 Also read the root `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md`, and each merge document that they name.

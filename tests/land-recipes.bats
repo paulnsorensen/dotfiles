@@ -134,6 +134,7 @@ run_example() {
         -e 's#<n>#42#g' \
         -e 's#{o}#acme#g' \
         -e 's#{r}#dotfiles#g' \
+        -e 's#<base>#main#g' \
         -e 's#<sha>#HEADSHA#g')"
     eval "$script"
 }
@@ -157,6 +158,28 @@ run_example() {
     run run_example "# TEST: feedback-inventory" inventory-review-error
     [ "$status" -eq 1 ]
     [[ "$output" == *'fetching reviews'* ]]
+}
+
+@test "policy discovery reads the fetched base branch and never a stale copy" {
+    local origin="$TEST_TMP/origin" clone="$TEST_TMP/clone"
+    git init -q -b main "$origin"
+    git -C "$origin" config user.name test
+    git -C "$origin" config user.email test@example.test
+    echo 'Use the merge queue.' > "$origin/AGENTS.md"
+    git -C "$origin" add AGENTS.md
+    git -C "$origin" -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm policy
+    git -C "$origin" branch feature
+    # A clone of one branch has no `origin/main`.
+    git clone -q --single-branch -b feature "file://$origin" "$clone"
+    cd "$clone"
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'origin/main:AGENTS.md'* ]]
+    git update-ref refs/remotes/origin/main HEAD
+    rm -rf "$origin"
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -gt 1 ]
+    [[ "$output" != *'origin/main:AGENTS.md'* ]]
 }
 
 @test "review poll requires newer review on validated SHA" {
