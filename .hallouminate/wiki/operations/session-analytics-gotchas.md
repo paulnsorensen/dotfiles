@@ -99,7 +99,7 @@ Never call the package unpinned. The skillz skill bundles its own package build,
 
 Never compute the database path in dotfiles code; ask `db-path`. `SESSIONS_DB` overrides the default path.
 
-By default, an upgrade past 0.2.1 stops reading the old `${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/session-analytics/sessions.duckdb` file. The package then builds a new database from the session logs. The old file is unused after that unless `SESSIONS_DB` names it, and nothing deletes it. It is about 3 GB on the operator's machine (2026-12-28).[^cache-move]
+By default, an upgrade past 0.2.1 stops reading the old `${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/session-analytics/sessions.duckdb` file. The package then builds a new database from the session logs. The old file is unused after that unless `SESSIONS_DB` names it, and nothing deletes it. If `SESSIONS_DB` names it, an explicit `ingest` replaces its contents. It is about 3 GB on the operator's machine (2026-12-28).[^cache-move]
 
 _Source: PR #1224 cure; `agent-session-analytics` 0.1.0 package and C4 consumer tests; 0.2.0 pin; 0.2.1 cache move; skillz-that-grillz PR #938 · Updated: 2026-12-28_
 
