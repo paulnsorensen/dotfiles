@@ -95,11 +95,13 @@ Use `uvx agent-session-analytics==0.2.1 schema` for the schema and `uvx agent-se
 
 A package test that uses native OMP or Pi logs must set an isolated `HOME`. The package discovers those roots below `HOME`; Claude, Codex, and Cursor overrides alone do not isolate them. Keep `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and `CURSOR_HOME` in the same fixture environment. This prevents a test from ingesting personal sessions.[^fixture-isolation]
 
-Never call the package unpinned. The skillz skill bundles its own package build, and both versions share one cache database. An older bundle always uses the legacy path. It shares the legacy file with 0.2.1 until 0.2.1 creates the new file on a cache without the legacy file; after that, the two builds read different databases. A schema skew makes each version treat the other's database as stale and rebuild it, which takes about 75 s or runs out of memory. `@latest` also re-resolves against PyPI and rebuilds an ephemeral environment on every call. Use `uvx agent-session-analytics==0.2.1`; Renovate moves the pin.[^package-pin]
+Never call the package unpinned. The skillz skill bundles its own package build, which can differ from the pinned version. Two versions can use the same default database or different ones. When they share a database, a schema skew makes each version treat the other's database as stale and rebuild it, which takes about 75 s or runs out of memory. `@latest` also re-resolves against PyPI and rebuilds an ephemeral environment on every call. Use `uvx agent-session-analytics==0.2.1`; Renovate moves the pin.[^package-pin]
 
-The 0.2.1 default database is `${XDG_CACHE_HOME:-$HOME/.cache}/agent-session-analytics/sessions.duckdb`. If that file does not exist and the legacy `dotfiles/session-analytics/sessions.duckdb` file exists, the package keeps the legacy file. `SESSIONS_DB` overrides both. Never compute this path in dotfiles code; ask `db-path`. `tests/session-analytics-db-path.bats` covers the fallback.[^cache-move]
+Never compute the database path in dotfiles code; ask `db-path`. `SESSIONS_DB` overrides the default path.
 
-_Source: PR #1224 cure; `agent-session-analytics` 0.1.0 package and C4 consumer tests; 0.2.0 pin; 0.2.1 cache move · Updated: 2026-10-26_
+An upgrade past 0.2.1 stops reading the old `${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/session-analytics/sessions.duckdb` file. The package then builds a new database from the session logs. The old file is unused after that, and nothing deletes it. It is about 3 GB on the operator's machine (2026-12-28).[^cache-move]
+
+_Source: PR #1224 cure; `agent-session-analytics` 0.1.0 package and C4 consumer tests; 0.2.0 pin; 0.2.1 cache move; skillz-that-grillz PR #938 · Updated: 2026-12-28_
 
 [^codeql-race]: <https://raw.githubusercontent.com/github/codeql/main/javascript/ql/src/Security/CWE-367/FileSystemRace.ql>; PR 878 alerts 110 and 111.
 
@@ -108,7 +110,7 @@ _Source: PR #1224 cure; `agent-session-analytics` 0.1.0 package and C4 consumer 
 
 [^package-ownership]: `skills/session-analytics/SKILL.md`; `tests/session-analytics-ingest.bats`; `agent-session-analytics` package README.
 [^package-pin]: skillz-that-grillz PR #511 (0.2.0, schema 3); `skills/session-analytics/scripts/report-lib.sh`; `skills/harness-climb/scripts/hc_db.py`; `renovate.json5`.
-[^cache-move]: skillz-that-grillz PR #545 and release `agent-session-analytics-v0.2.1` (`_db.py::_default_db_path`).
+[^cache-move]: skillz-that-grillz PR #938 (`_db.py::_default_db_path`), merged 2026-12-28 and not in release 0.2.1.
 [^fixture-isolation]: `tests/lib/session-analytics-package.bash`; package `tests/conftest.py`.
 
 Bats session analytics tests reuse uv package artifacts, not writable virtual environments.
