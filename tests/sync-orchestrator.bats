@@ -727,7 +727,14 @@ MOCK
     grep -q "alias foo=bar" "$resolved_home/.myaliases"
 }
 
-
+@test "sync removes the home link of an entry that the repo dropped" {
+    cd "$FAKE_DOTFILES"
+    printf '#!/bin/bash\nexit 0\n' > "$FAKE_DOTFILES/chezmoi/.sync"
+    ln -s "$FAKE_DOTFILES/profiles" "$TEST_HOME/.profiles"
+    run bash "$SYNC_SCRIPT"
+    assert_success
+    [[ ! -L "$TEST_HOME/.profiles" ]]
+}
 @test ".sync scripts in subdirectories are executed" {
     cd "$FAKE_DOTFILES"
     mkdir -p "$FAKE_DOTFILES/mysubdir"

@@ -355,6 +355,24 @@ sync_hidden_dirs() {
     done
 }
 
+# Remove each dead ~/.<name> link to a top-level repo entry that is gone.
+# sync_entry visits only entries that exist, so it never sees these links.
+# Every other dead link stays, including one to an older clone path.
+prune_dead_home_links() {
+    dir_is_linked_worktree && return 0
+    local link name target
+    for link in "$HOME"/.*; do
+        [[ -L "$link" && ! -e "$link" ]] || continue
+        name="${link##*/.}"
+        target="$(readlink "$link")"
+        [[ "$target" == /*/"$name" && ! -L "$target" ]] || continue
+        # -ef also matches a clone path that goes through a symlink.
+        [[ "${target%/*}" -ef "$dir" ]] || continue
+        log_info "Removing dead link ~/.$name ($target is gone)"
+        rm "$link"
+    done
+    return 0
+}
 
 # Run ordinary symlink and .sync dispatch after package convergence.
 sync_post_package_entries() {
@@ -363,6 +381,7 @@ sync_post_package_entries() {
         [[ "$file" == "chezmoi" ]] && continue
         sync_entry "$file"
     done
+    prune_dead_home_links
     sync_hidden_dirs
 }
 
