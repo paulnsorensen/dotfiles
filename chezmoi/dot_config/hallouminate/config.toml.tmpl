@@ -1,3 +1,4 @@
+{{ if stat (joinPath .chezmoi.homeDir "Dev" "cheez-wiki") -}}
 # The shared cheez-wiki knowledge base is readable from every project.
 # Keep it as a flat corpus to avoid collisions with repository-layer names.
 # A flat corpus reads the main checkout under ~/Dev, not a worktree.
@@ -9,9 +10,10 @@ paths = ["~/Dev/cheez-wiki"]
 globs = ["**/*.md"]
 exclude = ["**/.git/**"]
 
-# Sibling-repo wikis remain stat-guarded per machine so missing optional clones
-# cannot abort an index run. Flat corpora avoid collisions with each repository's
-# repo-layer config, which derives `repo:<name>:wiki`.
+{{ end -}}
+# Shared and sibling-repo wikis are stat-guarded per machine so missing optional
+# clones cannot abort an index run. Flat corpora avoid collisions with each
+# repository's repo-layer config, which derives `repo:<name>:wiki`.
 {{ range $repo := list "milknado" "tilth" "hallouminate" "algorhythm" -}}
 {{ if stat (joinPath $.chezmoi.homeDir "Dev" $repo ".hallouminate" "wiki") -}}
 [[corpus]]

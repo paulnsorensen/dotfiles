@@ -1216,6 +1216,24 @@ setup_hallouminate_restart_fixture() {
     [[ ! -e "$restart_old_log" ]]
 }
 
+@test "hallouminate config includes cheez-wiki only when the clone exists" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+    local template="$REAL_DOTFILES_DIR/chezmoi/dot_config/hallouminate/config.toml.tmpl"
+    local rendered="$TEST_HOME/hallouminate.toml"
+    local corpus_names_py='import sys, tomllib; print([c["name"] for c in tomllib.load(open(sys.argv[1], "rb")).get("corpus", [])])'
+
+    HOME="$TEST_HOME" chezmoi --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$template" > "$rendered"
+    run python3 -c "$corpus_names_py" "$rendered"
+    assert_success
+    [ "$output" = "[]" ]
+
+    mkdir -p "$TEST_HOME/Dev/cheez-wiki"
+    HOME="$TEST_HOME" chezmoi --source "$REAL_DOTFILES_DIR/chezmoi" execute-template < "$template" > "$rendered"
+    run python3 -c "$corpus_names_py" "$rendered"
+    assert_success
+    [ "$output" = "['cheez-wiki']" ]
+}
+
 @test "nightly installer fails when npm leaves the old package installed" {
     command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
 
