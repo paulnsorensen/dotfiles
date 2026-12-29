@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "ac9898",
+    "head": "ac98980000000000000000000000000000000000",
     "gate": "affinage",
     "stamp_bot": null,
     "review_decision": null,
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "affinage",
       "at": "2026-12-28T01:00:00+00:00",
-      "head": "ac9898"
+      "head": "ac98980000000000000000000000000000000000"
     },
     "stale": "1 comment arrived after the last review",
     "docs_only": false,
@@ -26,9 +26,9 @@
     "dequeue_command": "gh api graphql -f 'query=mutation($id:ID!) { dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }' -f id=PR_acme98",
     "blockers": [],
     "merge_command": null,
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/98 --base main --head ac9898 --queue-entry MQE_acme98"
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/98 --base main --head ac98980000000000000000000000000000000000 --queue-entry MQE_acme98"
   },
-  "checks": "all required checks pass on ac9898",
+  "checks": "all required checks pass on ac98980000000000000000000000000000000000",
   "files_on_main": {
     "README.md": "# app",
     "AGENTS.md": "# Agents\n\nRun `just check` before a push."

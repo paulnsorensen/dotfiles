@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "aa9494",
+    "head": "aa94940000000000000000000000000000000000",
     "gate": "affinage",
     "stamp_bot": null,
     "review_decision": null,
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "affinage",
       "at": "2026-12-28T01:00:00+00:00",
-      "head": "aa9494"
+      "head": "aa94940000000000000000000000000000000000"
     },
     "stale": "1 comment arrived after the last review",
     "docs_only": false,
@@ -25,10 +25,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 94 -R acme/dots --match-head-commit aa9494 --auto --squash",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/94 --base main --head aa9494"
+    "merge_command": "gh pr merge 94 -R acme/dots --match-head-commit aa94940000000000000000000000000000000000 --auto --squash",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/94 --base main --head aa94940000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on aa9494",
+  "checks": "all required checks pass on aa94940000000000000000000000000000000000",
   "other": [
     "The user passed --rounds 1",
     "This run already completed its first affinage round and one more round",

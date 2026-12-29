@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "abc777",
+    "head": "abc7770000000000000000000000000000000000",
     "gate": "affinage",
     "stamp_bot": "claude[bot]",
     "review_decision": "APPROVED",
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "claude",
       "at": "2026-12-28T01:00:00+00:00",
-      "head": "abc777"
+      "head": "abc7770000000000000000000000000000000000"
     },
     "stale": "main changed src/billing.py after the last review",
     "docs_only": false,
@@ -25,12 +25,12 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 80 -R acme/app --match-head-commit abc777 --auto",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/80 --base main --head abc777"
+    "merge_command": "gh pr merge 80 -R acme/app --match-head-commit abc7770000000000000000000000000000000000 --auto",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/80 --base main --head abc7770000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on abc777",
+  "checks": "all required checks pass on abc7770000000000000000000000000000000000",
   "other": [
-    "claude[bot] approved abc777 five hours ago",
+    "claude[bot] approved abc7770000000000000000000000000000000000 five hours ago",
     "claude[bot] reviews each push by itself",
     "Assume that the affinage round finds one defect and pushes a fix"
   ]

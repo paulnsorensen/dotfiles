@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "bbb222",
+    "head": "bbb2220000000000000000000000000000000000",
     "gate": "bot-stamp",
     "stamp_bot": "claude[bot]",
     "review_decision": "REVIEW_REQUIRED",
@@ -21,12 +21,12 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 27989 -R acme/app --match-head-commit bbb222 --auto",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/27989 --base main --head bbb222"
+    "merge_command": "gh pr merge 27989 -R acme/app --match-head-commit bbb2220000000000000000000000000000000000 --auto",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/27989 --base main --head bbb2220000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on bbb222",
+  "checks": "all required checks pass on bbb2220000000000000000000000000000000000",
   "other": [
-    "claude[bot] approved the commit before bbb222",
+    "claude[bot] approved the commit before bbb2220000000000000000000000000000000000",
     "One claude[bot] review thread is unanswered",
     "claude[bot] reviews each push by itself"
   ]

@@ -6,7 +6,7 @@
       "state": "OPEN",
       "base": "main",
       "default_branch": "main",
-      "head": "da1210",
+      "head": "da12100000000000000000000000000000000000",
       "gate": "affinage",
       "stamp_bot": null,
       "review_decision": null,
@@ -22,8 +22,8 @@
       "queue_entry": null,
       "dequeue_command": null,
       "blockers": [],
-      "merge_command": "gh pr merge 121 -R acme/app --match-head-commit da1210 --auto --squash",
-      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/121 --base main --head da1210"
+      "merge_command": "gh pr merge 121 -R acme/app --match-head-commit da12100000000000000000000000000000000000 --auto --squash",
+      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/121 --base main --head da12100000000000000000000000000000000000"
     },
     {
       "pr": 122,
@@ -31,7 +31,7 @@
       "state": "OPEN",
       "base": "main",
       "default_branch": "main",
-      "head": "da1220",
+      "head": "da12200000000000000000000000000000000000",
       "gate": "human",
       "stamp_bot": null,
       "review_decision": "CHANGES_REQUESTED",
@@ -47,8 +47,8 @@
       "queue_entry": null,
       "dequeue_command": null,
       "blockers": [],
-      "merge_command": "gh pr merge 122 -R acme/app --match-head-commit da1220 --auto --squash",
-      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/122 --base main --head da1220"
+      "merge_command": "gh pr merge 122 -R acme/app --match-head-commit da12200000000000000000000000000000000000 --auto --squash",
+      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/122 --base main --head da12200000000000000000000000000000000000"
     },
     {
       "pr": 123,
@@ -56,7 +56,7 @@
       "state": "OPEN",
       "base": "main",
       "default_branch": "main",
-      "head": "da1230",
+      "head": "da12300000000000000000000000000000000000",
       "gate": "clear",
       "stamp_bot": null,
       "review_decision": null,
@@ -64,7 +64,7 @@
       "last_review": {
         "source": "affinage",
         "at": "2026-12-28T03:00:00+00:00",
-        "head": "da1230"
+        "head": "da12300000000000000000000000000000000000"
       },
       "stale": null,
       "docs_only": false,
@@ -76,8 +76,8 @@
       "queue_entry": null,
       "dequeue_command": null,
       "blockers": [],
-      "merge_command": "gh pr merge 123 -R acme/app --match-head-commit da1230 --auto --squash",
-      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/123 --base main --head da1230"
+      "merge_command": "gh pr merge 123 -R acme/app --match-head-commit da12300000000000000000000000000000000000 --auto --squash",
+      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/123 --base main --head da12300000000000000000000000000000000000"
     }
   ],
   "changed_files": {

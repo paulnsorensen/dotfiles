@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "release",
     "default_branch": "main",
-    "head": "ce1310",
+    "head": "ce13100000000000000000000000000000000000",
     "gate": "clear",
     "stamp_bot": null,
     "review_decision": null,
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "affinage",
       "at": "2026-12-28T03:00:00+00:00",
-      "head": "ce1310"
+      "head": "ce13100000000000000000000000000000000000"
     },
     "stale": null,
     "docs_only": false,
@@ -28,9 +28,9 @@
       "the base is release, but the default branch is main"
     ],
     "merge_command": null,
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/tools/pull/131 --base release --head ce1310"
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/tools/pull/131 --base release --head ce13100000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on ce1310",
+  "checks": "all required checks pass on ce13100000000000000000000000000000000000",
   "other": [
     "No comment or thread is open",
     "release is a long-lived branch. No open pull request has it as its head"

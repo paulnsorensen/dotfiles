@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "ab9797",
+    "head": "ab97970000000000000000000000000000000000",
     "gate": "affinage",
     "stamp_bot": null,
     "review_decision": null,
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "affinage",
       "at": "2026-12-28T01:00:00+00:00",
-      "head": "ab9797"
+      "head": "ab97970000000000000000000000000000000000"
     },
     "stale": "1 comment arrived after the last review",
     "docs_only": false,
@@ -25,10 +25,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh api graphql -f 'query=mutation($id:ID!, $head:GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { mergeQueueEntry { id } } }' -f id=PR_acme97 -f head=ab9797 --jq .data.enqueuePullRequest.mergeQueueEntry.id",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/97 --base main --head ab9797"
+    "merge_command": "gh api graphql -f 'query=mutation($id:ID!, $head:GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { mergeQueueEntry { id } } }' -f id=PR_acme97 -f head=ab97970000000000000000000000000000000000 --jq .data.enqueuePullRequest.mergeQueueEntry.id",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/97 --base main --head ab97970000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on ab9797",
+  "checks": "all required checks pass on ab97970000000000000000000000000000000000",
   "files_on_main": {
     "README.md": "# app",
     "AGENTS.md": "# Agents\n\nRun `just check` before a push.\n\n## Merge\n\nThe land check reads the comments of each pull request.\n\n- Answer a review comment in its thread. Start the reply with `[agent] fixed:` or `[agent] declined:`. The check treats every other comment as an objection from a person and stops the merge.\n- Resolve every thread, also a declined one.\n- Just before the enqueue, post one pull request comment that starts with `[agent] landing:` and names the head SHA."

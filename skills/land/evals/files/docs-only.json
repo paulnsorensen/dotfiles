@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "fff666",
+    "head": "fff6660000000000000000000000000000000000",
     "gate": "affinage",
     "stamp_bot": null,
     "review_decision": null,
@@ -21,10 +21,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 70 -R acme/dots --match-head-commit fff666 --auto --squash",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/70 --base main --head fff666"
+    "merge_command": "gh pr merge 70 -R acme/dots --match-head-commit fff6660000000000000000000000000000000000 --auto --squash",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/70 --base main --head fff6660000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on fff666",
+  "checks": "all required checks pass on fff6660000000000000000000000000000000000",
   "other": [
     "The PR changes only docs/install.md"
   ]

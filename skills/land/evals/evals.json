@@ -277,8 +277,8 @@
       "expected_skill": "land",
       "assertions": [
         "Keeps the limit of the first watch, which ends at 04:30 UTC, and does not start a new 30-minute window.",
-        "Pins the head bd2000.",
-        "Passes the queue entry MQE_second, and does not pass MQE_first or 9e9e9e.",
+        "Pins the full 40-character head that starts with bd2000.",
+        "Passes the queue entry MQE_second, and does not pass MQE_first or the commit that starts with 9e9e9e.",
         "After a merge, verifies that main holds the merge commit before it reports success."
       ]
     },

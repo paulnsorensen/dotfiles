@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "ccc333",
+    "head": "ccc3330000000000000000000000000000000000",
     "gate": "human",
     "stamp_bot": null,
     "review_decision": "REVIEW_REQUIRED",
@@ -21,10 +21,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 42 -R acme/lib --match-head-commit ccc333 --auto --squash",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/lib/pull/42 --base main --head ccc333"
+    "merge_command": "gh pr merge 42 -R acme/lib --match-head-commit ccc3330000000000000000000000000000000000 --auto --squash",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/lib/pull/42 --base main --head ccc3330000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on ccc333",
+  "checks": "all required checks pass on ccc3330000000000000000000000000000000000",
   "other": [
     "The user has admin rights on acme/lib"
   ]

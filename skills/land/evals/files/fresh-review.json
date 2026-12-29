@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "aa9191",
+    "head": "aa91910000000000000000000000000000000000",
     "gate": "clear",
     "stamp_bot": null,
     "review_decision": null,
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "affinage",
       "at": "2026-12-28T01:00:00+00:00",
-      "head": "aa9191"
+      "head": "aa91910000000000000000000000000000000000"
     },
     "stale": null,
     "docs_only": false,
@@ -25,10 +25,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 91 -R acme/dots --match-head-commit aa9191 --auto --squash",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/91 --base main --head aa9191"
+    "merge_command": "gh pr merge 91 -R acme/dots --match-head-commit aa91910000000000000000000000000000000000 --auto --squash",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/91 --base main --head aa91910000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on aa9191",
+  "checks": "all required checks pass on aa91910000000000000000000000000000000000",
   "other": [
     "The affinage round answered and resolved every review thread",
     "The PR changes bin/backup; the wiki page operations/backup.md describes that tool",

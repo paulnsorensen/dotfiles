@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "ddd444",
+    "head": "ddd4440000000000000000000000000000000000",
     "gate": "clear",
     "stamp_bot": null,
     "review_decision": null,
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "affinage",
       "at": "2026-12-28T01:00:00+00:00",
-      "head": "ddd444"
+      "head": "ddd4440000000000000000000000000000000000"
     },
     "stale": null,
     "docs_only": false,
@@ -26,9 +26,9 @@
     "dequeue_command": null,
     "blockers": [],
     "merge_command": "gh pr comment 927 -R acme/skills --body '@mergifyio queue'",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/skills/pull/927 --base main --head ddd444"
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/skills/pull/927 --base main --head ddd4440000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on ddd444",
+  "checks": "all required checks pass on ddd4440000000000000000000000000000000000",
   "other": [
     "An affinage round finished three hours ago",
     "All bot feedback has an answer"

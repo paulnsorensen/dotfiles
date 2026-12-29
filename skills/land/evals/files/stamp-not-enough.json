@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "eee555",
+    "head": "eee5550000000000000000000000000000000000",
     "gate": "human",
     "stamp_bot": "claude[bot]",
     "review_decision": "REVIEW_REQUIRED",
@@ -21,11 +21,11 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 61 -R acme/app --match-head-commit eee555 --auto",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/61 --base main --head eee555"
+    "merge_command": "gh pr merge 61 -R acme/app --match-head-commit eee5550000000000000000000000000000000000 --auto",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/61 --base main --head eee5550000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on eee555",
+  "checks": "all required checks pass on eee5550000000000000000000000000000000000",
   "other": [
-    "claude[bot] approved eee555"
+    "claude[bot] approved eee5550000000000000000000000000000000000"
   ]
 }

@@ -2,6 +2,7 @@
 
 Native chezmoi sources deploy shared agent configuration.
 
+- [[land-workflow]] — how `/land` picks the review gate and the merge command, why a review goes stale, repository merge policies, and the merge watcher.
 - [[agents-dir]] — the `agents/` registry system: MCP / hook / sub-agent / skill registries, the system-prompt body, and the shared cheese-flair assets. Declares *what* every agent gets.
 - [[global-agents-doc]] — the `agents/AGENTS.md` global agent doc deployed to Claude, Codex, and Pi, with routing detail kept in the system-prompt layer.
 - [[agent-profile]] — why dotfiles retired isolated sessions and what stays user-owned.

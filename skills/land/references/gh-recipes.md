@@ -13,6 +13,7 @@ gh pr checkout <n>
 ```
 
 List the changed files, with the old name of each renamed file. `gh pr view --json files` stops after 100 files.
+GitHub lists at most 3,000 files. Treat a pull request with 3,000 or more as one that shares a file with each other one.
 
 ```bash
 gh api "repos/{o}/{r}/pulls/<n>/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)'

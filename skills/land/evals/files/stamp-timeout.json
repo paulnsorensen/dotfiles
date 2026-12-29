@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "aa9595",
+    "head": "aa95950000000000000000000000000000000000",
     "gate": "bot-stamp",
     "stamp_bot": "claude[bot]",
     "review_decision": "REVIEW_REQUIRED",
@@ -21,12 +21,12 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 95 -R acme/app --match-head-commit aa9595 --auto",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/95 --base main --head aa9595"
+    "merge_command": "gh pr merge 95 -R acme/app --match-head-commit aa95950000000000000000000000000000000000 --auto",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/95 --base main --head aa95950000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on aa9595",
+  "checks": "all required checks pass on aa95950000000000000000000000000000000000",
   "other": [
     "No thread or review body is unanswered",
-    "claude[bot] did not review aa9595; you waited 20 minutes for it"
+    "claude[bot] did not review aa95950000000000000000000000000000000000; you waited 20 minutes for it"
   ]
 }

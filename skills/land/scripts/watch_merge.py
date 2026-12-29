@@ -149,6 +149,14 @@ def watch(args: argparse.Namespace) -> Result:
         time.sleep(args.interval)
 
 
+def poll_seconds(text: str) -> float:
+    seconds = float(text)
+    # This also refuses `nan`, which compares as false.
+    if not 0 < seconds <= LIMIT.total_seconds():
+        raise ValueError
+    return seconds
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("pr", help="number or URL")
@@ -173,7 +181,10 @@ def main() -> int:
         help="Mergify only: the time just before the last queue command",
     )
     parser.add_argument(
-        "--interval", type=float, default=30, help="seconds between reads (default: 30)"
+        "--interval",
+        type=poll_seconds,
+        default=30,
+        help="seconds between reads (default: 30)",
     )
     parser.set_defaults(queue_line=None)
     code, line = watch(parser.parse_args())

@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "aaa111",
+    "head": "aaa1110000000000000000000000000000000000",
     "gate": "affinage",
     "stamp_bot": null,
     "review_decision": null,
@@ -21,10 +21,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 1987 -R acme/dots --match-head-commit aaa111 --auto --squash",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/1987 --base main --head aaa111"
+    "merge_command": "gh pr merge 1987 -R acme/dots --match-head-commit aaa1110000000000000000000000000000000000 --auto --squash",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/1987 --base main --head aaa1110000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on aaa111",
+  "checks": "all required checks pass on aaa1110000000000000000000000000000000000",
   "other": [
     "The CodeRabbit check says: Review rate limited",
     "The PR changes bin/sync-tool; the wiki page operations/sync.md describes that tool"

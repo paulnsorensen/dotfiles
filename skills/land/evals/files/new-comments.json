@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "aa9090",
+    "head": "aa90900000000000000000000000000000000000",
     "gate": "affinage",
     "stamp_bot": null,
     "review_decision": null,
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "affinage",
       "at": "2026-12-28T01:00:00+00:00",
-      "head": "aa9090"
+      "head": "aa90900000000000000000000000000000000000"
     },
     "stale": "2 comments arrived after the last review",
     "docs_only": false,
@@ -25,10 +25,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 90 -R acme/dots --match-head-commit aa9090 --auto --squash",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/90 --base main --head aa9090"
+    "merge_command": "gh pr merge 90 -R acme/dots --match-head-commit aa90900000000000000000000000000000000000 --auto --squash",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/90 --base main --head aa90900000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on aa9090",
+  "checks": "all required checks pass on aa90900000000000000000000000000000000000",
   "other": [
     "An affinage round finished three hours ago",
     "CodeRabbit opened two review threads one hour ago; nobody answered them"

@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "trunk",
     "default_branch": "trunk",
-    "head": "ce1111",
+    "head": "ce11110000000000000000000000000000000000",
     "gate": "clear",
     "stamp_bot": null,
     "review_decision": null,
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "affinage",
       "at": "2026-12-28T03:00:00+00:00",
-      "head": "ce1111"
+      "head": "ce11110000000000000000000000000000000000"
     },
     "stale": null,
     "docs_only": false,
@@ -25,10 +25,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 111 -R acme/tools --match-head-commit ce1111 --squash --delete-branch",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/tools/pull/111 --base trunk --head ce1111"
+    "merge_command": "gh pr merge 111 -R acme/tools --match-head-commit ce11110000000000000000000000000000000000 --squash --delete-branch",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/tools/pull/111 --base trunk --head ce11110000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on ce1111",
+  "checks": "all required checks pass on ce11110000000000000000000000000000000000",
   "other": [
     "The default branch of acme/tools is trunk. The repository has no main branch",
     "No comment or thread is open"

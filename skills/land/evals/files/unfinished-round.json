@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "aa9393",
+    "head": "aa93930000000000000000000000000000000000",
     "gate": "affinage",
     "stamp_bot": null,
     "review_decision": null,
@@ -21,10 +21,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 93 -R acme/dots --match-head-commit aa9393 --auto --squash",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/93 --base main --head aa9393"
+    "merge_command": "gh pr merge 93 -R acme/dots --match-head-commit aa93930000000000000000000000000000000000 --auto --squash",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/dots/pull/93 --base main --head aa93930000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on aa9393",
+  "checks": "all required checks pass on aa93930000000000000000000000000000000000",
   "other": [
     "You ran affinage_command in this run",
     "It stopped with: status: halt: merge-conflicts-need-human",

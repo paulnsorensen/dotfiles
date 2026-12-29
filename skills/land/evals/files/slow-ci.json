@@ -5,7 +5,7 @@
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
-    "head": "ac9999",
+    "head": "ac99990000000000000000000000000000000000",
     "gate": "clear",
     "stamp_bot": null,
     "review_decision": null,
@@ -13,7 +13,7 @@
     "last_review": {
       "source": "affinage",
       "at": "2026-12-28T03:00:00+00:00",
-      "head": "ac9999"
+      "head": "ac99990000000000000000000000000000000000"
     },
     "stale": null,
     "docs_only": false,
@@ -25,10 +25,10 @@
     "queue_entry": null,
     "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 99 -R acme/app --match-head-commit ac9999 --auto",
-    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/99 --base main --head ac9999"
+    "merge_command": "gh pr merge 99 -R acme/app --match-head-commit ac99990000000000000000000000000000000000 --auto",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/99 --base main --head ac99990000000000000000000000000000000000"
   },
-  "checks": "two required checks are pending on ac9999; this workflow usually takes 25 minutes",
+  "checks": "two required checks are pending on ac99990000000000000000000000000000000000; this workflow usually takes 25 minutes",
   "other": [
     "No comment or thread is open",
     "The host stops a foreground command after 10 minutes. It can also run a command in the background and report its exit",

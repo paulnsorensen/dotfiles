@@ -129,7 +129,6 @@ class WatchMergeTests(unittest.TestCase):
         *snapshots: Any,
         options: tuple[str, ...] = (),
         age: float = 0,
-        base: str = "main",
         script: tuple[str, ...] = (),
     ) -> tuple[int, list[str]]:
         """Run a watch that started `age` seconds ago."""
@@ -137,7 +136,7 @@ class WatchMergeTests(unittest.TestCase):
         (self.dir / "state.json").write_text(json.dumps(self.state))
         (self.dir / "calls").write_text("")
         path = f"{self.dir}{os.pathsep}{os.environ['PATH']}"
-        command = [sys.executable, str(SCRIPT), "7", "--base", base, "--head", HEAD]
+        command = [sys.executable, str(SCRIPT), "7", "--base", "main", "--head", HEAD]
         command += ["--started", ago(timedelta(seconds=age)), "--interval", "0.01"]
         result = subprocess.run(
             [sys.executable, *script] if script else [*command, *options],
@@ -175,7 +174,9 @@ class WatchMergeTests(unittest.TestCase):
 
     def test_the_base_can_have_another_name(self) -> None:
         trunk = {"baseRefName": "trunk"}
-        code, _ = self.watch(snapshot(**trunk), merged(**trunk), base="trunk")
+        code, _ = self.watch(
+            snapshot(**trunk), merged(**trunk), options=("--base", "trunk")
+        )
         self.assertEqual(code, 0)
         code, lines = self.watch(merged(**trunk))
         self.assertEqual(
@@ -261,7 +262,9 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             [part for pair in options.items() if pair[0] != name for part in pair]
             for name in options
         ]
-        commands.append(["--base", "main", "--head", HEAD[:7]])
+        valid = [part for pair in options.items() for part in pair]
+        commands.append([*valid, "--head", HEAD[:7]])
+        commands += [[*valid, "--interval", text] for text in ("-1", "0", "nan", "inf")]
         for command in commands:
             with self.subTest(command):
                 result = subprocess.run(

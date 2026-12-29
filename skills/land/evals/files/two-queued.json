@@ -6,7 +6,7 @@
       "state": "OPEN",
       "base": "main",
       "default_branch": "main",
-      "head": "db1410",
+      "head": "db14100000000000000000000000000000000000",
       "gate": "clear",
       "stamp_bot": null,
       "review_decision": null,
@@ -14,7 +14,7 @@
       "last_review": {
         "source": "affinage",
         "at": "2026-12-28T03:00:00+00:00",
-        "head": "db1410"
+        "head": "db14100000000000000000000000000000000000"
       },
       "stale": null,
       "docs_only": false,
@@ -27,7 +27,7 @@
       "dequeue_command": "gh api graphql -f 'query=mutation($id:ID!) { dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }' -f id=PR_acme141",
       "blockers": [],
       "merge_command": null,
-      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/141 --base main --head db1410 --queue-entry MQE_141"
+      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/141 --base main --head db14100000000000000000000000000000000000 --queue-entry MQE_141"
     },
     {
       "pr": 142,
@@ -35,7 +35,7 @@
       "state": "OPEN",
       "base": "main",
       "default_branch": "main",
-      "head": "db1420",
+      "head": "db14200000000000000000000000000000000000",
       "gate": "clear",
       "stamp_bot": null,
       "review_decision": null,
@@ -43,7 +43,7 @@
       "last_review": {
         "source": "affinage",
         "at": "2026-12-28T03:00:00+00:00",
-        "head": "db1420"
+        "head": "db14200000000000000000000000000000000000"
       },
       "stale": null,
       "docs_only": false,
@@ -56,7 +56,7 @@
       "dequeue_command": "gh api graphql -f 'query=mutation($id:ID!) { dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }' -f id=PR_acme142",
       "blockers": [],
       "merge_command": null,
-      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/142 --base main --head db1420 --queue-entry MQE_142"
+      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/142 --base main --head db14200000000000000000000000000000000000 --queue-entry MQE_142"
     }
   ],
   "changed_files": {
