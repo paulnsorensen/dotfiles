@@ -186,6 +186,14 @@ A `run_onchange`/`.chezmoiscripts` shell script (or any repo `.sh`) that nests a
 
 Two safe forms: parenthesize the patterns (`(git)`), or define the `case` in a named function and call it via `$(fn)` — the `case` is then not textually inside the substitution. `chezmoi/dot_claude/modify_settings.json` uses the function form deliberately; `run_onchange_after_sync-claude-plugins.sh.tmpl` (added #378) hit the bug and was fixed to the parenthesized form.
 
+### Gotcha: chezmoi runs scripts in name order (fixed 2026-12-28)
+
+A script that reads the output of another script needs a name that sorts after it. `install-prompts.sh` ran before `install-tilth.sh`, but it builds the Codex and OpenCode preambles from `tilth preamble --append`. A sync that upgraded tilth therefore installed the preamble of the old build and still reported success. The next sync repaired it.
+
+The script is now `run_onchange_after_render-prompts.sh.tmpl`. chezmoi also stops at the first script that fails, so the name sorts before `sync-claude-*`: a Claude-only failure must not block the Codex and OpenCode preambles. `tests/install-prompts.bats` runs a real `chezmoi apply` twice with the real script names and checks both rules.
+
+To find this fault, run `chezmoi --source "$DOTFILES_DIR/chezmoi" status` after a successful sync. An `R` line for a `run_onchange` script then means that its input changed after it ran. After a failed sync, it can also mean that the script did not run. `R` lines for `run_after` scripts are normal, because those scripts run on every apply.
+
 ### Gotcha: startup caches that never refresh
 
 Two zsh-startup caching patterns in this repo looked correct but silently degraded; both are fixed, remember the *why*:

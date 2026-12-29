@@ -6,6 +6,11 @@
 # preamble.md for Codex and OpenCode.
 # Claude Code gets its preamble through bin/dotsclaude.
 #
+# chezmoi runs scripts in name order and stops at the first failure. This name
+# must sort after install-tilth.sh, because the joined preamble comes from the
+# tilth build that script installs. It must sort before sync-claude-*, so that a
+# Claude-only failure does not block the Codex and OpenCode preambles.
+#
 # Prompts hash: {{ output "sh" "-c" (printf "shasum -a 256 %q/../agents/preamble.md 2>/dev/null | cut -d' ' -f1" .chezmoi.sourceDir) }}
 # Joined preamble hash: the output of `tilth preamble --append`, so a tilth
 # upgrade that adds --append or changes its text re-runs this script.
