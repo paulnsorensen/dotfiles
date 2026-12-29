@@ -31,7 +31,7 @@ Stop on unmerged index entries or ambiguous transfer conflicts rather than choos
 
 Use the source HEAD as the recovery base unless the user explicitly requests another base.
 If an explicit base differs, ask before changing that contract or applying incompatible changes.
-Select a supported new-worktree session mechanism that can start from the resolved base.
+Select a supported new-worktree session mechanism that can start from the resolved base, or whose destination can move to it.
 Verify destination binding, branch, starting commit, and write access before copying files.
 If no such mechanism exists, report blocked without creating an unused checkout.
 

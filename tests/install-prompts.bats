@@ -208,15 +208,12 @@ TOML
 
 # ── chezmoi script order ─────────────────────────────────────────────────────
 
-@test "each chezmoi apply installs the preamble of the tilth build that it upgrades to" {
-    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
-
-    # chezmoi orders scripts by name, so keep the real file names. The tilth
-    # installer is a stub. The Claude reconcile is a stub that fails, because
-    # such a failure must not block the preambles.
-    local real="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts"
-    local repo="$TEST_HOME/repo" bin="$TEST_HOME/bin" prompts_tmpl build
-    local scripts="$repo/chezmoi/.chezmoiscripts"
+# Build a chezmoi source in $repo with the real prompts script and a fake tilth
+# in $bin. chezmoi orders scripts by name, so keep the real file names. The
+# Claude reconcile is a stub that fails, because such a failure must not block
+# the preambles.
+_script_order_repo() {
+    local real="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts" prompts_tmpl
     prompts_tmpl="$(grep -l 'lib/install-prompts.sh"' "$real"/*)"
     assert_file_exists "$prompts_tmpl"
     assert_file_exists "$real/run_after_install-tilth.sh.tmpl"
@@ -234,7 +231,14 @@ printf 'tilth build %s\n' "\$(cat "$TEST_HOME/tilth-build")"
 cat "\$3"
 SH
     chmod +x "$bin/tilth"
+}
 
+@test "each chezmoi apply installs the preamble of the tilth build that it upgrades to" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+
+    local repo="$TEST_HOME/repo" bin="$TEST_HOME/bin" build
+    local scripts="$repo/chezmoi/.chezmoiscripts"
+    _script_order_repo
     # The second apply proves that a tilth upgrade alone re-runs the script.
     for build in 1 2; do
         printf '#!/bin/sh\necho %s > "%s"\n' "$build" "$TEST_HOME/tilth-build" \

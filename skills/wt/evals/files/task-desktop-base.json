@@ -1,0 +1,27 @@
+{
+  "scenario": "task-desktop-base",
+  "evidence": "synthetic",
+  "observations": {
+    "host": "Claude desktop app, Code tab, local session",
+    "parent": {
+      "checkout": "/repo/.claude/worktrees/billing",
+      "worktree": true,
+      "branch": "claude/billing"
+    },
+    "request": {
+      "requested_base": "origin/main",
+      "requested_base_commit": "9c41d7e2b0a86f35d1e4c7a92b5f8036e1d47a6c"
+    },
+    "child_report": {
+      "session": "local_7d20",
+      "checkout": "/repo/.claude/worktrees/login-test",
+      "branch": "claude/login-test",
+      "created_by": "start_session for this task",
+      "HEAD": "3fa8c6d10e7b4925c8d3a1f6047e9b52d8c0634f",
+      "HEAD_is_ancestor_of_requested_base": true,
+      "commits_of_its_own": 0,
+      "dirty": false,
+      "write_access": true
+    }
+  }
+}

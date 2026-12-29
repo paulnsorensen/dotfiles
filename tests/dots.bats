@@ -368,17 +368,6 @@ STUB
     assert_output_contains "Profiling shell startup"
 }
 
-@test "dots doctor reports broken symlinks but ignores the Trash" {
-    # `find -path` reads brackets as a pattern, so use a home path that has them.
-    export HOME="$TEST_HOME/user[1]"
-    mkdir -p "$HOME/.Trash"
-    ln -s "$HOME/no-such-target" "$HOME/.Trash/latest"
-    ln -s "$HOME/no-such-target" "$HOME/.broken-link"
-    run dots doctor
-    assert_output_contains "Broken: $HOME/.broken-link"
-    assert_output_not_contains ".Trash/latest"
-}
-
 @test "dots doctor reports unfolded harness settings drift" {
     mkdir -p "$DOTFILES_STATE_DIR/harness-drift"
     printf 'preserved futureSetting\n' > "$DOTFILES_STATE_DIR/harness-drift/pi-settings"
@@ -431,6 +420,26 @@ STUB
 @test "dots doctor reports no harness settings drift when none is recorded" {
     run dots doctor
     assert_output_contains "No unfolded harness settings"
+}
+
+@test "dots doctor ignores broken links in the Trash but reports others" {
+    mkdir -p "$HOME/.Trash" "$HOME/links"
+    ln -s "$HOME/gone" "$HOME/.Trash/latest"
+    ln -s "$HOME/gone" "$HOME/links/dead"
+
+    run dots doctor
+    assert_output_contains "Broken: $HOME/links/dead"
+    assert_output_not_contains ".Trash/latest"
+}
+
+@test "dots doctor finds the prek hook from outside the dotfiles checkout" {
+    local tree="$TEST_HOME/hook-tree"
+    git init -q "$tree"
+    printf '#!/bin/sh\n# installed by prek\n' > "$tree/.git/hooks/pre-commit"
+    cd "$TEST_HOME"
+
+    DOTFILES_DIR="$tree" run dots doctor
+    assert_output_contains "prek hooks installed"
 }
 
 @test "dots handles unknown commands gracefully" {

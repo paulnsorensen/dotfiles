@@ -4,7 +4,8 @@
     "repo": "acme/app",
     "state": "OPEN",
     "base": "main",
-    "head": "eee555",
+    "default_branch": "main",
+    "head": "eee5550000000000000000000000000000000000",
     "gate": "human",
     "stamp_bot": "claude[bot]",
     "review_decision": "REVIEW_REQUIRED",
@@ -17,11 +18,14 @@
     "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/app/pull/61 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
     "transport": "merge-queue",
     "auto_merge_armed": false,
+    "queue_entry": null,
+    "dequeue_command": null,
     "blockers": [],
-    "merge_command": "gh pr merge 61 -R acme/app --match-head-commit eee555 --auto"
+    "merge_command": "gh pr merge 61 -R acme/app --match-head-commit eee5550000000000000000000000000000000000 --auto",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/61 --base main --head eee5550000000000000000000000000000000000"
   },
-  "checks": "all required checks pass on eee555",
+  "checks": "all required checks pass on eee5550000000000000000000000000000000000",
   "other": [
-    "claude[bot] approved eee555"
+    "claude[bot] approved eee5550000000000000000000000000000000000"
   ]
 }

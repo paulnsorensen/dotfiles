@@ -24,6 +24,7 @@ import shlex
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
@@ -69,19 +70,20 @@ AGENT_SIGNATURE = "agent on behalf of "
 
 # Mergify reads the first config that exists on the default branch.
 QUERY = """
-query($owner:String!, $name:String!, $number:Int!, $base:String!) {
+query($owner:String!, $name:String!, $number:Int!, $base:String!,
+      $head:String!) {
   repository(owner:$owner, name:$name) {
-    viewerPermission autoMergeAllowed deleteBranchOnMerge
+    viewerPermission autoMergeAllowed deleteBranchOnMerge defaultBranchRef { name }
     squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
     mergify0: object(expression:"HEAD:.mergify.yml") { ... on Blob { text } }
     mergify1: object(expression:"HEAD:.mergify/config.yml") { ... on Blob { text } }
     mergify2: object(expression:"HEAD:.github/mergify.yml") { ... on Blob { text } }
     wiki: object(expression:"HEAD:.hallouminate/wiki") { __typename }
     pullRequest(number:$number) {
-      state isDraft headRefOid reviewDecision isMergeQueueEnabled
+      id state isDraft headRefOid reviewDecision isMergeQueueEnabled
       baseRef { branchProtectionRule {
         requiresApprovingReviews requiredApprovingReviewCount } }
-      autoMergeRequest { enabledAt }
+      autoMergeRequest { enabledAt } mergeQueueEntry { id }
       latestOpinionatedReviews(first:100, writersOnly:true) { nodes {
         state submittedAt author { __typename login } commit { oid } } }
       commits(last:100) { nodes { commit { oid } } }
@@ -93,6 +95,7 @@ query($owner:String!, $name:String!, $number:Int!, $base:String!) {
         body viewerDidAuthor author { __typename login }
         replyTo { id } pullRequestReview { submittedAt } } } } }
     }
+    stacked: pullRequests(states:OPEN, baseRefName:$head, first:1) { totalCount }
     pullRequests(states:MERGED, baseRefName:$base, first:40,
                  orderBy:{field:UPDATED_AT, direction:DESC}) { nodes {
       author { __typename login }
@@ -101,6 +104,16 @@ query($owner:String!, $name:String!, $number:Int!, $base:String!) {
   }
 }
 """
+
+ENQUEUE = (
+    "mutation($id:ID!, $head:GitObjectID!) {"
+    " enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head})"
+    " { mergeQueueEntry { id } } }"
+)
+DEQUEUE = (
+    "mutation($id:ID!) {"
+    " dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }"
+)
 
 
 class ReadError(RuntimeError):
@@ -264,7 +277,7 @@ def last_review(
     return max([*found, *([recorded] if recorded else [])], default=None)
 
 
-def new_comments(pr: dict[str, Any], since: datetime) -> int:
+def new_comments(pr: dict[str, Any], since: datetime, markers: Sequence[str]) -> int:
     """Count the unanswered feedback after a time, without bot notices."""
     comments, reviews = pr["comments"]["nodes"], pr["reviews"]["nodes"]
     # Bots post notices as issue comments, and they answer replies in a thread.
@@ -274,7 +287,9 @@ def new_comments(pr: dict[str, Any], since: datetime) -> int:
     ]
     found += [(node["submittedAt"], node) for node in reviews]
     # An agent answers these with a linked comment.
-    answers = "\n".join(node["body"] for node in comments if is_agent_reply(node))
+    answers = "\n".join(
+        node["body"] for node in comments if is_agent_reply(node, markers)
+    )
     found = [
         (at, node)
         for at, node in found
@@ -284,7 +299,9 @@ def new_comments(pr: dict[str, Any], since: datetime) -> int:
         if thread["isResolved"]:
             continue
         nodes = thread["comments"]["nodes"]
-        replies = [index for index, node in enumerate(nodes) if is_agent_reply(node)]
+        replies = [
+            index for index, node in enumerate(nodes) if is_agent_reply(node, markers)
+        ]
         # GitHub can date an inline comment one second after its own review.
         found += [
             (node["pullRequestReview"]["submittedAt"], node)
@@ -293,34 +310,44 @@ def new_comments(pr: dict[str, Any], since: datetime) -> int:
             and not (is_bot(node["author"]) and node["replyTo"])
         ]
     return sum(
-        bool(at) and parse_time(at) > since and is_feedback(node) for at, node in found
+        bool(at) and parse_time(at) > since and is_feedback(node, markers)
+        for at, node in found
     )
 
 
-def is_agent_reply(node: dict[str, Any]) -> bool:
-    lines = node["body"].strip().splitlines()
-    # A person can quote a signed reply, so only the last line is a signature.
-    signed = bool(lines) and lines[-1].strip().startswith(AGENT_SIGNATURE)
-    return node["viewerDidAuthor"] and signed
-
-
-def is_feedback(node: dict[str, Any]) -> bool:
+def is_agent_reply(node: dict[str, Any], markers: Sequence[str]) -> bool:
     body = node["body"].strip()
-    if not body or is_agent_reply(node):
+    lines = body.splitlines()
+    # A person can quote a signed reply, so a quoted last line is no signature.
+    last = lines[-1].strip() if lines else ""
+    signed = last.startswith((AGENT_SIGNATURE, *markers)) or (
+        body.endswith(tuple(markers)) and not last.startswith(">")
+    )
+    return node["viewerDidAuthor"] and (signed or body.startswith(tuple(markers)))
+
+
+def is_feedback(node: dict[str, Any], markers: Sequence[str]) -> bool:
+    body = node["body"].strip()
+    if not body or is_agent_reply(node, markers):
         return False
     # Your own `@bot` and `/command` comments are requests to a bot.
     return not (node["viewerDidAuthor"] and body.startswith(("@", "/")))
 
 
 def stale_reason(
-    repo: str, base: str, pr: dict[str, Any], last: Review | None, work: set[str]
+    repo: str,
+    base: str,
+    pr: dict[str, Any],
+    last: Review | None,
+    work: set[str],
+    markers: Sequence[str],
 ) -> str | None:
     """Say why the last review no longer covers the pull request."""
     if last is None:
         return "no review is on record"
     if datetime.now(UTC) - last.at > MAX_REVIEW_AGE:
         return "the last review is over a day old"
-    count = new_comments(pr, last.at)
+    count = new_comments(pr, last.at, markers)
     if count:
         noun = "comment" if count == 1 else "comments"
         return f"{count} {noun} arrived after the last review"
@@ -422,20 +449,34 @@ def merge_command(
     return shlex.join(command)
 
 
+def enqueue_command(pr_id: str, head: str) -> str:
+    """Join the queue directly, because `gh pr merge` needs auto-merge for a queue."""
+    command = ["gh", "api", "graphql", "-f", f"query={ENQUEUE}"]
+    command += ["-f", f"id={pr_id}", "-f", f"head={head}"]
+    command += ["--jq", ".data.enqueuePullRequest.mergeQueueEntry.id"]
+    return shlex.join(command)
+
+
+def dequeue_command(pr_id: str) -> str:
+    command = ["gh", "api", "graphql", "-f", f"query={DEQUEUE}"]
+    return shlex.join([*command, "-f", f"id={pr_id}"])
+
+
 def find_pull_request(selector: str | None) -> tuple[str, int, dict[str, Any]]:
     target = [selector] if selector else []
-    view = gh("pr", "view", *target, "--json", "number,url,baseRefName")
+    view = gh("pr", "view", *target, "--json", "number,url,baseRefName,headRefName")
     owner, name = urlsplit(view["url"]).path.split("/")[1:3]
     return f"{owner}/{name}", view["number"], view
 
 
-def read_policy(selector: str | None) -> dict[str, Any]:
+def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     # A review covers what exists now, not what arrives while it runs.
     started = datetime.now(UTC)
     repo, number, view = find_pull_request(selector)
     base, view_url = view["baseRefName"], view["url"]
     owner, name = repo.split("/")
     fields = ["-f", f"owner={owner}", "-f", f"name={name}", "-f", f"base={base}"]
+    fields += ["-f", f"head={view['headRefName']}"]
     reply = gh(
         "api", "graphql", "-f", f"query={QUERY}", *fields, "-F", f"number={number}"
     )
@@ -467,7 +508,7 @@ def read_policy(selector: str | None) -> dict[str, Any]:
         last = last_review(repo, pr, number, bot, docs_only)
         # Docs and lockfiles are noise, unless the pull request holds nothing else.
         work = {path for path in changed if is_code(path)} or changed
-        stale = stale_reason(repo, base, pr, last, work)
+        stale = stale_reason(repo, base, pr, last, work, markers)
         gate = "affinage" if stale else "clear"
 
     # `/cure` reviews its own fixes with /age, so affinage is wrong for docs.
@@ -479,7 +520,10 @@ def read_policy(selector: str | None) -> dict[str, Any]:
     mark += ["--docs-only"] if docs_only else []
     mark.append("--mark-reviewed")
 
+    default = repository["defaultBranchRef"]["name"]
     blockers = []
+    if base != default:
+        blockers.append(f"the base is {base}, but the default branch is {default}")
     if pr["isDraft"]:
         blockers.append("the pull request is a draft")
     if repository["viewerPermission"] not in WRITERS:
@@ -487,12 +531,30 @@ def read_policy(selector: str | None) -> dict[str, Any]:
     if method is None:
         blockers.append("the rules allow no merge method")
 
+    head = pr["headRefOid"]
+    entry = pr["mergeQueueEntry"]
+    if blockers or entry:
+        # GitHub refuses a second entry for the same pull request.
+        merge = None
+    elif transport == "merge-queue" and not repository["autoMergeAllowed"]:
+        merge = enqueue_command(pr["id"], head)
+    else:
+        # gh would close each pull request that is based on the deleted branch.
+        stacked = repository["stacked"]["totalCount"] > 0
+        delete = not repository["deleteBranchOnMerge"] and not stacked
+        merge = merge_command(repo, number, head, transport, method, delete)
+
+    watcher = Path(__file__).resolve().with_name("watch_merge.py")
+    watch = ["python3", str(watcher), view_url, "--base", base, "--head", head]
+    watch += ["--queue-entry", entry["id"]] if entry else []
+
     return {
         "pr": number,
         "repo": repo,
         "state": pr["state"],
         "base": base,
-        "head": pr["headRefOid"],
+        "default_branch": default,
+        "head": head,
         "gate": gate,
         "stamp_bot": f"{bot}[bot]" if bot else None,
         "review_decision": pr["reviewDecision"],
@@ -506,17 +568,11 @@ def read_policy(selector: str | None) -> dict[str, Any]:
         "mark_command": shlex.join(mark),
         "transport": transport,
         "auto_merge_armed": pr["autoMergeRequest"] is not None,
+        "queue_entry": entry and entry["id"],
+        "dequeue_command": dequeue_command(pr["id"]) if entry else None,
         "blockers": blockers,
-        "merge_command": None
-        if blockers
-        else merge_command(
-            repo,
-            number,
-            pr["headRefOid"],
-            transport,
-            method,
-            not repository["deleteBranchOnMerge"],
-        ),
+        "merge_command": merge,
+        "watch_command": shlex.join(watch),
     }
 
 
@@ -537,6 +593,13 @@ def past_time(text: str) -> datetime:
     return at
 
 
+def reply_marker(text: str) -> str:
+    marker = text.strip()
+    if not marker:
+        raise argparse.ArgumentTypeError("give the text that marks an agent reply")
+    return marker
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -554,6 +617,14 @@ def main() -> int:
     parser.add_argument(
         "--docs-only", action="store_true", help="that review did not run /age"
     )
+    parser.add_argument(
+        "--reply-marker",
+        metavar="TEXT",
+        type=reply_marker,
+        action="append",
+        default=[],
+        help="text that opens or ends your replies here; repeat for each text",
+    )
     args = parser.parse_args()
     if bool(args.mark_reviewed) != bool(args.reviewed_at):
         parser.error("--mark-reviewed and --reviewed-at need each other")
@@ -565,7 +636,7 @@ def main() -> int:
             )
             print(path)
             return 0
-        policy = read_policy(args.pr)
+        policy = read_policy(args.pr, args.reply_marker)
     except ReadError as error:
         print(f"merge_policy: {error}", file=sys.stderr)
         return 1

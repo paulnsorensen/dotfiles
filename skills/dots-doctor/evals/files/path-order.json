@@ -1,0 +1,12 @@
+{
+  "main_checkout": {"path": "~/Dev/dotfiles", "branch": "main", "clean": true, "behind_origin": 0},
+  "dots_doctor": {"exit": 0, "findings": []},
+  "bin_doctor_check_plain_shell": "every binary has one install path",
+  "mise_doctor_agent_shell": "mise tool paths are not first in PATH. These paths take precedence: ~/.claude/rm-guard/53ee6687a1da",
+  "mise_doctor_fresh_shell": "mise tool paths are not first in PATH. These paths take precedence: ~/.bun/bin",
+  "source": {
+    "zsh/core.zsh:111": "eval \"$(mise activate zsh)\"",
+    "zsh/tools.zsh:51": "export PATH=\"$BUN_INSTALL/bin:$PATH\"",
+    "zshrc": "sources zsh/core.zsh, then zsh/tools.zsh"
+  }
+}

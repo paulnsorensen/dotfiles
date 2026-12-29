@@ -1,0 +1,29 @@
+{
+  "scenario": "task-desktop-move",
+  "evidence": "synthetic",
+  "observations": {
+    "host": "Claude desktop app, Code tab, local session",
+    "parent": {
+      "checkout": "/repo",
+      "worktree": false,
+      "branch": "main",
+      "dirty": false
+    },
+    "capabilities": {
+      "t3_session_tools": false,
+      "start_session": {
+        "context": ["fresh", "fork"],
+        "fresh_only_fields": ["use_worktree", "cwd", "source_branch", "branch_name"]
+      },
+      "EnterWorktree": {
+        "name": "creates a worktree and switches the current session into it",
+        "path": "switches the current session into an existing worktree"
+      }
+    },
+    "destination": {
+      "checkout": null,
+      "branch": null,
+      "write_access": null
+    }
+  }
+}

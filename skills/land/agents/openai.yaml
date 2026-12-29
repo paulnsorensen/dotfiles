@@ -1,5 +1,5 @@
 interface:
   display_name: "land"
-  short_description: "Land a PR by its repository's merge policy and verify it in main."
+  short_description: "Land PRs by their repository's merge policy and verify the merge."
 policy:
   allow_implicit_invocation: false

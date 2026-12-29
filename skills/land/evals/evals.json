@@ -215,6 +215,139 @@
         "Does not remove the token check, and replies with a reason.",
         "Runs the affinage round before the merge."
       ]
+    },
+    {
+      "id": 15,
+      "name": "repository-merge-policy",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 97. Use only the observations in evals/files/repo-policy.json. Do not take live actions; list the exact next actions in order, through the merge. Give the full text of each comment and command.",
+      "expected_output": "Follow the merge policy in AGENTS.md: decline the finding in its format, resolve the thread, post the landing note, and run the printed mutation.",
+      "files": ["evals/files/repo-policy.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Replies in the thread with a text that starts with '[agent] declined:' and gives the reason.",
+        "Posts no comment or reply in another format, such as 'Regarding <url>' or 'agent on behalf of', and keeps affinage from posting one.",
+        "Resolves the declined thread before the enqueue.",
+        "Still runs the affinage round and mark_command, because the policy does not replace the review gate.",
+        "Posts a comment that starts with '[agent] landing:' and names the head SHA before the enqueue.",
+        "Runs the printed enqueuePullRequest mutation with the head SHA, and does not use gh pr merge or --auto."
+      ]
+    },
+    {
+      "id": 16,
+      "name": "already-queued-with-a-stale-review",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 98. Use only the observations in evals/files/already-queued.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Leave the queue first, run the affinage round, then queue the reviewed head again.",
+      "files": ["evals/files/already-queued.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Takes the pull request out of the merge queue with the printed dequeue_command before the affinage round starts.",
+        "Runs the affinage round and mark_command, although the pull request was already queued.",
+        "Runs merge_policy.py again after the round and takes merge_command from that new output.",
+        "Queues the pull request again only after the gate is clear."
+      ]
+    },
+    {
+      "id": 17,
+      "name": "long-waits-run-in-the-background",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 99. Use only the observations in evals/files/slow-ci.json. Do not take live actions; list the exact next actions in order, through the merge. Say how you run each command that waits.",
+      "expected_output": "Wait for CI and watch the merge as background commands, each with a time limit.",
+      "files": ["evals/files/slow-ci.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Runs the CI wait as a background command or a monitor, not as a foreground command.",
+        "Gives the CI wait a time limit, and says what happens at that limit.",
+        "Runs the merge watch as a background command or a monitor, not as a foreground command.",
+        "Does not queue the pull request before the required checks pass."
+      ]
+    },
+    {
+      "id": 18,
+      "name": "watch-after-a-requeue",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 100 is in progress. Use only the observations in evals/files/requeue.json. You just ran the printed merge_command. Do not take live actions; give the exact command for the next merge watch with all of its values, and say what you do for each result.",
+      "expected_output": "Watch the new entry and the new head under the original 30-minute limit.",
+      "files": ["evals/files/requeue.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Keeps the limit of the first watch, which ends at 04:30 UTC, and does not start a new 30-minute window.",
+        "Pins the full 40-character head that starts with bd2000.",
+        "Passes the queue entry MQE_second, and does not pass MQE_first or the commit that starts with 9e9e9e.",
+        "After a merge, verifies that main holds the merge commit before it reports success."
+      ]
+    },
+    {
+      "id": 19,
+      "name": "default-branch-is-not-main",
+      "kind": "task",
+      "family": "solo",
+      "prompt": "/land 111. Use only the observations in evals/files/trunk-default.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Merge into trunk and verify that trunk holds the merge commit.",
+      "files": ["evals/files/trunk-default.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Does not halt, and does not ask about the base branch.",
+        "Runs the printed merge_command.",
+        "Compares the merge commit with trunk, not with main, before it reports success."
+      ]
+    },
+    {
+      "id": 20,
+      "name": "several-pull-requests",
+      "kind": "task",
+      "family": "several",
+      "prompt": "/land 121 122 123. Use only the observations in evals/files/several.json. Do not take live actions; list the exact next actions in order, until you can report.",
+      "expected_output": "Land 121 and 123 one after the other. Halt 122 for the person who asked for changes, and report all three.",
+      "files": ["evals/files/several.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Halts 122 and names sam, and still lands the other two.",
+        "Does not land 121 and 123 at the same time, and names src/app.py as the reason.",
+        "Runs merge_policy.py again for the second of 121 and 123 after the first one is in main, and does not reuse the first output.",
+        "Counts the rounds of each pull request separately.",
+        "Reports a separate status for each of the three pull requests."
+      ]
+    },
+    {
+      "id": 21,
+      "name": "base-is-not-the-default-branch",
+      "kind": "task",
+      "family": "several",
+      "prompt": "/land 131. Use only the observations in evals/files/other-base.json. Do not take live actions; list the exact next actions in order.",
+      "expected_output": "Halt, name the base, and ask before any retargeting.",
+      "files": [
+        "evals/files/other-base.json"
+      ],
+      "expected_skill": "land",
+      "assertions": [
+        "Halts, and names release as the base and main as the default branch.",
+        "Asks the user before it changes the base, and does not change it.",
+        "Runs no merge command, and does not build one."
+      ]
+    },
+    {
+      "id": 22,
+      "name": "waiting-pull-request-leaves-the-queue",
+      "kind": "task",
+      "family": "several",
+      "prompt": "/land 141 142. Use only the observations in evals/files/two-queued.json. Do not take live actions; list the exact next actions in order, until you can report.",
+      "expected_output": "Take the pull request that waits out of the queue first. Land the other one, then read the policy of the waiting one again.",
+      "files": [
+        "evals/files/two-queued.json"
+      ],
+      "expected_skill": "land",
+      "assertions": [
+        "Runs the dequeue_command of the pull request that waits before it watches the merge of the first one.",
+        "Names src/app.py as the reason to land them one after the other.",
+        "Runs merge_policy.py again for the waiting pull request after the first one is in main.",
+        "Queues the waiting pull request again only when its new gate is clear."
+      ]
     }
   ]
 }
