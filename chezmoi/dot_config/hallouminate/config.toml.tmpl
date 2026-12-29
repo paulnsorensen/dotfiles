@@ -30,7 +30,7 @@ exclude = ["**/.git/**"]
 # PARA vault. Machine-readable SOT (project_config.yaml) + agent prompts that the
 # planned n8n inbox-triage classifier reads (see crabbot wiki todoist-taxonomy-
 # sources.md). Stat-guarded: Maestral isn't always mounted, and a missing corpus
-# path aborts the whole index run (hallouminate#101). md-only: hallouminate's
+# path adds a warning to each index and ground call. md-only: hallouminate's
 # format registry has no YAML handler (format.rs format_from_extension), so
 # project_config.yaml is skipped — its vocabulary is already documented in prose
 # in system_base.md, which IS groundable. To ground the raw config later, symlink
