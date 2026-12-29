@@ -1,0 +1,93 @@
+{
+  "merge_policies": [
+    {
+      "pr": 121,
+      "repo": "acme/app",
+      "state": "OPEN",
+      "base": "main",
+      "default_branch": "main",
+      "head": "da12100000000000000000000000000000000000",
+      "gate": "affinage",
+      "stamp_bot": null,
+      "review_decision": null,
+      "required_approvals": 0,
+      "last_review": null,
+      "stale": "no review is on record",
+      "docs_only": false,
+      "wiki": false,
+      "affinage_command": "/affinage 121 --auto --plate",
+      "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/app/pull/121 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+      "transport": "auto",
+      "auto_merge_armed": false,
+      "queue_entry": null,
+      "dequeue_command": null,
+      "blockers": [],
+      "merge_command": "gh pr merge 121 -R acme/app --match-head-commit da12100000000000000000000000000000000000 --auto --squash",
+      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/121 --base main --head da12100000000000000000000000000000000000"
+    },
+    {
+      "pr": 122,
+      "repo": "acme/app",
+      "state": "OPEN",
+      "base": "main",
+      "default_branch": "main",
+      "head": "da12200000000000000000000000000000000000",
+      "gate": "human",
+      "stamp_bot": null,
+      "review_decision": "CHANGES_REQUESTED",
+      "required_approvals": 0,
+      "last_review": null,
+      "stale": null,
+      "docs_only": false,
+      "wiki": false,
+      "affinage_command": "/affinage 122 --auto --plate",
+      "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/app/pull/122 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+      "transport": "auto",
+      "auto_merge_armed": false,
+      "queue_entry": null,
+      "dequeue_command": null,
+      "blockers": [],
+      "merge_command": "gh pr merge 122 -R acme/app --match-head-commit da12200000000000000000000000000000000000 --auto --squash",
+      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/122 --base main --head da12200000000000000000000000000000000000"
+    },
+    {
+      "pr": 123,
+      "repo": "acme/app",
+      "state": "OPEN",
+      "base": "main",
+      "default_branch": "main",
+      "head": "da12300000000000000000000000000000000000",
+      "gate": "clear",
+      "stamp_bot": null,
+      "review_decision": null,
+      "required_approvals": 0,
+      "last_review": {
+        "source": "affinage",
+        "at": "2026-12-28T03:00:00+00:00",
+        "head": "da12300000000000000000000000000000000000"
+      },
+      "stale": null,
+      "docs_only": false,
+      "wiki": false,
+      "affinage_command": "/affinage 123 --auto --plate",
+      "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/app/pull/123 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+      "transport": "auto",
+      "auto_merge_armed": false,
+      "queue_entry": null,
+      "dequeue_command": null,
+      "blockers": [],
+      "merge_command": "gh pr merge 123 -R acme/app --match-head-commit da12300000000000000000000000000000000000 --auto --squash",
+      "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/app/pull/123 --base main --head da12300000000000000000000000000000000000"
+    }
+  ],
+  "changed_files": {
+    "121": ["src/app.py"],
+    "122": ["src/billing.py"],
+    "123": ["src/app.py", "src/cache.py"]
+  },
+  "checks": "all required checks pass on the three heads",
+  "other": [
+    "sam requested changes on 122 one hour ago",
+    "The host can start subagents"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "merge_policy": {
+    "pr": 111,
+    "repo": "acme/tools",
+    "state": "OPEN",
+    "base": "trunk",
+    "default_branch": "trunk",
+    "head": "ce11110000000000000000000000000000000000",
+    "gate": "clear",
+    "stamp_bot": null,
+    "review_decision": null,
+    "required_approvals": 0,
+    "last_review": {
+      "source": "affinage",
+      "at": "2026-12-28T03:00:00+00:00",
+      "head": "ce11110000000000000000000000000000000000"
+    },
+    "stale": null,
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 111 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/tools/pull/111 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+    "transport": "direct",
+    "auto_merge_armed": false,
+    "queue_entry": null,
+    "dequeue_command": null,
+    "blockers": [],
+    "merge_command": "gh pr merge 111 -R acme/tools --match-head-commit ce11110000000000000000000000000000000000 --squash --delete-branch",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/tools/pull/111 --base trunk --head ce11110000000000000000000000000000000000"
+  },
+  "checks": "all required checks pass on ce11110000000000000000000000000000000000",
+  "other": [
+    "The default branch of acme/tools is trunk. The repository has no main branch",
+    "No comment or thread is open"
+  ]
+}

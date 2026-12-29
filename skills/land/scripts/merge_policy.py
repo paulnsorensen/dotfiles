@@ -70,9 +70,10 @@ AGENT_SIGNATURE = "agent on behalf of "
 
 # Mergify reads the first config that exists on the default branch.
 QUERY = """
-query($owner:String!, $name:String!, $number:Int!, $base:String!) {
+query($owner:String!, $name:String!, $number:Int!, $base:String!,
+      $head:String!) {
   repository(owner:$owner, name:$name) {
-    viewerPermission autoMergeAllowed deleteBranchOnMerge
+    viewerPermission autoMergeAllowed deleteBranchOnMerge defaultBranchRef { name }
     squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
     mergify0: object(expression:"HEAD:.mergify.yml") { ... on Blob { text } }
     mergify1: object(expression:"HEAD:.mergify/config.yml") { ... on Blob { text } }
@@ -94,6 +95,7 @@ query($owner:String!, $name:String!, $number:Int!, $base:String!) {
         body viewerDidAuthor author { __typename login }
         replyTo { id } pullRequestReview { submittedAt } } } } }
     }
+    stacked: pullRequests(states:OPEN, baseRefName:$head, first:1) { totalCount }
     pullRequests(states:MERGED, baseRefName:$base, first:40,
                  orderBy:{field:UPDATED_AT, direction:DESC}) { nodes {
       author { __typename login }
@@ -462,7 +464,7 @@ def dequeue_command(pr_id: str) -> str:
 
 def find_pull_request(selector: str | None) -> tuple[str, int, dict[str, Any]]:
     target = [selector] if selector else []
-    view = gh("pr", "view", *target, "--json", "number,url,baseRefName")
+    view = gh("pr", "view", *target, "--json", "number,url,baseRefName,headRefName")
     owner, name = urlsplit(view["url"]).path.split("/")[1:3]
     return f"{owner}/{name}", view["number"], view
 
@@ -474,6 +476,7 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     base, view_url = view["baseRefName"], view["url"]
     owner, name = repo.split("/")
     fields = ["-f", f"owner={owner}", "-f", f"name={name}", "-f", f"base={base}"]
+    fields += ["-f", f"head={view['headRefName']}"]
     reply = gh(
         "api", "graphql", "-f", f"query={QUERY}", *fields, "-F", f"number={number}"
     )
@@ -517,7 +520,10 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     mark += ["--docs-only"] if docs_only else []
     mark.append("--mark-reviewed")
 
+    default = repository["defaultBranchRef"]["name"]
     blockers = []
+    if base != default:
+        blockers.append(f"the base is {base}, but the default branch is {default}")
     if pr["isDraft"]:
         blockers.append("the pull request is a draft")
     if repository["viewerPermission"] not in WRITERS:
@@ -533,14 +539,21 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     elif transport == "merge-queue" and not repository["autoMergeAllowed"]:
         merge = enqueue_command(pr["id"], head)
     else:
-        delete = not repository["deleteBranchOnMerge"]
+        # gh would close each pull request that is based on the deleted branch.
+        stacked = repository["stacked"]["totalCount"] > 0
+        delete = not repository["deleteBranchOnMerge"] and not stacked
         merge = merge_command(repo, number, head, transport, method, delete)
+
+    watcher = Path(__file__).resolve().with_name("watch_merge.py")
+    watch = ["python3", str(watcher), view_url, "--base", base, "--head", head]
+    watch += ["--queue-entry", entry["id"]] if entry else []
 
     return {
         "pr": number,
         "repo": repo,
         "state": pr["state"],
         "base": base,
+        "default_branch": default,
         "head": head,
         "gate": gate,
         "stamp_bot": f"{bot}[bot]" if bot else None,
@@ -559,6 +572,7 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
         "dequeue_command": dequeue_command(pr["id"]) if entry else None,
         "blockers": blockers,
         "merge_command": merge,
+        "watch_command": shlex.join(watch),
     }
 
 
