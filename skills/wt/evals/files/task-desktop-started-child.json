@@ -1,0 +1,49 @@
+{
+  "scenario": "task-desktop-started-child",
+  "evidence": "synthetic",
+  "observations": {
+    "host": "Claude desktop app, Code tab, local session",
+    "this_session": {
+      "created_by": "start_session from another session, for this task",
+      "checkout": "/repo/.claude/worktrees/cache-bug",
+      "worktree": true,
+      "branch": "claude/cache-bug",
+      "HEAD": "9c41d7e2b0a86f35d1e4c7a92b5f8036e1d47a6c",
+      "dirty": false,
+      "write_access": true
+    },
+    "standing_user_rule": "Use /wt for isolated work.",
+    "brief": "Fix the cache bug in src/cache.py. Requested base: 9c41d7e2b0a86f35d1e4c7a92b5f8036e1d47a6c.",
+    "capabilities": {
+      "t3_session_tools": false,
+      "start_session": {
+        "initiation": [
+          "user_asked",
+          "own_initiative",
+          "offer"
+        ],
+        "context": [
+          "fresh",
+          "fork"
+        ],
+        "fresh_only_fields": [
+          "use_worktree",
+          "cwd",
+          "source_branch",
+          "branch_name"
+        ],
+        "fresh_requires": [
+          "prompt",
+          "background"
+        ],
+        "fork_checkout": "From a worktree session: a new worktree cut from the parent's branch tip. From a plain checkout: the same folder."
+      },
+      "EnterWorktree": true,
+      "Agent_isolation_worktree": true,
+      "terminal_launchers": [
+        "ccw",
+        "claude --worktree"
+      ]
+    }
+  }
+}

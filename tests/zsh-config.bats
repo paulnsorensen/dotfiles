@@ -625,6 +625,19 @@ SH
     [ "$occurrences" -eq 1 ]
 }
 
+@test "tools.zsh keeps bun's global bin behind the dirs already on PATH" {
+    command -v zsh &>/dev/null || skip "zsh not installed"
+    # core.zsh activates mise before tools.zsh runs, so a prepend here would
+    # let a `bun add -g` binary shadow a mise pin.
+    local fake_home="$BATS_TEST_TMPDIR/bun-home"
+    mkdir -p "$fake_home/.bun/bin" "$fake_home/mise-tool/bin"
+
+    run zsh -f -c "HOME='$fake_home'; PATH='$fake_home/mise-tool/bin:/usr/bin:/bin'; source '$REAL_DOTFILES_DIR/zsh/tools.zsh'; print -r -- \$PATH"
+
+    assert_success
+    [ "$output" = "$fake_home/mise-tool/bin:/usr/bin:/bin:$fake_home/.bun/bin" ]
+}
+
 # disk-guard watches the Linux devbox's /home. On macOS, /home is autofs and
 # `ensure` is a no-op, so the two bash startups only slowed every new shell.
 _tools_zsh_disk_guard_calls() {

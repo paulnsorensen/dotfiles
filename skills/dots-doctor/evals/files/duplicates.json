@@ -1,0 +1,14 @@
+{
+  "main_checkout": {"path": "~/Dev/dotfiles", "branch": "main", "clean": true, "behind_origin": 0},
+  "dots_doctor": {
+    "exit": 0,
+    "findings": [
+      "shadow rg: ~/.local/share/mise/installs/aqua-burnt-sushi-ripgrep/16.0.0 (wins), ~/.cargo/bin/rg",
+      "cargo-stale exa: ~/.cargo/.crates.toml lists it, the binary is gone",
+      "missing-script: pid 4242 (agent secret broker, its worktree was removed)"
+    ]
+  },
+  "mise_manifest": {"aqua:BurntSushi/ripgrep": "16.0.0"},
+  "mise_doctor_fresh_shell": "No problems found",
+  "mise_outdated_bump": ["aqua:casey/just 1.60.0 -> 1.61.0"]
+}

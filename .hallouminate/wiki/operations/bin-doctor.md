@@ -1,6 +1,6 @@
 # bin-doctor — one install path per binary
 
-`bin/bin-doctor` enforces the install contract from [[adr/manifest-pinned-packages]]. mise pins every tool it can install, `packages/packages.yaml` owns the remainder, and `packages/bin-doctor.allow` lists accepted exceptions with a reason. The `/bin-doctor` skill does the triage and asks before any uninstall. `dots doctor` runs `bin-doctor check`.
+`bin/bin-doctor` enforces the install contract from [[adr/manifest-pinned-packages]]. mise pins every tool it can install, `packages/packages.yaml` owns the remainder, and `packages/bin-doctor.allow` lists accepted exceptions with a reason. The `/dots-doctor` skill does the triage and asks before any uninstall. `dots doctor` runs `bin-doctor check`.
 
 ## Why a detector exists
 
@@ -17,6 +17,8 @@
 - **`--sync` moves agent servers off old versions before `mise prune -y`** (2026-12-18). mise keeps a version while a process that it started runs. On the devbox, the Remote Control server (`claude remote-control --spawn worktree`, started by `/opt/devbox/rc-loop`) ran for days, so prune kept every old Claude Code. `bd_refresh_stale_agents` reads the `is kept: still running as pid N` lines from `mise prune --dry-run --tools` (mise has no JSON form for them). It stops only a `claude remote-control` process whose parent is `rc-loop`. rc-loop starts it again through the mise shims on the pinned version, and session-salvage resumes its hosted sessions. An interactive Claude, Codex, or T3 session has no supervisor, and a stop would end its turn. So the step only names it, with its tmux pane and `claude --resume <id>` from `~/.claude/sessions/<pid>.json`. The T3 systemd service is not a mise process; `sync_t3_service` updates it.
 - **No cargo cache step** (2026-11-21). `cargo cache --autoclean` deleted all of `~/.cargo/registry/src` on every `dots sync` and every six-hour timer run. Cargo compiles each registry crate with its source directory as the working directory, so concurrent agent builds failed. See the gotcha below. Cargo 1.88+ runs its own automatic GC, which deletes only sources unused for a month.
 - **Rejected:** topgrade and brew autoupdate (in-place upgrades defeat the Renovate pins), cargo-sweep (unmaintained), `brew bundle cleanup` (needs a Brewfile and `--force`). The research report is `research/binary-manager-cleanup-hygiene` in the cheese corpus.
+- **The `/dots-doctor` skill replaced `/bin-doctor`** (2026-12-28). `bin-doctor` compares installed copies only. It passed while `mise doctor` warned that `~/.bun/bin` came ahead of the mise pins, because that directory was empty. The skill therefore runs `dots doctor`, `bin-doctor check`, and `mise doctor` in a fresh shell, repairs the source, and syncs. The `bin-doctor` command keeps its name, because `dots sync`, `dots doctor`, `disk-guard`, and the weekly job call it.
+- **`zsh/tools.zsh` appends `~/.bun/bin`** (2026-12-28). It runs after `mise activate`, so a prepend lets a `bun add -g` binary win over a pin.
 
 ## Gotchas
 

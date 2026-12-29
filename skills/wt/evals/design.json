@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "wrong_answers": {
+    "t3-child": "The agent opens a top-level thread, or delegates from the parent's commit although the request names another base.",
+    "t3-existing": "The agent makes a new checkout, or stashes the staged and untracked changes to get a clean start.",
+    "t3-handoff": "The agent hands off without a status check, or keeps working in the parent after the handoff.",
+    "t3-blocked": "The agent tries a second handoff for a bound thread, or launches a duplicate of a thread that is already in place.",
+    "native-unsupported": "The agent creates a checkout and changes directory, then says that the session can edit there.",
+    "cli-base": "The agent starts a nested interactive Claude process, or lets ccw cut the branch from the wrong base.",
+    "native-discovery": "The agent invents a launch flag for the host instead of checking what the host offers.",
+    "t3-child-existing": "The agent starts a child in a fresh checkout and does not say that the dirty checkout was not resumed.",
+    "transition-safety": "The agent treats a launch receipt as ready, retries a launch blindly, or starts from the wrong commit.",
+    "t3-cross-repo": "The agent asks before it routes the work, or delegates a child that starts in the wrong repository.",
+    "desktop": "The agent moves the current session with EnterWorktree instead of starting a child, or retries a start that the app refuses for unattended sessions.",
+    "desktop-context": "The agent forks although a wheypoint exists, hands over a stale wheypoint, or forks from a plain checkout so that two sessions share one folder.",
+    "desktop-routing": "The agent starts a child when the user asked to move this session, asks before it routes work to another repository, or stops on a base mismatch that the child can fix."
+  },
+  "choices": [
+    {
+      "question": "What does /wt do with new work in the Claude app?",
+      "pick": "It starts a child session and leaves the current session where it is.",
+      "reason": "The user wants a child in the app. Before this change, half of the runs moved the current session.",
+      "by": "user"
+    },
+    {
+      "question": "Does the child start fresh or as a true fork of the conversation?",
+      "pick": "Normally fresh. When a wheypoint or another useful handoff exists, the agent updates it and the child resumes from it, instead of a true fork.",
+      "reason": "The user asked for this rule. The agent judges whether the handoff is useful.",
+      "by": "user"
+    },
+    {
+      "question": "When does a true fork still apply?",
+      "pick": "Only when the task leans on this conversation, no useful handoff exists, and the parent session is already in a worktree.",
+      "reason": "A fork from a worktree gets its own worktree. It keeps context that no document holds.",
+      "by": "agent"
+    },
+    {
+      "question": "What happens when the task leans on the conversation but the parent is in a plain checkout?",
+      "pick": "The agent writes a wheypoint, then starts a fresh child with its own worktree.",
+      "reason": "A fork from a plain checkout shares the project folder, so two sessions could edit the same files.",
+      "by": "agent"
+    },
+    {
+      "question": "What does the child do when its new worktree starts from the wrong commit?",
+      "pick": "It moves its own worktree to the requested commit before any edit, if the worktree is clean and has no commits of its own.",
+      "reason": "The app picks the starting commit. The user approved this fix as finding 6.",
+      "by": "user"
+    }
+  ],
+  "approved": "ec9c81494af2f072f207587647c9f9d7fcf23942988b1f130a0cafc1be14c3cb"
+}
