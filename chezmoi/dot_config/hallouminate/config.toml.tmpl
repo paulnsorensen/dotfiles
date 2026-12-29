@@ -11,9 +11,10 @@ globs = ["**/*.md"]
 exclude = ["**/.git/**"]
 
 {{ end -}}
-# Shared and sibling-repo wikis are stat-guarded per machine so missing optional
-# clones cannot abort an index run. Flat corpora avoid collisions with each
-# repository's repo-layer config, which derives `repo:<name>:wiki`.
+# Shared and sibling-repo wikis are stat-guarded per machine, so a missing
+# optional clone does not add a warning to each index and ground call. Flat
+# corpora avoid collisions with each repository's repo-layer config, which
+# derives `repo:<name>:wiki`.
 {{ range $repo := list "milknado" "tilth" "hallouminate" "algorhythm" -}}
 {{ if stat (joinPath $.chezmoi.homeDir "Dev" $repo ".hallouminate" "wiki") -}}
 [[corpus]]
