@@ -53,7 +53,8 @@ The text after the skill name selects the mode. A tool name limits the run to th
 5. **Sync.** Run `dots sync` from the main checkout. It deploys that checkout, so an unmerged fix does not reach the machine.
    First confirm that the checkout is on `main`, is clean, and holds the merged fixes.
    On uncommitted edits, stop and ask. They belong to the user.
-   The sync also runs `prek install` and removes unpinned mise versions and dangling Docker images.
+   The sync also runs `prek install`.
+   It removes unpinned mise versions, dangling Docker images, and dead home links to dropped repository entries.
    When the user declined one of these, do not sync. Report the sync as not run, with that reason.
    Done when the sync exits 0 and its output has no failed step.
 6. **Prove.** Run step 1 again and compare. Done when every remaining finding is declined, expected, or waiting on a named PR.
@@ -64,7 +65,7 @@ The text after the skill name selects the mode. A tool name limits the run to th
 | `mise tool paths are not first in PATH` | Find the line in `zshenv`, `zshrc`, or `zsh/` that prepends the named directory after `mise activate`. Append it instead. When the line is in `~/.zshrc.local` or an overlay, report it. |
 | Missing mise tool | `dots sync`. |
 | Newer version of a pinned tool | Leave it to its Renovate PR. |
-| Broken symlink | Restore a target that the repository owns with `dots sync`. Propose to delete any other link. |
+| Broken symlink | `dots sync` restores a link to a repository entry, and removes a dead link to an entry that the repository dropped. Propose to delete any other link. |
 | prek hooks not installed | Propose `prek install`. `dots sync` runs it too. |
 | chezmoi doctor error | Repair the dependency that it names, then `dots sync`. |
 | Broker with a missing script or a shared socket | Propose to stop the pid that the check names. |

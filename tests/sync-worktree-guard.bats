@@ -70,8 +70,9 @@ run_prune_dead_links() {
     ln -s "$PRIMARY/zshrc" "$TEST_HOME/.zshrc"
     run_prune_dead_links "$PRIMARY"
     assert_success
-    [[ ! -L "$TEST_HOME/.profiles" ]]
-    [[ -L "$TEST_HOME/.zshrc" ]]
+    # bash 3.2 (macOS) ignores a failed [[ ]] that is not the last command.
+    [[ ! -L "$TEST_HOME/.profiles" ]] || false
+    [[ -L "$TEST_HOME/.zshrc" ]] || false
     assert_output_contains "Removing dead link ~/.profiles"
 }
 
@@ -88,10 +89,13 @@ run_prune_dead_links() {
     ln -s "$PRIMARY/old/name" "$TEST_HOME/.name"            # not a top-level entry
     ln -s "$PRIMARY/profiles" "$TEST_HOME/.other"           # name differs
     ln -s "./gone" "$TEST_HOME/.gone"                       # relative
+    ln -s nowhere "$PRIMARY/entry"                          # the entry exists, but is a dead link
+    ln -s "$PRIMARY/entry" "$TEST_HOME/.entry"
     run_prune_dead_links "$PRIMARY"
     assert_success
-    [[ -L "$TEST_HOME/.data" && -L "$TEST_HOME/.name" ]]
-    [[ -L "$TEST_HOME/.other" && -L "$TEST_HOME/.gone" ]]
+    [[ -L "$TEST_HOME/.data" && -L "$TEST_HOME/.name" ]] || false
+    [[ -L "$TEST_HOME/.other" && -L "$TEST_HOME/.gone" ]] || false
+    [[ -L "$TEST_HOME/.entry" ]]
 }
 
 @test "prune_dead_home_links does nothing from a linked worktree" {

@@ -357,7 +357,7 @@ sync_hidden_dirs() {
 
 # Remove each dead ~/.<name> link to a top-level repo entry that is gone.
 # sync_entry visits only entries that exist, so it never sees these links.
-# Every other dead link stays, because sync did not make it.
+# Every other dead link stays, including one to an older clone path.
 prune_dead_home_links() {
     dir_is_linked_worktree && return 0
     local link name target
