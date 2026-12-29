@@ -316,8 +316,11 @@ def new_comments(pr: dict[str, Any], since: datetime, markers: Sequence[str]) ->
 def is_agent_reply(node: dict[str, Any], markers: Sequence[str]) -> bool:
     body = node["body"].strip()
     lines = body.splitlines()
-    # A person can quote a signed reply, so only the last line is a signature.
-    signed = bool(lines) and lines[-1].strip().startswith(AGENT_SIGNATURE)
+    # A person can quote a signed reply, so a quoted last line is no signature.
+    last = lines[-1].strip() if lines else ""
+    signed = last.startswith((AGENT_SIGNATURE, *markers)) or (
+        body.endswith(tuple(markers)) and not last.startswith(">")
+    )
     return node["viewerDidAuthor"] and (signed or body.startswith(tuple(markers)))
 
 
@@ -588,7 +591,7 @@ def past_time(text: str) -> datetime:
 def reply_marker(text: str) -> str:
     marker = text.strip()
     if not marker:
-        raise argparse.ArgumentTypeError("give the text that opens an agent reply")
+        raise argparse.ArgumentTypeError("give the text that marks an agent reply")
     return marker
 
 
@@ -615,7 +618,7 @@ def main() -> int:
         type=reply_marker,
         action="append",
         default=[],
-        help="text that opens your replies in this repository; repeat for each text",
+        help="text that opens or ends your replies here; repeat for each text",
     )
     args = parser.parse_args()
     if bool(args.mark_reviewed) != bool(args.reviewed_at):

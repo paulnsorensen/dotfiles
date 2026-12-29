@@ -122,26 +122,39 @@ run_example() {
     [[ "$output" == *'fetching reviews'* ]]
 }
 
-@test "policy discovery reads the fetched base branch and never a stale copy" {
-    local origin="$TEST_TMP/origin" clone="$TEST_TMP/clone"
-    git init -q -b main "$origin"
-    git -C "$origin" config user.name test
-    git -C "$origin" config user.email test@example.test
-    echo 'Use the merge queue.' > "$origin/AGENTS.md"
-    git -C "$origin" add AGENTS.md
-    git -C "$origin" -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm policy
-    git -C "$origin" branch feature
-    # A clone of one branch has no `origin/main`.
-    git clone -q --single-branch -b feature "file://$origin" "$clone"
-    cd "$clone"
+@test "policy discovery reads the repository of the pull request and never a stale copy" {
+    local repo="$TEST_TMP/acme/dotfiles" fork="$TEST_TMP/me/dotfiles" clone="$TEST_TMP/clone"
+    git init -q -b main "$repo"
+    git -C "$repo" config user.name test
+    git -C "$repo" config user.email test@example.test
+    git -C "$repo" config commit.gpgsign false
+    git -C "$repo" config core.hooksPath /dev/null
+    git -C "$repo" commit -q --allow-empty -m start
+    git -C "$repo" branch feature
+    git clone -q --bare "file://$repo" "$fork"
+    mkdir -p "$repo/sub"
+    echo 'Use the merge queue.' > "$repo/AGENTS.md"
+    touch "$repo/sub/keep"
+    git -C "$repo" add .
+    git -C "$repo" commit -qm policy
+    # Git prefers a tag over a branch with the same name.
+    git -C "$repo" tag main feature
+    # `origin` is a fork without the policy, and the clone has no `main`.
+    git clone -q --single-branch -b feature "file://$fork" "$clone"
+    git -C "$clone" remote add upstream "file://$repo"
+    mkdir "$clone/sub"
+    cd "$clone/sub"
     run run_example "# TEST: policy-discovery" policy
     [ "$status" -eq 0 ]
-    [[ "$output" == *'origin/main:AGENTS.md'* ]]
-    git update-ref refs/remotes/origin/main HEAD
-    rm -rf "$origin"
+    [[ "$output" == *"$(git -C "$repo" rev-parse refs/heads/main):AGENTS.md"* ]]
+    git -C "$repo" rm -q AGENTS.md
+    git -C "$repo" commit -qm 'no policy'
     run run_example "# TEST: policy-discovery" policy
-    [ "$status" -gt 1 ]
-    [[ "$output" != *'origin/main:AGENTS.md'* ]]
+    [ "$status" -eq 1 ]
+    rm -rf "$repo"
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 2 ]
+    [[ "$output" != *':AGENTS.md'* ]]
 }
 
 @test "review poll requires newer review on validated SHA" {

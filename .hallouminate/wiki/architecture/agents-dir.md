@@ -180,11 +180,12 @@ Auto-merge stays armed after a push, so `/land` disarms it before a push. Otherw
 
 The merge policy of the target repository overrides the reply, resolve, and enqueue rules of `/land`, but never the review gate (2026-12-28).[^land-repo-policy]
 `/land` reads that policy from the base branch, because a pull request can change its own copy.
+It fetches from the remote that matches the repository of the pull request, because `origin` can be a fork.
 With a native queue and auto-merge disabled, `merge_policy.py` prints an `enqueuePullRequest` mutation with `expectedHeadOid`.
 Reason: `gh pr merge` always uses the auto-merge mutation for a queue, with or without `--auto`, and GitHub refuses it there.
 `--reply-marker` names the reply format of the repository. Without it, the script counts the agent's own replies as new comments and asks for another round.
 Affinage always adds its own signature, so `/land` posts the drafted replies itself when a policy sets the format.
-A queued pull request can merge before its review, and `auto_merge_armed` does not show that state. The script prints `queue_entry` and `dequeue_command`, and `/land` leaves the queue before a review round or a push.
+A queued pull request can merge before its review, and `auto_merge_armed` does not show that state. The script prints `queue_entry` and `dequeue_command`. `/land` leaves the queue before a push, a review round, or a wait for a review, and as soon as the gate is not `clear`.
 
 `skills/land/scripts/watch_merge.py` watches the merge (2026-12-28).[^land-watch] It replaces a shell loop that each agent copied from the recipes and filled in.
 It halts after five failed reads in a row, because one API error is common in a 30-minute watch.

@@ -1,6 +1,7 @@
 # gh recipes for /land
 
-Every command uses `gh` as transport. Replace `{o}/{r}` with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
+Every command uses `gh` as transport. Replace `{o}/{r}` with the `repo` field that `scripts/merge_policy.py` prints.
+`gh repo view` can name a fork instead of the repository of the pull request.
 Use the host GitHub primitive when available. Keep JSON extraction in `--jq`.
 
 ## Resolve and inventory
@@ -59,14 +60,19 @@ Notices and duplicates need a recorded reason, not another PR comment.
 ## Find the repository policy
 
 Run this in a checkout of the repository. Read the base branch, because a pull request can change its own copy.
-Exit 1 means that nothing matches. Halt on a higher exit code, because a local copy of the base can be stale.
-Read each match with `git show origin/<base>:<path>`.
+`origin` can be a fork, so the recipe reads the repository of the pull request.
+Exit 1 means that nothing matches. Halt on a higher exit code, because the policy is then unknown.
+Read each match with `git show <base commit>:<path>`.
 
 ```bash
 # TEST: policy-discovery
-git fetch origin '+refs/heads/<base>:refs/remotes/origin/<base>' &&
-  git grep -liE 'merge queue|enqueue|auto-?merge|merge polic|land(ing)? (a|the) (pr|pull request)' origin/<base> -- \
-    '*AGENTS.md' '*CLAUDE.md' '*CONTRIBUTING.md' '*REVIEW.md' .github docs
+remote="$(git remote -v | grep -iE '[/:]{o}/{r}(\.git)?[[:space:]]+\(fetch\)' | cut -f1 | head -1)"
+git fetch "${remote:-https://github.com/{o}/{r}}" 'refs/heads/<base>' || exit 2
+base_commit="$(git rev-parse FETCH_HEAD)"
+printf 'base commit: %s\n' "$base_commit"
+git -C "$(git rev-parse --show-toplevel)" grep -liE \
+  'merge queue|enqueue|auto-?merge|merge polic|land(ing)? (a|the) (pr|pull request)' "$base_commit" -- \
+  '*AGENTS.md' '*CLAUDE.md' '*CONTRIBUTING.md' '*REVIEW.md' .github docs
 ```
 
 Also read the root `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md`, and each merge document that they name.
@@ -172,8 +178,8 @@ A human removal, policy change, authorization failure, or out-of-scope failure n
 
 ## Merge and watch
 
-`scripts/merge_policy.py` prints the merge command. Run it as printed.
-The Mergify command is a PR comment and holds no SHA check, so compare `head` just before you post it.
+`scripts/merge_policy.py` prints the merge command. Run it as printed, unless the repository policy names its own command.
+A Mergify comment or a command of the policy can hold no SHA check, so compare `head` just before you use it.
 
 `watch_command` runs `scripts/watch_merge.py`. Add these options to it.
 Get each time with `date -u +%Y-%m-%dT%H:%M:%SZ`.

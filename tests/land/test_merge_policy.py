@@ -40,6 +40,8 @@ if key == "graphql" and "writersOnly:true" in " ".join(args):
     reviews["nodes"] = [node for node in reviews["nodes"] if node.get("writer", True)]
 if key == "graphql" and "mergeQueueEntry {" not in " ".join(args):
     del reply["ok"]["data"]["repository"]["pullRequest"]["mergeQueueEntry"]
+if key == "graphql" and not re.search(r"pullRequest\(number[^{]*\{\s+id\b", " ".join(args)):
+    del reply["ok"]["data"]["repository"]["pullRequest"]["id"]
 if key == "landed":
     blobs = {}
     asked = re.findall(r'(\w+): object\(expression: ("[^"]*")\)', " ".join(args))
@@ -613,8 +615,21 @@ class FreshnessTest(MergePolicyCase):
         marker = ["--reply-marker", "[agent] declined:"]
         reply = "[agent] declined: the loop has a limit."
         mine = comment(AUTHOR, body=reply, mine=True)
+        footer = "--\nThe release agent"
+        quote = "Still wrong:\n> No. (posted by agent)"
         cases = {
             "own reply": ({"comments": [mine]}, None),
+            **{
+                f"own reply that ends with {ending!r}": (
+                    {"comments": [comment(AUTHOR, body=f"No.{ending}", mine=True)]},
+                    None,
+                )
+                for ending in (
+                    "\n\nPosted by: bot",
+                    " (posted by agent)",
+                    f"\n\n{footer}",
+                )
+            },
             "answered thread": (
                 {"reviewThreads": [thread(comment(BOT, 2 * HOUR), mine)]},
                 None,
@@ -627,12 +642,18 @@ class FreshnessTest(MergePolicyCase):
                 {"comments": [comment(AUTHOR, body=f"> {reply}\n\nNo.", mine=True)]},
                 "1 comment arrived after the last review",
             ),
+            "own comment ends with a quote": (
+                {"comments": [comment(AUTHOR, body=quote, mine=True)]},
+                "1 comment arrived after the last review",
+            ),
         }
         for name, (feedback, stale) in cases.items():
             with self.subTest(name):
                 self.feedback(**feedback)
                 self.assertEqual(self.policy()["gate"], "affinage")
-                result = self.run_cli("7", *marker, "--reply-marker", "[agent] fixed:")
+                for text in ("Posted by:", "(posted by agent)", footer):
+                    marker += ["--reply-marker", text]
+                result = self.run_cli("7", *marker)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout)["stale"], stale)
         # An empty marker would match every comment.
@@ -766,6 +787,8 @@ class TransportTest(MergePolicyCase):
         self.assertIn("enqueuePullRequest", query)
         self.assertRegex(query, r"pullRequestId:\s*\$id\b")
         self.assertRegex(query, r"expectedHeadOid:\s*\$head\b")
+        path = ".data.enqueuePullRequest.mergeQueueEntry.id"
+        self.assertEqual(command[-2:], ["--jq", path])
 
     def test_queued_pull_request_prints_its_entry_and_how_to_leave(self) -> None:
         self.pr["isMergeQueueEnabled"] = True

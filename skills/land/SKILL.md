@@ -43,7 +43,8 @@ A changed head SHA, lost queue entry, disabled auto-merge, or stale review requi
 Auto-merge can merge a push before its review. When `auto_merge_armed` is true, disarm it before any push:
 `gh pr merge <n> -R <repo> --disable-auto`. Only step 6 arms it again.
 A queued pull request can merge before its review too, and auto-merge does not show that state.
-When `queue_entry` is set, run `dequeue_command` before any review round or push. Only step 6 queues it again.
+When `queue_entry` is set, run `dequeue_command` before any push, review round, or wait for a review.
+Also run it as soon as the gate is not `clear`, before a halt too. Only step 6 queues it again.
 Then run the script again. For `MERGED`, go to step 8. Halt when `queue_entry` is still set.
 Do not report success from a merge command or `MERGED` alone.
 
@@ -74,9 +75,12 @@ Do not report success from a merge command or `MERGED` alone.
 6. **Merge or hold.** Run the script again just before the merge.
    Require a `head` equal to the validated SHA. If the gate is not `clear`, return to step 3.
    With `--no-merge`, stop here. Report the queue entry, or report `ready; not merged` and show `merge_command`.
+   Meet the enqueue conditions of the repository policy. When you cannot meet one while the pull request is queued,
+   run `dequeue_command` before you halt.
    When `queue_entry` is set, the pull request is already queued, and `merge_command` is null. Go to step 7.
-   Otherwise, meet the enqueue conditions of the repository policy, then run `merge_command` exactly as printed.
-   It holds the right queue and method.
+   Otherwise, run the merge command that the repository policy names. Without one, run `merge_command` exactly as printed.
+   `merge_command` holds the right queue and method.
+   A command of the policy can have no SHA check. Compare `head` with the validated SHA just before it and after the merge.
 7. **Watch and recover.** Run `watch_command` with the options in the recipes, by § Long waits.
    The first watch starts one 30-minute limit. A recovery does not extend it.
    Pending `BLOCKED` with active auto-merge or queue membership is not a terminal failure.
@@ -127,8 +131,9 @@ Without a policy, use the defaults of this skill.
 3. When it sets a reply format or a resolve rule, tell affinage to post no reply and resolve no thread.
    Then post affinage's drafted replies yourself in the policy's format, and resolve the threads that the policy names.
    Do this before you run `mark_command`.
-4. When its replies or notes open with fixed text, add `--reply-marker '<text>'` to each later policy read by `merge_policy.py`.
+4. When its replies or notes open or end with fixed text, add `--reply-marker '<text>'` to each later run of `merge_policy.py`.
    Use one flag for each text. Without the flag, the script counts your own replies as new comments.
+   Give the full fixed text with its tag or punctuation. A common word would also hide the user's own comments.
 5. Halt when you cannot meet a condition of the policy, and name the condition.
 
 ### Wiki
