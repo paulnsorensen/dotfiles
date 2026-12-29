@@ -31,7 +31,7 @@
 # from the repo — and kept littering repos with .serena/ dirs.
 #
 # `model_instructions_file` is deliberately NOT in the registry: it is written
-# with an absolute path by run_onchange_after_sync-prompts.sh.tmpl (TOML
+# with an absolute path by run_onchange_after_render-prompts.sh.tmpl (TOML
 # cannot expand `~`). Preserve-by-default keeps whatever that script set.
 
 set -eu
