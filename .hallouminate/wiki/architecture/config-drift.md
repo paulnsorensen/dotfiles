@@ -299,9 +299,11 @@ re-index. First hit 2026-07-04: four new sibling-wiki `[[corpus]]` entries
 (milknado/easy-cheese/tilth/hallouminate) rendered correctly but were invisible
 until the daemon restarted.
 
-The global baseline does not index `~/.cheese`, because agents do not write durable global knowledge there. It exposes `cheez-wiki` from `~/Dev/cheez-wiki` and omits the `easy-cheese` wiki. The chezmoi template guards the path so missing clones cannot break every index run.[^hallouminate-global-corpora]
+The global baseline does not index `~/.cheese`, because agents do not write durable global knowledge there. It exposes `cheez-wiki` from `~/Dev/cheez-wiki` and omits the `easy-cheese` wiki. The chezmoi template guards each optional clone with `stat`. Without the guard, hallouminate 0.15.1 skips a missing root and adds a warning to each `index` and `ground` call.[^hallouminate-global-corpora]
 
-[^hallouminate-global-corpora]: `chezmoi/dot_config/hallouminate/config.toml.tmpl:1-25`
+The guard runs when chezmoi renders the file. After you clone an optional wiki, run `dots sync`, `hallouminate daemon restart`, and `hallouminate index`. On a machine without optional clones, the baseline has no corpora. Then `hallouminate index` outside a configured repository exits 1 with `no corpora configured`. Inside a configured repository, `index` and `ground` work.
+
+[^hallouminate-global-corpora]: `chezmoi/dot_config/hallouminate/config.toml.tmpl:1-28`; `tests/chezmoi-wiring.bats`, test `hallouminate config includes cheez-wiki only when the clone exists`
 
 A nightly package replacement also leaves the running daemon on its previous build.
 The installer restarts that daemon only after it verifies a new version and prunes shadow copies.[^hallouminate-nightly-restart]
