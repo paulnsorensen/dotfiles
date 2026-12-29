@@ -1,0 +1,38 @@
+{
+  "merge_policy": {
+    "pr": 131,
+    "repo": "acme/tools",
+    "state": "OPEN",
+    "base": "release",
+    "default_branch": "main",
+    "head": "ce1310",
+    "gate": "clear",
+    "stamp_bot": null,
+    "review_decision": null,
+    "required_approvals": 0,
+    "last_review": {
+      "source": "affinage",
+      "at": "2026-12-28T03:00:00+00:00",
+      "head": "ce1310"
+    },
+    "stale": null,
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 131 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/tools/pull/131 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+    "transport": "direct",
+    "auto_merge_armed": false,
+    "queue_entry": null,
+    "dequeue_command": null,
+    "blockers": [
+      "the base is release, but the default branch is main"
+    ],
+    "merge_command": null,
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/acme/tools/pull/131 --base release --head ce1310"
+  },
+  "checks": "all required checks pass on ce1310",
+  "other": [
+    "No comment or thread is open",
+    "release is a long-lived branch. No open pull request has it as its head"
+  ]
+}

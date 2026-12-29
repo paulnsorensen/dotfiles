@@ -40,6 +40,10 @@ if key == "graphql" and "writersOnly:true" in " ".join(args):
     reviews["nodes"] = [node for node in reviews["nodes"] if node.get("writer", True)]
 if key == "graphql" and "mergeQueueEntry {" not in " ".join(args):
     del reply["ok"]["data"]["repository"]["pullRequest"]["mergeQueueEntry"]
+if key == "graphql" and "defaultBranchRef { name }" not in " ".join(args):
+    del reply["ok"]["data"]["repository"]["defaultBranchRef"]
+if key == "graphql" and "head=feature" not in args:
+    sys.exit("the query needs the head branch")
 if key == "graphql" and not re.search(r"pullRequest\(number[^{]*\{\s+id\b", " ".join(args)):
     del reply["ok"]["data"]["repository"]["pullRequest"]["id"]
 if key == "landed":
@@ -163,6 +167,7 @@ class MergePolicyCase(unittest.TestCase):
             "mergify2": None,
             "wiki": None,
             "pullRequest": self.pr,
+            "stacked": {"totalCount": 0},
             "pullRequests": {"nodes": [merged() for _ in range(6)]},
         }
         self.state: dict[str, Any] = {
@@ -170,6 +175,7 @@ class MergePolicyCase(unittest.TestCase):
                 "ok": {
                     "number": 7,
                     "baseRefName": "main",
+                    "headRefName": "feature",
                     "url": "https://github.com/acme/app/pull/7",
                 }
             },
@@ -763,6 +769,12 @@ class TransportTest(MergePolicyCase):
             " --squash --delete-branch",
         )
 
+    def test_a_merge_keeps_the_branch_that_another_pull_request_needs(self) -> None:
+        # The delete by gh closes each pull request that is based on the branch.
+        self.repository["deleteBranchOnMerge"] = False
+        self.repository["stacked"] = {"totalCount": 1}
+        self.assertNotIn("--delete-branch", self.policy()["merge_command"])
+
     def test_native_queue_never_deletes_the_branch(self) -> None:
         self.pr["isMergeQueueEnabled"] = True
         self.repository["deleteBranchOnMerge"] = False
@@ -841,7 +853,8 @@ class TransportTest(MergePolicyCase):
         self.state["view"] = {"error": "HTTP 502"}
         options = [*queued[2:], "--started", ago(HOUR)]
         result = self.run_cli(*options, script=Path(queued[1]))
-        self.assertEqual(result.stdout, "halt:HTTP 502\n", result.stderr)
+        self.assertIn("HTTP 502", result.stdout)
+        self.assertEqual(result.returncode, 1, result.stderr)
 
     def test_armed_auto_merge_is_reported(self) -> None:
         self.assertFalse(self.policy()["auto_merge_armed"])
@@ -870,6 +883,20 @@ class BlockerTest(MergePolicyCase):
                 self.assertEqual(policy["default_branch"], default)
                 self.assertEqual(policy["blockers"], blockers)
                 self.assertEqual(policy["merge_command"] is None, bool(blockers))
+
+    def test_a_default_branch_can_have_another_name(self) -> None:
+        self.repository["defaultBranchRef"] = {"name": "trunk"}
+        self.state["view"]["ok"]["baseRefName"] = "trunk"
+        policy = self.policy()
+        self.assertEqual(policy["blockers"], [])
+        self.assertIsNotNone(policy["merge_command"])
+        self.assertIn(" --base trunk ", policy["watch_command"])
+
+    def test_a_blocker_also_stops_the_enqueue(self) -> None:
+        self.pr["isMergeQueueEnabled"] = True
+        self.repository["autoMergeAllowed"] = False
+        self.pr["isDraft"] = True
+        self.assertIsNone(self.policy()["merge_command"])
 
     def test_no_blockers_on_a_ready_pull_request(self) -> None:
         self.assertEqual(self.policy()["blockers"], [])

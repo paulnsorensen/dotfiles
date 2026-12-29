@@ -62,7 +62,12 @@ MOCK
     chmod +x "$MOCK_BIN/sleep"
     cat > "$MOCK_BIN/date" <<'MOCK'
 #!/usr/bin/env bash
-printf '2026-09-12T00:00:00Z\n'
+# The epoch clock moves 30 seconds for each poll of `gh pr checks`.
+if [[ "$1" == +%s ]]; then
+    printf '%s\n' "$((1000 + 30 * $(<"$GH_COUNT")))"
+else
+    printf '2026-09-12T00:00:00Z\n'
+fi
 MOCK
     chmod +x "$MOCK_BIN/date"
     export PATH="$MOCK_BIN:$PATH"
@@ -96,7 +101,6 @@ run_example() {
         -e 's#{o}#acme#g' \
         -e 's#{r}#dotfiles#g' \
         -e 's#<base>#main#g' \
-        -e 's#<default-branch>#trunk#g' \
         -e 's#<sha>#HEADSHA#g')"
     if [[ "${RECIPE_SHELL:-bash}" == zsh ]]; then
         zsh -fc "$script"
@@ -218,7 +222,7 @@ run_example() {
 }
 
 @test "ancestry accepts identical and ahead, not divergent or behind" {
-    export MERGE_SHA=MERGESHA
+    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=trunk
     local relation
     for relation in identical ahead; do
         export GH_COMPARE_STATUS="$relation"
@@ -236,13 +240,14 @@ run_example() {
 }
 
 @test "ancestry fails on API error" {
-    export MERGE_SHA=MERGESHA
+    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=trunk
     run run_example "# TEST: base-ancestry" base-api-error
     [ "$status" -eq 1 ]
     [[ "$output" == *'API error'* ]]
 }
 
-@test "CI wait ends with the checks and has a limit" {
+@test "CI wait ends with the checks and keeps its end time after a restart" {
+    export WAIT_UNTIL=4600
     run run_example "# TEST: ci-wait" ci-pass
     [ "$status" -eq 0 ]
     [ "$(grep -c '^pr checks 42' "$GH_LOG")" -eq 3 ]
@@ -252,16 +257,25 @@ run_example() {
     run run_example "# TEST: ci-wait" ci-fail
     [ "$status" -eq 1 ]
     [[ "$output" == *'unit-tests'* && "$output" != *'still pending'* ]]
+    printf '0\n' > "$GH_COUNT"
     : > "$GH_LOG"
     run run_example "# TEST: ci-wait" ci-stuck
     [ "$status" -eq 8 ]
     [[ "$output" == *'still pending'* ]]
     [ "$(grep -c '^pr checks 42' "$GH_LOG")" -eq 120 ]
+    # A second wait under the same end time reads the checks one time only.
+    : > "$GH_LOG"
+    run run_example "# TEST: ci-wait" ci-stuck
+    [ "$status" -eq 8 ]
+    [ "$(grep -c '^pr checks 42' "$GH_LOG")" -eq 1 ]
+    unset WAIT_UNTIL
+    run run_example "# TEST: ci-wait" ci-pass
+    [[ "$status" -ne 0 && "$output" == *'WAIT_UNTIL'* ]]
 }
 
 @test "CI wait also runs in zsh, where status is a read-only variable" {
     command -v zsh &>/dev/null || skip "zsh not installed"
-    export RECIPE_SHELL=zsh
+    export RECIPE_SHELL=zsh WAIT_UNTIL=4600
     run run_example "# TEST: ci-wait" ci-pass
     [ "$status" -eq 0 ]
     [ "$(grep -c '^pr checks 42' "$GH_LOG")" -eq 3 ]
@@ -277,6 +291,7 @@ run_example() {
     [ "$status" -eq 0 ]
     grep -Fq 'Regarding https://example.test/findings/7: Fixed in HEADSHA.' "$GH_LOG"
     grep -Fq 'agent on behalf of paul' "$GH_LOG"
+    grep -Fq 'pr comment 42 -R acme/dotfiles' "$GH_LOG"
 }
 
 @test "top-level reply rejects missing source link" {

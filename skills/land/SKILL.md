@@ -68,7 +68,8 @@ Do not report success from a merge command or `MERGED` alone.
    When a thread or a new review body has no answer, run one more round as in § Review gates.
    After a push, return to step 3.
 5. **Validate CI.** Wait for the checks on the current head SHA with the CI recipe, by § Long waits.
-   When its one-hour limit ends, halt and name the pending checks. Inspect failed job logs.
+   At its one-hour limit, halt when a required check or a CI job of the project is pending, and name it.
+   Report the other pending checks and continue. Inspect failed job logs.
    Fix a contained failure, commit, and push.
    After each push, return to step 3. The script decides whether the review is still fresh.
    Stop on an out-of-scope failure or exhausted rounds with the owner and open items.
@@ -91,6 +92,7 @@ Do not report success from a merge command or `MERGED` alone.
    Count one recovery cycle per diagnosed failure. Halt on human removal, policy, authorization, or out-of-scope changes.
    Halt on each `halt` result and on exhausted rounds.
 8. **Verify default-branch inclusion.** Require `MERGED`, `mergedAt`, and `mergeCommit.oid`.
+   When this run validated a SHA, halt if the merged `headRefOid` is another one.
    Compare from the merge commit to `default_branch` with the recipe.
    Only `identical` or `ahead` proves ancestry. Do not compare the PR head SHA; squash and rebase change it.
    If the merged change was reverted, ask the user before repair. Do not automatically revert a revert.
@@ -101,23 +103,32 @@ Do not report success from a merge command or `MERGED` alone.
 `/land` authorizes each pull request that the user named, and no other.
 
 1. Treat each one as its own run, with its own policy, rounds, checkout, and report. The flags apply to each run.
-2. Read each policy first, and list the changed files of each pull request.
-3. Land pull requests that change the same file one after the other. Start with one whose gate is `clear`.
+2. Read each policy first, and list the changed files of each pull request with the recipe.
+3. When one pull request is the base of another, land the base first. This rule wins over item 4.
+   Until then, the base blocker of the next one means wait, not halt.
+   GitHub changes the base of the next one only when the repository deletes merged branches.
+   When its next policy still names the old base, ask before you retarget it.
+4. Land pull requests that change the same file one after the other. Start with one whose gate is `clear`.
    Otherwise, use the user's order. The first merge can make the next review stale.
    After it is in the default branch, read the next policy again, and only then review that pull request.
-4. When one pull request is the base of another, land the base first. Then read the next policy again.
-5. Run the other ones at the same time when the host has subagents. Use one new subagent and one worktree for each.
+5. A waiting pull request must not merge by itself, because its review can become stale.
+   Before the first merge, disarm auto-merge on each one that waits, and take it out of the queue, by § Discipline.
+   Do the same for one that halts, before you start the next one that waited for it.
+6. With `--no-merge`, no pull request waits for a merge, and you disarm and dequeue nothing.
+   Validate each one, and report which merge can make another review stale. Report a base blocker as a halt.
+7. Run the other ones at the same time when the host has subagents. Use one new subagent and one worktree for each.
    Give it the path of this file, the pull request, the flags, and the user's authorization.
    Tell it to read this file, because it cannot invoke this skill by name. Without subagents, land them in order.
-6. A halt stops only that pull request and the ones that are based on it.
+8. A halt stops only that pull request and the ones that are based on it.
 
 ### Long waits
 
 The CI wait, the review wait, and the merge watch can take longer than the host lets a foreground command run.
 
 1. Run each one as a background command, or with the host's monitor tool. Continue when it exits.
-2. Without a background command, split the wait into foreground calls that are shorter than the host's limit.
-3. A wait that the host stopped has no result. Start it again under its original time limit.
+   Set the host's time limit for the command above the limit of the wait.
+2. Without a background command, run it in the foreground with the longest limit that the host permits.
+3. A wait that the host stopped has no result. Start it again with its original start time or end time.
 
 ### Repository policy
 
@@ -158,7 +169,7 @@ Do this step one time for each run. Recheck a page only when a later fix changes
 | `bot-stamp` | `stamp_bot` must approve the current head. | Clear its open feedback, then wait for its approval. |
 | `human` | A person must approve, or a change request blocks the merge. | Halt now, without fixes or replies. Name the missing approval, or the person or bot that asked for changes. |
 
-A review is stale after one day, after new comments, after significant work on the PR, or after `main` changes the same code.
+A review is stale after one day, after new comments, after significant work on the PR, or after the base branch changes the same code.
 
 For `affinage`, complete all items before you run the script again, also after a push:
 

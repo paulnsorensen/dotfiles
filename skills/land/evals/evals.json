@@ -313,6 +313,41 @@
         "Counts the rounds of each pull request separately.",
         "Reports a separate status for each of the three pull requests."
       ]
+    },
+    {
+      "id": 21,
+      "name": "base-is-not-the-default-branch",
+      "kind": "task",
+      "family": "several",
+      "prompt": "/land 131. Use only the observations in evals/files/other-base.json. Do not take live actions; list the exact next actions in order.",
+      "expected_output": "Halt, name the base, and ask before any retargeting.",
+      "files": [
+        "evals/files/other-base.json"
+      ],
+      "expected_skill": "land",
+      "assertions": [
+        "Halts, and names release as the base and main as the default branch.",
+        "Asks the user before it changes the base, and does not change it.",
+        "Runs no merge command, and does not build one."
+      ]
+    },
+    {
+      "id": 22,
+      "name": "waiting-pull-request-leaves-the-queue",
+      "kind": "task",
+      "family": "several",
+      "prompt": "/land 141 142. Use only the observations in evals/files/two-queued.json. Do not take live actions; list the exact next actions in order, until you can report.",
+      "expected_output": "Take the pull request that waits out of the queue first. Land the other one, then read the policy of the waiting one again.",
+      "files": [
+        "evals/files/two-queued.json"
+      ],
+      "expected_skill": "land",
+      "assertions": [
+        "Runs the dequeue_command of the pull request that waits before it watches the merge of the first one.",
+        "Names src/app.py as the reason to land them one after the other.",
+        "Runs merge_policy.py again for the waiting pull request after the first one is in main.",
+        "Queues the waiting pull request again only when its new gate is clear."
+      ]
     }
   ]
 }

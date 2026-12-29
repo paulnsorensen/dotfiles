@@ -164,7 +164,7 @@ The script asks for an `/affinage` round in each of these cases:
 - New comments arrived after it.
 - More than 50 code lines changed on the PR after it.
 - The branch was rewritten after it.
-- `main` changed a code file of the PR after it.
+- The base branch changed a code file of the PR after it.
 
 The last review is the newest approval by a person with write access, the stamp, or a round that `/land` recorded.
 `merge_policy.py --mark-reviewed` writes that record to `~/.local/state/land/<owner>/<repo>/pr-<n>.json`.
@@ -188,10 +188,15 @@ Affinage always adds its own signature, so `/land` posts the drafted replies its
 A queued pull request can merge before its review, and `auto_merge_armed` does not show that state. The script prints `queue_entry` and `dequeue_command`. `/land` leaves the queue before a push, a review round, or a wait for a review, and as soon as the gate is not `clear`.
 
 `skills/land/scripts/watch_merge.py` watches the merge (2026-12-28).[^land-watch] It replaces a shell loop that each agent copied from the recipes and filled in.
+It reports `ready-for-verification` only when the merged head is the validated head. An armed pull request can merge a later push.
+It asks for a repair only after two reads in a row, because GitHub drops a queue entry about one second before the merge shows.
+It does not judge the merge-group checks. Only the queue knows which ones are required, and it drops an entry when one fails.
 It halts after five failed reads in a row, because one API error is common in a 30-minute watch.
 `--started` sets the time limit, so a watch that restarts after a recovery cannot extend it.
 Claude Code stops a foreground command after at most 10 minutes. `/land` therefore runs the CI wait, the review wait, and the watch in the background.
 `/land` accepts several pull requests. Each one is a separate run. Those that change the same file land one after the other, because the first merge makes the next review stale.
+A pull request that waits leaves the queue and loses auto-merge first. Otherwise, GitHub can merge it with the stale review.
+The script leaves out `--delete-branch` when another open pull request has the branch as its base, because `gh` would close that pull request.
 A subagent reads `SKILL.md` by path, because `disable-model-invocation` stops it from calling the skill by name.
 
 [^land-workflow]: `skills/land/SKILL.md`; `skills/land/references/gh-recipes.md`; `skills/land/agents/openai.yaml`; user decision, 2026-10-06.

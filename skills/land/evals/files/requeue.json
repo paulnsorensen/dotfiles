@@ -2,7 +2,7 @@
   "history": [
     "03:58 UTC, 2026-12-28: the gate was clear on head ac1000, and the printed merge_command queued the pull request",
     "04:00 UTC: the first merge watch started",
-    "04:07 UTC: the watch ended with `recover:merge-group checks failed on 9e9e9e`. Its queue entry was MQE_first, with merge-group commit 9e9e9e",
+    "04:07 UTC: the watch printed `queue: entry MQE_first, merge-group commit 9e9e9e` and ended with `recover:queue entry MQE_first disappeared`",
     "04:10 UTC: the cause was a missing import. The fix is pushed as head bd2000. The affinage round for it is done and recorded",
     "04:19 UTC: all required checks pass on bd2000",
     "04:20 UTC: merge_policy.py printed the policy below"

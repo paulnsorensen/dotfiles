@@ -7,9 +7,15 @@ Use the host GitHub primitive when available. Keep JSON extraction in `--jq`.
 ## Resolve and inventory
 
 ```bash
-gh pr view <n> --json number,url,state,mergedAt,mergeCommit,isDraft,headRefName,baseRefName,headRefOid,mergeStateStatus,reviewDecision
+gh pr view <n> -R {o}/{r} --json number,url,state,mergedAt,mergeCommit,isDraft,headRefName,baseRefName,headRefOid,mergeStateStatus,reviewDecision
 gh pr view --json number --jq .number
 gh pr checkout <n>
+```
+
+List the changed files, with the old name of each renamed file. `gh pr view --json files` stops after 100 files.
+
+```bash
+gh api "repos/{o}/{r}/pulls/<n>/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)'
 ```
 
 Fetch complete bodies and every page, from people and bots. `type` names a bot; some integrations expose only a `[bot]` login.
@@ -84,9 +90,9 @@ A paused or rate-limited CodeRabbit may need a request. No other bot has a unive
 
 ```bash
 gh api "repos/{o}/{r}/commits/<sha>/check-runs" --jq '.check_runs[] | {name, status, conclusion}'
-gh pr comment <n> --body "@coderabbitai review"
-gh pr comment <n> --body "@coderabbitai full review"
-gh pr comment <n> --body "@coderabbitai rate limit"
+gh pr comment <n> -R {o}/{r} --body "@coderabbitai review"
+gh pr comment <n> -R {o}/{r} --body "@coderabbitai full review"
+gh pr comment <n> -R {o}/{r} --body "@coderabbitai rate limit"
 ```
 
 CodeRabbit signals in its newest comment: `rate limit` means wait; `paused`, `Review skipped`, or `auto-pause` means request a review.
@@ -136,7 +142,7 @@ For an issue comment or a review body, post a linked PR comment:
 SOURCE_URL="${SOURCE_URL:?set the finding URL}"
 RESPONSE="${RESPONSE:?set the fix or rejection reason}"
 RESPOND_GH_HANDLE="${RESPOND_GH_HANDLE:?set the signer handle}"
-gh pr comment <n> --body="Regarding $SOURCE_URL: $RESPONSE.
+gh pr comment <n> -R {o}/{r} --body="Regarding $SOURCE_URL: $RESPONSE.
 
 agent on behalf of $RESPOND_GH_HANDLE"
 ```
@@ -148,20 +154,24 @@ Resolve `<handle>` from `RESPOND_GH_HANDLE`, then `gh api user --jq .login`, the
 `gh pr checks` exits 0 when all checks pass, 1 when one fails, and 8 while one is pending.
 It also exits 1 on an API error, or when the head has no checks yet. Read the output before you call it a failure.
 Just after a push, wait one minute first.
+Get `WAIT_UNTIL` one time for each head with `echo $(($(date +%s) + 3600))`. Use the same value when you start the wait again.
 
 ```bash
 # TEST: ci-wait
-for ((poll=1; poll<=120; poll++)); do
+WAIT_UNTIL="${WAIT_UNTIL:?set the end time in epoch seconds}"
+while true; do
   checks="$(gh pr checks <n> -R {o}/{r} 2>&1)"
   code=$? # zsh reserves the name `status`.
   if ((code != 8)); then
     printf '%s\n' "$checks"
     exit "$code"
   fi
+  if (($(date +%s) >= WAIT_UNTIL)); then
+    printf '%s\n' "$checks" 'checks are still pending at the time limit' >&2
+    exit 8
+  fi
   sleep 30
 done
-printf '%s\n' "$checks" 'checks are still pending after one hour' >&2
-exit 8
 ```
 
 ```bash
@@ -173,7 +183,7 @@ gh api "repos/{o}/{r}/issues/<n>/timeline" --paginate \
   --jq '.[] | {event, created_at, actor: .actor.login, url}'
 ```
 
-Use the saved queue head SHA to inspect merge-group checks. Read failed PR and merge-group job logs before repair.
+The last `queue:` line of the watcher holds the queue head SHA. Use it to inspect merge-group checks. Read failed PR and merge-group job logs before repair.
 A human removal, policy change, authorization failure, or out-of-scope failure needs the owner.
 
 ## Merge and watch
@@ -187,20 +197,21 @@ Get each time with `date -u +%Y-%m-%dT%H:%M:%SZ`.
 | Option | Value |
 |---|---|
 | `--started <time>` | Always. The time just before the first watch. Pass the same time after each recovery. |
-| `--queue-entry <id>` | The ID that an `enqueuePullRequest` command printed. It lets the watcher see a lost entry. |
-| `--queue-head <sha>` | The merge-group commit from the last `queue:` line, for the same entry only. |
+| `--queue-entry <id>` | The ID from an `enqueuePullRequest` command or the last `queue:` line. It lets the watcher see a lost entry. |
 | `--queued-at <time>` | Mergify only. The time just before the last queue comment. |
 
-The watcher reads GitHub each 30 seconds. The last line of its output is the result:
+The watcher reads GitHub each 30 seconds. The last line of its output is the result.
+Exit 2 without a result line means a wrong command line. Correct it; it is not a recovery.
 
 | Result | Exit | Action |
 |---|---|---|
 | `ready-for-verification:<sha>` | 0 | Verify that the default branch holds this merge commit. |
 | `halt:<reason>` | 1 | Halt with this reason. |
-| `recover:<reason>` | 2 | Diagnose the reason from the timeline and the logs. This is not success. |
+| `recover:<reason>` | 3 | Diagnose the reason from the timeline and the logs. This is not success. |
 
-When the host stops the watcher, start it again with the same `--started` and the options of its last `queue:` line.
-After a requeue, pass the new entry. Do not pass the old entry or its head.
+When the host stops the watcher, start it again with the same `--started` and the entry of its last `queue:` line.
+After a requeue, pass the new entry. Do not pass the old entry.
+After `halt:merged the unvalidated head`, a push merged without your review. Name both commits to the user.
 With `--queued-at`, the newest Mergify status comment names the dequeue reason and the failed checks.
 
 After `halt:merge timed out`, the pull request can still merge. Report its queue or auto-merge state.
@@ -216,12 +227,13 @@ Use the merge commit as the base and the current default branch as the head. `id
 ```bash
 # TEST: base-ancestry
 MERGE_SHA="${MERGE_SHA:?set mergeCommit.oid}"
-if ! comparison="$(gh api "repos/{o}/{r}/compare/$MERGE_SHA...<default-branch>" --jq .status)"; then
+DEFAULT_BRANCH="${DEFAULT_BRANCH:?set default_branch}"
+if ! comparison="$(gh api "repos/{o}/{r}/compare/$MERGE_SHA...$DEFAULT_BRANCH" --jq .status)"; then
   printf '%s\n' 'API error while checking ancestry' >&2
   exit 1
 fi
 case "$comparison" in
-  identical|ahead) printf '%s\n' 'merged into <default-branch>' ;;
-  *) printf 'merge commit not in <default-branch>: %s\n' "$comparison" >&2; exit 1 ;;
+  identical|ahead) printf 'merged into %s\n' "$DEFAULT_BRANCH" ;;
+  *) printf 'merge commit not in %s: %s\n' "$DEFAULT_BRANCH" "$comparison" >&2; exit 1 ;;
 esac
 ```
