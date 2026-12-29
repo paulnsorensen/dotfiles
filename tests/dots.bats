@@ -369,6 +369,8 @@ STUB
 }
 
 @test "dots doctor reports broken symlinks but ignores the Trash" {
+    # `find -path` reads brackets as a pattern, so use a home path that has them.
+    export HOME="$TEST_HOME/user[1]"
     mkdir -p "$HOME/.Trash"
     ln -s "$HOME/no-such-target" "$HOME/.Trash/latest"
     ln -s "$HOME/no-such-target" "$HOME/.broken-link"
