@@ -2,9 +2,11 @@
   "merge_policy": {
     "pr": 70,
     "repo": "acme/dots",
+    "url": "https://github.com/acme/dots/pull/70",
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
+    "landing_branch": "main",
     "head": "fff6660000000000000000000000000000000000",
     "gate": "affinage",
     "stamp_bot": null,

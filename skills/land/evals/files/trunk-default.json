@@ -2,9 +2,11 @@
   "merge_policy": {
     "pr": 111,
     "repo": "acme/tools",
+    "url": "https://github.com/acme/tools/pull/111",
     "state": "OPEN",
     "base": "trunk",
     "default_branch": "trunk",
+    "landing_branch": "trunk",
     "head": "ce11110000000000000000000000000000000000",
     "gate": "clear",
     "stamp_bot": null,

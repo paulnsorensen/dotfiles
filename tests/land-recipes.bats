@@ -42,6 +42,11 @@ if [[ "$1" == api && "$*" == *"/compare/"* ]]; then
     printf '%s\n' "${GH_COMPARE_STATUS:-ahead}"
     exit 0
 fi
+if [[ "$1" == pr && "$2" == view && "$*" == *baseRefName* ]]; then
+    [[ "${GH_MODE:-}" == base-view-error ]] && exit 42
+    printf '%s\n' "${GH_PR_BASE:?missing fake PR base}"
+    exit 0
+fi
 if [[ "$1" == pr && "$2" == checks ]]; then
     # gh exits 8 while a check is pending.
     count="$(<"$GH_COUNT")"
@@ -73,6 +78,7 @@ MOCK
     chmod +x "$MOCK_BIN/date"
     export PATH="$MOCK_BIN:$PATH"
     export HEAD_SHA=HEADSHA
+    export PR_URL=https://github.com/acme/dotfiles/pull/42
     # The mock clock starts at 1000, so this is the 20-minute limit of the review wait.
     export WAIT_UNTIL=2200
     unset GH_COMPARE_STATUS
@@ -103,7 +109,6 @@ run_example() {
         -e 's#<n>#42#g' \
         -e 's#{o}#acme#g' \
         -e 's#{r}#dotfiles#g' \
-        -e 's#<base>#main#g' \
         -e 's#<sha>#HEADSHA#g')"
     if [[ "${RECIPE_SHELL:-bash}" == zsh ]]; then
         zsh -fc "$script"
@@ -152,7 +157,10 @@ run_example() {
     git -C "$repo" tag main feature
     # `origin` is a fork without the policy, and the clone has no `main`.
     git clone -q --single-branch -b feature "file://$fork" "$clone"
+    # A remote can have the same owner and repo on another host.
+    git -C "$clone" remote add mirror "file://$TEST_TMP/other/acme/dotfiles"
     git -C "$clone" remote add upstream "file://$repo"
+    export PR_URL="file://$repo/pull/42" LANDING_BRANCH=main
     mkdir "$clone/sub"
     cd "$clone/sub"
     run run_example "# TEST: policy-discovery" policy
@@ -230,7 +238,7 @@ run_example() {
 }
 
 @test "ancestry accepts identical and ahead, not divergent or behind" {
-    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=trunk
+    export MERGE_SHA=MERGESHA LANDING_BRANCH=trunk GH_PR_BASE=trunk
     local relation
     for relation in identical ahead; do
         export GH_COMPARE_STATUS="$relation"
@@ -248,10 +256,37 @@ run_example() {
 }
 
 @test "ancestry fails on API error" {
-    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=trunk
+    export MERGE_SHA=MERGESHA LANDING_BRANCH=trunk GH_PR_BASE=trunk
+    run run_example "# TEST: base-ancestry" base-view-error
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'API error while checking the PR base'* ]]
+    run grep -F '/compare/' "$GH_LOG"
+    [ "$status" -eq 1 ]
+
     run run_example "# TEST: base-ancestry" base-api-error
     [ "$status" -eq 1 ]
-    [[ "$output" == *'API error'* ]]
+    [[ "$output" == *'API error while checking ancestry'* ]]
+}
+
+@test "ancestry checks the source landing branch, not the actual default" {
+    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=dist LANDING_BRANCH=main GH_PR_BASE=main
+    run run_example "# TEST: base-ancestry" base-compare
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'merged into main'* ]]
+    grep -Fq "pr view $PR_URL " "$GH_LOG"
+    grep -Fq -- '--hostname github.com' "$GH_LOG"
+    grep -Fq '/compare/MERGESHA...main' "$GH_LOG"
+    run grep -F '/compare/MERGESHA...dist' "$GH_LOG"
+    [ "$status" -eq 1 ]
+}
+
+@test "ancestry halts on a fresh base mismatch before comparing" {
+    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=dist LANDING_BRANCH=main GH_PR_BASE=dist
+    run run_example "# TEST: base-ancestry" base-compare
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'expected main'* ]]
+    run grep -F '/compare/' "$GH_LOG"
+    [ "$status" -eq 1 ]
 }
 
 @test "CI wait ends with the checks and keeps its end time after a restart" {

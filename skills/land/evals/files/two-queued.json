@@ -3,9 +3,11 @@
     {
       "pr": 141,
       "repo": "acme/app",
+      "url": "https://github.com/acme/app/pull/141",
       "state": "OPEN",
       "base": "main",
       "default_branch": "main",
+      "landing_branch": "main",
       "head": "db14100000000000000000000000000000000000",
       "gate": "clear",
       "stamp_bot": null,
@@ -32,9 +34,11 @@
     {
       "pr": 142,
       "repo": "acme/app",
+      "url": "https://github.com/acme/app/pull/142",
       "state": "OPEN",
       "base": "main",
       "default_branch": "main",
+      "landing_branch": "main",
       "head": "db14200000000000000000000000000000000000",
       "gate": "clear",
       "stamp_bot": null,
