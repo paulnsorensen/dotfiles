@@ -25,6 +25,15 @@ if [[ "$1" == api && "$2" == graphql ]]; then
     count="$(<"$GH_COUNT")"
     printf '%s\n' "$((count + 1))" > "$GH_COUNT"
     case "${GH_MODE:-}" in
+        # These modes run the real `--jq` filter of the recipe on a raw reply.
+        queue-only|auto-off)
+            allowed=false entry=null state=OPEN merged=null sha=null filter=""
+            [[ "$GH_MODE" == auto-off ]] && allowed=true
+            ((count == 1)) && entry='{"id":"QUEUE","headCommit":null}'
+            ((count >= 2)) && state=MERGED merged='"2026-09-12T00:01:00Z"' sha='{"oid":"MERGESHA"}'
+            while (($#)); do [[ "$1" == --jq ]] && filter="$2"; shift; done
+            printf '{"data":{"repository":{"autoMergeAllowed":%s,"pullRequest":{"state":"%s","mergedAt":%s,"mergeCommit":%s,"baseRefName":"main","headRefOid":"HEADSHA","mergeStateStatus":"CLEAN","autoMergeRequest":null,"mergeQueueEntry":%s}}}}' \
+                "$allowed" "$state" "$merged" "$sha" "$entry" | jq -r "$filter" ;;
         merge-success) ((count)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|CLEAN|enabled|-|-' ;;
         merge-queued-success) ((count)) && printf '%s\n' 'MERGED|2026-09-12T00:01:00Z|MERGESHA|main|HEADSHA|CLEAN|disabled|-|-' || printf '%s\n' 'OPEN|-|-|main|HEADSHA|BLOCKED|enabled|QUEUE|QSHA' ;;
         merge-dirty) printf '%s\n' 'OPEN|-|-|main|HEADSHA|DIRTY|enabled|-|-' ;;
@@ -125,6 +134,7 @@ run_example() {
         -e 's#<n>#42#g' \
         -e 's#{o}#acme#g' \
         -e 's#{r}#dotfiles#g' \
+        -e 's#<base>#main#g' \
         -e 's#<sha>#HEADSHA#g')"
     eval "$script"
 }
@@ -148,6 +158,41 @@ run_example() {
     run run_example "# TEST: feedback-inventory" inventory-review-error
     [ "$status" -eq 1 ]
     [[ "$output" == *'fetching reviews'* ]]
+}
+
+@test "policy discovery reads the repository of the pull request and never a stale copy" {
+    local repo="$TEST_TMP/acme/dotfiles" fork="$TEST_TMP/me/dotfiles" clone="$TEST_TMP/clone"
+    git init -q -b main "$repo"
+    git -C "$repo" config user.name test
+    git -C "$repo" config user.email test@example.test
+    git -C "$repo" config commit.gpgsign false
+    git -C "$repo" config core.hooksPath /dev/null
+    git -C "$repo" commit -q --allow-empty -m start
+    git -C "$repo" branch feature
+    git clone -q --bare "file://$repo" "$fork"
+    mkdir -p "$repo/sub"
+    echo 'Use the merge queue.' > "$repo/AGENTS.md"
+    touch "$repo/sub/keep"
+    git -C "$repo" add .
+    git -C "$repo" commit -qm policy
+    # Git prefers a tag over a branch with the same name.
+    git -C "$repo" tag main feature
+    # `origin` is a fork without the policy, and the clone has no `main`.
+    git clone -q --single-branch -b feature "file://$fork" "$clone"
+    git -C "$clone" remote add upstream "file://$repo"
+    mkdir "$clone/sub"
+    cd "$clone/sub"
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$(git -C "$repo" rev-parse refs/heads/main):AGENTS.md"* ]]
+    git -C "$repo" rm -q AGENTS.md
+    git -C "$repo" commit -qm 'no policy'
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 1 ]
+    rm -rf "$repo"
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 2 ]
+    [[ "$output" != *':AGENTS.md'* ]]
 }
 
 @test "review poll requires newer review on validated SHA" {
@@ -308,6 +353,25 @@ run_example() {
         [ "$status" -eq 2 ]
         [[ "$output" == *"recover:$reason"* ]]
     done
+}
+
+@test "watcher waits for the queue in a repository that never allows auto-merge" {
+    run run_example "# TEST: merge-watcher" queue-only
+    [ "$status" -eq 0 ]
+    [[ "$output" != *'auto-merge disabled'* ]]
+    [[ "$output" == *'ready-for-main-verification:MERGESHA'* ]]
+    grep -Fq 'autoMergeAllowed' "$GH_LOG"
+    printf '0\n' > "$GH_COUNT"
+    run run_example "# TEST: merge-watcher" auto-off
+    [ "$status" -eq 2 ]
+    [[ "$output" == *'recover:auto-merge disabled'* ]]
+}
+
+@test "watcher reports a lost entry when the enqueue printed its id" {
+    export SAVED_QUEUE_ID=QUEUE
+    run run_example "# TEST: merge-watcher" queue-only
+    [ "$status" -eq 2 ]
+    [[ "$output" == *'queue entry disappeared from QUEUE'* ]]
 }
 
 @test "watcher halts on wrong base, closed PR, malformed data, and API error" {

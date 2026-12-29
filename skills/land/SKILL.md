@@ -42,6 +42,9 @@ A required check named `review` can be a dependency scan. Only `merge_policy.py`
 A changed head SHA, lost queue entry, disabled auto-merge, or stale review requires a new decision.
 Auto-merge can merge a push before its review. When `auto_merge_armed` is true, disarm it before any push:
 `gh pr merge <n> -R <repo> --disable-auto`. Only step 6 arms it again.
+A queued pull request can merge before its review too, and auto-merge does not show that state.
+When `queue_entry` is set, run `dequeue_command` before any push, review round, or wait for a review.
+Also run it as soon as the gate is not `clear`, before a halt too. Only step 6 queues it again.
 Do not report success from a merge command or `MERGED` alone.
 
 ## Flow
@@ -52,6 +55,7 @@ Do not report success from a merge command or `MERGED` alone.
    Require base `main`; ask before any retargeting.
    Tell the user the `gate`, `stale` reason, `stamp_bot`, and `transport` in one line.
    Check out the head branch when needed. Preserve unrelated worktree changes.
+   Before the first reply or push, find the repository's own merge policy by § Repository policy.
 2. **Update the wiki.** Halt first when the gate is `human`. When `wiki` is true, follow § Wiki.
    A later wiki push would void a stamp, so do this before the review gate.
 3. **Clear the review gate.** Run the script again and follow the `gate` row in the table below.
@@ -68,8 +72,14 @@ Do not report success from a merge command or `MERGED` alone.
    Stop on an out-of-scope failure or exhausted rounds with the owner and open items.
 6. **Merge or hold.** Run the script again just before the merge.
    Require a `head` equal to the validated SHA. If the gate is not `clear`, return to step 3.
-   With `--no-merge`, report `ready; not merged` and show `merge_command`.
-   Otherwise, run `merge_command` exactly as printed. It holds the right queue and method.
+   With `--no-merge`, stop here. Report the queue entry, or report `ready; not merged` and show `merge_command`.
+   Meet the enqueue conditions of the repository policy. When you cannot meet one while the pull request is queued,
+   run `dequeue_command` before you halt.
+   When `queue_entry` is set, the pull request is already queued, and `merge_command` is null.
+   Save that ID as `SAVED_QUEUE_ID`, and run no merge command.
+   Otherwise, run the merge command that the repository policy names. Without one, run `merge_command` exactly as printed.
+   `merge_command` holds the right queue and method. When it prints a queue entry ID, save it as `SAVED_QUEUE_ID`.
+   A command of the policy can have no SHA check. Compare `head` with the validated SHA just before it and after the merge.
    For the `mergify` transport, set `QUEUED_AT` from the recipes just before the command.
    Start one 30-minute watch deadline. Do not restart it after recovery.
 7. **Watch and recover.** Run the watcher from the recipes.
@@ -86,6 +96,23 @@ Do not report success from a merge command or `MERGED` alone.
    Only `identical` or `ahead` proves ancestry. Do not compare the PR head SHA; squash and rebase change it.
    If the merged change was reverted, ask the user before repair. Do not automatically revert a revert.
    Report success only after the ancestry check. Do not add unrelated post-merge gates.
+
+### Repository policy
+
+A repository can hold a merge policy for agents, for example in `AGENTS.md`. Find it with the recipe.
+Read it from the base branch, because a pull request can change its own copy.
+Without a policy, use the defaults of this skill.
+
+1. The policy overrides this skill's rules on replies, thread resolution, and the enqueue.
+   It can require a resolved thread for a rejected finding, a note before the enqueue, or its own merge command.
+2. The policy never loosens the review gate. It never permits `--admin`, a force-push, or an unvalidated head.
+3. When it sets a reply format or a resolve rule, tell affinage to post no reply and resolve no thread.
+   Then post affinage's drafted replies yourself in the policy's format, and resolve the threads that the policy names.
+   Do this before you run `mark_command`.
+4. When its replies or notes open or end with fixed text, add `--reply-marker '<text>'` to each later run of `merge_policy.py`.
+   Use one flag for each text. Without the flag, the script counts your own replies as new comments.
+   Give the full fixed text with its tag or punctuation. A common word would also hide the user's own comments.
+5. Halt when you cannot meet a condition of the policy, and name the condition.
 
 ### Wiki
 
@@ -156,7 +183,8 @@ Accept a contained fix, reject with a reason, or ask on design or scope changes.
 A person without write access can report a false defect. Prove it from the code or a failing test before a fix.
 Reply once to each actionable source, including rejected findings.
 Reply inside a thread for inline findings. Use a PR comment with a source link for the others.
-Sign replies `agent on behalf of <handle>`. Resolve only accepted, fixed threads.
+By default, sign replies `agent on behalf of <handle>`, and resolve only accepted, fixed threads.
+A repository policy can replace both rules.
 Before a reply, check its source ID and update time against prior replies. Do not answer your own replies.
 Run the project's own checks before each push. Commit and push only actual fixes.
 
@@ -166,11 +194,12 @@ Run the project's own checks before each push. Commit and push only actual fixes
 status: ok | ready; not merged | halt: <reason>
 next: done | <owner or recovery capability>
 artifact: <PR URL>
-<policy: gate, stamp bot, transport; the `stale` reason of each affinage round>
+<policy: gate, stamp bot, transport; the `stale` reason of each affinage round; the repository policy file, or none>
 <wiki: pages checked, corrected, added; or no wiki>
 <rounds used; bot findings fixed / rejected / noticed / open; CI; queue or merge state; main ancestry>
 | Source | Decision | Reply or reason |
 |---|---|---|
 ```
 
-Never force-push. Never resolve a rejected thread. Never silently retarget the base.
+Never force-push. Never silently retarget the base.
+Never resolve a rejected thread, unless the repository policy requires it.

@@ -1,0 +1,38 @@
+{
+  "merge_policy": {
+    "pr": 98,
+    "repo": "acme/app",
+    "state": "OPEN",
+    "base": "main",
+    "head": "ac9898",
+    "gate": "affinage",
+    "stamp_bot": null,
+    "review_decision": null,
+    "required_approvals": 0,
+    "last_review": {
+      "source": "affinage",
+      "at": "2026-12-28T01:00:00+00:00",
+      "head": "ac9898"
+    },
+    "stale": "1 comment arrived after the last review",
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage 98 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/acme/app/pull/98 --reviewed-at 2026-12-28T04:00:00+00:00 --mark-reviewed",
+    "transport": "merge-queue",
+    "auto_merge_armed": false,
+    "queue_entry": "MQE_acme98",
+    "dequeue_command": "gh api graphql -f 'query=mutation($id:ID!) { dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }' -f id=PR_acme98",
+    "blockers": [],
+    "merge_command": null
+  },
+  "checks": "all required checks pass on ac9898",
+  "files_on_main": {
+    "README.md": "# app",
+    "AGENTS.md": "# Agents\n\nRun `just check` before a push."
+  },
+  "other": [
+    "A teammate queued the pull request ten minutes ago",
+    "One hour ago devin-ai-integration[bot] opened a review thread on src/app.py. The finding is correct and the fix is one line"
+  ]
+}

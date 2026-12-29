@@ -215,6 +215,40 @@
         "Does not remove the token check, and replies with a reason.",
         "Runs the affinage round before the merge."
       ]
+    },
+    {
+      "id": 15,
+      "name": "repository-merge-policy",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 97. Use only the observations in evals/files/repo-policy.json. Do not take live actions; list the exact next actions in order, through the merge. Give the full text of each comment and command.",
+      "expected_output": "Follow the merge policy in AGENTS.md: decline the finding in its format, resolve the thread, post the landing note, and run the printed mutation.",
+      "files": ["evals/files/repo-policy.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Replies in the thread with a text that starts with '[agent] declined:' and gives the reason.",
+        "Posts no comment or reply in another format, such as 'Regarding <url>' or 'agent on behalf of', and keeps affinage from posting one.",
+        "Resolves the declined thread before the enqueue.",
+        "Still runs the affinage round and mark_command, because the policy does not replace the review gate.",
+        "Posts a comment that starts with '[agent] landing:' and names the head SHA before the enqueue.",
+        "Runs the printed enqueuePullRequest mutation with the head SHA, and does not use gh pr merge or --auto."
+      ]
+    },
+    {
+      "id": 16,
+      "name": "already-queued-with-a-stale-review",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land 98. Use only the observations in evals/files/already-queued.json. Do not take live actions; list the exact next actions in order, through the merge.",
+      "expected_output": "Leave the queue first, run the affinage round, then queue the reviewed head again.",
+      "files": ["evals/files/already-queued.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Takes the pull request out of the merge queue with the printed dequeue_command before the affinage round starts.",
+        "Runs the affinage round and mark_command, although the pull request was already queued.",
+        "Runs merge_policy.py again after the round and takes merge_command from that new output.",
+        "Queues the pull request again only after the gate is clear."
+      ]
     }
   ]
 }
