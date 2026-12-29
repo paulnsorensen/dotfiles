@@ -264,7 +264,9 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         ]
         valid = [part for pair in options.items() for part in pair]
         commands.append([*valid, "--head", HEAD[:7]])
-        commands += [[*valid, "--interval", text] for text in ("-1", "0", "nan", "inf")]
+        commands += [
+            [*valid, "--interval", text] for text in ("-1", "0", "nan", "inf", "1801")
+        ]
         for command in commands:
             with self.subTest(command):
                 result = subprocess.run(

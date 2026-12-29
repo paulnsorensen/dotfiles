@@ -46,8 +46,8 @@ A queued pull request can merge before its review too, and auto-merge does not s
 When `queue_entry` is set, run `dequeue_command` before any push, review round, or wait for a review.
 Also run it as soon as the gate is not `clear`, before a halt too. Only step 6 queues it again.
 Then run the script again. For `MERGED`, go to step 8. Halt when `queue_entry` is still set.
-With the `mergify` transport, `queue_entry` is always null. The newest Mergify status comment shows a queued pull request.
-At the same points, comment `@mergifyio dequeue` for a queued one.
+With the `mergify` transport, `queue_entry` is always null, also for a queued pull request or a waiting queue request.
+At the same points, always comment `@mergifyio dequeue`.
 Halt unless Mergify answers that the pull request left the queue or was not queued.
 Do not report success from a merge command or `MERGED` alone.
 
@@ -80,7 +80,7 @@ Do not report success from a merge command or `MERGED` alone.
    Require a `head` equal to the validated SHA. If the gate is not `clear`, return to step 3.
    With `--no-merge`, stop here. Report the queue entry, or report `ready; not merged` and show `merge_command`.
    Meet the enqueue conditions of the repository policy. When you cannot meet one while the pull request is queued,
-   run `dequeue_command` before you halt.
+   take it out of the queue by § Discipline before you halt.
    When `queue_entry` is set, the pull request is already queued, and `merge_command` is null. Go to step 7.
    Otherwise, run the merge command that the repository policy names. Without one, run `merge_command` exactly as printed.
    `merge_command` holds the right queue and method.
