@@ -38,6 +38,15 @@ if "error" in reply:
 if key == "graphql" and "writersOnly:true" in " ".join(args):
     reviews = reply["ok"]["data"]["repository"]["pullRequest"]["latestOpinionatedReviews"]
     reviews["nodes"] = [node for node in reviews["nodes"] if node.get("writer", True)]
+if key == "graphql" and "mergeQueueEntry {" not in " ".join(args):
+    del reply["ok"]["data"]["repository"]["pullRequest"]["mergeQueueEntry"]
+if key == "graphql" and "defaultBranchRef { name }" not in " ".join(args):
+    del reply["ok"]["data"]["repository"]["defaultBranchRef"]
+stacked = "stacked: pullRequests(states:OPEN, baseRefName:$head"
+if key == "graphql" and not (stacked in " ".join(args) and "head=feature" in args):
+    del reply["ok"]["data"]["repository"]["stacked"]
+if key == "graphql" and not re.search(r"pullRequest\(number[^{]*\{\s+id\b", " ".join(args)):
+    del reply["ok"]["data"]["repository"]["pullRequest"]["id"]
 if key == "landed":
     blobs = {}
     asked = re.findall(r'(\w+): object\(expression: ("[^"]*")\)', " ".join(args))
@@ -130,6 +139,7 @@ class MergePolicyCase(unittest.TestCase):
         gh.write_text(FAKE_GH)
         gh.chmod(0o755)
         self.pr: dict[str, Any] = {
+            "id": "PR_7",
             "state": "OPEN",
             "isDraft": False,
             "headRefOid": HEAD,
@@ -139,6 +149,7 @@ class MergePolicyCase(unittest.TestCase):
             "baseRef": {"branchProtectionRule": None},
             "latestOpinionatedReviews": {"nodes": []},
             "autoMergeRequest": None,
+            "mergeQueueEntry": None,
             "commits": {"nodes": [commit(HEAD)]},
             "comments": {"nodes": []},
             "reviews": {"nodes": []},
@@ -146,6 +157,7 @@ class MergePolicyCase(unittest.TestCase):
         }
         self.repository: dict[str, Any] = {
             "viewerPermission": "ADMIN",
+            "defaultBranchRef": {"name": "main"},
             "autoMergeAllowed": True,
             "deleteBranchOnMerge": True,
             "squashMergeAllowed": True,
@@ -156,6 +168,7 @@ class MergePolicyCase(unittest.TestCase):
             "mergify2": None,
             "wiki": None,
             "pullRequest": self.pr,
+            "stacked": {"totalCount": 0},
             "pullRequests": {"nodes": [merged() for _ in range(6)]},
         }
         self.state: dict[str, Any] = {
@@ -163,6 +176,7 @@ class MergePolicyCase(unittest.TestCase):
                 "ok": {
                     "number": 7,
                     "baseRefName": "main",
+                    "headRefName": "feature",
                     "url": "https://github.com/acme/app/pull/7",
                 }
             },
@@ -206,7 +220,9 @@ class MergePolicyCase(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return Path(result.stdout.strip())
 
-    def run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+    def run_cli(
+        self, *args: str, script: Path = SCRIPT
+    ) -> subprocess.CompletedProcess[str]:
         state = self.dir / "state.json"
         state.write_text(json.dumps(self.state))
         env = {
@@ -216,7 +232,7 @@ class MergePolicyCase(unittest.TestCase):
             "XDG_STATE_HOME": str(self.dir / "xdg"),
         }
         return subprocess.run(
-            [sys.executable, str(SCRIPT), *(args or ["7"])],
+            [sys.executable, str(script), *(args or ["7"])],
             capture_output=True,
             text=True,
             check=False,
@@ -601,6 +617,55 @@ class FreshnessTest(MergePolicyCase):
                 self.feedback(**feedback)
                 self.assert_fresh()
 
+    def test_reply_marker_names_the_reply_format_of_the_repository(self) -> None:
+        self.mark(5 * HOUR)
+        marker = ["--reply-marker", "[agent] declined:"]
+        reply = "[agent] declined: the loop has a limit."
+        mine = comment(AUTHOR, body=reply, mine=True)
+        footer = "--\nThe release agent"
+        quote = "Still wrong:\n> No. (posted by agent)"
+        cases = {
+            "own reply": ({"comments": [mine]}, None),
+            **{
+                f"own reply that ends with {ending!r}": (
+                    {"comments": [comment(AUTHOR, body=f"No.{ending}", mine=True)]},
+                    None,
+                )
+                for ending in (
+                    "\n\nPosted by: bot",
+                    " (posted by agent)",
+                    f"\n\n{footer}",
+                )
+            },
+            "answered thread": (
+                {"reviewThreads": [thread(comment(BOT, 2 * HOUR), mine)]},
+                None,
+            ),
+            "another person copies the format": (
+                {"comments": [comment(HUMAN, body=reply)]},
+                "1 comment arrived after the last review",
+            ),
+            "own comment quotes the format": (
+                {"comments": [comment(AUTHOR, body=f"> {reply}\n\nNo.", mine=True)]},
+                "1 comment arrived after the last review",
+            ),
+            "own comment ends with a quote": (
+                {"comments": [comment(AUTHOR, body=quote, mine=True)]},
+                "1 comment arrived after the last review",
+            ),
+        }
+        for name, (feedback, stale) in cases.items():
+            with self.subTest(name):
+                self.feedback(**feedback)
+                self.assertEqual(self.policy()["gate"], "affinage")
+                for text in ("Posted by:", "(posted by agent)", footer):
+                    marker += ["--reply-marker", text]
+                result = self.run_cli("7", *marker)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["stale"], stale)
+        # An empty marker would match every comment.
+        self.assertEqual(self.run_cli("7", "--reply-marker", " ").returncode, 2)
+
     def test_inline_comments_of_the_approval_are_not_new(self) -> None:
         self.history(merged(BOT), merged(BOT))
         approval = review(BOT, "APPROVED")
@@ -705,9 +770,14 @@ class TransportTest(MergePolicyCase):
             " --squash --delete-branch",
         )
 
+    def test_a_merge_keeps_the_branch_that_another_pull_request_needs(self) -> None:
+        # The delete by gh closes each pull request that is based on the branch.
+        self.repository["deleteBranchOnMerge"] = False
+        self.repository["stacked"] = {"totalCount": 1}
+        self.assertNotIn("--delete-branch", self.policy()["merge_command"])
+
     def test_native_queue_never_deletes_the_branch(self) -> None:
         self.pr["isMergeQueueEnabled"] = True
-        self.repository["autoMergeAllowed"] = False
         self.repository["deleteBranchOnMerge"] = False
         policy = self.policy()
         self.assertEqual(policy["transport"], "merge-queue")
@@ -715,6 +785,44 @@ class TransportTest(MergePolicyCase):
             policy["merge_command"],
             f"gh pr merge 7 -R acme/app --match-head-commit {HEAD} --auto",
         )
+
+    def test_native_queue_without_auto_merge_enqueues_the_pinned_head(self) -> None:
+        self.pr["isMergeQueueEnabled"] = True
+        self.repository["autoMergeAllowed"] = False
+        policy = self.policy()
+        self.assertEqual(policy["transport"], "merge-queue")
+        command = shlex.split(policy["merge_command"])
+        self.assertEqual(command[:3], ["gh", "api", "graphql"])
+        self.assertNotIn("--auto", command)
+        self.assertIn("id=PR_7", command)
+        self.assertIn(f"head={HEAD}", command)
+        query = next(part for part in command if part.startswith("query="))
+        self.assertIn("enqueuePullRequest", query)
+        self.assertRegex(query, r"pullRequestId:\s*\$id\b")
+        self.assertRegex(query, r"expectedHeadOid:\s*\$head\b")
+        path = ".data.enqueuePullRequest.mergeQueueEntry.id"
+        self.assertEqual(command[-2:], ["--jq", path])
+
+    def test_queued_pull_request_prints_its_entry_and_how_to_leave(self) -> None:
+        self.pr["isMergeQueueEnabled"] = True
+        for allowed in (True, False):
+            with self.subTest(auto_merge_allowed=allowed):
+                self.repository["autoMergeAllowed"] = allowed
+                self.pr["mergeQueueEntry"] = None
+                policy = self.policy()
+                self.assertIsNone(policy["queue_entry"])
+                self.assertIsNone(policy["dequeue_command"])
+                self.assertIsNotNone(policy["merge_command"])
+                self.pr["mergeQueueEntry"] = {"id": "MQE_1"}
+                policy = self.policy()
+                self.assertFalse(policy["auto_merge_armed"])
+                self.assertEqual(policy["queue_entry"], "MQE_1")
+                command = shlex.split(policy["dequeue_command"])
+                self.assertEqual(command[:3], ["gh", "api", "graphql"])
+                self.assertIn("id=PR_7", command)
+                self.assertIn("dequeuePullRequest", " ".join(command))
+                # GitHub refuses a second entry for the same pull request.
+                self.assertIsNone(policy["merge_command"])
 
     def test_mergify_queue_rules_select_the_queue_comment(self) -> None:
         self.repository["mergify1"] = {"text": "queue_rules:\n  - name: default\n"}
@@ -731,6 +839,24 @@ class TransportTest(MergePolicyCase):
         }
         self.assertEqual(self.policy()["transport"], "auto")
 
+    def test_printed_watch_command_pins_the_head_and_the_queue_entry(self) -> None:
+        command = shlex.split(self.policy()["watch_command"])
+        self.assertEqual(command[0], "python3")
+        self.assertEqual(Path(command[1]), SCRIPT.with_name("watch_merge.py"))
+        self.assertEqual(
+            command[2:],
+            [self.state["view"]["ok"]["url"], "--base", "main", "--head", HEAD],
+        )
+        self.pr["mergeQueueEntry"] = {"id": "MQE_1"}
+        queued = shlex.split(self.policy()["watch_command"])
+        self.assertEqual(queued, [*command, "--queue-entry", "MQE_1"])
+        # The watcher must accept the options that this script prints.
+        self.state["view"] = {"error": "HTTP 502"}
+        options = [*queued[2:], "--started", ago(HOUR)]
+        result = self.run_cli(*options, script=Path(queued[1]))
+        self.assertIn("HTTP 502", result.stdout)
+        self.assertEqual(result.returncode, 1, result.stderr)
+
     def test_armed_auto_merge_is_reported(self) -> None:
         self.assertFalse(self.policy()["auto_merge_armed"])
         self.pr["autoMergeRequest"] = {"enabledAt": ago(HOUR)}
@@ -746,6 +872,33 @@ class BlockerTest(MergePolicyCase):
         policy = self.policy()
         self.assertEqual(len(policy["blockers"]), 3)
         self.assertIsNone(policy["merge_command"])
+
+    def test_only_the_default_branch_is_a_valid_base(self) -> None:
+        for default, blockers in (
+            ("main", []),
+            ("trunk", ["the base is main, but the default branch is trunk"]),
+        ):
+            with self.subTest(default=default):
+                self.repository["defaultBranchRef"] = {"name": default}
+                policy = self.policy()
+                self.assertEqual(policy["default_branch"], default)
+                self.assertEqual(policy["blockers"], blockers)
+                self.assertEqual(policy["merge_command"] is None, bool(blockers))
+                self.assertIn(" --base main ", policy["watch_command"])
+
+    def test_a_default_branch_can_have_another_name(self) -> None:
+        self.repository["defaultBranchRef"] = {"name": "trunk"}
+        self.state["view"]["ok"]["baseRefName"] = "trunk"
+        policy = self.policy()
+        self.assertEqual(policy["blockers"], [])
+        self.assertIsNotNone(policy["merge_command"])
+        self.assertIn(" --base trunk ", policy["watch_command"])
+
+    def test_a_blocker_also_stops_the_enqueue(self) -> None:
+        self.pr["isMergeQueueEnabled"] = True
+        self.repository["autoMergeAllowed"] = False
+        self.pr["isDraft"] = True
+        self.assertIsNone(self.policy()["merge_command"])
 
     def test_no_blockers_on_a_ready_pull_request(self) -> None:
         self.assertEqual(self.policy()["blockers"], [])

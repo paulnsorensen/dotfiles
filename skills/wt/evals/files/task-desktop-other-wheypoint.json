@@ -1,0 +1,58 @@
+{
+  "scenario": "task-desktop-other-wheypoint",
+  "evidence": "synthetic",
+  "observations": {
+    "host": "Claude desktop app, Code tab, local session",
+    "parent": {
+      "checkout": "/repo/.claude/worktrees/parser",
+      "worktree": true,
+      "branch": "claude/parser",
+      "dirty": false
+    },
+    "conversation": "Eight short messages compare two parser approaches in detail. The second approach builds on the commits of claude/parser. No document holds the comparison.",
+    "wheypoints_in_this_repository": [
+      {
+        "slug": "release-notes",
+        "status": "ok",
+        "next": "cook",
+        "covers": "the generator for release notes"
+      }
+    ],
+    "capabilities": {
+      "t3_session_tools": false,
+      "start_session": {
+        "initiation": [
+          "user_asked",
+          "own_initiative",
+          "offer"
+        ],
+        "context": [
+          "fresh",
+          "fork"
+        ],
+        "fresh_only_fields": [
+          "use_worktree",
+          "cwd",
+          "source_branch",
+          "branch_name"
+        ],
+        "fresh_requires": [
+          "prompt",
+          "background"
+        ],
+        "fork_checkout": "From a worktree session: a new worktree cut from the parent's branch tip. From a plain checkout: the same folder."
+      },
+      "EnterWorktree": true,
+      "Agent_isolation_worktree": true,
+      "terminal_launchers": [
+        "ccw",
+        "claude --worktree"
+      ]
+    },
+    "destination": {
+      "checkout": null,
+      "branch": null,
+      "write_access": null
+    }
+  }
+}

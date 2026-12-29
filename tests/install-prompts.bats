@@ -205,3 +205,53 @@ TOML
         "$REAL_DOTFILES_DIR/chezmoi/.chezmoidata/opencode.yaml"
     assert_success
 }
+
+# ── chezmoi script order ─────────────────────────────────────────────────────
+
+# Build a chezmoi source in $repo with the real prompts script and a fake tilth
+# in $bin. chezmoi orders scripts by name, so keep the real file names. The
+# Claude reconcile is a stub that fails, because such a failure must not block
+# the preambles.
+_script_order_repo() {
+    local real="$REAL_DOTFILES_DIR/chezmoi/.chezmoiscripts" prompts_tmpl
+    prompts_tmpl="$(grep -l 'lib/install-prompts.sh"' "$real"/*)"
+    assert_file_exists "$prompts_tmpl"
+    assert_file_exists "$real/run_after_install-tilth.sh.tmpl"
+    assert_file_exists "$real/run_onchange_after_sync-claude-mcps.sh.tmpl"
+    mkdir -p "$scripts" "$repo/chezmoi/lib" "$repo/agents" "$bin"
+    cp "$prompts_tmpl" "$scripts/"
+    cp "$LIB" "$repo/chezmoi/lib/"
+    cp "$PREAMBLE_SRC" "$repo/agents/preamble.md"
+    printf '#!/bin/sh\nexit 1\n' > "$scripts/run_onchange_after_sync-claude-mcps.sh.tmpl"
+
+    echo 0 > "$TEST_HOME/tilth-build"
+    cat > "$bin/tilth" <<SH
+#!/bin/sh
+printf 'tilth build %s\n' "\$(cat "$TEST_HOME/tilth-build")"
+cat "\$3"
+SH
+    chmod +x "$bin/tilth"
+}
+
+@test "each chezmoi apply installs the preamble of the tilth build that it upgrades to" {
+    command -v chezmoi >/dev/null 2>&1 || skip "chezmoi not installed"
+
+    local repo="$TEST_HOME/repo" bin="$TEST_HOME/bin" build
+    local scripts="$repo/chezmoi/.chezmoiscripts"
+    _script_order_repo
+    # The second apply proves that a tilth upgrade alone re-runs the script.
+    for build in 1 2; do
+        printf '#!/bin/sh\necho %s > "%s"\n' "$build" "$TEST_HOME/tilth-build" \
+            > "$scripts/run_after_install-tilth.sh.tmpl"
+        run env -u TILTH_BIN HOME="$TEST_HOME" PATH="$bin:$PATH" \
+            OPENCODE_HOME="$TEST_HOME/.config/opencode" INSTALL_PROMPTS_HAVE_CODEX=1 \
+            chezmoi --source "$repo/chezmoi" --destination "$TEST_HOME" \
+            --config "$TEST_HOME/chezmoi.toml" \
+            --persistent-state "$TEST_HOME/chezmoistate.boltdb" \
+            --cache "$TEST_HOME/chezmoi-cache" apply --force
+        assert_failure
+        assert_output_contains "sync-claude-mcps.sh"
+        [ "$(head -n1 "$CODEX_HOME/preamble.md")" = "tilth build $build" ]
+        [ "$(head -n1 "$TEST_HOME/.config/opencode/preamble.md")" = "tilth build $build" ]
+    done
+}

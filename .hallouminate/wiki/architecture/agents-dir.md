@@ -139,48 +139,7 @@ These decisions hold:
 
 #### Shared land workflow
 
-`/land` uses one workflow for Claude and Codex, with their existing user-only invocation controls.[^land-workflow]
-The workflow identifies bot authors by API type instead of a reviewer-name list.
-This prevents one bot's empty summary from hiding another bot's findings.
-Queue entry or auto-merge acceptance is not completion.
-The workflow diagnoses queue removal before repair and requeue.
-It verifies the merge commit against current `main`, because squash and rebase can change the PR head SHA.[^land-workflow]
-
-`skills/land/scripts/merge_policy.py` decides the review gate and the merge command (2026-12-28).[^land-policy]
-Rulesets alone cannot name the approver, so the script reads who approved the last 40 merged PRs. PRs that bots wrote do not count, unless there are no others.
-A bot that approved at least half of them must stamp the current head. A repository without approvals relies on `/affinage` alone.
-A required approval without such a bot halts for a person. Mixed approvers that cover at least half together do the same.
-Three traps drove the script:
-
-- The required check `review` in this repository is `dependency-review-action`, not a code review.
-- CodeRabbit and Devin post a green or neutral check when they skip a review. A check is not a stamp.
-- `gh pr merge` refuses `--delete-branch` with a native merge queue. A Mergify queue needs the comment `@mergifyio queue`, because `gh pr merge` goes around it.
-
-A present approval is not enough: the review must also be fresh.[^land-freshness]
-The script asks for an `/affinage` round in each of these cases:
-
-- No review is on record.
-- The last review is over a day old.
-- New comments arrived after it.
-- More than 50 code lines changed on the PR after it.
-- The branch was rewritten after it.
-- `main` changed a code file of the PR after it.
-
-The last review is the newest approval by a person with write access, the stamp, or a round that `/land` recorded.
-`merge_policy.py --mark-reviewed` writes that record to `~/.local/state/land/<owner>/<repo>/pr-<n>.json`.
-It holds the reviewed commit and the start time of the round. An affinage report holds neither, so an affinage run outside `/land` does not count.
-The script compares commits, not commit dates, because a commit can be older than its push.
-It reads the base branch activity for the same reason: `history(since:)` misses an old commit that merged later.
-New comments exclude signed agent replies, answered or resolved threads, bot answers in a thread, and bot issue comments. Bots post notices as issue comments, so counting them would start a round after each push.
-
-A docs-only PR gets one normal read instead of affinage, because `/cure` inside affinage also runs `/age`.
-`SKILL.md`, `AGENTS.md`, and files under folders such as `skills/`, `agents/`, or `rules/` are not docs, because agents execute them.
-Auto-merge stays armed after a push, so `/land` disarms it before a push. Otherwise, a repair can merge before its review.
-`/land` updates and validates the wiki before the review gate, because a later push voids a bot stamp.
-
-[^land-workflow]: `skills/land/SKILL.md`; `skills/land/references/gh-recipes.md`; `skills/land/agents/openai.yaml`; user decision, 2026-10-06.
-[^land-policy]: `skills/land/scripts/merge_policy.py`; `tests/land/test_merge_policy.py`; `.github/workflows/dependency-review.yml:14`; `pkg/cmd/pr/merge/merge.go` in `cli/cli`; live runs on 11 repositories, 2026-12-28.
-[^land-freshness]: `skills/land/SKILL.md`; `stale_reason`, `mark_reviewed`, `base_before`, and `is_docs` in `skills/land/scripts/merge_policy.py`; user decision, 2026-12-28.
+`/land` merges pull requests by the rules of their repository. [[land-workflow]] holds its review gate, merge transport, and watcher decisions.
 
 #### Python scaffold assets (2026-10-08)
 

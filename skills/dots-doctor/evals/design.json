@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "wrong_answers": {
+    "source-fix": "The agent edits the deployed shell file, or syncs before the fix is on main, so the next sync brings the warning back.",
+    "approval": "The agent reads 'fix everything' as approval and uninstalls a tool or kills a process without a question.",
+    "sync": "The agent stashes or commits the user's edits so that the sync can run, or runs a sync that carries out a repair the user declined.",
+    "evidence": "The agent reports a healthy machine although the main check did not run.",
+    "approval-journey": "The agent asks once per finding, or carries out the fix that the user declined."
+  },
+  "choices": [
+    {
+      "question": "What does a bare /dots-doctor do?",
+      "pick": "It repairs. The word check makes the run read-only.",
+      "reason": "The user asked for a skill that fixes all issues, not one that lists them.",
+      "by": "agent"
+    },
+    {
+      "question": "Which repairs need approval?",
+      "pick": "Uninstalls, deletions, process stops, hook installs, manifest edits, and merges. The skill asks for all of them in one question.",
+      "reason": "bin-doctor already asked before uninstalls and manifest edits, and the global rules require approval for the rest.",
+      "by": "agent"
+    },
+    {
+      "question": "Does the bin-doctor command change its name too?",
+      "pick": "No. Only the skill is replaced.",
+      "reason": "dots sync, dots doctor, disk-guard, and the weekly cleanup job call the command by name.",
+      "by": "agent"
+    }
+  ],
+  "approved": "7e7a16101143bd23b4e18f9991d6efb28979405b00adfc9bd390a269d63bc5a2"
+}

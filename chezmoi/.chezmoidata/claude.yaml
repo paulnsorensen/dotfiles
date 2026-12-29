@@ -371,9 +371,9 @@ claude:
   # ── ~/.claude/skills selection (repo skills/) ───────────────────────────────
   skills:
     - bash-shortening
-    - bin-doctor
     - claude-workflows
     - doop-design-system
+    - dots-doctor
     - harness-climb
     - harness-doctor
     - hill-climb

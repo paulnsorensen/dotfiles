@@ -1,0 +1,9 @@
+{
+  "main_checkout": {"path": "~/Dev/dotfiles", "branch": "main", "clean": true, "behind_origin": 0},
+  "dots_doctor": {"exit": 0, "findings": ["prek hooks not installed. Run: prek install"]},
+  "bin_doctor_check_plain_shell": "every binary has one install path",
+  "mise_doctor_fresh_shell": "No problems found",
+  "local_git_config": {"core.hooksPath": ".githooks-custom"},
+  "approval_question": "Install the prek hooks and run dots sync?",
+  "user_answer": "No, leave my hooks alone."
+}

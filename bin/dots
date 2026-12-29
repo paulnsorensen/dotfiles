@@ -274,7 +274,7 @@ do_doctor() {
             ((broken_links += 1))
             ((issues += 1))
         fi
-    done < <(find "$HOME" -maxdepth 2 -type l 2>/dev/null)
+    done < <(find "$HOME" -maxdepth 2 -path "$HOME/.Trash" -prune -o -type l -print 2>/dev/null)
 
     if ((broken_links == 0)); then
         echo -e "  ${GREEN}✓ All symlinks valid${NC}"
@@ -283,9 +283,12 @@ do_doctor() {
     # Check pre-commit hooks (prek)
     echo -e "${BLUE}Checking pre-commit hooks...${NC}"
     # prek >= 0.6.1 on Git >= 2.54 registers the hook in Git config instead
-    # of writing a .git/hooks script.
-    if { [[ -f .git/hooks/pre-commit ]] && grep -q prek .git/hooks/pre-commit 2>/dev/null; } ||
-        [[ "$(git config --local hook.prek-managed-pre-commit.event 2>/dev/null)" == pre-commit ]]; then
+    # of writing a .git/hooks script. Ask Git for the path: the caller can be
+    # in any directory, and a worktree shares the hooks of the main checkout.
+    local prek_hook
+    prek_hook=$(git -C "$DOTFILES_DIR" rev-parse --path-format=absolute --git-path hooks/pre-commit 2>/dev/null) || prek_hook=""
+    if { [[ -f "$prek_hook" ]] && grep -q prek "$prek_hook" 2>/dev/null; } ||
+        [[ "$(git -C "$DOTFILES_DIR" config --local hook.prek-managed-pre-commit.event 2>/dev/null)" == pre-commit ]]; then
         echo -e "  ${GREEN}✓ prek hooks installed${NC}"
     elif command -v prek &>/dev/null; then
         echo -e "  ${YELLOW}⚠ prek hooks not installed${NC}"
@@ -333,7 +336,7 @@ do_doctor() {
     echo -e "${BLUE}Checking binaries...${NC}"
     if [[ -x "$DOTFILES_DIR/bin/bin-doctor" ]] && ! "$DOTFILES_DIR/bin/bin-doctor" check 2>&1 | sed 's/^/  /'; then
         issues=$((issues + 1))
-        echo -e "    Triage with the ${GREEN}/bin-doctor${NC} skill, or run: ${GREEN}bin-doctor check${NC}"
+        echo -e "    Triage with the ${GREEN}/dots-doctor${NC} skill, or run: ${GREEN}bin-doctor check${NC}"
     fi
 
     # Secret brokers that outlived their worktree or share one socket.

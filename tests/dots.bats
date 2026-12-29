@@ -422,6 +422,26 @@ STUB
     assert_output_contains "No unfolded harness settings"
 }
 
+@test "dots doctor ignores broken links in the Trash but reports others" {
+    mkdir -p "$HOME/.Trash" "$HOME/links"
+    ln -s "$HOME/gone" "$HOME/.Trash/latest"
+    ln -s "$HOME/gone" "$HOME/links/dead"
+
+    run dots doctor
+    assert_output_contains "Broken: $HOME/links/dead"
+    assert_output_not_contains ".Trash/latest"
+}
+
+@test "dots doctor finds the prek hook from outside the dotfiles checkout" {
+    local tree="$TEST_HOME/hook-tree"
+    git init -q "$tree"
+    printf '#!/bin/sh\n# installed by prek\n' > "$tree/.git/hooks/pre-commit"
+    cd "$TEST_HOME"
+
+    DOTFILES_DIR="$tree" run dots doctor
+    assert_output_contains "prek hooks installed"
+}
+
 @test "dots handles unknown commands gracefully" {
     run dots nonexistent
     assert_failure
