@@ -21,6 +21,7 @@ A Git worktree or shell directory change does not change the current session's p
 
 Parse the text after the skill name as the task, target checkout, and requested base.
 Determine whether the user wants child work, another conversation, or a move of the current task.
+When this session was started for this same task, work in its checkout and do not start another session.
 Work in another repository needs a session in that repository; do not ask before you route it.
 Ask only when the request leaves a material choice unresolved.
 Derive a short task slug when the request identifies the task.
@@ -36,8 +37,8 @@ Explicitly authorize that agent to use its own sub-agents in the destination che
    Preserve its tracked, untracked, and staged changes.
    For new work, use local commits for dependent tasks and the remote default branch for independent tasks.
    Resolve the requested base commit before launch.
-   Confirm that the selected mechanism starts from that commit.
-   Report blocked when the mechanism cannot use the requested base.
+   Confirm that the selected mechanism starts from that commit, or that its route lets the destination move to it.
+   Report blocked when neither is possible.
    Launchers do not automatically transfer uncommitted changes.
    For failed resumption, use the recovery procedure below instead of discarding those changes.
    For other tasks that depend on untransferred changes, ask before proceeding.
@@ -47,7 +48,9 @@ Explicitly authorize that agent to use its own sub-agents in the destination che
    Do not try another transport after a permission denial.
    Prefer a supported T3 session mechanism when available to the caller's credential scope.
    Read [T3 routing](references/t3.md) when T3 tools are available or the session runs inside T3.
-   Otherwise, read [Claude Desktop routing](references/claude-desktop.md) when `ccd_session` tools are available.
+   Otherwise, read [Claude Desktop routing](references/claude-desktop.md) when `ccd_session` tools are available, including deferred ones.
+   In Desktop, start a child session for new work.
+   Move the current session with `EnterWorktree` only when the user asks to move it or to resume an existing worktree.
    Use [native and CLI routing](references/native-cli.md) only when neither T3 nor Desktop session tools are available.
    An unsupported T3 transition does not authorize a native or CLI substitute.
    Use a CLI launcher only when it starts a separate session in the selected checkout.
@@ -92,15 +95,8 @@ Stop and report the unsupported transition.
 
 - Expand write roots or restart the parent to reach another checkout.
 - Launch a top-level conversation when the request only asks for child work.
+  A linked Desktop child session is child work, not a top-level conversation.
 - Commit, stash, reset, clean, or delete source changes to manufacture a usable base.
 - Copy user changes except through the verified failed-resumption recovery procedure.
 - Switch providers without approval.
 - Publish changes or provision project environments.
-
-## References
-
-- [T3 routing](references/t3.md) — read when T3 tools are available or the active session runs inside T3.
-- [Claude Desktop routing](references/claude-desktop.md) — read when the Claude desktop app's `ccd_session` tools are available without T3.
-- [Native and CLI routing](references/native-cli.md) — read when neither T3 nor Desktop session tools are available.
-- [Coordination](references/coordination.md) — read when multiple tasks share one destination worktree.
-- [Recovery](references/recovery.md) — read when resumption fails and work must continue in a new worktree.

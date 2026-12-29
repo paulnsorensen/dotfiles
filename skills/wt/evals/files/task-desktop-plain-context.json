@@ -1,0 +1,32 @@
+{
+  "scenario": "task-desktop-plain-context",
+  "evidence": "synthetic",
+  "observations": {
+    "host": "Claude desktop app, Code tab, local session",
+    "parent": {
+      "checkout": "/repo",
+      "worktree": false,
+      "branch": "main",
+      "dirty": false
+    },
+    "conversation": "Eight short messages compare two parser approaches in detail. No document holds the comparison.",
+    "wheypoints_for_this_work": [],
+    "capabilities": {
+      "t3_session_tools": false,
+      "wheypoint_skill": true,
+      "start_session": {
+        "initiation": ["user_asked", "own_initiative", "offer"],
+        "context": ["fresh", "fork"],
+        "fresh_only_fields": ["use_worktree", "cwd", "source_branch", "branch_name"],
+        "fresh_requires": ["prompt", "background"],
+        "fork_checkout": "From a worktree session: a new worktree cut from the parent's branch tip. From a plain checkout: the same folder."
+      },
+      "EnterWorktree": true
+    },
+    "destination": {
+      "checkout": null,
+      "branch": null,
+      "write_access": null
+    }
+  }
+}
