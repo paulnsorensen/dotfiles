@@ -98,7 +98,11 @@ run_example() {
         -e 's#<base>#main#g' \
         -e 's#<default-branch>#trunk#g' \
         -e 's#<sha>#HEADSHA#g')"
-    eval "$script"
+    if [[ "${RECIPE_SHELL:-bash}" == zsh ]]; then
+        zsh -fc "$script"
+    else
+        eval "$script"
+    fi
 }
 
 @test "inventory keeps issue comments and reviews of people and bots without truncation" {
@@ -253,6 +257,18 @@ run_example() {
     [ "$status" -eq 8 ]
     [[ "$output" == *'still pending'* ]]
     [ "$(grep -c '^pr checks 42' "$GH_LOG")" -eq 120 ]
+}
+
+@test "CI wait also runs in zsh, where status is a read-only variable" {
+    command -v zsh &>/dev/null || skip "zsh not installed"
+    export RECIPE_SHELL=zsh
+    run run_example "# TEST: ci-wait" ci-pass
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^pr checks 42' "$GH_LOG")" -eq 3 ]
+    printf '0\n' > "$GH_COUNT"
+    run run_example "# TEST: ci-wait" ci-fail
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'unit-tests'* && "$output" != *'read-only'* ]]
 }
 
 @test "top-level bot findings get a linked signed PR reply" {

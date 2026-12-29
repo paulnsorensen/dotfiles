@@ -153,10 +153,10 @@ Just after a push, wait one minute first.
 # TEST: ci-wait
 for ((poll=1; poll<=120; poll++)); do
   checks="$(gh pr checks <n> -R {o}/{r} 2>&1)"
-  status=$?
-  if ((status != 8)); then
+  code=$? # zsh reserves the name `status`.
+  if ((code != 8)); then
     printf '%s\n' "$checks"
-    exit "$status"
+    exit "$code"
   fi
   sleep 30
 done
