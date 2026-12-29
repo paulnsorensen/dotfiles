@@ -42,8 +42,9 @@ if key == "graphql" and "mergeQueueEntry {" not in " ".join(args):
     del reply["ok"]["data"]["repository"]["pullRequest"]["mergeQueueEntry"]
 if key == "graphql" and "defaultBranchRef { name }" not in " ".join(args):
     del reply["ok"]["data"]["repository"]["defaultBranchRef"]
-if key == "graphql" and "head=feature" not in args:
-    sys.exit("the query needs the head branch")
+stacked = "stacked: pullRequests(states:OPEN, baseRefName:$head"
+if key == "graphql" and not (stacked in " ".join(args) and "head=feature" in args):
+    del reply["ok"]["data"]["repository"]["stacked"]
 if key == "graphql" and not re.search(r"pullRequest\(number[^{]*\{\s+id\b", " ".join(args)):
     del reply["ok"]["data"]["repository"]["pullRequest"]["id"]
 if key == "landed":
@@ -883,6 +884,7 @@ class BlockerTest(MergePolicyCase):
                 self.assertEqual(policy["default_branch"], default)
                 self.assertEqual(policy["blockers"], blockers)
                 self.assertEqual(policy["merge_command"] is None, bool(blockers))
+                self.assertIn(" --base main ", policy["watch_command"])
 
     def test_a_default_branch_can_have_another_name(self) -> None:
         self.repository["defaultBranchRef"] = {"name": "trunk"}

@@ -98,13 +98,15 @@ gh pr comment <n> -R {o}/{r} --body "@coderabbitai rate limit"
 CodeRabbit signals in its newest comment: `rate limit` means wait; `paused`, `Review skipped`, or `auto-pause` means request a review.
 Parse `([0-9]+) minutes?` and `([0-9]+) seconds?` for the wait. If absent, use five minutes; cap at 60 minutes.
 Set `REQUESTED_AT` just before posting. Wait for a review on the validated SHA.
+Get `WAIT_UNTIL` at the same time with `echo $(($(date +%s) + 1200))`. Use both values again when you start the wait again.
 A newer summary is a signal to refetch reviews, not proof of SHA coverage.
 
 ```bash
 # TEST: review-completion-poll
 REQUESTED_AT="${REQUESTED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 HEAD_SHA="${HEAD_SHA:?set validated head SHA}"
-for ((poll=1; poll<=40; poll++)); do
+WAIT_UNTIL="${WAIT_UNTIL:?set the end time in epoch seconds}"
+while true; do
   if ! reviews="$(gh api "repos/{o}/{r}/pulls/<n>/reviews" --paginate \
       --jq '.[] | select(.user.type=="Bot" or (.user.login | endswith("[bot]"))) | select(.user.login=="coderabbitai[bot]") | "\(.submitted_at) \(.commit_id)"')"; then
     printf '%s\n' 'API error while polling reviews' >&2
@@ -116,7 +118,7 @@ for ((poll=1; poll<=40; poll++)); do
       exit 0
     fi
   done <<< "$reviews"
-  if (( poll == 40 )); then
+  if (($(date +%s) >= WAIT_UNTIL)); then
     printf '%s\n' 'review timed out or covered another SHA' >&2
     exit 1
   fi

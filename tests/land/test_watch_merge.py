@@ -130,6 +130,7 @@ class WatchMergeTests(unittest.TestCase):
         options: tuple[str, ...] = (),
         age: float = 0,
         base: str = "main",
+        script: tuple[str, ...] = (),
     ) -> tuple[int, list[str]]:
         """Run a watch that started `age` seconds ago."""
         self.state["snapshots"] = snapshots
@@ -139,7 +140,7 @@ class WatchMergeTests(unittest.TestCase):
         command = [sys.executable, str(SCRIPT), "7", "--base", base, "--head", HEAD]
         command += ["--started", ago(timedelta(seconds=age)), "--interval", "0.01"]
         result = subprocess.run(
-            [*command, *options],
+            [sys.executable, *script] if script else [*command, *options],
             env=os.environ | {"PATH": path, "FAKE_GH_DIR": str(self.dir)},
             capture_output=True,
             text=True,
@@ -222,6 +223,19 @@ class WatchMergeTests(unittest.TestCase):
         )
         # A failed read between them does not confirm the state.
         self.assertEqual(self.watch(NO_AUTO, ERROR, MERGED)[0], 0)
+
+    def test_the_second_read_waits_longer_than_that_gap(self) -> None:
+        script = f"""
+import runpy, sys, time
+time.sleep = lambda seconds: print("sleep", seconds)
+sys.argv = [{str(SCRIPT)!r}, "7", "--base", "main", "--head", {HEAD!r}]
+sys.argv += ["--started", {ago(timedelta())!r}]
+sys.path.insert(0, {str(SCRIPT.parent)!r})
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        code, lines = self.watch(snapshot(), NO_AUTO, MERGED, script=("-c", script))
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[:2], ["sleep 30", "sleep 5"])
 
     def test_the_first_start_time_sets_the_deadline(self) -> None:
         code, lines = self.watch(snapshot(), age=1799)

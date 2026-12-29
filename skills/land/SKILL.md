@@ -46,6 +46,9 @@ A queued pull request can merge before its review too, and auto-merge does not s
 When `queue_entry` is set, run `dequeue_command` before any push, review round, or wait for a review.
 Also run it as soon as the gate is not `clear`, before a halt too. Only step 6 queues it again.
 Then run the script again. For `MERGED`, go to step 8. Halt when `queue_entry` is still set.
+With the `mergify` transport, `queue_entry` is always null. The newest Mergify status comment shows a queued pull request.
+At the same points, comment `@mergifyio dequeue` for a queued one.
+Halt unless Mergify answers that the pull request left the queue or was not queued.
 Do not report success from a merge command or `MERGED` alone.
 
 ## Flow
@@ -114,7 +117,8 @@ Do not report success from a merge command or `MERGED` alone.
 5. A waiting pull request must not merge by itself, because its review can become stale.
    Before the first merge, disarm auto-merge on each one that waits, and take it out of the queue, by § Discipline.
    Do the same for one that halts, before you start the next one that waited for it.
-6. With `--no-merge`, no pull request waits for a merge, and you disarm and dequeue nothing.
+6. With `--no-merge`, no pull request waits for a merge, so skip item 5.
+   § Discipline still applies before a push, a review round, or a wait for a review.
    Validate each one, and report which merge can make another review stale. Report a base blocker as a halt.
 7. Run the other ones at the same time when the host has subagents. Use one new subagent and one worktree for each.
    Give it the path of this file, the pull request, the flags, and the user's authorization.

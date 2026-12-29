@@ -21,6 +21,7 @@ if [[ "$1" == api && "$2" == graphql && "$*" == *reviewThreads* ]]; then
     exit 0
 fi
 if [[ "$1" == api && "$*" == *"/reviews"* ]]; then
+    printf '%s\n' "$(($(<"$GH_COUNT") + 1))" > "$GH_COUNT"
     [[ "${GH_MODE:-}" == review-api-error || "${GH_MODE:-}" == inventory-review-error ]] && exit 42
     case "${GH_MODE:-}" in
         review-success) printf '%s\n' '2026-09-12T00:01:00Z HEADSHA' ;;
@@ -62,7 +63,7 @@ MOCK
     chmod +x "$MOCK_BIN/sleep"
     cat > "$MOCK_BIN/date" <<'MOCK'
 #!/usr/bin/env bash
-# The epoch clock moves 30 seconds for each poll of `gh pr checks`.
+# The epoch clock moves 30 seconds for each poll of the checks or the reviews.
 if [[ "$1" == +%s ]]; then
     printf '%s\n' "$((1000 + 30 * $(<"$GH_COUNT")))"
 else
@@ -72,6 +73,8 @@ MOCK
     chmod +x "$MOCK_BIN/date"
     export PATH="$MOCK_BIN:$PATH"
     export HEAD_SHA=HEADSHA
+    # The mock clock starts at 1000, so this is the 20-minute limit of the review wait.
+    export WAIT_UNTIL=2200
     unset GH_COMPARE_STATUS
 }
 
@@ -184,6 +187,11 @@ run_example() {
     [ "$status" -eq 1 ]
     [[ "$output" == *'another SHA'* ]]
     [ "$(awk 'END {print NR}' "$GH_LOG")" -eq 40 ]
+    # A second wait under the same end time reads the reviews one time only.
+    : > "$GH_LOG"
+    run run_example "# TEST: review-completion-poll" review-wrong-sha
+    [ "$status" -eq 1 ]
+    [ "$(awk 'END {print NR}' "$GH_LOG")" -eq 1 ]
     run run_example "# TEST: review-completion-poll" review-summary
     [ "$status" -eq 1 ]
     [[ "$output" == *'timed out'* ]]

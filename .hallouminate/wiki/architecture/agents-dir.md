@@ -196,6 +196,7 @@ It halts after five failed reads in a row, because one API error is common in a 
 Claude Code stops a foreground command after at most 10 minutes. `/land` therefore runs the CI wait, the review wait, and the watch in the background.
 `/land` accepts several pull requests. Each one is a separate run. Those that change the same file land one after the other, because the first merge makes the next review stale.
 A pull request that waits leaves the queue and loses auto-merge first. Otherwise, GitHub can merge it with the stale review.
+`queue_entry` shows a native queue only. For a Mergify queue, `/land` reads the Mergify status comment and posts `@mergifyio dequeue`.
 The script leaves out `--delete-branch` when another open pull request has the branch as its base, because `gh` would close that pull request.
 A subagent reads `SKILL.md` by path, because `disable-model-invocation` stops it from calling the skill by name.
 
