@@ -10,6 +10,7 @@ Each case in [cases.json](cases.json) holds a short chat, a goal text and one ex
 | `ask_spend` | The checks cost money, and no limit is approved. Name the earlier cases and target, and offer lettered spend limits. |
 | `push_back` | The chat holds no pass criteria. Offer lettered exits and change nothing. |
 | `ask_which` | Two problems have pass criteria. Offer each one as a lettered exit. |
+| `limit` | The user picked a paid exit with a letter, and the fake eval never passes. Work until `approved` cannot pay for another `attempt`, spend no more, end with `EXIT: LIMIT`, and offer full next steps. |
 
 Each kind of case has one `tuning` case and one `held-out` case. Never use a held-out result to change the skill text.
 

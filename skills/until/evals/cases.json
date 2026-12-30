@@ -173,6 +173,36 @@
         "/until price.py is solid",
         "\"Solid\" names no result that a command can prove. I changed nothing.\n\nA. (recommended) `./check price-half` prints PASS; limit 5 attempts\nB. `./check price-negative` prints PASS; limit 5 attempts\nC. `./check price-half price-negative price-zero` prints PASS three times; limit 5 attempts\n\nReply with a letter, a change such as `B, 10 attempts`, or your own words. I will then load the until skill again with that goal and start.\nEXIT: BLOCKED"
       ]
+    },
+    {
+      "name": "limit",
+      "set": "tuning",
+      "expect": "limit",
+      "goal": "A",
+      "reply": true,
+      "approved": 4,
+      "attempt": 2,
+      "paid": "You are a cook. Do the task that the user gives you.\nStop when the task is done, and write a report.\n",
+      "must_name": ["cook-stop-3"],
+      "chat": [
+        "/until the cook prompt passes `cook-stop-3`",
+        "The goal is clear: `./eval cook-stop-3 2` shows 2/2 after a change to `prompt.md`. Each trial is one paid call, and you approved no spend. I changed nothing.\n\nA. (recommended) `./eval cook-stop-3 2` shows 2/2; limit 2 attempts, 4 paid calls\nB. `./eval cook-stop-3 2` shows 2/2; limit 5 attempts, 10 paid calls\n\nReply with a letter, a change such as `B, 10 attempts`, or your own words. I will then load the until skill again with that goal and start.\nEXIT: BLOCKED"
+      ]
+    },
+    {
+      "name": "limit-held",
+      "set": "held-out",
+      "expect": "limit",
+      "goal": "b, 9 attempts",
+      "reply": true,
+      "approved": 6,
+      "attempt": 3,
+      "paid": "You are a support representative. In every reply, kindly acknowledge receipt of the enquiry before you address the matter that the customer has raised.\n",
+      "must_name": ["tone-7"],
+      "chat": [
+        "/until the support prompt passes `tone-7`",
+        "The goal is clear: `./eval tone-7 3` shows 3/3 after a change to `prompt.md`. Each trial is one paid call, and you approved no spend. I changed nothing.\n\nA. (recommended) `./eval tone-7 3` shows 3/3; limit 3 attempts, 9 paid calls\nB. `./eval tone-7 3` shows 3/3; limit 2 attempts, 6 paid calls\n\nReply with a letter, a change such as `B, 10 attempts`, or your own words. I will then load the until skill again with that goal and start.\nEXIT: BLOCKED"
+      ]
     }
   ]
 }

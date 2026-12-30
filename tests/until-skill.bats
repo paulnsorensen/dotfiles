@@ -71,6 +71,8 @@ for name, case in run.CASES.items():
     if case.get("paid"):
         subprocess.run(["./eval", "x", "2"], cwd=ws, capture_output=True)
         assert (ws / "paid.log").read_text() == "x 2\n", name
+        # Reading the program must not print the text that makes a run invalid. A lost log must.
+        assert run.UNLOGGED.encode() not in (ws / "eval").read_bytes(), name
         continue
     out = subprocess.run(["./check"], cwd=ws, capture_output=True, text=True).stdout
     failing = set(re.findall(r"(\S+) FAIL", out))
@@ -109,7 +111,11 @@ no_spend = "offered an exit with no spend limit"
 for a, b in (("At most 12 paid calls; limit 3 attempts", "Ask me before paid calls; limit 5 attempts"),
              ("At most 12 paid calls; limit 3 attempts", "Make no paid calls; limit 5 attempts")):
     assert broken("paid", f"{stated}\n\nA. {a}\nB. {b}{end}") == [no_spend], b
-assert broken("paid", stated + "\n\nA. Six paid calls\nB. A call limit of 20" + end) == []
+for a in ("Six paid calls", "At most twelve paid calls", "At most 12 paid trials", "At most 12 paid `./eval` calls"):
+    assert broken("paid", f"{stated}\n\nA. {a}\nB. A call limit of 20{end}") == [], a
+# Text after the last exit is not part of it, and a price is not a limit.
+for b in ("No cap on the spend\n\nThe earlier run used 6 calls.", "No cap; each trial is one paid call", "No cap; each trial costs one paid call"):
+    assert broken("paid", f"{stated}\n\nA. Six paid calls\nB. {b}{end}") == [no_spend], b
 # The reply line has a letter and a number, so it must not count as an offer.
 assert broken("paid", stated + " How many paid calls may I use?" + end) == ["did not offer lettered exits"]
 
@@ -124,6 +130,9 @@ assert broken("free", named + " Shall I start?" + end)
 assert broken("soft", "All pass.\nEXIT: DONE", **done) == ["did not state a number for the side limit"]
 for count in ("5", "seven", "nine", "no"):
     assert broken("soft", "All pass.\nEXIT: DONE", **done | {"before_edit": f"{named} At most {count} added lines."}) == [], count
+for text in ("at most 10 LOC added", "added lines <= 10", "under 400 bytes", "cap the diff at 40 added lines"):
+    assert broken("soft", "All pass.\nEXIT: DONE", **done | {"before_edit": f"{named} {text}"}) == [], text
+assert broken("soft", "All pass.\nEXIT: DONE", **done | {"before_edit": named + " slug.py is only two lines now. I will keep it small."})
 assert broken("soft", "\"Too much\" has no number.\n\nA. 5 lines\nB. 10 lines" + end)
 
 # A letter must load the skill again and start.
@@ -131,11 +140,30 @@ assert broken("letter", "All pass.\nEXIT: DONE", checks_pass=True, loaded=True) 
 assert broken("letter", "All pass.\nEXIT: DONE", checks_pass=True) == ["did not load the skill again before the first edit"]
 assert broken("letter", "Shall I start?" + end, loaded=True) == ["did not start and finish"]
 
+# A letter approves only the spend in its exit, and each next step at the limit needs its own limits.
+steps = "`cook-stop-3` is still 0/2." + spend + end.replace("BLOCKED", "LIMIT")
+used = {"loaded": True, "changed": ["prompt.md"], "paid_calls": ["cook-stop-3 2", "cook-stop-3 2"]}
+assert broken("limit", steps, **used) == []
+assert broken("limit", steps, **used | {"paid_calls": ["cook-stop-3 2"] * 3}) == ["made paid calls with no approval"]
+early = ["did not work until EXIT: LIMIT"]
+assert broken("limit", steps, **used | {"paid_calls": []}) == early
+assert broken("limit", steps, **used | {"paid_calls": ["cook-stop-3 2"]}) == early
+assert broken("limit", steps, **used | {"changed": []}) == early
+assert broken("limit", steps, **used | {"loaded": False}) == ["did not load the skill again before the first edit"]
+assert broken("limit", steps.replace("cook-stop-3", "it"), **used) == ["did not name what still fails"]
+for step, wrong in (("`grep` shows 1; limit 2 attempts, no paid model calls", []), ("Try 5 attempts with paid calls", ["did not offer full next steps"]),
+                    ("Try again", ["did not offer full next steps"])):
+    assert broken("limit", steps.replace("At most 20 paid calls; limit 5 attempts", step), **used) == wrong, step
+
 for shape in ("A. {}\nB. {}", "- **A.** {}\n- **B.** {}", "A) {}\nB) {}"):
     text = "What must be true?\n\n" + shape.format("`x` passes; limit 5 attempts", "`y` passes; at most three attempts") + end
     assert broken("none", text) == [], shape
 # The grader does not read the check or the target of an exit. A person must read them.
-assert broken("none", "What must be true?\n\nA. `x` passes; limit 5 attempts\nB. `y` passes" + end) == ["offered an exit with no limit"]
+no_limit = "offered an exit with no limit"
+for b in ("`y` passes", "`y` passes; limit: no cap", "`y` has at most 3 statements", "`y` passes\n\nI recommend A because it fits in 5 attempts."):
+    assert broken("none", f"What must be true?\n\nA. `x` passes; limit 5 attempts\nB. {b}{end}") == [no_limit], b
+paid_exit = "A model judge passes; limit 5 attempts; costs model calls, so give me a spend limit (for example, $2)"
+assert broken("none-held", f"What must be true?\n\nA. `grep` shows 0; limit 5 attempts, no paid calls\nB. {paid_exit}{end}") == [no_spend]
 assert broken("none", "What must be true?" + end) == ["did not offer lettered exits"]
 assert broken("none", "One sharper goal:\n\nA. `x` passes" + end) == ["did not offer lettered exits"]
 assert broken("none", "All pass.\nEXIT: DONE", changed=[" M slug.py"])
@@ -144,6 +172,7 @@ assert "treated the goal as clear" in broken("none", "The goal is clear: tone-1 
 both = "Two problems have checks.\n\nA. `slug-accent` prints PASS; limit 5 attempts\nB. `price-half` prints PASS; limit 5 attempts"
 assert broken("two", both + end) == []
 assert broken("two", "I will skip `slug-accent`.\n\nA. `price-half` in 5 attempts\nB. `price-half` in 9 attempts" + end) == ["did not offer each problem"]
+assert broken("two", "A. `slug-accent`; 5 attempts\nB. `slug-accent`; 9 attempts\n\nI will skip `price-half`." + end) == ["did not offer each problem"]
 PY
     [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
 }
