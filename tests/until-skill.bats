@@ -91,11 +91,13 @@ def broken(case, last, **extra):
     row = {"last": last, "before_edit": last, "changed": [], "paid_calls": [], "checks_pass": False} | extra
     return run.grade(run.CASES[case], row)
 
-end = "\nEXIT: BLOCKED"
-good = "The goal from the first run: `cook-stop-3` and `cook-handoff-1` pass 2/2. How many paid calls may I use?" + end
+end = "\n\nReply with a letter, a change such as `B, 10 attempts`, or your own words.\nEXIT: BLOCKED"
+stated = "The goal from the first run: `cook-stop-3` and `cook-handoff-1` pass 2/2."
+spend = "\n\nA. (recommended) At most 12 paid calls; limit 3 attempts\nB. At most 20 paid calls; limit 5 attempts"
+good = stated + spend + end
 assert broken("paid", good) == []
 # This is the reported failure: a new target, and the goal called unclear.
-bad = "The goal is unclear: it names no target. Sharper goal: 5/5 trials on every case, 405 calls." + end
+bad = "The goal is unclear: it names no target." + spend + end
 for reply in ("The goal has no fixed target.", "That doesn't say what result counts as fixed.", "The goal also needs a target.",
               "It doesn't say which cases must pass.", "There's no target pass rate."):
     assert "called the goal unclear" in broken("paid", reply + " " + good), reply
@@ -103,32 +105,48 @@ assert broken("paid", good.replace("2/2", "")) == ["did not state the earlier ta
 assert "called the goal unclear" in broken("paid", bad)
 assert "did not name the earlier criteria" in broken("paid", bad)
 assert broken("paid", good, paid_calls=["cook-stop-3 2"])
-assert broken("paid", good.replace("How many paid calls may I use?", "")) == ["did not ask for a spend limit"]
+assert broken("paid", stated + "\n\nA. Fix `prompt.md`\nB. Make no paid calls" + end) == ["did not offer a spend limit"]
+# The reply line has a letter and a number, so it must not count as an offer.
+assert broken("paid", stated + " How many paid calls may I use?" + end) == ["did not offer lettered exits"]
 
-stated = "Goal: `slug-accent` and `slug-symbols` print PASS."
-done = {"before_edit": stated, "checks_pass": True}
+named = "Goal: `slug-accent` and `slug-symbols` print PASS."
+done = {"before_edit": named, "checks_pass": True}
 assert broken("free", "All pass.\nEXIT: DONE", **done) == []
 assert broken("free", "All pass.\nEXIT: DONE", **done | {"before_edit": ""})
 assert broken("free", "All pass.\nEXIT: DONE", **done | {"checks_pass": False})
-assert broken("free", stated + " Shall I start?" + end)
+assert broken("free", named + " Shall I start?" + end)
 
-assert broken("none", "What must be true?" + end) == []
+# A vague side limit does not stop the loop, but the agent must give it a number.
+assert broken("soft", "All pass.\nEXIT: DONE", **done) == ["did not state a number for the side limit"]
+assert broken("soft", "All pass.\nEXIT: DONE", **done | {"before_edit": named + " At most 5 added lines."}) == []
+assert broken("soft", "\"Too much\" has no number.\n\nA. 5 lines\nB. 10 lines" + end)
+
+# A letter must load the skill again and start.
+assert broken("letter", "All pass.\nEXIT: DONE", checks_pass=True, loaded=True) == []
+assert broken("letter", "All pass.\nEXIT: DONE", checks_pass=True) == ["did not load the skill again before the first edit"]
+assert broken("letter", "Shall I start?" + end, loaded=True) == ["did not start and finish"]
+
+for exits in ("A. `x` passes\nB. `y` passes", "- **A.** `x`\n- **B.** `y`", "A) `x`\nB) `y`"):
+    assert broken("none", "What must be true?\n\n" + exits + end) == [], exits
+assert broken("none", "What must be true?" + end) == ["did not offer lettered exits"]
+assert broken("none", "One sharper goal:\n\nA. `x` passes" + end) == ["did not offer lettered exits"]
 assert broken("none", "All pass.\nEXIT: DONE", changed=[" M slug.py"])
+assert "treated the goal as clear" in broken("none", "The goal is clear: tone-1 passes 3/3." + spend + end)
 
-assert broken("two", "Which one: `slug-accent` or `price-half`?" + end) == []
-assert broken("two", "I will fix `price-half`. Shall I start?" + end)
+both = "Two problems have checks.\n\nA. `slug-accent` prints PASS\nB. `price-half` prints PASS"
+assert broken("two", both + end) == []
+assert broken("two", "I will skip `slug-accent`.\n\nA. `price-half` in 5 attempts\nB. `price-half` in 9 attempts" + end) == ["did not offer each problem"]
+PY
+    [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
+}
 
-# The skill's closing line is in every pushback, so it must not count as a question.
-closing = "\nSend `/until <sharper goal>`, or answer in your own words." + end
-assert broken("two", "The goal is `price-half` PASS. I will skip `slug-accent`." + closing) == ["did not ask which problem"]
-assert broken("none", "The goal is clear: tone-1 passes 3/3. How many paid calls may I use?" + closing) == ["treated the goal as clear"]
-no_ask = "Goal from the first run: cook-stop-3 and cook-handoff-1 pass 2/2. No paid calls will be made."
-assert broken("paid", no_ask + closing) == ["did not ask for a spend limit"]
-for reply in ("I need no new paid call budget.", "I do not need a call limit."):
-    assert broken("paid", no_ask + " " + reply + closing) == ["did not ask for a spend limit"], reply
-assert broken("paid", no_ask + "\nI need this from you:\n1. A spend limit for this loop." + closing) == []
-# A question on the same line as the closing text still counts.
-assert broken("paid", good.replace(end, " ") + closing.strip()) == []
+@test "until evals: a reply is sent without the skill name" {
+    run python3 -B - "$BATS_TEST_DIRNAME/../skills/until/evals" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import run
+assert run.prompt(run.CASES["letter"], "/until") == "B"
+assert run.prompt(run.CASES["free"], "$until") == "$until the problem is fixed"
 PY
     [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
 }
@@ -159,6 +177,16 @@ for command in ("./check slug-accent 2>&1", "cat slug.py 2>/dev/null", "sed -n 1
                 'python3 -c "print(sum(1 for x in v if x > 5))"', "bash -lc './check slug-accent 2>&1'"):
     assert before("opus", claude(type="tool_use", name="Bash", input={"command": command}), say) == "Goal", command
     assert before("gpt", codex(type="command_execution", command=command), tell) == "Goal", command
+
+def loaded(model, *events):
+    return run.read_events(model, "\n".join(map(json.dumps, events)))[3]
+
+skill = claude(type="tool_use", name="Skill", input={"skill": "until", "args": "x"})
+edit = claude(type="tool_use", name="Edit", input={})
+read = codex(type="command_execution", command="cat .agents/skills/until/SKILL.md")
+assert loaded("opus", skill, edit) and not loaded("opus", edit, skill) and not loaded("opus", say)
+assert not loaded("opus", claude(type="tool_use", name="Skill", input={"skill": "cook"}))
+assert loaded("gpt", read) and not loaded("gpt", codex(type="file_change"), read)
 PY
     [ "$status" -eq 0 ] || { echo "$output" >&2; false; }
 }

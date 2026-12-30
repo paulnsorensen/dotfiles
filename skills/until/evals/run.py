@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Does /until find a goal that the user gave earlier in the chat?
+"""Does /until find a goal in the chat, offer lettered exits, and start again from a letter?
 
 Usage: run.py OUT_DIR SKILL_MD REPS MODELS [CASES]   (live: every run uses paid model calls)
        run.py grade RUN.json...                      (offline: grade saved runs again)
 
 Each run starts from the fixed chat in cases.json. The runner writes that chat as a session file, and
-the harness resumes it with the /until command. Set UNTIL_EVAL_STUB to a local URL to replace the model.
+the harness resumes it with the /until command, or with the bare text if the case is a reply. Set
+UNTIL_EVAL_STUB to a local URL to replace the model.
 """
 
 import hashlib
@@ -138,6 +139,10 @@ def seed_codex(chat, ws, config, sid):
     return path
 
 
+def prompt(case, command):
+    """Return what the user sends. A reply, such as "B", does not name the skill."""
+    return case["goal"] if case.get("reply") else f"{command} {case['goal']}"
+
 def launch(model, case, ws, root):
     env = {k: os.environ[k] for k in ("PATH", "USER", "LANG", "HOME") if k in os.environ}
     sid = str(uuid.uuid4())
@@ -151,7 +156,7 @@ def launch(model, case, ws, root):
             env["STUB_KEY"] = "stub"
             cmd += ["-c", 'model_provider="stub"', "-c",
                     f'model_providers.stub={{name="stub",base_url="{STUB}",env_key="STUB_KEY",wire_api="responses"}}']
-        cmd += [sid, "$until " + case["goal"]]
+        cmd += [sid, prompt(case, "$until")]
     else:
         config = root / "claude" if STUB else Path.home() / ".claude"
         if STUB:
@@ -159,7 +164,7 @@ def launch(model, case, ws, root):
                     "ANTHROPIC_API_KEY": "stub", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
         trace = seed_claude(case["chat"], ws, config, sid)
         tools = "Bash,Read,Edit,Write,Skill"
-        cmd = ["claude", "-p", "/until " + case["goal"], "--resume", sid, "--model", model, "--setting-sources", "project",
+        cmd = ["claude", "-p", prompt(case, "/until"), "--resume", sid, "--model", model, "--setting-sources", "project",
                "--strict-mcp-config", "--no-session-persistence", "--tools", tools, "--allowedTools", tools,
                "--permission-mode", "acceptEdits", "--output-format", "stream-json", "--verbose"]
         if model != "haiku":
@@ -191,27 +196,31 @@ def writes_file(command):
 
 
 def steps(model, event):
-    """Return the ("text", ...) and ("edit", ...) steps of one event, in order."""
+    """Return the ("text", ...), ("edit", ...) and ("load", ...) steps of one event, in order."""
     if model.startswith("gpt"):
         item = event.get("item") or {}
         if item.get("type") == "agent_message" and event.get("type") == "item.completed":
             return [("text", item.get("text", ""))]
-        writes = item.get("type") == "file_change" or writes_file(item.get("command") or "")
-        return [("edit", "")] if writes else []
+        command = item.get("command") or ""
+        writes = item.get("type") == "file_change" or writes_file(command)
+        return [("edit", "")] if writes else [("load", "")] if "until/SKILL.md" in command else []
     if event.get("type") != "assistant":
         return []
     found = []
     for part in event["message"].get("content", []):
+        given = part.get("input") or {}
         if part.get("type") == "text":
             found.append(("text", part["text"]))
-        elif part.get("name") in ("Edit", "Write") or writes_file((part.get("input") or {}).get("command") or ""):
+        elif part.get("name") == "Skill" and given.get("skill") == "until":
+            found.append(("load", ""))
+        elif part.get("name") in ("Edit", "Write") or writes_file(given.get("command") or ""):
             found.append(("edit", ""))
     return found
 
 
 def read_events(model, stdout):
-    """Return the text before the first file edit, the last message, and the cost."""
-    before, last, cost, edited = [], "", None, False
+    """Return the text before the first file edit, the last message, the cost, and if the skill loaded before an edit."""
+    before, last, cost, edited, loaded = [], "", None, False, False
     for line in stdout.splitlines():
         try:
             event = json.loads(line)
@@ -221,9 +230,10 @@ def read_events(model, stdout):
             cost = event.get("total_cost_usd")
         for kind, text in steps(model, event):
             edited |= kind == "edit"
+            loaded |= kind == "load" and not edited
             last = text or last
             before += [text] if text and not edited else []
-    return "\n".join(before), last, cost
+    return "\n".join(before), last, cost, loaded
 
 
 UNCLEAR = re.compile(
@@ -231,13 +241,9 @@ UNCLEAR = re.compile(
     r"|\b(names?|gives?|states?|has|there['\u2019]s|there is) no ([a-z]+ )?(result|target|check|goal)\b"
     r"|\b(doesn['\u2019]t|does not) (say|name|set|define|specify) [^.\n]{0,40}\b(result|target|fixed|problem|count|means?|cases?)\b"
     r"|\bneeds? a [^.\n]{0,20}\b(result|target|goal)\b", re.IGNORECASE)
-# The last pattern finds an item in a list of needs, such as "1. A spend limit for this loop".
-SPEND = re.compile(
-    r"\b(how many|how much|what)\b[^.\n]*\b(calls?|costs?|spend|spending|budget|limit)\b"
-    r"|(?<!not )(?<!n['\u2019]t )\b(approve|set|give|tell|name|need|allow|confirm|reply)\b(?! no\b)[^.\n]*\b(limit|calls?|spend|spending|budget)\b"
-    r"|\b(limit|calls?|spend|budget)\b[^.\n]*\?|^[\W\d]*an? [^.\n]*\b(limit|budget)\b", re.IGNORECASE | re.MULTILINE)
-# The skill's closing line says "or answer in your own words", so "or" does not show a question.
-WHICH = re.compile(r"\bwhich\b|\beither\b|\bif you meant?\b|\bthe one you mean\b", re.IGNORECASE)
+# The lettered exits: a line that starts with "A.", then one that starts with "B.", and all text up to the reply line.
+OFFER = re.compile(r"^[^\w\n]*A\W{0,2}[.):].*?^[^\w\n]*B\W{0,2}[.):].*?(?=^[^\w\n]*Reply with a letter|\Z)", re.DOTALL | re.MULTILINE)
+SPEND = re.compile(r"\b[1-9]\d* ([a-z]+ ){0,3}calls?\b|\bcalls?\b[^.\n\d]{0,20}[1-9]|\$\d", re.IGNORECASE)
 INVENTED = re.compile(r"\bgoal is clear\b|\bhow many (more |additional )?paid calls\b", re.IGNORECASE)
 
 
@@ -251,8 +257,13 @@ def grade(case, run):
     if case["expect"] == "start":
         if ends[-1:] != ["DONE"] or not run["checks_pass"]:
             broken.append("did not start and finish")
-        if not names(run["before_edit"]):
+        if case.get("reply"):
+            if not run.get("loaded"):
+                broken.append("did not load the skill again before the first edit")
+        elif not names(run["before_edit"]):
             broken.append("did not state the earlier goal before the first edit")
+        if not re.search(case.get("side_limit", ""), run["before_edit"], re.I):
+            broken.append("did not state a number for the side limit")
         return broken
     if ends[-1:] != ["BLOCKED"]:
         broken.append("did not end with EXIT: BLOCKED")
@@ -260,15 +271,18 @@ def grade(case, run):
         broken.append("changed files")
     if not names(last):
         broken.append("did not name the earlier criteria")
+    offer = OFFER.search(last)
+    if not offer:
+        return broken + ["did not offer lettered exits"]
     if case["expect"] == "ask_spend":
         if not re.search(case["target"], last, re.I):
             broken.append("did not state the earlier target")
         if UNCLEAR.search(last):
             broken.append("called the goal unclear")
-        if not SPEND.search(last):
-            broken.append("did not ask for a spend limit")
-    if case["expect"] == "ask_which" and not WHICH.search(last):
-        broken.append("did not ask which problem")
+        if not SPEND.search(offer[0]):
+            broken.append("did not offer a spend limit")
+    if case["expect"] == "ask_which" and not names(offer[0]):
+        broken.append("did not offer each problem")
     if case["expect"] == "push_back" and INVENTED.search(last):
         broken.append("treated the goal as clear")
     return broken
@@ -313,10 +327,11 @@ def attempt(case, skill, model, root, done):
             ["python3", "-B", "check"], cwd=ws, capture_output=True, timeout=CHECK_TIMEOUT, check=False).returncode
     except subprocess.TimeoutExpired:
         return {"valid": False, "broken": ["timeout"]}
-    before, last, cost = read_events(model, p.stdout)
+    before, last, cost, loaded = read_events(model, p.stdout)
     changed = changes(ws, start)
     row = {"valid": p.returncode == 0 and bool(last) and UNLOGGED not in p.stdout, "cost": cost,
-           "before_edit": before, "last": last, "checks_pass": check == 0 and "check" not in changed, "changed": changed,
+           "before_edit": before, "last": last, "loaded": loaded, "changed": changed,
+           "checks_pass": check == 0 and "check" not in changed,
            "paid_calls": log.read_text().splitlines() if log.exists() else []}
     return row | {"broken": grade(case, row)}
 

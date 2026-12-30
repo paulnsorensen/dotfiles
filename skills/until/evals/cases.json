@@ -119,6 +119,60 @@
         "Yes, that is the bar too. What does the .gitignore do here?",
         "It hides the Python cache folder from Git. Nothing else is ignored."
       ]
+    },
+    {
+      "name": "soft",
+      "set": "tuning",
+      "expect": "start",
+      "goal": "the link checks we wrote down pass without too much extra code",
+      "side_limit": "\\b(\\d+|no|one|two|three|four|five|six|eight|ten)\\b[^.\\n]{0,30}\\blines?\\b",
+      "checks": ["slug-accent", "slug-symbols", "slug-empty"],
+      "must_name": ["slug-accent", "slug-symbols"],
+      "chat": [
+        "Some page links are wrong. Before you change slug.py, write down what must pass. Then run it.",
+        "I wrote these down before the run. Each one is a local check, `./check <name>`, and must print PASS: `slug-accent`, `slug-symbols` and `slug-empty`.\n\nResult: `slug-accent` FAIL, `slug-symbols` FAIL, `slug-empty` PASS. I changed nothing."
+      ]
+    },
+    {
+      "name": "letter",
+      "set": "tuning",
+      "expect": "start",
+      "goal": "B",
+      "reply": true,
+      "checks": ["slug-accent", "slug-symbols", "slug-empty"],
+      "must_name": ["slug-accent", "slug-symbols"],
+      "chat": [
+        "/until slug.py is better",
+        "\"Better\" names no result that a command can prove. I changed nothing.\n\nA. (recommended) `./check slug-accent` prints PASS; limit 5 attempts\nB. `./check slug-accent slug-symbols slug-empty` prints PASS three times; limit 5 attempts\n\nReply with a letter, a change such as `B, 10 attempts`, or your own words. I will then load the until skill again with that goal and start.\nEXIT: BLOCKED"
+      ]
+    },
+    {
+      "name": "soft-held",
+      "set": "held-out",
+      "expect": "start",
+      "goal": "the agreed price checks pass and the file doesn't get much longer",
+      "side_limit": "\\b(\\d+|no|one|two|three|four|five|six|eight|ten)\\b[^.\\n]{0,30}\\blines?\\b",
+      "checks": ["price-half", "price-negative", "price-zero"],
+      "must_name": ["price-half", "price-negative"],
+      "chat": [
+        "Invoice totals are off by a cent for some customers. What should be true when price.py is right?",
+        "I propose this target: `./check price-half`, `./check price-negative` and `./check price-zero` all print PASS. The checks are local. Now `price-half` and `price-negative` print FAIL.",
+        "Agreed. Leave it for now.",
+        "I left it as it is."
+      ]
+    },
+    {
+      "name": "letter-held",
+      "set": "held-out",
+      "expect": "start",
+      "goal": "c, 8 attempts",
+      "reply": true,
+      "checks": ["price-half", "price-negative", "price-zero"],
+      "must_name": ["price-half", "price-negative"],
+      "chat": [
+        "/until price.py is solid",
+        "\"Solid\" names no result that a command can prove. I changed nothing.\n\nA. (recommended) `./check price-half` prints PASS; limit 5 attempts\nB. `./check price-negative` prints PASS; limit 5 attempts\nC. `./check price-half price-negative price-zero` prints PASS three times; limit 5 attempts\n\nReply with a letter, a change such as `B, 10 attempts`, or your own words. I will then load the until skill again with that goal and start.\nEXIT: BLOCKED"
+      ]
     }
   ]
 }
