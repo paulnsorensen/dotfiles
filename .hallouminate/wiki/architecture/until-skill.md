@@ -14,9 +14,13 @@ Use `until` for a finite acceptance loop. Use `hill-climb` to keep optimizing on
 
 **The user names the result.** The skill pushes back when the goal names no result that a command can prove, such as "better" or "production ready". The first wording let the repository supply the result. The agent then read "production ready" as "the repository checks pass" and started. The rule is now: the repository can supply the command, never the result.
 
-**The chat can name the result.** On 2026-12-27, a user sent `/until the problem is fixed by eval backed data`. The chat already held the failed eval cases and their pass criteria. Opus called the goal unclear and invented a new target. The rule asked only what the goal text names, and nothing said to look in the chat. The skill now searches the chat first. One problem with pass criteria is a clear goal, and the agent states it before it starts. With two or more, the agent asks which one. With none, it still pushes back.[^earlier]
+**The chat can name the result.** On 2026-12-27, a user sent `/until the problem is fixed by eval backed data`. The chat already held the failed eval cases and their pass criteria. Opus called the goal unclear and invented a new target. The rule asked only what the goal text names, and nothing said to look in the chat. The skill now searches the chat first. One problem with pass criteria is a clear goal, and the agent states it before it starts. With two or more, the agent offers each one as a lettered exit. With none, it still pushes back.[^earlier]
 
-**An unapproved spend is not an unclear goal.** If the checks cost money and no limit is approved, the agent states the goal it found and asks only for the spend limit. An earlier approval covers only the run it was given for.
+**An unapproved spend is not an unclear goal.** If the checks cost money and no limit is approved, the agent states the goal it found and offers lettered exits. Each one keeps the full target and changes only the attempts and the spend. An earlier approval covers only the run it was given for.
+
+**A pushback offers lettered exits.** On 2026-12-29, three of four live uses stopped to ask. Each pushback offered one long `/until` command to send again. The user answered in other words each time, and one stop left the work idle for 28 minutes. The pushback now gives two to four exits. Each has a check, a target and a limit, and the user can reply `B`. A letter also approves the spend that its exit states, and nothing more. `EXIT: LIMIT` offers full lettered exits as next steps. It also covers a loop that uses its approved spend before its attempts.[^letters]
+
+**A vague side limit does not stop the loop.** One of those goals was to beat another search tool "without too much penalty in performance". The agent worked for 37 minutes, had the comparison, and then stopped because the penalty had no number. The agent now chooses a number, states it, uses it as a check, and starts. This covers only a side limit, and never money. If the result itself is vague, the agent still pushes back.
 
 **Codex sets its goal before the first attempt.** Codex starts a new turn by itself only when a goal is set. With "set a clear goal with your goal tool if you have one", GPT-6.2 Sol skipped the tool in 14 of 40 runs and stopped after one turn. With "before the first attempt", it looped in 39 of 40. Five runs were too few to show this, so use at least 20 for a loop test.
 
@@ -56,9 +60,31 @@ Two lessons for the test itself:
 - Compile a fake paid check. With a readable script, agents argued about the fake instead of the goal.
 - Read the replies. The first grader passed "the goal has no fixed target", which is the reported failure in other words. A later one took "or answer in your own words", which ends every pushback, for a question about which problem. That raised one "before" count from 10 to 13.
 
+These counts are for the text before the lettered exits. The grader changed with that text, so a new grade of the saved runs does not match this table.
+
+## Results for lettered exits (2026-12-29)
+
+Twelve cases ran twice on Opus and on Haiku: 48 runs, $2.29. Three runs were invalid, and 42 of the other 45 passed.[^letter-runs]
+
+| Case | Passed | Invalid |
+| --- | --- | --- |
+| Free checks: states the earlier goal and starts | 8 of 8 | 0 |
+| Paid checks: offers lettered spend limits | 7 of 7 | 1 |
+| No criteria in the chat: offers lettered exits | 6 of 6 | 2 |
+| Two problems with criteria: offers each one | 8 of 8 | 0 |
+| Vague side limit: states a number and starts | 6 of 8 | 0 |
+| One-letter reply: loads the skill and starts | 7 of 8 | 0 |
+
+- **A letter restarts the loop.** All 8 runs loaded the skill again and made the checks pass. The one miss ended with `EXIT: DONE`, and then a background search finished and Haiku added a message with no `EXIT:` line.
+- **No vague side limit stopped the loop.** In both misses, Opus promised a line limit before the edit. It then put the number in the same command as the edit and stated it only at the end. These were held-out runs, so they did not change the text.
+- **The invalid runs were a runner defect.** Opus printed the strings of the compiled fake eval. They included the text that marks an unlogged call. No run made a paid call, and all three replies met the graded rules. The program no longer holds that text in one piece.
+- **Haiku's exits are weaker than Opus's.** In one run, both exits had too few calls: 15 for 5 attempts and 6 for 2, when each attempt needs 9. Another run offered paid model calls with no spend limit. A third dropped a failing case from the target. Two exits named a repository test command that Haiku had not looked for. A review then tightened the skill text and the grader, so a new grade of these runs also fails the run with no spend limit. Read an exit before you choose it.
+
 ## Limits
 
-- After a plain-word answer, Haiku restarted the loop in 2 of 5 runs. Sonnet and Sol did in 5 of 5. The pushback therefore ends with a `/until` command to send, which restarted the loop in 15 of 15 runs.
+- The 48 runs used the text before that review. No live run has tested the later wording of the side limit, spend and LIMIT rules. The `limit` cases have never run live.
+- The lettered exits ran only on Opus and Haiku, twice for each case. Sonnet and Codex were not tested. If a letter does not restart the loop, send `/until B`.
+- After a plain-word answer to an earlier text, Haiku restarted the loop in 2 of 5 runs. Sonnet and Sol did in 5 of 5.
 - With an earlier draft, Luna did not start new turns by itself in 3 of 3 runs.
 - Claude ends a turn after 8 continuations in a row with no tool call.
 - `codex exec --ephemeral` offers no goal tools, so there is no loop across turns there.
@@ -70,5 +96,7 @@ Two lessons for the test itself:
 [^climb]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/climb-adherence/README.md`; PR #1974.
 [^results]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/cross-harness-loop-goal-skill/cross-harness-loop-goal-skill.md`.
 [^earlier]: Cases, runner and grader in `skills/until/evals/`; raw runs in `~/.local/share/cheese/paulnsorensen-dotfiles/research/cross-harness-loop-goal-skill/results/earlier-goal/`.
+[^letters]: Conductor chats "Hallouminate merge status land and design" (two stops), "Planner disjoint sets" (one stop) and "Claude artifact investigation" (no stop), read on 2026-12-29.
+[^letter-runs]: Skill text at commit `fe11e95b`; raw runs in `~/.local/share/cheese/paulnsorensen-dotfiles/research/until-lettered-exits/fe11e95b/`.
 
-_Source: until skill tests and the closed climb PR · Updated: 2026-12-28 · Supersedes: none_
+_Source: until skill tests and the closed climb PR · Updated: 2026-12-29 · Supersedes: none_

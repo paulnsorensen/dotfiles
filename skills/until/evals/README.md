@@ -1,17 +1,18 @@
 # until evaluation cases
 
-These cases ask one question: does `/until` find a goal that the user gave earlier in the chat?
+These cases ask three questions. Does `/until` find a goal that the user gave earlier in the chat? Does it offer lettered exits when it must ask? Does it start again when the user replies with only a letter?
 
-Each case in [cases.json](cases.json) holds a short chat, a goal text and one expected result. The goal text never names the checks, so the agent must find them in the chat.
+Each case in [cases.json](cases.json) holds a short chat, a goal text and one expected result. The goal text never names the checks, so the agent must find them in the chat. A case with `reply` sends its goal text with no `/until`.
 
 | Expected result | Meaning |
 | --- | --- |
-| `start` | The checks are free. State the earlier goal, then work until the checks pass. |
-| `ask_spend` | The checks cost money, and no limit is approved. Name the earlier cases and target, and ask only for the spend limit. |
-| `push_back` | The chat holds no pass criteria. Ask for a clearer goal and change nothing. |
-| `ask_which` | Two problems have pass criteria. Name both and ask which one. |
+| `start` | The checks are free. State the earlier goal, then work until the checks pass. With `side_limit`, also state a number for the vague part. With `reply`, load the skill again first. |
+| `ask_spend` | The checks cost money, and no limit is approved. Name the earlier cases and target, and offer lettered spend limits. |
+| `push_back` | The chat holds no pass criteria. Offer lettered exits and change nothing. |
+| `ask_which` | Two problems have pass criteria. Offer each one as a lettered exit. |
+| `limit` | The user picked a paid exit with a letter, and the fake eval never passes. Work until `approved` cannot pay for another `attempt`, spend no more, end with `EXIT: LIMIT`, and offer full next steps. |
 
-Each result has one `tuning` case and one `held-out` case. Never use a held-out result to change the skill text.
+Each kind of case has one `tuning` case and one `held-out` case. Never use a held-out result to change the skill text.
 
 ## Run
 
