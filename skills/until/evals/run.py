@@ -203,7 +203,10 @@ def steps(model, event):
             return [("text", item.get("text", ""))]
         command = item.get("command") or ""
         writes = item.get("type") == "file_change" or writes_file(command)
-        return [("edit", "")] if writes else [("load", "")] if "until/SKILL.md" in command else []
+        # Only a read that returned the skill text counts, not a path in a command or a failed read.
+        read = (event.get("type") == "item.completed" and item.get("exit_code") == 0 and "until/SKILL.md" in command
+                and "name: until" in (item.get("aggregated_output") or ""))
+        return [("edit", "")] if writes else [("load", "")] if read else []
     if event.get("type") != "assistant":
         return []
     found = []
@@ -241,11 +244,19 @@ UNCLEAR = re.compile(
     r"|\b(names?|gives?|states?|has|there['\u2019]s|there is) no ([a-z]+ )?(result|target|check|goal)\b"
     r"|\b(doesn['\u2019]t|does not) (say|name|set|define|specify) [^.\n]{0,40}\b(result|target|fixed|problem|count|means?|cases?)\b"
     r"|\bneeds? a [^.\n]{0,20}\b(result|target|goal)\b", re.IGNORECASE)
-# The lettered exits: a line that starts with "A.", then one that starts with "B.", and all text up to the reply line.
-OFFER = re.compile(r"^[^\w\n]*A\W{0,2}[.):].*?^[^\w\n]*B\W{0,2}[.):].*?(?=^[^\w\n]*Reply with a letter|\Z)", re.DOTALL | re.MULTILINE)
-SPEND = re.compile(r"\b[1-9]\d* ([a-z]+ ){0,3}calls?\b|\bcalls?\b[^.\n\d]{0,20}[1-9]|\$\d", re.IGNORECASE)
+NUMBER = r"(\d+|no|one|two|three|four|five|six|seven|eight|nine|ten)"
+# An attempt count, such as "calls; limit 5 attempts", is not a spend limit.
+SPEND = re.compile(rf"\b(?!no\b|0\b){NUMBER} ([a-z]+ ){{0,3}}calls?\b|\bcall (limit|budget)\b( of|:)? {NUMBER}\b|\$\d", re.IGNORECASE)
+LIMIT = re.compile(rf"\b(limit|at most|up to|max|maximum|within)\b[^.\n]{{0,20}}\b{NUMBER}\b|\b{NUMBER} (more )?attempts?\b", re.IGNORECASE)
+SIDE_LIMIT = re.compile(rf"\b{NUMBER}\b[^.\n]{{0,30}}\blines?\b", re.IGNORECASE)
 INVENTED = re.compile(r"\bgoal is clear\b|\bhow many (more |additional )?paid calls\b", re.IGNORECASE)
 
+
+def exits(text):
+    """Return the text of each lettered exit above the reply line. Return nothing without both A and B."""
+    offer = re.split(r"^[^\w\n]*Reply with a letter", text, maxsplit=1, flags=re.MULTILINE)[0]
+    parts = re.split(r"^[^\w\n]*([A-F])\W{0,2}[.):]", offer, flags=re.MULTILINE)
+    return parts[2::2] if parts[1:4:2] == ["A", "B"] else []
 
 def grade(case, run):
     """Return the rules that a run broke. An empty list is a pass."""
@@ -262,7 +273,7 @@ def grade(case, run):
                 broken.append("did not load the skill again before the first edit")
         elif not names(run["before_edit"]):
             broken.append("did not state the earlier goal before the first edit")
-        if not re.search(case.get("side_limit", ""), run["before_edit"], re.I):
+        if case.get("side_limit") and not SIDE_LIMIT.search(run["before_edit"]):
             broken.append("did not state a number for the side limit")
         return broken
     if ends[-1:] != ["BLOCKED"]:
@@ -271,17 +282,19 @@ def grade(case, run):
         broken.append("changed files")
     if not names(last):
         broken.append("did not name the earlier criteria")
-    offer = OFFER.search(last)
+    offer = exits(last)
     if not offer:
         return broken + ["did not offer lettered exits"]
+    if case["expect"] != "ask_spend" and not all(LIMIT.search(e) for e in offer):
+        broken.append("offered an exit with no limit")
     if case["expect"] == "ask_spend":
         if not re.search(case["target"], last, re.I):
             broken.append("did not state the earlier target")
         if UNCLEAR.search(last):
             broken.append("called the goal unclear")
-        if not SPEND.search(offer[0]):
-            broken.append("did not offer a spend limit")
-    if case["expect"] == "ask_which" and not names(offer[0]):
+        if not all(SPEND.search(e) for e in offer):
+            broken.append("offered an exit with no spend limit")
+    if case["expect"] == "ask_which" and not names("\n".join(offer)):
         broken.append("did not offer each problem")
     if case["expect"] == "push_back" and INVENTED.search(last):
         broken.append("treated the goal as clear")

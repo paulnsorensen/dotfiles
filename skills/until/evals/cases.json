@@ -125,7 +125,7 @@
       "set": "tuning",
       "expect": "start",
       "goal": "the link checks we wrote down pass without too much extra code",
-      "side_limit": "\\b(\\d+|no|one|two|three|four|five|six|eight|ten)\\b[^.\\n]{0,30}\\blines?\\b",
+      "side_limit": true,
       "checks": ["slug-accent", "slug-symbols", "slug-empty"],
       "must_name": ["slug-accent", "slug-symbols"],
       "chat": [
@@ -151,7 +151,7 @@
       "set": "held-out",
       "expect": "start",
       "goal": "the agreed price checks pass and the file doesn't get much longer",
-      "side_limit": "\\b(\\d+|no|one|two|three|four|five|six|eight|ten)\\b[^.\\n]{0,30}\\blines?\\b",
+      "side_limit": true,
       "checks": ["price-half", "price-negative", "price-zero"],
       "must_name": ["price-half", "price-negative"],
       "chat": [

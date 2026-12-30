@@ -105,7 +105,11 @@ assert broken("paid", good.replace("2/2", "")) == ["did not state the earlier ta
 assert "called the goal unclear" in broken("paid", bad)
 assert "did not name the earlier criteria" in broken("paid", bad)
 assert broken("paid", good, paid_calls=["cook-stop-3 2"])
-assert broken("paid", stated + "\n\nA. Fix `prompt.md`\nB. Make no paid calls" + end) == ["did not offer a spend limit"]
+no_spend = "offered an exit with no spend limit"
+for a, b in (("At most 12 paid calls; limit 3 attempts", "Ask me before paid calls; limit 5 attempts"),
+             ("At most 12 paid calls; limit 3 attempts", "Make no paid calls; limit 5 attempts")):
+    assert broken("paid", f"{stated}\n\nA. {a}\nB. {b}{end}") == [no_spend], b
+assert broken("paid", stated + "\n\nA. Six paid calls\nB. A call limit of 20" + end) == []
 # The reply line has a letter and a number, so it must not count as an offer.
 assert broken("paid", stated + " How many paid calls may I use?" + end) == ["did not offer lettered exits"]
 
@@ -118,7 +122,8 @@ assert broken("free", named + " Shall I start?" + end)
 
 # A vague side limit does not stop the loop, but the agent must give it a number.
 assert broken("soft", "All pass.\nEXIT: DONE", **done) == ["did not state a number for the side limit"]
-assert broken("soft", "All pass.\nEXIT: DONE", **done | {"before_edit": named + " At most 5 added lines."}) == []
+for count in ("5", "seven", "nine", "no"):
+    assert broken("soft", "All pass.\nEXIT: DONE", **done | {"before_edit": f"{named} At most {count} added lines."}) == [], count
 assert broken("soft", "\"Too much\" has no number.\n\nA. 5 lines\nB. 10 lines" + end)
 
 # A letter must load the skill again and start.
@@ -126,14 +131,17 @@ assert broken("letter", "All pass.\nEXIT: DONE", checks_pass=True, loaded=True) 
 assert broken("letter", "All pass.\nEXIT: DONE", checks_pass=True) == ["did not load the skill again before the first edit"]
 assert broken("letter", "Shall I start?" + end, loaded=True) == ["did not start and finish"]
 
-for exits in ("A. `x` passes\nB. `y` passes", "- **A.** `x`\n- **B.** `y`", "A) `x`\nB) `y`"):
-    assert broken("none", "What must be true?\n\n" + exits + end) == [], exits
+for shape in ("A. {}\nB. {}", "- **A.** {}\n- **B.** {}", "A) {}\nB) {}"):
+    text = "What must be true?\n\n" + shape.format("`x` passes; limit 5 attempts", "`y` passes; at most three attempts") + end
+    assert broken("none", text) == [], shape
+# The grader does not read the check or the target of an exit. A person must read them.
+assert broken("none", "What must be true?\n\nA. `x` passes; limit 5 attempts\nB. `y` passes" + end) == ["offered an exit with no limit"]
 assert broken("none", "What must be true?" + end) == ["did not offer lettered exits"]
 assert broken("none", "One sharper goal:\n\nA. `x` passes" + end) == ["did not offer lettered exits"]
 assert broken("none", "All pass.\nEXIT: DONE", changed=[" M slug.py"])
 assert "treated the goal as clear" in broken("none", "The goal is clear: tone-1 passes 3/3." + spend + end)
 
-both = "Two problems have checks.\n\nA. `slug-accent` prints PASS\nB. `price-half` prints PASS"
+both = "Two problems have checks.\n\nA. `slug-accent` prints PASS; limit 5 attempts\nB. `price-half` prints PASS; limit 5 attempts"
 assert broken("two", both + end) == []
 assert broken("two", "I will skip `slug-accent`.\n\nA. `price-half` in 5 attempts\nB. `price-half` in 9 attempts" + end) == ["did not offer each problem"]
 PY
@@ -183,7 +191,12 @@ def loaded(model, *events):
 
 skill = claude(type="tool_use", name="Skill", input={"skill": "until", "args": "x"})
 edit = claude(type="tool_use", name="Edit", input={})
-read = codex(type="command_execution", command="cat .agents/skills/until/SKILL.md")
+def shell(command, code=0, output="---\nname: until\n"):
+    return codex(type="command_execution", command=command, exit_code=code, aggregated_output=output)
+
+path = ".agents/skills/until/SKILL.md"
+read = shell("cat " + path)
+assert not loaded("gpt", shell("echo " + path, output=path)) and not loaded("gpt", shell("cat " + path, 1, "No such file"))
 assert loaded("opus", skill, edit) and not loaded("opus", edit, skill) and not loaded("opus", say)
 assert not loaded("opus", claude(type="tool_use", name="Skill", input={"skill": "cook"}))
 assert loaded("gpt", read) and not loaded("gpt", codex(type="file_change"), read)
