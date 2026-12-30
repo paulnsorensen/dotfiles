@@ -42,7 +42,7 @@ query($owner:String!, $name:String!, $number:Int!) {
   repository(owner:$owner, name:$name) {
     autoMergeAllowed
     pullRequest(number:$number) {
-      state mergedAt mergeCommit { oid } baseRefName headRefOid mergeStateStatus
+      url state mergedAt mergeCommit { oid } baseRefName headRefOid mergeStateStatus
       autoMergeRequest { enabledAt } mergeQueueEntry { id state headCommit { oid } }
     }
   }
@@ -52,13 +52,17 @@ query($owner:String!, $name:String!, $number:Int!) {
 Result = tuple[int, str]
 
 
-def check(repo: str, number: int, args: argparse.Namespace) -> Result | None:
+def check(
+    repo: str, number: int, view: dict[str, Any], args: argparse.Namespace
+) -> Result | None:
     """Read the pull request one time. Return None while the merge is pending."""
     owner, name = repo.split("/")
     fields = ["-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}"]
     reply = gh("api", "graphql", "-f", f"query={QUERY}", *fields)
     repository = reply["data"]["repository"]
     pr = repository["pullRequest"]
+    if pr["url"].lower() != view["url"].lower():
+        return HALT, "halt:pull request URL changed"
     if pr["baseRefName"] != args.base:
         return HALT, "halt:base changed; ask before retargeting"
     if pr["state"] == "MERGED":
@@ -120,12 +124,12 @@ def mergify_state(repo: str, number: int, since: datetime) -> str | None:
 
 
 def watch(args: argparse.Namespace) -> Result:
-    target: tuple[str, int] | None = None
+    target: tuple[str, int, dict[str, Any]] | None = None
     errors, suspect = 0, False
     while True:
         result, problem = None, ""
         try:
-            target = target or find_pull_request(args.pr)[:2]
+            target = target or find_pull_request(args.pr)
             result = check(*target, args)
             errors = 0
         except (ReadError, ValueError, KeyError, TypeError) as error:

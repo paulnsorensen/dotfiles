@@ -66,6 +66,7 @@ def ago(age: timedelta) -> str:
 
 def snapshot(*, auto_merge_allowed: bool = True, **fields: Any) -> dict[str, Any]:
     pr = {
+        "url": "https://github.com/acme/app/pull/7",
         "state": "OPEN",
         "mergedAt": None,
         "mergeCommit": None,
@@ -165,6 +166,12 @@ class WatchMergeTests(unittest.TestCase):
                     self.watch(merged(**{missing: None})),
                     (1, ["halt:merge metadata incomplete"]),
                 )
+
+    def test_a_merge_on_another_host_is_not_ready(self) -> None:
+        self.assertEqual(
+            self.watch(merged(url="https://example.com/acme/app/pull/7")),
+            (1, ["halt:pull request URL changed"]),
+        )
 
     def test_a_merge_of_another_head_is_not_ready(self) -> None:
         self.assertEqual(

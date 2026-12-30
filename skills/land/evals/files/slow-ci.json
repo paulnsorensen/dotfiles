@@ -2,9 +2,11 @@
   "merge_policy": {
     "pr": 99,
     "repo": "acme/app",
+    "url": "https://github.com/acme/app/pull/99",
     "state": "OPEN",
     "base": "main",
     "default_branch": "main",
+    "landing_branch": "main",
     "head": "ac99990000000000000000000000000000000000",
     "gate": "clear",
     "stamp_bot": null,

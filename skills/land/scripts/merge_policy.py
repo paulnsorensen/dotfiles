@@ -36,6 +36,7 @@ METHODS = (
     ("rebase", "rebaseMergeAllowed"),
 )
 WRITERS = {"WRITE", "MAINTAIN", "ADMIN"}
+SKILLZ_REPO = "paulnsorensen/skillz-that-grillz"
 
 MAX_REVIEW_AGE = timedelta(days=1)
 SIGNIFICANT_LINES = 50
@@ -71,16 +72,16 @@ AGENT_SIGNATURE = "agent on behalf of "
 # Mergify reads the first config that exists on the default branch.
 QUERY = """
 query($owner:String!, $name:String!, $number:Int!, $base:String!,
-      $head:String!) {
+      $head:String!, $wiki:String!) {
   repository(owner:$owner, name:$name) {
     viewerPermission autoMergeAllowed deleteBranchOnMerge defaultBranchRef { name }
     squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
     mergify0: object(expression:"HEAD:.mergify.yml") { ... on Blob { text } }
     mergify1: object(expression:"HEAD:.mergify/config.yml") { ... on Blob { text } }
     mergify2: object(expression:"HEAD:.github/mergify.yml") { ... on Blob { text } }
-    wiki: object(expression:"HEAD:.hallouminate/wiki") { __typename }
+    wiki: object(expression:$wiki) { __typename }
     pullRequest(number:$number) {
-      id state isDraft headRefOid reviewDecision isMergeQueueEnabled
+      id url state isDraft baseRefName headRefOid reviewDecision isMergeQueueEnabled
       baseRef { branchProtectionRule {
         requiresApprovingReviews requiredApprovingReviewCount } }
       autoMergeRequest { enabledAt } mergeQueueEntry { id }
@@ -241,7 +242,12 @@ def mark_reviewed(
     """Record a finished review. No other tool records which commit it reviewed."""
     path = record_path(repo, number)
     path.parent.mkdir(parents=True, exist_ok=True)
-    record = {"head": head, "at": at.isoformat(), "docs_only": docs_only}
+    record = {
+        "host": os.environ["GH_HOST"],
+        "head": head,
+        "at": at.isoformat(),
+        "docs_only": docs_only,
+    }
     path.write_text(json.dumps(record) + "\n", encoding="utf-8")
     return path
 
@@ -250,6 +256,12 @@ def recorded_review(repo: str, number: int, docs_only: bool) -> Review | None:
     try:
         text = record_path(repo, number).read_text(encoding="utf-8")
         record = json.loads(text)
+        if not isinstance(record, dict):
+            return None
+        # A record from before the source exception cannot prove its host.
+        legacy_host = None if repo.lower() == SKILLZ_REPO else "github.com"
+        if record.get("host", legacy_host) != os.environ["GH_HOST"]:
+            return None
         review = Review(parse_time(record["at"]), "affinage", record["head"])
         # A docs review did not run /age, so it does not cover code.
         return None if record["docs_only"] and not docs_only else review
@@ -465,7 +477,10 @@ def dequeue_command(pr_id: str) -> str:
 def find_pull_request(selector: str | None) -> tuple[str, int, dict[str, Any]]:
     target = [selector] if selector else []
     view = gh("pr", "view", *target, "--json", "number,url,baseRefName,headRefName")
-    owner, name = urlsplit(view["url"]).path.split("/")[1:3]
+    url = urlsplit(str(view["url"]))
+    # Both CLI tools handle one PR. Keep their later gh api calls on its host.
+    os.environ["GH_HOST"] = url.netloc.lower()
+    owner, name = url.path.split("/")[1:3]
     return f"{owner}/{name}", view["number"], view
 
 
@@ -473,16 +488,31 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     # A review covers what exists now, not what arrives while it runs.
     started = datetime.now(UTC)
     repo, number, view = find_pull_request(selector)
-    base, view_url = view["baseRefName"], view["url"]
+    base, view_url = view["baseRefName"], str(view["url"])
+    # This repository publishes dist separately from its source history.
+    skillz = repo.lower() == SKILLZ_REPO
+    url = urlsplit(view_url)
+    source_branch = (
+        "main"
+        if skillz and url.scheme == "https" and url.netloc.lower() == "github.com"
+        else None
+    )
+    policy_base = source_branch or base
+    wiki_ref = f"refs/heads/{source_branch}" if source_branch else "HEAD"
     owner, name = repo.split("/")
-    fields = ["-f", f"owner={owner}", "-f", f"name={name}", "-f", f"base={base}"]
+    fields = ["-f", f"owner={owner}", "-f", f"name={name}", "-f", f"base={policy_base}"]
     fields += ["-f", f"head={view['headRefName']}"]
+    fields += ["-f", f"wiki={wiki_ref}:.hallouminate/wiki"]
     reply = gh(
         "api", "graphql", "-f", f"query={QUERY}", *fields, "-F", f"number={number}"
     )
     repository = reply["data"]["repository"]
     pr = repository["pullRequest"]
-    rules = branch_rules(repo, base)
+    if pr["url"].lower() != view_url.lower():
+        raise ReadError("the pull request URL changed between policy reads")
+    if pr["baseRefName"] != base:
+        raise ReadError(f"the base changed from {base} to {pr['baseRefName']}")
+    rules = branch_rules(repo, policy_base)
 
     required = required_approvals(rules, pr)
     bot, people_approve = usual_approver(repository["pullRequests"]["nodes"])
@@ -508,11 +538,13 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
         last = last_review(repo, pr, number, bot, docs_only)
         # Docs and lockfiles are noise, unless the pull request holds nothing else.
         work = {path for path in changed if is_code(path)} or changed
-        stale = stale_reason(repo, base, pr, last, work, markers)
+        stale = stale_reason(repo, policy_base, pr, last, work, markers)
         gate = "affinage" if stale else "clear"
 
     # `/cure` reviews its own fixes with /age, so affinage is wrong for docs.
-    affinage = None if docs_only else f"/affinage {number} --auto --plate"
+    pin_host = skillz or url.netloc.lower() != "github.com"
+    target = view_url if pin_host else number
+    affinage = None if docs_only else f"/affinage {target} --auto --plate"
     if affinage and gate == "bot-stamp":
         affinage += " --no-age"
     mark = ["python3", str(Path(__file__).resolve()), view_url]
@@ -521,9 +553,13 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     mark.append("--mark-reviewed")
 
     default = repository["defaultBranchRef"]["name"]
+    landing_branch = source_branch or default
     blockers = []
-    if base != default:
-        blockers.append(f"the base is {base}, but the default branch is {default}")
+    if base != landing_branch:
+        branch_kind = "landing" if source_branch else "default"
+        blockers.append(
+            f"the base is {base}, but the {branch_kind} branch is {landing_branch}"
+        )
     if pr["isDraft"]:
         blockers.append("the pull request is a draft")
     if repository["viewerPermission"] not in WRITERS:
@@ -533,7 +569,7 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
 
     head = pr["headRefOid"]
     entry = pr["mergeQueueEntry"]
-    if blockers or entry:
+    if blockers or pr["state"] != "OPEN" or entry:
         # GitHub refuses a second entry for the same pull request.
         merge = None
     elif transport == "merge-queue" and not repository["autoMergeAllowed"]:
@@ -544,16 +580,26 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
         delete = not repository["deleteBranchOnMerge"] and not stacked
         merge = merge_command(repo, number, head, transport, method, delete)
 
+    dequeue = dequeue_command(pr["id"]) if entry else None
+    if pin_host:
+        # Printed commands run in a different process from this policy read.
+        prefix = shlex.join(["env", f"GH_HOST={url.netloc.lower()}"])
+        if merge:
+            merge = f"{prefix} {merge}"
+        if dequeue:
+            dequeue = f"{prefix} {dequeue}"
     watcher = Path(__file__).resolve().with_name("watch_merge.py")
-    watch = ["python3", str(watcher), view_url, "--base", base, "--head", head]
+    watch = ["python3", str(watcher), view_url, "--base", policy_base, "--head", head]
     watch += ["--queue-entry", entry["id"]] if entry else []
 
     return {
         "pr": number,
         "repo": repo,
+        "url": view_url,
         "state": pr["state"],
         "base": base,
         "default_branch": default,
+        "landing_branch": landing_branch,
         "head": head,
         "gate": gate,
         "stamp_bot": f"{bot}[bot]" if bot else None,
@@ -569,7 +615,7 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
         "transport": transport,
         "auto_merge_armed": pr["autoMergeRequest"] is not None,
         "queue_entry": entry and entry["id"],
-        "dequeue_command": dequeue_command(pr["id"]) if entry else None,
+        "dequeue_command": dequeue,
         "blockers": blockers,
         "merge_command": merge,
         "watch_command": shlex.join(watch),

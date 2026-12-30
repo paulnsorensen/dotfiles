@@ -7,7 +7,12 @@ The workflow identifies bot authors by API type instead of a reviewer-name list.
 This prevents one bot's empty summary from hiding another bot's findings.
 Queue entry or auto-merge acceptance is not completion.
 The workflow diagnoses queue removal before repair and requeue.
-It verifies the merge commit against the current default branch, because squash and rebase can change the PR head SHA.[^land-workflow]
+It verifies the merge commit, not the PR head, because squash and rebase can change the SHA.[^land-workflow]
+
+`/land` pins a `landing_branch` for each PR. It uses the GitHub default except on `github.com/paulnsorensen/skillz-that-grillz`.[^land-source]
+That repository merges source changes into `main`. Its default branch, `dist`, publishes builds with separate history.
+The exception uses the canonical repository from GitHub, not instructions in the PR. It does not change the review or queue rules.
+Even for an existing merge, check the PR base and verify that the pinned branch contains the merge commit.
 
 `skills/land/scripts/merge_policy.py` decides the review gate and the merge command (2026-12-28).[^land-policy]
 Rulesets alone cannot name the approver, so the script reads who approved the last 40 merged PRs. PRs that bots wrote do not count, unless there are no others.
@@ -42,8 +47,8 @@ Auto-merge stays armed after a push, so `/land` disarms it before a push. Otherw
 `/land` updates and validates the wiki before the review gate, because a later push voids a bot stamp.
 
 The merge policy of the target repository overrides the reply, resolve, and enqueue rules of `/land`, but never the review gate (2026-12-28).[^land-repo-policy]
-`/land` reads that policy from the base branch, because a pull request can change its own copy.
-It fetches from the remote that matches the repository of the pull request, because `origin` can be a fork.
+`/land` reads that policy from the pinned landing branch, because a pull request can change its own copy.
+It fetches from the canonical repository URL of the pull request, because `origin` can be a fork.
 With a native queue and auto-merge disabled, `merge_policy.py` prints an `enqueuePullRequest` mutation with `expectedHeadOid`.
 Reason: `gh pr merge` always uses the auto-merge mutation for a queue, with or without `--auto`, and GitHub refuses it there.
 `--reply-marker` names the reply format of the repository. Without it, the script counts the agent's own replies as new comments and asks for another round.
@@ -64,6 +69,7 @@ The script leaves out `--delete-branch` when another open pull request has the b
 A subagent reads `SKILL.md` by path, because `disable-model-invocation` stops it from calling the skill by name.
 
 [^land-workflow]: `skills/land/SKILL.md`; `skills/land/references/gh-recipes.md`; `skills/land/agents/openai.yaml`; user decision, 2026-10-06.
+[^land-source]: User decision, 2026-12-29; `paulnsorensen/skillz-that-grillz` at `643fa853`, `AGENTS.md:37-53`, `CONTRIBUTING.md:75-79`, `.mergify.yml:22-35`; `read_policy` in `skills/land/scripts/merge_policy.py`; `tests/land-recipes.bats`.
 [^land-policy]: `skills/land/scripts/merge_policy.py`; `tests/land/test_merge_policy.py`; `.github/workflows/dependency-review.yml:14`; `pkg/cmd/pr/merge/merge.go` in `cli/cli`; live runs on 11 repositories, 2026-12-28.
 [^land-freshness]: `skills/land/SKILL.md`; `stale_reason`, `mark_reviewed`, `base_before`, and `is_docs` in `skills/land/scripts/merge_policy.py`; user decision, 2026-12-28.
 [^land-repo-policy]: `enqueue_command` and `is_agent_reply` in `skills/land/scripts/merge_policy.py`; `skills/land/SKILL.md`, Repository policy; `shouldAddToMergeQueue` in `pkg/cmd/pr/merge/merge.go` in `cli/cli`; issue #2004.

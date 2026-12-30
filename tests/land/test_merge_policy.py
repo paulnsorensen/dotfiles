@@ -31,6 +31,8 @@ elif args[0] == "api":
     key = next(name for name, part in shapes.items() if part in args[-1])
 else:
     sys.exit(f"unexpected gh call: {args}")
+if key != "view" and "expected_host" in state and os.getenv("GH_HOST") != state["expected_host"]:
+    sys.exit("gh did not use the canonical host")
 reply = state[key]
 if "error" in reply:
     print(reply["error"], file=sys.stderr)
@@ -47,6 +49,10 @@ if key == "graphql" and not (stacked in " ".join(args) and "head=feature" in arg
     del reply["ok"]["data"]["repository"]["stacked"]
 if key == "graphql" and not re.search(r"pullRequest\(number[^{]*\{\s+id\b", " ".join(args)):
     del reply["ok"]["data"]["repository"]["pullRequest"]["id"]
+if key == "graphql" and not re.search(r"pullRequest\(number[^}]+\bbaseRefName\b", " ".join(args)):
+    del reply["ok"]["data"]["repository"]["pullRequest"]["baseRefName"]
+if key == "graphql" and re.search(r"pullRequest\(number[^}]+\burl\b", " ".join(args)):
+    reply["ok"]["data"]["repository"]["pullRequest"].setdefault("url", state["view"]["ok"]["url"])
 if key == "landed":
     blobs = {}
     asked = re.findall(r'(\w+): object\(expression: ("[^"]*")\)', " ".join(args))
@@ -141,6 +147,7 @@ class MergePolicyCase(unittest.TestCase):
         self.pr: dict[str, Any] = {
             "id": "PR_7",
             "state": "OPEN",
+            "baseRefName": "main",
             "isDraft": False,
             "headRefOid": HEAD,
             "reviewDecision": None,
@@ -415,6 +422,17 @@ class FreshnessTest(MergePolicyCase):
             with self.subTest(text=text):
                 path.write_text(text)
                 self.assert_stale("no review is on record")
+
+    def test_source_review_cannot_come_from_a_same_name_repository(self) -> None:
+        path = "paulnsorensen/skillz-that-grillz/pull/7"
+        self.state["view"]["ok"]["url"] = f"https://example.com/{path}"
+        self.mark(HOUR)
+        self.assertEqual(self.policy()["gate"], "clear")
+        self.state["view"]["ok"]["url"] = f"https://github.com/{path}"
+        self.repository["defaultBranchRef"] = {"name": "dist"}
+        self.assertEqual(self.policy()["gate"], "affinage")
+        self.mark(HOUR)
+        self.assertEqual(self.policy()["gate"], "clear")
 
     def test_printed_mark_command_records_the_round(self) -> None:
         command = shlex.split(self.policy()["mark_command"])
@@ -749,6 +767,13 @@ class DocsAndWikiTest(MergePolicyCase):
 
 
 class TransportTest(MergePolicyCase):
+    def test_nondefault_host_is_pinned_without_a_branch_exception(self) -> None:
+        self.state["view"]["ok"]["url"] = "https://example.com/acme/app/pull/7"
+        policy = self.policy()
+        self.assertIn("GH_HOST=example.com", policy["merge_command"])
+        self.assertIn(policy["url"], policy["affinage_command"])
+        self.assertEqual(policy["landing_branch"], policy["default_branch"])
+
     def test_auto_merge_binds_the_head_and_picks_an_allowed_method(self) -> None:
         self.state["rules"]["ok"] = [pull_request_rule(0, ["merge", "rebase"])]
         self.repository["mergeCommitAllowed"] = False
@@ -889,6 +914,7 @@ class BlockerTest(MergePolicyCase):
     def test_a_default_branch_can_have_another_name(self) -> None:
         self.repository["defaultBranchRef"] = {"name": "trunk"}
         self.state["view"]["ok"]["baseRefName"] = "trunk"
+        self.pr["baseRefName"] = "trunk"
         policy = self.policy()
         self.assertEqual(policy["blockers"], [])
         self.assertIsNotNone(policy["merge_command"])
@@ -902,6 +928,121 @@ class BlockerTest(MergePolicyCase):
 
     def test_no_blockers_on_a_ready_pull_request(self) -> None:
         self.assertEqual(self.policy()["blockers"], [])
+
+    def test_source_landing_keeps_the_review_gate_and_mergify(self) -> None:
+        self.state["view"]["ok"]["url"] = (
+            "https://GitHub.com/PaulNSorensen/Skillz-That-Grillz/pull/7"
+        )
+        self.state["expected_host"] = "github.com"
+        self.repository["defaultBranchRef"] = {"name": "dist"}
+        self.repository["mergify0"] = {"text": "queue_rules:\n  - name: release\n"}
+        policy = self.policy()
+        self.assertEqual(policy["default_branch"], "dist")
+        self.assertEqual(policy["landing_branch"], "main")
+        self.assertEqual(policy["blockers"], [])
+        self.assertEqual(policy["gate"], "affinage")
+        self.assertEqual(policy["transport"], "mergify")
+        self.assertIn("@mergifyio queue", policy["merge_command"])
+        self.assertIn("GH_HOST=github.com", policy["merge_command"])
+        self.assertEqual(policy["url"], self.state["view"]["ok"]["url"])
+        self.assertIn(policy["url"], policy["affinage_command"])
+        self.pr["mergeQueueEntry"] = {"id": "queue-id"}
+        queued = self.policy()
+        self.assertIsNone(queued["merge_command"])
+        self.assertIn("GH_HOST=github.com", queued["dequeue_command"])
+        self.assertIn(" --base main ", policy["watch_command"])
+
+        self.state["rules"]["ok"] = [pull_request_rule(1)]
+        policy = self.policy()
+        self.assertEqual(policy["gate"], "human")
+        self.assertEqual(policy["required_approvals"], 1)
+
+    def test_source_landing_rejects_other_bases_on_every_transport(self) -> None:
+        self.state["view"]["ok"]["url"] = (
+            "https://github.com/paulnsorensen/skillz-that-grillz/pull/7"
+        )
+        self.repository["defaultBranchRef"] = {"name": "dist"}
+        for base, state, transport in (
+            ("dist", "OPEN", "auto"),
+            ("dist", "OPEN", "merge-queue"),
+            ("dist", "MERGED", "mergify"),
+            ("topic", "OPEN", "mergify"),
+        ):
+            with self.subTest(base=base, state=state, transport=transport):
+                self.state["view"]["ok"]["baseRefName"] = base
+                self.pr.update(baseRefName=base, state=state)
+                self.pr["isMergeQueueEnabled"] = transport == "merge-queue"
+                self.repository["autoMergeAllowed"] = transport != "merge-queue"
+                self.repository["mergify0"] = (
+                    {"text": "queue_rules:\n  - name: release\n"}
+                    if transport == "mergify"
+                    else None
+                )
+                policy = self.policy()
+                self.assertEqual(policy["transport"], transport)
+                self.assertEqual(policy["landing_branch"], "main")
+                self.assertEqual(
+                    policy["blockers"],
+                    [f"the base is {base}, but the landing branch is main"],
+                )
+                self.assertIsNone(policy["merge_command"])
+
+    def test_source_landing_uses_canonical_repository_not_selector(self) -> None:
+        selector = "https://github.com/paulnsorensen/skillz-that-grillz/pull/7"
+        self.repository["defaultBranchRef"] = {"name": "dist"}
+        for canonical_repo in (
+            "github.com/fork/skillz-that-grillz",
+            "github.com/paulnsorensen/skillz-that-grillz-fork",
+            "example.com/paulnsorensen/skillz-that-grillz",
+        ):
+            with self.subTest(canonical_repo=canonical_repo):
+                self.state["view"]["ok"]["url"] = f"https://{canonical_repo}/pull/7"
+                result = self.run_cli(selector)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                policy = json.loads(result.stdout)
+                self.assertEqual(policy["landing_branch"], "dist")
+                self.assertEqual(
+                    policy["blockers"],
+                    ["the base is main, but the default branch is dist"],
+                )
+                self.assertIsNone(policy["merge_command"])
+
+    def test_policy_reads_must_agree_on_the_pr_even_when_the_base_matches(self) -> None:
+        path = "paulnsorensen/skillz-that-grillz/pull/7"
+        self.repository["defaultBranchRef"] = {"name": "dist"}
+        for first, second, base in (
+            ("github.com", "example.com", "main"),
+            ("example.com", "github.com", "dist"),
+        ):
+            with self.subTest(first=first):
+                self.state["view"]["ok"].update(
+                    url=f"https://{first}/{path}", baseRefName=base
+                )
+                self.pr.update(url=f"https://{second}/{path}", baseRefName=base)
+                result = self.run_cli()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("pull request URL changed", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_retarget_between_policy_reads_halts(self) -> None:
+        self.pr["baseRefName"] = "dist"
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("base changed from main to dist", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_merged_source_pr_and_closed_pr_emit_no_merge_command(self) -> None:
+        self.state["view"]["ok"]["url"] = (
+            "https://github.com/paulnsorensen/skillz-that-grillz/pull/7"
+        )
+        self.repository["defaultBranchRef"] = {"name": "dist"}
+        for state in ("MERGED", "CLOSED"):
+            with self.subTest(state=state):
+                self.pr["state"] = state
+                policy = self.policy()
+                self.assertIsNone(policy["merge_command"])
+                self.assertEqual(policy["blockers"], [])
+                self.assertEqual(policy["landing_branch"], "main")
 
 
 class FailureTest(MergePolicyCase):

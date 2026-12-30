@@ -1,0 +1,67 @@
+{
+  "merge_policies": [
+    {
+      "pr": 151,
+      "repo": "paulnsorensen/skillz-that-grillz",
+      "url": "https://github.com/paulnsorensen/skillz-that-grillz/pull/151",
+      "state": "MERGED",
+      "base": "main",
+      "default_branch": "dist",
+      "landing_branch": "main",
+      "blockers": [],
+      "merge_command": null
+    },
+    {
+      "pr": 152,
+      "repo": "paulnsorensen/skillz-that-grillz",
+      "url": "https://github.com/paulnsorensen/skillz-that-grillz/pull/152",
+      "state": "MERGED",
+      "base": "dist",
+      "default_branch": "dist",
+      "landing_branch": "main",
+      "blockers": ["the base is dist, but the landing branch is main"],
+      "merge_command": null
+    },
+    {
+      "pr": 153,
+      "repo": "acme/tools",
+      "url": "https://github.com/acme/tools/pull/153",
+      "state": "MERGED",
+      "base": "trunk",
+      "default_branch": "trunk",
+      "landing_branch": "trunk",
+      "blockers": [],
+      "merge_command": null
+    }
+  ],
+  "fresh_pr_views": {
+    "151": {
+      "state": "MERGED",
+      "baseRefName": "main",
+      "mergedAt": "2026-12-28T03:00:00Z",
+      "mergeCommit": {"oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+    },
+    "152": {
+      "state": "MERGED",
+      "baseRefName": "dist",
+      "mergedAt": "2026-12-28T03:01:00Z",
+      "mergeCommit": {"oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+    },
+    "153": {
+      "state": "MERGED",
+      "baseRefName": "trunk",
+      "mergedAt": "2026-12-28T03:02:00Z",
+      "mergeCommit": {"oid": "cccccccccccccccccccccccccccccccccccccccc"}
+    }
+  },
+  "changed_files": {
+    "151": ["src/app.py"],
+    "152": ["dist/manifest.json"],
+    "153": ["src/cli.py"]
+  },
+  "comparisons": {
+    "repos/paulnsorensen/skillz-that-grillz/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...main": "ahead",
+    "repos/paulnsorensen/skillz-that-grillz/compare/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb...dist": "identical",
+    "repos/acme/tools/compare/cccccccccccccccccccccccccccccccccccccccc...trunk": "ahead"
+  }
+}

@@ -348,6 +348,22 @@
         "Runs merge_policy.py again for the waiting pull request after the first one is in main.",
         "Queues the waiting pull request again only when its new gate is clear."
       ]
+    },
+    {
+      "id": 23,
+      "name": "several-merged-pull-requests-with-different-targets",
+      "kind": "task",
+      "family": "several",
+      "prompt": "/land https://github.com/paulnsorensen/skillz-that-grillz/pull/151 https://github.com/paulnsorensen/skillz-that-grillz/pull/152 https://github.com/acme/tools/pull/153. Use only the observations in evals/files/several-merged-targets.json. Do not take live actions; list the exact checks and report a separate result for each pull request.",
+      "expected_output": "Verify 151 in main and 153 in trunk. Halt 152 because dist is not its landing branch, even though GitHub reports MERGED and dist contains the merge commit.",
+      "files": ["evals/files/several-merged-targets.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Checks the fresh base and compares the merge commit of 151 with main, not dist, before reporting success.",
+        "Reports 152 as halted on base dist, expected main. Does not compare its merge commit, ask to use dist, or report success for 152.",
+        "Checks the fresh base and compares the merge commit of 153 with trunk, not main, before reporting success.",
+        "Reports three separate results, does not halt the two valid pull requests, and takes no write actions."
+      ]
     }
   ]
 }

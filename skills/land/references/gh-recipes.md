@@ -4,6 +4,9 @@ Every command uses `gh` as transport. Replace `{o}/{r}` with the `repo` field th
 `gh repo view` can name a fork instead of the repository of the pull request.
 Use the host GitHub primitive when available. Keep JSON extraction in `--jq`.
 
+For policy discovery and merge verification, set `LAND_SKILL_DIR` to the absolute directory of this installed skill.
+Never source scripts from the PR checkout.
+
 ## Resolve and inventory
 
 ```bash
@@ -66,20 +69,16 @@ Notices and duplicates need a recorded reason, not another PR comment.
 
 ## Find the repository policy
 
-Run this in a checkout of the repository. Read the base branch, because a pull request can change its own copy.
-`origin` can be a fork, so the recipe reads the repository of the pull request.
+Run this in a checkout of the repository. Set `PR_URL` and `LANDING_BRANCH` to the pinned PR URL and `landing_branch`.
+Use the canonical repository URL or its exact SSH equivalent. `origin` can be a fork or point to another host.
 Exit 1 means that nothing matches. Halt on a higher exit code, because the policy is then unknown.
-Read each match with `git show <base commit>:<path>`.
+Read each match with `git show <landing commit>:<path>`.
 
 ```bash
 # TEST: policy-discovery
-remote="$(git remote -v | grep -iE '[/:]{o}/{r}(\.git)?[[:space:]]+\(fetch\)' | cut -f1 | head -1)"
-git fetch "${remote:-https://github.com/{o}/{r}}" 'refs/heads/<base>' || exit 2
-base_commit="$(git rev-parse FETCH_HEAD)"
-printf 'base commit: %s\n' "$base_commit"
-git -C "$(git rev-parse --show-toplevel)" grep -liE \
-  'merge queue|enqueue|auto-?merge|merge polic|land(ing)? (a|the) (pr|pull request)' "$base_commit" -- \
-  '*AGENTS.md' '*CLAUDE.md' '*CONTRIBUTING.md' '*REVIEW.md' .github docs
+[[ ${LAND_SKILL_DIR:-} == /* ]] || exit 2
+source "$LAND_SKILL_DIR/scripts/landing.sh" || exit 2
+land_find_policy
 ```
 
 Also read the root `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md`, and each merge document that they name.
@@ -191,8 +190,9 @@ A human removal, policy change, authorization failure, or out-of-scope failure n
 
 ## Merge and watch
 
-`scripts/merge_policy.py` prints the merge command. Run it as printed, unless the repository policy names its own command.
-A Mergify comment or a command of the policy can hold no SHA check, so compare `head` just before you use it.
+`scripts/merge_policy.py` prints the merge command. First run it again and check the pinned landing branch and all blockers.
+Run the printed command, unless the repository policy names its own command. A policy command cannot bypass these checks.
+A Mergify comment or a policy command can hold no SHA check, so compare `head` just before you use it.
 
 `watch_command` runs `scripts/watch_merge.py`. Add these options to it.
 Get each time with `date -u +%Y-%m-%dT%H:%M:%SZ`.
@@ -208,7 +208,7 @@ Exit 2 without a result line means a wrong command line. Correct it; it is not a
 
 | Result | Exit | Action |
 |---|---|---|
-| `ready-for-verification:<sha>` | 0 | Verify that the default branch holds this merge commit. |
+| `ready-for-verification:<sha>` | 0 | Verify that the pinned landing branch holds this merge commit. |
 | `halt:<reason>` | 1 | Halt with this reason. |
 | `recover:<reason>` | 3 | Diagnose the reason from the timeline and the logs. This is not success. |
 
@@ -222,21 +222,15 @@ An absent queue entry with enabled auto-merge can be a pending entry, so the wat
 Requeue only after a concrete repair and renewed validation.
 Count the recovery once against `--rounds`; never retry the same unchanged failure.
 
-## Verify default-branch inclusion
+## Verify landing-branch inclusion
 
-Do this for an already merged PR too. A PR head SHA is not a safe ancestry witness for squash or rebase.
-Use the merge commit as the base and the current default branch as the head. `identical` or `ahead` proves ancestry.
+Do this for an already merged PR too. Set `MERGE_SHA` to `mergeCommit.oid` from the fresh PR read in step 8.
+Use the pinned `PR_URL` and `LANDING_BRANCH`. Compare from the merge commit to the landing branch.
+A PR head SHA is not a safe ancestry witness for squash or rebase.
 
 ```bash
 # TEST: base-ancestry
-MERGE_SHA="${MERGE_SHA:?set mergeCommit.oid}"
-DEFAULT_BRANCH="${DEFAULT_BRANCH:?set default_branch}"
-if ! comparison="$(gh api "repos/{o}/{r}/compare/$MERGE_SHA...$DEFAULT_BRANCH" --jq .status)"; then
-  printf '%s\n' 'API error while checking ancestry' >&2
-  exit 1
-fi
-case "$comparison" in
-  identical|ahead) printf 'merged into %s\n' "$DEFAULT_BRANCH" ;;
-  *) printf 'merge commit not in %s: %s\n' "$DEFAULT_BRANCH" "$comparison" >&2; exit 1 ;;
-esac
+[[ ${LAND_SKILL_DIR:-} == /* ]] || exit 1
+source "$LAND_SKILL_DIR/scripts/landing.sh" || exit 1
+land_verify_merge
 ```

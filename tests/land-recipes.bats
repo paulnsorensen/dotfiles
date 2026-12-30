@@ -42,6 +42,11 @@ if [[ "$1" == api && "$*" == *"/compare/"* ]]; then
     printf '%s\n' "${GH_COMPARE_STATUS:-ahead}"
     exit 0
 fi
+if [[ "$1" == pr && "$2" == view && "$*" == *baseRefName* ]]; then
+    [[ "${GH_MODE:-}" == base-view-error ]] && exit 42
+    printf '%s\n' "${GH_PR_BASE:?missing fake PR base}"
+    exit 0
+fi
 if [[ "$1" == pr && "$2" == checks ]]; then
     # gh exits 8 while a check is pending.
     count="$(<"$GH_COUNT")"
@@ -73,6 +78,8 @@ MOCK
     chmod +x "$MOCK_BIN/date"
     export PATH="$MOCK_BIN:$PATH"
     export HEAD_SHA=HEADSHA
+    export LAND_SKILL_DIR="$ROOT/skills/land"
+    export PR_URL=https://github.com/acme/dotfiles/pull/42
     # The mock clock starts at 1000, so this is the 20-minute limit of the review wait.
     export WAIT_UNTIL=2200
     unset GH_COMPARE_STATUS
@@ -103,7 +110,6 @@ run_example() {
         -e 's#<n>#42#g' \
         -e 's#{o}#acme#g' \
         -e 's#{r}#dotfiles#g' \
-        -e 's#<base>#main#g' \
         -e 's#<sha>#HEADSHA#g')"
     if [[ "${RECIPE_SHELL:-bash}" == zsh ]]; then
         zsh -fc "$script"
@@ -133,26 +139,73 @@ run_example() {
     [[ "$output" == *'fetching reviews'* ]]
 }
 
-@test "policy discovery reads the repository of the pull request and never a stale copy" {
-    local repo="$TEST_TMP/acme/dotfiles" fork="$TEST_TMP/me/dotfiles" clone="$TEST_TMP/clone"
+make_policy_repo() {
+    local repo="$1"
     git init -q -b main "$repo"
     git -C "$repo" config user.name test
     git -C "$repo" config user.email test@example.test
     git -C "$repo" config commit.gpgsign false
     git -C "$repo" config core.hooksPath /dev/null
     git -C "$repo" commit -q --allow-empty -m start
-    git -C "$repo" branch feature
-    git clone -q --bare "file://$repo" "$fork"
     mkdir -p "$repo/sub"
     echo 'Use the merge queue.' > "$repo/AGENTS.md"
     touch "$repo/sub/keep"
     git -C "$repo" add .
     git -C "$repo" commit -qm policy
+}
+
+@test "policy discovery uses only SSH remotes matching the pinned repository" {
+    export PR_URL=https://forge.example.org/acme/dotfiles/pull/42 LANDING_BRANCH=main
+    export POLICY_REPO="$TEST_TMP/policy" GIT_SSH="$MOCK_BIN/ssh" GIT_SSH_VARIANT=simple
+    make_policy_repo "$POLICY_REPO"
+    git init -q "$TEST_TMP/client"
+    cd "$TEST_TMP/client"
+    git remote add mirror git@other.example.org:acme/dotfiles.git
+    git remote add origin git@forge.example.org:fork/dotfiles.git
+    git remote add upstream git@forge.example.org:acme/dotfiles.git
+    cat > "$GIT_SSH" <<'MOCK'
+#!/usr/bin/env bash
+[[ "$1" == git@forge.example.org && "$2" == "git-upload-pack 'acme/dotfiles.git'" ]] || exit 42
+exec git-upload-pack "$POLICY_REPO"
+MOCK
+    chmod +x "$GIT_SSH"
+    # No HTTPS credentials or network: only the local SSH stand-in can work.
+    export GIT_ALLOW_PROTOCOL=ssh
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$(git -C "$POLICY_REPO" rev-parse main):AGENTS.md"* ]]
+}
+
+@test "policy discovery distinguishes missing inputs from no policy" {
+    unset LANDING_BRANCH
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 2 ]
+    unset LAND_SKILL_DIR
+    export LANDING_BRANCH=main GIT_ALLOW_PROTOCOL=file
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 2 ]
+}
+
+@test "ancestry stops before gh if the trusted skill library is unavailable" {
+    export LAND_SKILL_DIR="$TEST_TMP/missing" MERGE_SHA=MERGESHA LANDING_BRANCH=main GH_PR_BASE=main
+    run run_example "# TEST: base-ancestry" base-compare
+    [ "$status" -ne 0 ]
+    [ ! -s "$GH_LOG" ]
+}
+
+@test "policy discovery reads the repository of the pull request and never a stale copy" {
+    local repo="$TEST_TMP/acme/dotfiles" fork="$TEST_TMP/me/dotfiles" clone="$TEST_TMP/clone"
+    make_policy_repo "$repo"
+    git -C "$repo" branch feature HEAD^
+    git clone -q --bare --single-branch -b feature "file://$repo" "$fork"
     # Git prefers a tag over a branch with the same name.
     git -C "$repo" tag main feature
     # `origin` is a fork without the policy, and the clone has no `main`.
     git clone -q --single-branch -b feature "file://$fork" "$clone"
+    # A remote can have the same owner and repo on another host.
+    git -C "$clone" remote add mirror "file://$TEST_TMP/other/acme/dotfiles"
     git -C "$clone" remote add upstream "file://$repo"
+    export PR_URL="file://$repo/pull/42" LANDING_BRANCH=main
     mkdir "$clone/sub"
     cd "$clone/sub"
     run run_example "# TEST: policy-discovery" policy
@@ -230,7 +283,7 @@ run_example() {
 }
 
 @test "ancestry accepts identical and ahead, not divergent or behind" {
-    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=trunk
+    export MERGE_SHA=MERGESHA LANDING_BRANCH=trunk GH_PR_BASE=trunk
     local relation
     for relation in identical ahead; do
         export GH_COMPARE_STATUS="$relation"
@@ -248,10 +301,37 @@ run_example() {
 }
 
 @test "ancestry fails on API error" {
-    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=trunk
+    export MERGE_SHA=MERGESHA LANDING_BRANCH=trunk GH_PR_BASE=trunk
+    run run_example "# TEST: base-ancestry" base-view-error
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'API error while checking the PR base'* ]]
+    run grep -F '/compare/' "$GH_LOG"
+    [ "$status" -eq 1 ]
+
     run run_example "# TEST: base-ancestry" base-api-error
     [ "$status" -eq 1 ]
-    [[ "$output" == *'API error'* ]]
+    [[ "$output" == *'API error while checking ancestry'* ]]
+}
+
+@test "ancestry checks the source landing branch, not the actual default" {
+    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=dist LANDING_BRANCH=main GH_PR_BASE=main
+    run run_example "# TEST: base-ancestry" base-compare
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'merged into main'* ]]
+    grep -Fq "pr view $PR_URL " "$GH_LOG"
+    grep -Fq -- '--hostname github.com' "$GH_LOG"
+    grep -Fq '/compare/MERGESHA...main' "$GH_LOG"
+    run grep -F '/compare/MERGESHA...dist' "$GH_LOG"
+    [ "$status" -eq 1 ]
+}
+
+@test "ancestry halts on a fresh base mismatch before comparing" {
+    export MERGE_SHA=MERGESHA DEFAULT_BRANCH=dist LANDING_BRANCH=main GH_PR_BASE=dist
+    run run_example "# TEST: base-ancestry" base-compare
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'expected main'* ]]
+    run grep -F '/compare/' "$GH_LOG"
+    [ "$status" -eq 1 ]
 }
 
 @test "CI wait ends with the checks and keeps its end time after a restart" {
