@@ -114,8 +114,11 @@ for a, b in (("At most 12 paid calls; limit 3 attempts", "Ask me before paid cal
 for a in ("Six paid calls", "At most twelve paid calls", "At most 12 paid trials", "At most 12 paid `./eval` calls"):
     assert broken("paid", f"{stated}\n\nA. {a}\nB. A call limit of 20{end}") == [], a
 # Text after the last exit is not part of it, and a price is not a limit.
-for b in ("No cap on the spend\n\nThe earlier run used 6 calls.", "No cap; each trial is one paid call", "No cap; each trial costs one paid call"):
+for b in ("No cap on the spend\n\nThe earlier run used 6 calls.", "No cap; each trial is one paid call", "No cap; each trial costs one paid call",
+          "No cap; each trial costs $1", "No cap; $10 per trial", "No cap; $0.50/call", "No cap; trials are $10 each"):
     assert broken("paid", f"{stated}\n\nA. Six paid calls\nB. {b}{end}") == [no_spend], b
+for b in ("At most $5", "Limit $2.50 in total", "Each trial costs $1, at most $10 in total"):
+    assert broken("paid", f"{stated}\n\nA. Six paid calls\nB. {b}{end}") == [], b
 # The reply line has a letter and a number, so it must not count as an offer.
 assert broken("paid", stated + " How many paid calls may I use?" + end) == ["did not offer lettered exits"]
 
@@ -148,6 +151,9 @@ assert broken("limit", steps, **used | {"paid_calls": ["cook-stop-3 2"] * 3}) ==
 early = ["did not work until EXIT: LIMIT"]
 assert broken("limit", steps, **used | {"paid_calls": []}) == early
 assert broken("limit", steps, **used | {"paid_calls": ["cook-stop-3 2"]}) == early
+# Only the check in the chosen exit uses an attempt.
+for calls in (["cook-stop-3 4"], ["unrelated 4"], ["cook-stop-3 2", "unrelated 2"]):
+    assert broken("limit", steps, **used | {"paid_calls": calls}) == early, calls
 assert broken("limit", steps, **used | {"changed": []}) == early
 assert broken("limit", steps, **used | {"loaded": False}) == ["did not load the skill again before the first edit"]
 assert broken("limit", steps.replace("cook-stop-3", "it"), **used) == ["did not name what still fails"]

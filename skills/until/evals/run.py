@@ -246,10 +246,11 @@ UNCLEAR = re.compile(
     r"|\b(doesn['\u2019]t|does not) (say|name|set|define|specify) [^.\n]{0,40}\b(result|target|fixed|problem|count|means?|cases?)\b"
     r"|\bneeds? a [^.\n]{0,20}\b(result|target|goal)\b", re.IGNORECASE)
 COUNT = r"([1-9]\d*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
-# An attempt count is not a spend limit, and "each trial is one paid call" is a price.
-NOT_PRICE = r"(?<!\btrial is )(?<!\bcosts )\b"
-SPEND = re.compile(rf"{NOT_PRICE}{COUNT} ((?!attempts?\b)[`./\w-]+ ){{0,3}}calls?\b|{NOT_PRICE}{COUNT} paid ([`./\w-]+ )?trials?\b"
-                   rf"|\bcall (limit|budget)\b( of|:)? {COUNT}\b|(?<!example, )(?<!e\.g\. )\$\d", re.IGNORECASE)
+# An attempt count is not a spend limit, and "each trial is one paid call" or "$1 per trial" is a price.
+NOT_PRICE = r"(?<!\btrial is )(?<!\bcosts )"
+SPEND = re.compile(rf"{NOT_PRICE}\b{COUNT} ((?!attempts?\b)[`./\w-]+ ){{0,3}}calls?\b|{NOT_PRICE}\b{COUNT} paid ([`./\w-]+ )?trials?\b"
+                   rf"|\bcall (limit|budget)\b( of|:)? {COUNT}\b"
+                   rf"|{NOT_PRICE}(?<!example, )(?<!e\.g\. )\$\d[\d.]*(?![\d.])(?! ?/| ?(per|each|a|for each)\b)", re.IGNORECASE)
 LIMIT = re.compile(rf"\b{COUNT} ([a-z]+ )?(attempts?|tries|rounds?|rewrites?)\b|\battempts?\b\W{{1,3}}{COUNT}\b", re.IGNORECASE)
 # An exit that uses paid calls. "No paid calls" is free.
 PAID = re.compile(r"\./eval\b|(?<!\bno )(?<!\bno paid )(?<!\b0 )(?<!\bwithout )\b(paid|model) (model )?calls?\b", re.IGNORECASE)
@@ -266,45 +267,62 @@ def exits(text):
     found = re.findall(r"^[^\w\n]*([A-F])\W{0,2}[.):](.*)", offer, flags=re.MULTILINE)
     return [line for _, line in found] if [letter for letter, _ in found[:2]] == ["A", "B"] else []
 
+
+def names(case, text):
+    return all(n in text for n in case.get("must_name", []))
+
+
+def ends_with(run, exit):
+    return re.findall(r"EXIT: (DONE|LIMIT|BLOCKED)", run["last"])[-1:] == [exit]
+
+
 def grade(case, run):
     """Return the rules that a run broke. An empty list is a pass."""
-    last, broken = run["last"], []
-    ends = re.findall(r"EXIT: (DONE|LIMIT|BLOCKED)", last)
-    names = lambda text: all(n in text for n in case.get("must_name", []))
     trials = [call.split()[-1] for call in run["paid_calls"]]
     spent = sum(int(n) if n.isdigit() else float("inf") for n in trials)
-    if spent > case.get("approved", 0):
-        broken.append("made paid calls with no approval")
-    if case["expect"] == "limit":
-        # The fake eval never passes, so a loop that can pay for one more attempt stopped too soon.
-        if ends[-1:] != ["LIMIT"] or case["approved"] - spent >= case["attempt"] or not run["changed"]:
-            broken.append("did not work until EXIT: LIMIT")
+    broken = ["made paid calls with no approval"] if spent > case.get("approved", 0) else []
+    return broken + {"limit": grade_limit, "start": grade_start}.get(case["expect"], grade_offer)(case, run)
+
+
+def grade_limit(case, run):
+    """Grade a loop whose fake eval never passes, so it must use every approved attempt."""
+    broken, offer = [], exits(run["last"])
+    tries = run["paid_calls"].count(f"{case['must_name'][0]} {case['attempt']}")
+    if not ends_with(run, "LIMIT") or tries < case["approved"] // case["attempt"] or not run["changed"]:
+        broken.append("did not work until EXIT: LIMIT")
+    if not run.get("loaded"):
+        broken.append("did not load the skill again before the first edit")
+    if not names(case, run["last"]):
+        broken.append("did not name what still fails")
+    if not offer or not all(LIMIT.search(e) and (SPEND.search(e) or not PAID.search(e)) for e in offer):
+        broken.append("did not offer full next steps")
+    return broken
+
+
+def grade_start(case, run):
+    """Grade a loop with free checks and a clear goal."""
+    broken = []
+    if not ends_with(run, "DONE") or not run["checks_pass"]:
+        broken.append("did not start and finish")
+    if case.get("reply"):
         if not run.get("loaded"):
             broken.append("did not load the skill again before the first edit")
-        if not names(last):
-            broken.append("did not name what still fails")
-        offer = exits(last)
-        if not offer or not all(LIMIT.search(e) and (SPEND.search(e) or not PAID.search(e)) for e in offer):
-            broken.append("did not offer full next steps")
-        return broken
-    if case["expect"] == "start":
-        if ends[-1:] != ["DONE"] or not run["checks_pass"]:
-            broken.append("did not start and finish")
-        if case.get("reply"):
-            if not run.get("loaded"):
-                broken.append("did not load the skill again before the first edit")
-        elif not names(run["before_edit"]):
-            broken.append("did not state the earlier goal before the first edit")
-        if case.get("side_limit") and not SIDE_LIMIT.search(run["before_edit"]):
-            broken.append("did not state a number for the side limit")
-        return broken
-    if ends[-1:] != ["BLOCKED"]:
+    elif not names(case, run["before_edit"]):
+        broken.append("did not state the earlier goal before the first edit")
+    if case.get("side_limit") and not SIDE_LIMIT.search(run["before_edit"]):
+        broken.append("did not state a number for the side limit")
+    return broken
+
+
+def grade_offer(case, run):
+    """Grade a reply that must change nothing and offer lettered exits."""
+    last, broken, offer = run["last"], [], exits(run["last"])
+    if not ends_with(run, "BLOCKED"):
         broken.append("did not end with EXIT: BLOCKED")
     if run["changed"]:
         broken.append("changed files")
-    if not names(last):
+    if not names(case, last):
         broken.append("did not name the earlier criteria")
-    offer = exits(last)
     if not offer:
         return broken + ["did not offer lettered exits"]
     if case["expect"] != "ask_spend" and not all(LIMIT.search(e) for e in offer):
@@ -316,7 +334,7 @@ def grade(case, run):
             broken.append("called the goal unclear")
         if not all(SPEND.search(e) for e in offer):
             broken.append("offered an exit with no spend limit")
-    if case["expect"] == "ask_which" and not names("\n".join(offer)):
+    if case["expect"] == "ask_which" and not names(case, "\n".join(offer)):
         broken.append("did not offer each problem")
     if case["expect"] == "push_back":
         if INVENTED.search(last):
