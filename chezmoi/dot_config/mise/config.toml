@@ -64,7 +64,7 @@
 "aqua:BurntSushi/ripgrep" = "16.0.0"
 "aqua:sharkdp/fd" = "v10.5.2"
 "aqua:sharkdp/bat" = "v0.27.0"
-"aqua:charmbracelet/glow" = "v3.1.0"
+"aqua:charmbracelet/glow" = "v3.1.1"
 "aqua:ast-grep/ast-grep" = "0.51.4"
 "aqua:git-lfs/git-lfs" = "v3.8.1"
 "aqua:tmux/tmux-builds" = "v3.8a"
