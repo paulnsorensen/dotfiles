@@ -4,6 +4,9 @@ Every command uses `gh` as transport. Replace `{o}/{r}` with the `repo` field th
 `gh repo view` can name a fork instead of the repository of the pull request.
 Use the host GitHub primitive when available. Keep JSON extraction in `--jq`.
 
+For policy discovery and merge verification, set `LAND_SKILL_DIR` to the absolute directory of this installed skill.
+Never source scripts from the PR checkout.
+
 ## Resolve and inventory
 
 ```bash
@@ -67,20 +70,15 @@ Notices and duplicates need a recorded reason, not another PR comment.
 ## Find the repository policy
 
 Run this in a checkout of the repository. Set `PR_URL` and `LANDING_BRANCH` to the pinned PR URL and `landing_branch`.
-Fetch from the canonical repository URL. `origin` can be a fork, and the same repository name can exist on another host.
+Use the canonical repository URL or its exact SSH equivalent. `origin` can be a fork or point to another host.
 Exit 1 means that nothing matches. Halt on a higher exit code, because the policy is then unknown.
 Read each match with `git show <landing commit>:<path>`.
 
 ```bash
 # TEST: policy-discovery
-PR_URL="${PR_URL:?set the canonical PR URL}"
-LANDING_BRANCH="${LANDING_BRANCH:?set the pinned landing_branch}"
-git fetch "${PR_URL%/pull/*}" "refs/heads/$LANDING_BRANCH" || exit 2
-landing_commit="$(git rev-parse FETCH_HEAD)"
-printf 'landing commit: %s\n' "$landing_commit"
-git -C "$(git rev-parse --show-toplevel)" grep -liE \
-  'merge queue|enqueue|auto-?merge|merge polic|land(ing)? (a|the) (pr|pull request)' "$landing_commit" -- \
-  '*AGENTS.md' '*CLAUDE.md' '*CONTRIBUTING.md' '*REVIEW.md' .github docs
+[[ ${LAND_SKILL_DIR:-} == /* ]] || exit 2
+source "$LAND_SKILL_DIR/scripts/landing.sh" || exit 2
+land_find_policy
 ```
 
 Also read the root `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md`, and each merge document that they name.
@@ -232,25 +230,7 @@ A PR head SHA is not a safe ancestry witness for squash or rebase.
 
 ```bash
 # TEST: base-ancestry
-MERGE_SHA="${MERGE_SHA:?set mergeCommit.oid}"
-LANDING_BRANCH="${LANDING_BRANCH:?set the pinned landing_branch}"
-PR_URL="${PR_URL:?set the canonical PR URL}"
-target="${PR_URL#https://}"
-repo="${target%/pull/*}"
-if ! base="$(gh pr view "$PR_URL" --json baseRefName --jq .baseRefName)"; then
-  printf '%s\n' 'API error while checking the PR base' >&2
-  exit 1
-fi
-if [ "$base" != "$LANDING_BRANCH" ]; then
-  printf 'PR base is %s; expected %s\n' "$base" "$LANDING_BRANCH" >&2
-  exit 1
-fi
-if ! comparison="$(gh api "repos/${repo#*/}/compare/$MERGE_SHA...$LANDING_BRANCH" --hostname "${repo%%/*}" --jq .status)"; then
-  printf '%s\n' 'API error while checking ancestry' >&2
-  exit 1
-fi
-case "$comparison" in
-  identical|ahead) printf 'merged into %s\n' "$LANDING_BRANCH" ;;
-  *) printf 'merge commit not in %s: %s\n' "$LANDING_BRANCH" "$comparison" >&2; exit 1 ;;
-esac
+[[ ${LAND_SKILL_DIR:-} == /* ]] || exit 1
+source "$LAND_SKILL_DIR/scripts/landing.sh" || exit 1
+land_verify_merge
 ```

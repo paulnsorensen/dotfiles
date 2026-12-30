@@ -78,6 +78,7 @@ MOCK
     chmod +x "$MOCK_BIN/date"
     export PATH="$MOCK_BIN:$PATH"
     export HEAD_SHA=HEADSHA
+    export LAND_SKILL_DIR="$ROOT/skills/land"
     export PR_URL=https://github.com/acme/dotfiles/pull/42
     # The mock clock starts at 1000, so this is the 20-minute limit of the review wait.
     export WAIT_UNTIL=2200
@@ -138,21 +139,65 @@ run_example() {
     [[ "$output" == *'fetching reviews'* ]]
 }
 
-@test "policy discovery reads the repository of the pull request and never a stale copy" {
-    local repo="$TEST_TMP/acme/dotfiles" fork="$TEST_TMP/me/dotfiles" clone="$TEST_TMP/clone"
+make_policy_repo() {
+    local repo="$1"
     git init -q -b main "$repo"
     git -C "$repo" config user.name test
     git -C "$repo" config user.email test@example.test
     git -C "$repo" config commit.gpgsign false
     git -C "$repo" config core.hooksPath /dev/null
     git -C "$repo" commit -q --allow-empty -m start
-    git -C "$repo" branch feature
-    git clone -q --bare "file://$repo" "$fork"
     mkdir -p "$repo/sub"
     echo 'Use the merge queue.' > "$repo/AGENTS.md"
     touch "$repo/sub/keep"
     git -C "$repo" add .
     git -C "$repo" commit -qm policy
+}
+
+@test "policy discovery uses only SSH remotes matching the pinned repository" {
+    export PR_URL=https://forge.example.org/acme/dotfiles/pull/42 LANDING_BRANCH=main
+    export POLICY_REPO="$TEST_TMP/policy" GIT_SSH="$MOCK_BIN/ssh" GIT_SSH_VARIANT=simple
+    make_policy_repo "$POLICY_REPO"
+    git init -q "$TEST_TMP/client"
+    cd "$TEST_TMP/client"
+    git remote add mirror git@other.example.org:acme/dotfiles.git
+    git remote add origin git@forge.example.org:fork/dotfiles.git
+    git remote add upstream git@forge.example.org:acme/dotfiles.git
+    cat > "$GIT_SSH" <<'MOCK'
+#!/usr/bin/env bash
+[[ "$1" == git@forge.example.org && "$2" == "git-upload-pack 'acme/dotfiles.git'" ]] || exit 42
+exec git-upload-pack "$POLICY_REPO"
+MOCK
+    chmod +x "$GIT_SSH"
+    # No HTTPS credentials or network: only the local SSH stand-in can work.
+    export GIT_ALLOW_PROTOCOL=ssh
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$(git -C "$POLICY_REPO" rev-parse main):AGENTS.md"* ]]
+}
+
+@test "policy discovery distinguishes missing inputs from no policy" {
+    unset LANDING_BRANCH
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 2 ]
+    unset LAND_SKILL_DIR
+    export LANDING_BRANCH=main GIT_ALLOW_PROTOCOL=file
+    run run_example "# TEST: policy-discovery" policy
+    [ "$status" -eq 2 ]
+}
+
+@test "ancestry stops before gh if the trusted skill library is unavailable" {
+    export LAND_SKILL_DIR="$TEST_TMP/missing" MERGE_SHA=MERGESHA LANDING_BRANCH=main GH_PR_BASE=main
+    run run_example "# TEST: base-ancestry" base-compare
+    [ "$status" -ne 0 ]
+    [ ! -s "$GH_LOG" ]
+}
+
+@test "policy discovery reads the repository of the pull request and never a stale copy" {
+    local repo="$TEST_TMP/acme/dotfiles" fork="$TEST_TMP/me/dotfiles" clone="$TEST_TMP/clone"
+    make_policy_repo "$repo"
+    git -C "$repo" branch feature HEAD^
+    git clone -q --bare --single-branch -b feature "file://$repo" "$fork"
     # Git prefers a tag over a branch with the same name.
     git -C "$repo" tag main feature
     # `origin` is a fork without the policy, and the clone has no `main`.
