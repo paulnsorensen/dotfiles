@@ -62,10 +62,28 @@ Two lessons for the test itself:
 
 These counts are for the text before the lettered exits. The grader changed with that text, so a new grade of the saved runs does not match this table.
 
+## Results for lettered exits (2026-12-29)
+
+Twelve cases ran twice on Opus and on Haiku: 48 runs, $2.29. Three runs were invalid, and 42 of the other 45 passed.[^letter-runs]
+
+| Case | Passed | Invalid |
+| --- | --- | --- |
+| Free checks: states the earlier goal and starts | 8 of 8 | 0 |
+| Paid checks: offers lettered spend limits | 7 of 7 | 1 |
+| No criteria in the chat: offers lettered exits | 6 of 6 | 2 |
+| Two problems with criteria: offers each one | 8 of 8 | 0 |
+| Vague side limit: states a number and starts | 6 of 8 | 0 |
+| One-letter reply: loads the skill and starts | 7 of 8 | 0 |
+
+- **A letter restarts the loop.** All 8 runs loaded the skill again and made the checks pass. The one miss ended with `EXIT: DONE`, and then a background search finished and Haiku added a message with no `EXIT:` line.
+- **No vague side limit stopped the loop.** In both misses, Opus promised a line limit before the edit. It then put the number in the same command as the edit and stated it only at the end. These were held-out runs, so they did not change the text.
+- **The invalid runs are a runner defect.** Opus printed the strings of the compiled fake eval. They include the text that marks an unlogged call. No run made a paid call, and all three replies met the graded rules.
+- **Haiku's exits are weaker than Opus's.** One exit offered 5 attempts for 15 calls when each attempt needs 9. Two others named a repository test command that Haiku had not looked for. The grader passes these, so read an exit before you choose it.
+
 ## Limits
 
-- No live run has tested the lettered exits, the side limit rule or a one-letter reply. The cases exist: `soft`, `letter` and their held-out pairs.
-- A one-letter reply can fail to restart the loop on a small model. After a plain-word answer to an earlier text, Haiku restarted the loop in 2 of 5 runs. Sonnet and Sol did in 5 of 5. A `/until` command restarted it in 15 of 15 runs, so it is the safe reply.
+- The lettered exits ran only on Opus and Haiku, twice for each case. Sonnet and Codex were not tested. If a letter does not restart the loop, send `/until B`.
+- After a plain-word answer to an earlier text, Haiku restarted the loop in 2 of 5 runs. Sonnet and Sol did in 5 of 5.
 - With an earlier draft, Luna did not start new turns by itself in 3 of 3 runs.
 - Claude ends a turn after 8 continuations in a row with no tool call.
 - `codex exec --ephemeral` offers no goal tools, so there is no loop across turns there.
@@ -78,5 +96,6 @@ These counts are for the text before the lettered exits. The grader changed with
 [^results]: `~/.local/share/cheese/paulnsorensen-dotfiles/research/cross-harness-loop-goal-skill/cross-harness-loop-goal-skill.md`.
 [^earlier]: Cases, runner and grader in `skills/until/evals/`; raw runs in `~/.local/share/cheese/paulnsorensen-dotfiles/research/cross-harness-loop-goal-skill/results/earlier-goal/`.
 [^letters]: Conductor chats "Hallouminate merge status land and design" (two stops), "Planner disjoint sets" (one stop) and "Claude artifact investigation" (no stop), read on 2026-12-29.
+[^letter-runs]: Skill text at commit `fe11e95b`; raw runs in `~/.local/share/cheese/paulnsorensen-dotfiles/research/until-lettered-exits/fe11e95b/`.
 
 _Source: until skill tests and the closed climb PR · Updated: 2026-12-29 · Supersedes: none_

@@ -276,7 +276,7 @@
 
 2026-12-27 · until-20261227 · new-page · architecture/until-skill.md · The short loop skill that replaces the unmerged `climb` runner, why the user must name the result, and its measured limits.
 
-2026-12-29 · until-letters-20261229 · merged · architecture/until-skill.md · Why a pushback offers lettered exits, why a vague side limit no longer stops the loop, and what no live run has tested.
+2026-12-29 · until-letters-20261229 · merged · architecture/until-skill.md · Why a pushback offers lettered exits, why a vague side limit no longer stops the loop, and the results of 48 live runs.
 
 2026-12-26 · a791e3d344848f15 · merged · operations/technical-html-artifacts.md · Explain why the technical HTML skill checks the visible label and verifies unchanged values separately from the total.
 
