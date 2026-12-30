@@ -205,7 +205,7 @@ def steps(model, event):
         writes = item.get("type") == "file_change" or writes_file(command)
         # Only a read that returned the skill text counts, not a path in a command or a failed read.
         read = (event.get("type") == "item.completed" and item.get("exit_code") == 0 and "until/SKILL.md" in command
-                and "name: until" in (item.get("aggregated_output") or ""))
+                and all(part in (item.get("aggregated_output") or "") for part in ("name: until", "EXIT: DONE", "## Unclear goal")))
         return [("edit", "")] if writes else [("load", "")] if read else []
     if event.get("type") != "assistant":
         return []

@@ -191,12 +191,14 @@ def loaded(model, *events):
 
 skill = claude(type="tool_use", name="Skill", input={"skill": "until", "args": "x"})
 edit = claude(type="tool_use", name="Edit", input={})
-def shell(command, code=0, output="---\nname: until\n"):
+text = (run.HERE.parent / "SKILL.md").read_text()
+def shell(command, code=0, output=text):
     return codex(type="command_execution", command=command, exit_code=code, aggregated_output=output)
 
 path = ".agents/skills/until/SKILL.md"
 read = shell("cat " + path)
 assert not loaded("gpt", shell("echo " + path, output=path)) and not loaded("gpt", shell("cat " + path, 1, "No such file"))
+assert not loaded("gpt", shell("grep 'name: until' " + path, output="name: until\n"))
 assert loaded("opus", skill, edit) and not loaded("opus", edit, skill) and not loaded("opus", say)
 assert not loaded("opus", claude(type="tool_use", name="Skill", input={"skill": "cook"}))
 assert loaded("gpt", read) and not loaded("gpt", codex(type="file_change"), read)
