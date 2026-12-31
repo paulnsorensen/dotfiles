@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,17 @@ args = sys.argv[1:]
 if args[:2] == ["pr", "view"]:
     key = "view"
 elif args[:2] == ["api", "graphql"]:
-    key = "landed" if "old0:" in " ".join(args) else "graphql"
+    query = " ".join(args)
+    # Only the query for the newest commits of the default branch asks for a message.
+    key = "landed" if "old0:" in query else "tip" if "message" in query else "graphql"
+elif args[0] == "api" and args[2:] == ["--jq", ".status"]:
+    key = "ancestry"
+    # Only the claimed commit and the claimed branch, in this order, prove the claim.
+    commit, branch = state.get("claim", ["", ""])
+    owner, name = state["view"]["ok"]["url"].split("/")[3:5]
+    branch = "refs%2Fheads%2F" + branch.replace("/", "%2F")
+    if args[1] != f"repos/{owner}/{name}/compare/{commit}...{branch}":
+        sys.exit(f"unexpected ancestry read: {args[1]}")
 elif args[0] == "api":
     # The compare from the base lists the files of the reviewed pull request.
     shapes = {"rules": "/rules", "files": "/files", "activity": "/activity"}
@@ -33,7 +44,20 @@ else:
     sys.exit(f"unexpected gh call: {args}")
 if key != "view" and "expected_host" in state and os.getenv("GH_HOST") != state["expected_host"]:
     sys.exit("gh did not use the canonical host")
+if key == "tip":
+    owner, name = state["view"]["ok"]["url"].split("/")[3:5]
+    if not {f"owner={owner}", f"name={name}"} <= set(args):
+        sys.exit(f"the default branch was read from another repository: {args}")
 reply = state[key]
+if key == "tip" and "ok" in reply:
+    # Serve only the commits and the fields that the query asks for.
+    history = reply["ok"]["data"]["repository"]["defaultBranchRef"]["target"]["history"]
+    asked = re.search(r"history\(first:(\d+)\)", " ".join(args))
+    history["nodes"] = history["nodes"][: int(asked[1]) if asked else 0]
+    pulls = r"associatedPullRequests\(first:100\)\s*\{\s*nodes\s*\{\s*baseRefName\b"
+    if not re.search(pulls, " ".join(args)):
+        for node in history["nodes"]:
+            del node["associatedPullRequests"]
 if "error" in reply:
     print(reply["error"], file=sys.stderr)
     sys.exit(1)
@@ -61,7 +85,8 @@ if key == "landed":
         changed = path in reply["ok"] and revision == "BEFORE"
         blobs[alias] = {"oid": "old" if changed else "now"}
     reply = {"ok": {"data": {"repository": blobs}}}
-print(json.dumps(reply["ok"]))
+# `--jq .status` prints the bare status.
+print(reply["ok"] if key == "ancestry" else json.dumps(reply["ok"]))
 """
 
 BOT = {"__typename": "Bot", "login": "claude"}
@@ -70,6 +95,19 @@ AUTHOR = {"__typename": "User", "login": "paul"}
 HOUR = timedelta(hours=1)
 HEAD, OLD = "c" * 40, "d" * 40
 SIGNATURE = "agent on behalf of paul"
+# The commit that a published default branch names as its source.
+SOURCE = "e" * 40
+
+
+def pushed(message: str, *bases: str) -> dict[str, Any]:
+    """Build one commit of the default branch. `bases` are the bases of its pull requests."""
+    pulls = [{"baseRefName": base} for base in bases]
+    return {"message": message, "associatedPullRequests": {"nodes": pulls}}
+
+
+def claim(default: str = "dist", branch: str = "main") -> str:
+    """Write the message of a commit that publishes `default` from `branch`."""
+    return f"{default}: {branch}@{SOURCE}\n\nSource-Commit: {SOURCE}\n"
 
 
 def merged(
@@ -203,7 +241,22 @@ class MergePolicyCase(unittest.TestCase):
                     ],
                 ]
             },
+            "ancestry": {"ok": "ahead"},
         }
+        self.tip("main", pushed("feat: add the app (#6)\n", "main"))
+
+    def tip(self, default: str, *commits: dict[str, Any]) -> None:
+        """Set the newest commits of the default branch, the newest first."""
+        ref = {"name": default, "target": {"history": {"nodes": list(commits)}}}
+        self.state["tip"] = {"ok": {"data": {"repository": {"defaultBranchRef": ref}}}}
+
+    def publish(self, default: str = "dist", branch: str = "main") -> None:
+        """Make the default branch a tree that a workflow publishes from a branch."""
+        self.repository["defaultBranchRef"] = {"name": default}
+        self.state["claim"] = [SOURCE, branch]
+        self.tip(
+            default, pushed(claim(default, branch)), pushed(claim(default, branch))
+        )
 
     def history(self, *nodes: dict[str, Any]) -> None:
         self.repository["pullRequests"]["nodes"] = list(nodes)
@@ -424,15 +477,31 @@ class FreshnessTest(MergePolicyCase):
                 self.assert_stale("no review is on record")
 
     def test_source_review_cannot_come_from_a_same_name_repository(self) -> None:
-        path = "paulnsorensen/skillz-that-grillz/pull/7"
-        self.state["view"]["ok"]["url"] = f"https://example.com/{path}"
+        self.publish()
+        self.state["view"]["ok"]["url"] = "https://example.com/acme/app/pull/7"
         self.mark(HOUR)
         self.assertEqual(self.policy()["gate"], "clear")
-        self.state["view"]["ok"]["url"] = f"https://github.com/{path}"
-        self.repository["defaultBranchRef"] = {"name": "dist"}
+        self.state["view"]["ok"]["url"] = "https://github.com/acme/app/pull/7"
         self.assertEqual(self.policy()["gate"], "affinage")
         self.mark(HOUR)
         self.assertEqual(self.policy()["gate"], "clear")
+
+    def test_record_without_a_host_does_not_count_under_a_published_default(
+        self,
+    ) -> None:
+        def mark_without_host() -> None:
+            path = self.mark(HOUR)
+            record = json.loads(path.read_text())
+            del record["host"]
+            path.write_text(json.dumps(record))
+
+        mark_without_host()
+        self.assert_fresh()
+        self.publish()
+        mark_without_host()
+        policy = self.policy()
+        self.assertEqual(policy["gate"], "affinage")
+        self.assertEqual(policy["stale"], "no review is on record")
 
     def test_printed_mark_command_records_the_round(self) -> None:
         command = shlex.split(self.policy()["mark_command"])
@@ -930,11 +999,9 @@ class BlockerTest(MergePolicyCase):
         self.assertEqual(self.policy()["blockers"], [])
 
     def test_source_landing_keeps_the_review_gate_and_mergify(self) -> None:
-        self.state["view"]["ok"]["url"] = (
-            "https://GitHub.com/PaulNSorensen/Skillz-That-Grillz/pull/7"
-        )
+        self.state["view"]["ok"]["url"] = "https://GitHub.com/Acme/App/pull/7"
         self.state["expected_host"] = "github.com"
-        self.repository["defaultBranchRef"] = {"name": "dist"}
+        self.publish()
         self.repository["mergify0"] = {"text": "queue_rules:\n  - name: release\n"}
         policy = self.policy()
         self.assertEqual(policy["default_branch"], "dist")
@@ -958,10 +1025,7 @@ class BlockerTest(MergePolicyCase):
         self.assertEqual(policy["required_approvals"], 1)
 
     def test_source_landing_rejects_other_bases_on_every_transport(self) -> None:
-        self.state["view"]["ok"]["url"] = (
-            "https://github.com/paulnsorensen/skillz-that-grillz/pull/7"
-        )
-        self.repository["defaultBranchRef"] = {"name": "dist"}
+        self.publish()
         for base, state, transport in (
             ("dist", "OPEN", "auto"),
             ("dist", "OPEN", "merge-queue"),
@@ -987,19 +1051,63 @@ class BlockerTest(MergePolicyCase):
                 )
                 self.assertIsNone(policy["merge_command"])
 
-    def test_source_landing_uses_canonical_repository_not_selector(self) -> None:
-        selector = "https://github.com/paulnsorensen/skillz-that-grillz/pull/7"
-        self.repository["defaultBranchRef"] = {"name": "dist"}
-        for canonical_repo in (
-            "github.com/fork/skillz-that-grillz",
-            "github.com/paulnsorensen/skillz-that-grillz-fork",
-            "example.com/paulnsorensen/skillz-that-grillz",
+    def test_published_default_branch_lands_on_its_source_branch(self) -> None:
+        self.state["expected_host"] = "github.com"
+        url = self.state["view"]["ok"]["url"]
+        for default, source, base, status in (
+            ("dist", "main", "main", "identical"),
+            ("dist", "main", "dist", "ahead"),
+            ("pages", "release/v2", "release/v2", "ahead"),
+            ("pages", "release/v2", "pages", "identical"),
         ):
-            with self.subTest(canonical_repo=canonical_repo):
-                self.state["view"]["ok"]["url"] = f"https://{canonical_repo}/pull/7"
-                result = self.run_cli(selector)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                policy = json.loads(result.stdout)
+            with self.subTest(default=default, base=base):
+                self.publish(default, source)
+                self.state["ancestry"] = {"ok": status}
+                self.state["view"]["ok"]["baseRefName"] = base
+                self.pr["baseRefName"] = base
+                policy = self.policy()
+                self.assertEqual(policy["default_branch"], default)
+                self.assertEqual(policy["landing_branch"], source)
+                self.assertIn(f" --base {source} ", policy["watch_command"])
+                self.assertIn(url, policy["affinage_command"])
+                if base == source:
+                    self.assertEqual(policy["blockers"], [])
+                    self.assertIn("GH_HOST=github.com", policy["merge_command"])
+                else:
+                    self.assertEqual(
+                        policy["blockers"],
+                        [f"the base is {base}, but the landing branch is {source}"],
+                    )
+                    self.assertIsNone(policy["merge_command"])
+
+    def test_published_branch_reads_use_the_canonical_repository(self) -> None:
+        # The fake `gh` serves the tip and the ancestry only for the repository of the view.
+        self.publish()
+        self.state["view"]["ok"]["url"] = "https://github.com/fork/app/pull/7"
+        result = self.run_cli("https://github.com/acme/app/pull/7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["landing_branch"], "main")
+
+    def test_only_a_full_claim_on_the_default_tip_names_a_source(self) -> None:
+        # The name of a repository is no evidence.
+        self.state["view"]["ok"]["url"] = (
+            "https://github.com/paulnsorensen/easy-cheese/pull/7"
+        )
+        self.repository["defaultBranchRef"] = {"name": "dist"}
+        # The fake `gh` rejects an ancestry read, because no claim is complete.
+        for message in (
+            "",
+            "feat: add the app (#6)\n",
+            f"dist: main@{SOURCE}\n",
+            f"dist: main@{SOURCE}\n\nSource-Commit: {OLD}\n",
+            f"dist: main@{SOURCE}\n\nSee Source-Commit: {SOURCE}\n",
+            f"pages: main@{SOURCE}\n\nSource-Commit: {SOURCE}\n",
+            f"docs: explain dist: main@{SOURCE}\n\nSource-Commit: {SOURCE}\n",
+            f"dist: main@{SOURCE[:12]}\n\nSource-Commit: {SOURCE[:12]}\n",
+        ):
+            with self.subTest(message=message):
+                self.tip("dist", pushed(message), pushed("docs: add a guide\n"))
+                policy = self.policy()
                 self.assertEqual(policy["landing_branch"], "dist")
                 self.assertEqual(
                     policy["blockers"],
@@ -1007,9 +1115,78 @@ class BlockerTest(MergePolicyCase):
                 )
                 self.assertIsNone(policy["merge_command"])
 
+    def test_other_commit_on_top_of_a_published_default_branch_halts(self) -> None:
+        self.publish()
+        tips = (
+            pushed("build(deps): bump cookie (#966)\n", "dist"),
+            pushed("fix the tree by hand\n"),
+            pushed(f"dist: main@{SOURCE}\n"),
+        )
+        bases = (("dist", "OPEN"), ("dist", "MERGED"), ("main", "OPEN"))
+        # A pull request into `main`, cut from `dist`, also holds the publish commit.
+        published = pushed(claim(), "main")
+        for newest, (base, state) in product(tips, bases):
+            with self.subTest(newest=newest["message"], base=base, state=state):
+                self.tip("dist", newest, pushed("revert by hand\n"), published)
+                self.state["view"]["ok"]["baseRefName"] = base
+                self.pr.update(baseRefName=base, state=state)
+                result = self.run_cli()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("newest commit is not a publish commit", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_pull_request_into_the_source_branch_keeps_the_publish_commit(self) -> None:
+        self.publish()
+        # A pull request that starts at `dist` and lands on `main` holds this commit.
+        self.tip("dist", pushed(claim(), "main", "topic"))
+        policy = self.policy()
+        self.assertEqual(policy["landing_branch"], "main")
+        self.assertEqual(policy["blockers"], [])
+
+    def test_claim_that_a_pull_request_introduced_is_no_evidence(self) -> None:
+        forged = pushed(claim("main", "release"), "topic", "main")
+        self.state["claim"] = [SOURCE, "release"]
+        # Below an ordinary commit, the forged claim changes nothing.
+        self.tip("main", pushed("feat: add the app (#6)\n", "main"), forged)
+        policy = self.policy()
+        self.assertEqual(policy["landing_branch"], "main")
+        self.assertEqual(policy["blockers"], [])
+        # As the newest commit, it cannot choose the landing branch.
+        self.tip("main", forged)
+        for base in ("main", "release"):
+            with self.subTest(base=base):
+                self.state["view"]["ok"]["baseRefName"] = base
+                self.pr["baseRefName"] = base
+                result = self.run_cli()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("a pull request introduced", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_failed_read_of_the_claimed_branch_names_the_claim(self) -> None:
+        self.publish()
+        self.state["ancestry"] = {"error": "gh: Not Found (HTTP 404)"}
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("dist names main as its source", result.stderr)
+        self.assertIn("HTTP 404", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_claimed_source_branch_without_the_commit_halts(self) -> None:
+        self.publish()
+        for base in ("main", "dist"):
+            for status in ("behind", "diverged"):
+                with self.subTest(base=base, status=status):
+                    self.state["view"]["ok"]["baseRefName"] = base
+                    self.pr["baseRefName"] = base
+                    self.state["ancestry"] = {"ok": status}
+                    result = self.run_cli()
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"main does not hold {SOURCE}", result.stderr)
+                    self.assertEqual(result.stdout, "")
+
     def test_policy_reads_must_agree_on_the_pr_even_when_the_base_matches(self) -> None:
-        path = "paulnsorensen/skillz-that-grillz/pull/7"
-        self.repository["defaultBranchRef"] = {"name": "dist"}
+        path = "acme/app/pull/7"
+        self.publish()
         for first, second, base in (
             ("github.com", "example.com", "main"),
             ("example.com", "github.com", "dist"),
@@ -1032,10 +1209,7 @@ class BlockerTest(MergePolicyCase):
         self.assertEqual(result.stdout, "")
 
     def test_merged_source_pr_and_closed_pr_emit_no_merge_command(self) -> None:
-        self.state["view"]["ok"]["url"] = (
-            "https://github.com/paulnsorensen/skillz-that-grillz/pull/7"
-        )
-        self.repository["defaultBranchRef"] = {"name": "dist"}
+        self.publish()
         for state in ("MERGED", "CLOSED"):
             with self.subTest(state=state):
                 self.pr["state"] = state
@@ -1047,10 +1221,13 @@ class BlockerTest(MergePolicyCase):
 
 class FailureTest(MergePolicyCase):
     def test_each_failed_read_stops_without_a_policy(self) -> None:
+        self.publish()
         self.pr["commits"]["nodes"] = [commit(OLD), commit(HEAD)]
         self.mark(5 * HOUR, OLD)
         calls = (
             "view",
+            "tip",
+            "ancestry",
             "graphql",
             "rules",
             "files",

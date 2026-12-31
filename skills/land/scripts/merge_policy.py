@@ -36,7 +36,6 @@ METHODS = (
     ("rebase", "rebaseMergeAllowed"),
 )
 WRITERS = {"WRITE", "MAINTAIN", "ADMIN"}
-SKILLZ_REPO = "paulnsorensen/skillz-that-grillz"
 
 MAX_REVIEW_AGE = timedelta(days=1)
 SIGNIFICANT_LINES = 50
@@ -115,6 +114,19 @@ DEQUEUE = (
     "mutation($id:ID!) {"
     " dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }"
 )
+# The newest commits of the default branch say whether a workflow publishes it.
+TIP = """
+query($owner:String!, $name:String!) {
+  repository(owner:$owner, name:$name) {
+    defaultBranchRef {
+      name
+      target { ... on Commit { history(first:20) { nodes {
+        message associatedPullRequests(first:100) { nodes { baseRefName } }
+      } } } }
+    }
+  }
+}
+"""
 
 
 class ReadError(RuntimeError):
@@ -252,14 +264,16 @@ def mark_reviewed(
     return path
 
 
-def recorded_review(repo: str, number: int, docs_only: bool) -> Review | None:
+def recorded_review(
+    repo: str, number: int, docs_only: bool, published: bool
+) -> Review | None:
     try:
         text = record_path(repo, number).read_text(encoding="utf-8")
         record = json.loads(text)
         if not isinstance(record, dict):
             return None
-        # A record from before the source exception cannot prove its host.
-        legacy_host = None if repo.lower() == SKILLZ_REPO else "github.com"
+        # An old record has no host. It cannot count where the default is published.
+        legacy_host = None if published else "github.com"
         if record.get("host", legacy_host) != os.environ["GH_HOST"]:
             return None
         review = Review(parse_time(record["at"]), "affinage", record["head"])
@@ -271,7 +285,12 @@ def recorded_review(repo: str, number: int, docs_only: bool) -> Review | None:
 
 
 def last_review(
-    repo: str, pr: dict[str, Any], number: int, bot: str | None, docs_only: bool
+    repo: str,
+    pr: dict[str, Any],
+    number: int,
+    bot: str | None,
+    docs_only: bool,
+    published: bool,
 ) -> Review | None:
     """Return the newest review that counts."""
     found = [
@@ -285,7 +304,7 @@ def last_review(
         and node["author"]
         and (not is_bot(node["author"]) or node["author"]["login"] == bot)
     ]
-    recorded = recorded_review(repo, number, docs_only)
+    recorded = recorded_review(repo, number, docs_only, published)
     return max([*found, *([recorded] if recorded else [])], default=None)
 
 
@@ -484,19 +503,85 @@ def find_pull_request(selector: str | None) -> tuple[str, int, dict[str, Any]]:
     return f"{owner}/{name}", view["number"], view
 
 
+def source_claim(default: str, message: str) -> tuple[str, str] | None:
+    """Return the branch and the commit that a commit message names as its source.
+
+    A publish commit has the subject `dist: main@<commit>` and a `Source-Commit`
+    trailer for the same commit.
+    """
+    subject, _, body = message.partition("\n")
+    claim = re.fullmatch(re.escape(default) + r": (\S+)@([0-9a-f]{40})", subject)
+    if not claim or f"Source-Commit: {claim[2]}" not in body.splitlines():
+        return None
+    return claim[1], claim[2]
+
+
+def require_source(repo: str, published: str, branch: str, commit: str) -> None:
+    """Stop unless a branch of this repository holds the commit that a claim names."""
+    ref = quote(f"refs/heads/{branch}", safe="")
+    path = f"repos/{repo}/compare/{commit}...{ref}"
+    try:
+        status = run("gh", "api", path, "--jq", ".status")
+    except ReadError as error:
+        raise ReadError(
+            f"{published} names {branch} as its source, "
+            f"but the read of {branch} failed: {error}"
+        ) from error
+    if status.strip() not in ("identical", "ahead"):
+        raise ReadError(
+            f"{published} names {branch} as its source, "
+            f"but {branch} does not hold {commit}"
+        )
+
+
+def published_from(repo: str) -> str | None:
+    """Return the branch that a workflow publishes the default branch from.
+
+    Only the newest commits of the default branch are evidence. The name of the
+    repository is not. A commit that a pull request put on the default branch is
+    not, because its author wrote the message. On a published branch, the newest
+    commit must be the publish commit. If it is not, a merge or a push changed
+    the published branch, and no landing branch is safe to name.
+    """
+    owner, name = repo.split("/")
+    fields = ["-f", f"owner={owner}", "-f", f"name={name}"]
+    reply = gh("api", "graphql", "-f", f"query={TIP}", *fields)
+    default = reply["data"]["repository"]["defaultBranchRef"]
+    published = default["name"]
+
+    def merged_here(commit: dict[str, Any]) -> bool:
+        # A pull request into another branch can hold a publish commit and proves nothing.
+        pulls = commit["associatedPullRequests"]["nodes"]
+        return any(pull["baseRefName"] == published for pull in pulls)
+
+    newest, *older = default["target"]["history"]["nodes"]
+    claim = source_claim(published, newest["message"])
+    if claim and merged_here(newest):
+        raise ReadError(
+            f"the newest commit of {published} names a source branch, "
+            "but a pull request introduced it"
+        )
+    if not claim:
+        pushed = (commit for commit in older if not merged_here(commit))
+        if any(source_claim(published, commit["message"]) for commit in pushed):
+            raise ReadError(
+                f"a workflow publishes {published}, "
+                "but its newest commit is not a publish commit"
+            )
+        return None
+    branch, commit = claim
+    require_source(repo, published, branch, commit)
+    return branch
+
+
 def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     # A review covers what exists now, not what arrives while it runs.
     started = datetime.now(UTC)
     repo, number, view = find_pull_request(selector)
     base, view_url = view["baseRefName"], str(view["url"])
-    # This repository publishes dist separately from its source history.
-    skillz = repo.lower() == SKILLZ_REPO
     url = urlsplit(view_url)
-    source_branch = (
-        "main"
-        if skillz and url.scheme == "https" and url.netloc.lower() == "github.com"
-        else None
-    )
+    # A published default branch, such as dist, is never the landing branch.
+    source_branch = published_from(repo)
     policy_base = source_branch or base
     wiki_ref = f"refs/heads/{source_branch}" if source_branch else "HEAD"
     owner, name = repo.split("/")
@@ -535,14 +620,14 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     gate = review_gate(pr, required, bot, people_approve)
     last, stale = None, None
     if gate == "clear":
-        last = last_review(repo, pr, number, bot, docs_only)
+        last = last_review(repo, pr, number, bot, docs_only, bool(source_branch))
         # Docs and lockfiles are noise, unless the pull request holds nothing else.
         work = {path for path in changed if is_code(path)} or changed
         stale = stale_reason(repo, policy_base, pr, last, work, markers)
         gate = "affinage" if stale else "clear"
 
     # `/cure` reviews its own fixes with /age, so affinage is wrong for docs.
-    pin_host = skillz or url.netloc.lower() != "github.com"
+    pin_host = bool(source_branch) or url.netloc.lower() != "github.com"
     target = view_url if pin_host else number
     affinage = None if docs_only else f"/affinage {target} --auto --plate"
     if affinage and gate == "bot-stamp":

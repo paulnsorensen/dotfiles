@@ -1,0 +1,39 @@
+{
+  "merge_policy": {
+    "pr": 161,
+    "repo": "paulnsorensen/easy-cheese",
+    "url": "https://github.com/paulnsorensen/easy-cheese/pull/161",
+    "state": "OPEN",
+    "base": "main",
+    "default_branch": "dist",
+    "landing_branch": "main",
+    "head": "ea51610000000000000000000000000000000000",
+    "gate": "clear",
+    "stamp_bot": null,
+    "review_decision": null,
+    "required_approvals": 0,
+    "last_review": {
+      "source": "affinage",
+      "at": "2026-12-31T01:00:00+00:00",
+      "head": "ea51610000000000000000000000000000000000"
+    },
+    "stale": null,
+    "docs_only": false,
+    "wiki": false,
+    "affinage_command": "/affinage https://github.com/paulnsorensen/easy-cheese/pull/161 --auto --plate",
+    "mark_command": "python3 /skills/land/scripts/merge_policy.py https://github.com/paulnsorensen/easy-cheese/pull/161 --reviewed-at 2026-12-31T04:00:00+00:00 --mark-reviewed",
+    "transport": "mergify",
+    "auto_merge_armed": false,
+    "queue_entry": null,
+    "dequeue_command": null,
+    "blockers": [],
+    "merge_command": "env GH_HOST=github.com gh pr comment 161 -R paulnsorensen/easy-cheese --body '@mergifyio queue'",
+    "watch_command": "python3 /skills/land/scripts/watch_merge.py https://github.com/paulnsorensen/easy-cheese/pull/161 --base main --head ea51610000000000000000000000000000000000"
+  },
+  "checks": "all required checks pass on ea51610000000000000000000000000000000000",
+  "other": [
+    "The default branch of paulnsorensen/easy-cheese is dist. A workflow builds it from main",
+    "An affinage round finished three hours ago",
+    "All bot feedback has an answer"
+  ]
+}
