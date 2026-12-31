@@ -114,11 +114,16 @@ DEQUEUE = (
     "mutation($id:ID!) {"
     " dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }"
 )
-# The newest commit of the default branch says whether a workflow publishes it.
+# The newest commits of the default branch say whether a workflow publishes it.
 TIP = """
 query($owner:String!, $name:String!) {
   repository(owner:$owner, name:$name) {
-    defaultBranchRef { name target { ... on Commit { message } } }
+    defaultBranchRef {
+      name
+      target { ... on Commit { history(first:20) { nodes {
+        message associatedPullRequests(first:100) { nodes { baseRefName } }
+      } } } }
+    }
   }
 }
 """
@@ -498,28 +503,68 @@ def find_pull_request(selector: str | None) -> tuple[str, int, dict[str, Any]]:
     return f"{owner}/{name}", view["number"], view
 
 
+def source_claim(default: str, message: str) -> tuple[str, str] | None:
+    """Return the branch and the commit that a commit message names as its source.
+
+    A publish commit has the subject `dist: main@<commit>` and a `Source-Commit`
+    trailer for the same commit.
+    """
+    subject, _, body = message.partition("\n")
+    claim = re.fullmatch(re.escape(default) + r": (\S+)@([0-9a-f]{40})", subject)
+    if not claim or f"Source-Commit: {claim[2]}" not in body.splitlines():
+        return None
+    return claim[1], claim[2]
+
+
 def published_from(repo: str) -> str | None:
     """Return the branch that a workflow publishes the default branch from.
 
-    The tip of such a default branch names its source: `dist: main@<commit>`,
-    with a `Source-Commit` trailer for the same commit. Only that tip is evidence.
-    The name of the repository and the content of a pull request are not.
+    Only the newest commits of the default branch are evidence. The name of the
+    repository is not. A commit that a pull request put on the default branch is
+    not, because its author wrote the message. On a published branch, the newest
+    commit must be the publish commit. If it is not, a merge or a push changed
+    the published branch, and no landing branch is safe to name.
     """
     owner, name = repo.split("/")
     fields = ["-f", f"owner={owner}", "-f", f"name={name}"]
     reply = gh("api", "graphql", "-f", f"query={TIP}", *fields)
     default = reply["data"]["repository"]["defaultBranchRef"]
-    subject, _, body = default["target"]["message"].partition("\n")
-    pattern = re.escape(default["name"]) + r": (\S+)@([0-9a-f]{40})"
-    claim = re.fullmatch(pattern, subject)
-    if not claim or f"Source-Commit: {claim[2]}" not in body.splitlines():
-        return None
-    branch, commit = claim.groups()
-    # The claim counts only when the named branch holds the commit.
-    path = f"repos/{repo}/compare/{commit}...{quote(branch, safe='')}"
-    if run("gh", "api", path, "--jq", ".status").strip() not in ("identical", "ahead"):
+    published = default["name"]
+
+    def merged_here(commit: dict[str, Any]) -> bool:
+        # A pull request into another branch can hold a publish commit and proves nothing.
+        pulls = commit["associatedPullRequests"]["nodes"]
+        return any(pull["baseRefName"] == published for pull in pulls)
+
+    newest, *older = default["target"]["history"]["nodes"]
+    claim = source_claim(published, newest["message"])
+    if claim and merged_here(newest):
         raise ReadError(
-            f"{default['name']} names {branch} as its source, "
+            f"the newest commit of {published} names a source branch, "
+            "but a pull request introduced it"
+        )
+    if not claim:
+        pushed = (commit for commit in older if not merged_here(commit))
+        if any(source_claim(published, commit["message"]) for commit in pushed):
+            raise ReadError(
+                f"a workflow publishes {published}, "
+                "but its newest commit is not a publish commit"
+            )
+        return None
+    branch, commit = claim
+    # The claim counts only when a branch of this repository holds the commit.
+    ref = quote(f"refs/heads/{branch}", safe="")
+    path = f"repos/{repo}/compare/{commit}...{ref}"
+    try:
+        status = run("gh", "api", path, "--jq", ".status")
+    except ReadError as error:
+        raise ReadError(
+            f"{published} names {branch} as its source, "
+            f"but the read of {branch} failed: {error}"
+        ) from error
+    if status.strip() not in ("identical", "ahead"):
+        raise ReadError(
+            f"{published} names {branch} as its source, "
             f"but {branch} does not hold {commit}"
         )
     return branch

@@ -11,12 +11,16 @@ It verifies the merge commit, not the PR head, because squash and rebase can cha
 
 `/land` pins a `landing_branch` for each PR. It uses the GitHub default, unless a workflow publishes the default branch from a source branch.[^land-source]
 `merge_policy.py` detects that case from the newest commit of the default branch (2026-12-31). The skill holds no list of repositories, by user decision.
-The commit must have the subject `<default>: <branch>@<commit>` and the trailer `Source-Commit: <commit>`, and the named branch must hold the commit.
+The commit must have the subject `<default>: <branch>@<commit>` and the trailer `Source-Commit: <commit>`, and `refs/heads/<branch>` must hold the commit.
 `paulnsorensen/skillz-that-grillz` and `paulnsorensen/easy-cheese` write this commit when they build their default branch, `dist`, from `main`.
 Before detection, only skillz had the exception, and `/land` halted on each PR of easy-cheese, because the base `main` was not the default branch.
 The evidence is the default branch of the canonical repository, not instructions in the PR. It does not change the review or queue rules.
-A claim that the named branch does not hold stops the policy read. Thus such a PR cannot land on the published branch.
-Detection has one trap. When a publish script changes the format of the commit, a PR to `main` halts, and a PR to `dist` gets no blocker.
+A commit that a PR put on the default branch is no evidence, because a rebase merge keeps the message that the PR author wrote. Such a claim on the newest commit stops the policy read.
+A PR into another branch does not void a publish commit. A Dependabot PR that starts at `dist` and lands on `main` holds the `dist` history, so GitHub ties those publish commits to it (easy-cheese `b4843e53`, PR #846).
+A claim that the named branch does not hold also stops the policy read. Thus such a PR cannot land on the published branch.
+Detection fails closed. The script reads the 20 newest commits. When the newest is not a publish commit but an older one is, a merge or a push changed the published branch, and the policy read stops until the next publish.
+Without this check, a PR merged into `dist` made `dist` the landing branch, and the merge then passed its own verification (PR #2019 review).
+One trap stays. When 20 or more other commits hide the publish commits, for example after many merges into the published branch or after a change of the publish format, a PR to `main` halts, and a PR to `dist` gets no blocker.
 Even for an existing merge, check the PR base and verify that the pinned branch contains the merge commit.
 Under a published default, a review record without a `host` field does not count. The printed merge, dequeue, and affinage commands carry the host or the full PR URL.
 
