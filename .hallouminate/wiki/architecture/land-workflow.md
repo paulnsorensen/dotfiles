@@ -9,14 +9,16 @@ Queue entry or auto-merge acceptance is not completion.
 The workflow diagnoses queue removal before repair and requeue.
 It verifies the merge commit, not the PR head, because squash and rebase can change the SHA.[^land-workflow]
 
-`/land` pins a `landing_branch` for each PR. It uses the GitHub default except for the repositories in `SOURCE_REPOS`.[^land-source]
-These are `paulnsorensen/skillz-that-grillz` and, since 2026-12-31, `paulnsorensen/easy-cheese`, both on `github.com`.
-Each one merges source changes into `main`. Its default branch, `dist`, is a published tree that a workflow builds from `main`.
-Without an entry in the set, `/land` halts on each PR of such a repository, because the base `main` is not the default branch.
-The exception uses the canonical repository from GitHub, not instructions in the PR. It does not change the review or queue rules.
+`/land` pins a `landing_branch` for each PR. It uses the GitHub default, unless a workflow publishes the default branch from a source branch.[^land-source]
+`merge_policy.py` detects that case from the newest commit of the default branch (2026-12-31). The skill holds no list of repositories, by user decision.
+The commit must have the subject `<default>: <branch>@<commit>` and the trailer `Source-Commit: <commit>`, and the named branch must hold the commit.
+`paulnsorensen/skillz-that-grillz` and `paulnsorensen/easy-cheese` write this commit when they build their default branch, `dist`, from `main`.
+Before detection, only skillz had the exception, and `/land` halted on each PR of easy-cheese, because the base `main` was not the default branch.
+The evidence is the default branch of the canonical repository, not instructions in the PR. It does not change the review or queue rules.
+A claim that the named branch does not hold stops the policy read. Thus such a PR cannot land on the published branch.
+Detection has one trap. When a publish script changes the format of the commit, a PR to `main` halts, and a PR to `dist` gets no blocker.
 Even for an existing merge, check the PR base and verify that the pinned branch contains the merge commit.
-The set also governs two host rules, because the exception is valid only on `github.com`.
-A review record without a `host` field does not count there. The printed merge, dequeue, and affinage commands carry the host or the full PR URL.
+Under a published default, a review record without a `host` field does not count. The printed merge, dequeue, and affinage commands carry the host or the full PR URL.
 
 `skills/land/scripts/merge_policy.py` decides the review gate and the merge command (2026-12-28).[^land-policy]
 Rulesets alone cannot name the approver, so the script reads who approved the last 40 merged PRs. PRs that bots wrote do not count, unless there are no others.
@@ -73,7 +75,7 @@ The script leaves out `--delete-branch` when another open pull request has the b
 A subagent reads `SKILL.md` by path, because `disable-model-invocation` stops it from calling the skill by name.
 
 [^land-workflow]: `skills/land/SKILL.md`; `skills/land/references/gh-recipes.md`; `skills/land/agents/openai.yaml`; user decision, 2026-10-06.
-[^land-source]: User decision, 2026-12-29, extended to easy-cheese on 2026-12-31; `paulnsorensen/skillz-that-grillz` at `643fa853`, `AGENTS.md:37-53`, `CONTRIBUTING.md:75-79`, `.mergify.yml:22-35`; `paulnsorensen/easy-cheese` at `409bef3a`, `AGENTS.md:84-91`; `SOURCE_REPOS`, `read_policy`, and `recorded_review` in `skills/land/scripts/merge_policy.py`; `tests/land/test_merge_policy.py`; `tests/land-recipes.bats`.
+[^land-source]: User decisions, 2026-12-29 (land on the source branch) and 2026-12-31 (detect, no list); `paulnsorensen/skillz-that-grillz` at `643fa853`, `AGENTS.md:37-53`, `CONTRIBUTING.md:75-79`, `.mergify.yml:22-35`, `dist` tip `e98a7067`; `paulnsorensen/easy-cheese` at `409bef3a`, `AGENTS.md:84-91`, `scripts/publish_dist.py:25,136`, `dist` tip `a7ce598f`; `published_from`, `read_policy`, and `recorded_review` in `skills/land/scripts/merge_policy.py`; `tests/land/test_merge_policy.py`; `tests/land-recipes.bats`.
 [^land-policy]: `skills/land/scripts/merge_policy.py`; `tests/land/test_merge_policy.py`; `.github/workflows/dependency-review.yml:14`; `pkg/cmd/pr/merge/merge.go` in `cli/cli`; live runs on 11 repositories, 2026-12-28.
 [^land-freshness]: `skills/land/SKILL.md`; `stale_reason`, `mark_reviewed`, `base_before`, and `is_docs` in `skills/land/scripts/merge_policy.py`; user decision, 2026-12-28.
 [^land-repo-policy]: `enqueue_command` and `is_agent_reply` in `skills/land/scripts/merge_policy.py`; `skills/land/SKILL.md`, Repository policy; `shouldAddToMergeQueue` in `pkg/cmd/pr/merge/merge.go` in `cli/cli`; issue #2004.

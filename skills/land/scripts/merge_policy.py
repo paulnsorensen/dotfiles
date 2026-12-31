@@ -36,11 +36,6 @@ METHODS = (
     ("rebase", "rebaseMergeAllowed"),
 )
 WRITERS = {"WRITE", "MAINTAIN", "ADMIN"}
-# These repositories build their default branch, dist, from main.
-# Their pull requests land on main. Add a repository here, never from PR content.
-SOURCE_REPOS = frozenset(
-    {"paulnsorensen/skillz-that-grillz", "paulnsorensen/easy-cheese"}
-)
 
 MAX_REVIEW_AGE = timedelta(days=1)
 SIGNIFICANT_LINES = 50
@@ -119,6 +114,14 @@ DEQUEUE = (
     "mutation($id:ID!) {"
     " dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }"
 )
+# The newest commit of the default branch says whether a workflow publishes it.
+TIP = """
+query($owner:String!, $name:String!) {
+  repository(owner:$owner, name:$name) {
+    defaultBranchRef { name target { ... on Commit { message } } }
+  }
+}
+"""
 
 
 class ReadError(RuntimeError):
@@ -256,14 +259,16 @@ def mark_reviewed(
     return path
 
 
-def recorded_review(repo: str, number: int, docs_only: bool) -> Review | None:
+def recorded_review(
+    repo: str, number: int, docs_only: bool, published: bool
+) -> Review | None:
     try:
         text = record_path(repo, number).read_text(encoding="utf-8")
         record = json.loads(text)
         if not isinstance(record, dict):
             return None
-        # A record from before the source exception cannot prove its host.
-        legacy_host = None if repo.lower() in SOURCE_REPOS else "github.com"
+        # An old record has no host. It cannot count where the default is published.
+        legacy_host = None if published else "github.com"
         if record.get("host", legacy_host) != os.environ["GH_HOST"]:
             return None
         review = Review(parse_time(record["at"]), "affinage", record["head"])
@@ -275,7 +280,12 @@ def recorded_review(repo: str, number: int, docs_only: bool) -> Review | None:
 
 
 def last_review(
-    repo: str, pr: dict[str, Any], number: int, bot: str | None, docs_only: bool
+    repo: str,
+    pr: dict[str, Any],
+    number: int,
+    bot: str | None,
+    docs_only: bool,
+    published: bool,
 ) -> Review | None:
     """Return the newest review that counts."""
     found = [
@@ -289,7 +299,7 @@ def last_review(
         and node["author"]
         and (not is_bot(node["author"]) or node["author"]["login"] == bot)
     ]
-    recorded = recorded_review(repo, number, docs_only)
+    recorded = recorded_review(repo, number, docs_only, published)
     return max([*found, *([recorded] if recorded else [])], default=None)
 
 
@@ -488,19 +498,41 @@ def find_pull_request(selector: str | None) -> tuple[str, int, dict[str, Any]]:
     return f"{owner}/{name}", view["number"], view
 
 
+def published_from(repo: str) -> str | None:
+    """Return the branch that a workflow publishes the default branch from.
+
+    The tip of such a default branch names its source: `dist: main@<commit>`,
+    with a `Source-Commit` trailer for the same commit. Only that tip is evidence.
+    The name of the repository and the content of a pull request are not.
+    """
+    owner, name = repo.split("/")
+    fields = ["-f", f"owner={owner}", "-f", f"name={name}"]
+    reply = gh("api", "graphql", "-f", f"query={TIP}", *fields)
+    default = reply["data"]["repository"]["defaultBranchRef"]
+    subject, _, body = default["target"]["message"].partition("\n")
+    pattern = re.escape(default["name"]) + r": (\S+)@([0-9a-f]{40})"
+    claim = re.fullmatch(pattern, subject)
+    if not claim or f"Source-Commit: {claim[2]}" not in body.splitlines():
+        return None
+    branch, commit = claim.groups()
+    # The claim counts only when the named branch holds the commit.
+    path = f"repos/{repo}/compare/{commit}...{quote(branch, safe='')}"
+    if run("gh", "api", path, "--jq", ".status").strip() not in ("identical", "ahead"):
+        raise ReadError(
+            f"{default['name']} names {branch} as its source, "
+            f"but {branch} does not hold {commit}"
+        )
+    return branch
+
+
 def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     # A review covers what exists now, not what arrives while it runs.
     started = datetime.now(UTC)
     repo, number, view = find_pull_request(selector)
     base, view_url = view["baseRefName"], str(view["url"])
-    # A source repository publishes dist separately from its source history.
-    source_repo = repo.lower() in SOURCE_REPOS
     url = urlsplit(view_url)
-    source_branch = (
-        "main"
-        if source_repo and url.scheme == "https" and url.netloc.lower() == "github.com"
-        else None
-    )
+    # A published default branch, such as dist, is never the landing branch.
+    source_branch = published_from(repo)
     policy_base = source_branch or base
     wiki_ref = f"refs/heads/{source_branch}" if source_branch else "HEAD"
     owner, name = repo.split("/")
@@ -539,14 +571,14 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     gate = review_gate(pr, required, bot, people_approve)
     last, stale = None, None
     if gate == "clear":
-        last = last_review(repo, pr, number, bot, docs_only)
+        last = last_review(repo, pr, number, bot, docs_only, bool(source_branch))
         # Docs and lockfiles are noise, unless the pull request holds nothing else.
         work = {path for path in changed if is_code(path)} or changed
         stale = stale_reason(repo, policy_base, pr, last, work, markers)
         gate = "affinage" if stale else "clear"
 
     # `/cure` reviews its own fixes with /age, so affinage is wrong for docs.
-    pin_host = source_repo or url.netloc.lower() != "github.com"
+    pin_host = bool(source_branch) or url.netloc.lower() != "github.com"
     target = view_url if pin_host else number
     affinage = None if docs_only else f"/affinage {target} --auto --plate"
     if affinage and gate == "bot-stamp":
