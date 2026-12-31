@@ -70,6 +70,8 @@ AUTHOR = {"__typename": "User", "login": "paul"}
 HOUR = timedelta(hours=1)
 HEAD, OLD = "c" * 40, "d" * 40
 SIGNATURE = "agent on behalf of paul"
+# Each one publishes its default branch, dist, from main.
+SOURCE_REPOS = ("paulnsorensen/skillz-that-grillz", "paulnsorensen/easy-cheese")
 
 
 def merged(
@@ -424,15 +426,33 @@ class FreshnessTest(MergePolicyCase):
                 self.assert_stale("no review is on record")
 
     def test_source_review_cannot_come_from_a_same_name_repository(self) -> None:
-        path = "paulnsorensen/skillz-that-grillz/pull/7"
-        self.state["view"]["ok"]["url"] = f"https://example.com/{path}"
-        self.mark(HOUR)
-        self.assertEqual(self.policy()["gate"], "clear")
-        self.state["view"]["ok"]["url"] = f"https://github.com/{path}"
         self.repository["defaultBranchRef"] = {"name": "dist"}
-        self.assertEqual(self.policy()["gate"], "affinage")
-        self.mark(HOUR)
-        self.assertEqual(self.policy()["gate"], "clear")
+        for repo in SOURCE_REPOS:
+            with self.subTest(repo=repo):
+                self.state["view"]["ok"]["url"] = f"https://example.com/{repo}/pull/7"
+                self.mark(HOUR)
+                self.assertEqual(self.policy()["gate"], "clear")
+                self.state["view"]["ok"]["url"] = f"https://github.com/{repo}/pull/7"
+                self.assertEqual(self.policy()["gate"], "affinage")
+                self.mark(HOUR)
+                self.assertEqual(self.policy()["gate"], "clear")
+
+    def test_record_without_a_host_does_not_count_for_a_source_repository(self) -> None:
+        def mark_without_host() -> None:
+            path = self.mark(HOUR)
+            record = json.loads(path.read_text())
+            del record["host"]
+            path.write_text(json.dumps(record))
+
+        mark_without_host()
+        self.assert_fresh()
+        for repo in SOURCE_REPOS:
+            with self.subTest(repo=repo):
+                self.state["view"]["ok"]["url"] = f"https://github.com/{repo}/pull/7"
+                mark_without_host()
+                policy = self.policy()
+                self.assertEqual(policy["gate"], "affinage")
+                self.assertEqual(policy["stale"], "no review is on record")
 
     def test_printed_mark_command_records_the_round(self) -> None:
         command = shlex.split(self.policy()["mark_command"])
@@ -987,25 +1007,49 @@ class BlockerTest(MergePolicyCase):
                 )
                 self.assertIsNone(policy["merge_command"])
 
-    def test_source_landing_uses_canonical_repository_not_selector(self) -> None:
-        selector = "https://github.com/paulnsorensen/skillz-that-grillz/pull/7"
+    def test_each_source_repository_lands_on_main_and_never_on_dist(self) -> None:
+        self.state["expected_host"] = "github.com"
         self.repository["defaultBranchRef"] = {"name": "dist"}
-        for canonical_repo in (
-            "github.com/fork/skillz-that-grillz",
-            "github.com/paulnsorensen/skillz-that-grillz-fork",
-            "example.com/paulnsorensen/skillz-that-grillz",
-        ):
-            with self.subTest(canonical_repo=canonical_repo):
-                self.state["view"]["ok"]["url"] = f"https://{canonical_repo}/pull/7"
-                result = self.run_cli(selector)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                policy = json.loads(result.stdout)
-                self.assertEqual(policy["landing_branch"], "dist")
-                self.assertEqual(
-                    policy["blockers"],
-                    ["the base is main, but the default branch is dist"],
-                )
-                self.assertIsNone(policy["merge_command"])
+        for repo in SOURCE_REPOS:
+            for base, blockers in (
+                ("main", []),
+                ("dist", ["the base is dist, but the landing branch is main"]),
+            ):
+                with self.subTest(repo=repo, base=base):
+                    url = f"https://github.com/{repo}/pull/7"
+                    self.state["view"]["ok"].update(url=url, baseRefName=base)
+                    self.pr["baseRefName"] = base
+                    policy = self.policy()
+                    self.assertEqual(policy["default_branch"], "dist")
+                    self.assertEqual(policy["landing_branch"], "main")
+                    self.assertEqual(policy["blockers"], blockers)
+                    self.assertIn(" --base main ", policy["watch_command"])
+                    self.assertIn(url, policy["affinage_command"])
+                    if blockers:
+                        self.assertIsNone(policy["merge_command"])
+                    else:
+                        self.assertIn("GH_HOST=github.com", policy["merge_command"])
+
+    def test_source_landing_uses_canonical_repository_not_selector(self) -> None:
+        self.repository["defaultBranchRef"] = {"name": "dist"}
+        for repo in SOURCE_REPOS:
+            selector = f"https://github.com/{repo}/pull/7"
+            for canonical_repo in (
+                f"github.com/fork/{repo.split('/')[1]}",
+                f"github.com/{repo}-fork",
+                f"example.com/{repo}",
+            ):
+                with self.subTest(canonical_repo=canonical_repo):
+                    self.state["view"]["ok"]["url"] = f"https://{canonical_repo}/pull/7"
+                    result = self.run_cli(selector)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    policy = json.loads(result.stdout)
+                    self.assertEqual(policy["landing_branch"], "dist")
+                    self.assertEqual(
+                        policy["blockers"],
+                        ["the base is main, but the default branch is dist"],
+                    )
+                    self.assertIsNone(policy["merge_command"])
 
     def test_policy_reads_must_agree_on_the_pr_even_when_the_base_matches(self) -> None:
         path = "paulnsorensen/skillz-that-grillz/pull/7"

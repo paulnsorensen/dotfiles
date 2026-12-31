@@ -36,7 +36,11 @@ METHODS = (
     ("rebase", "rebaseMergeAllowed"),
 )
 WRITERS = {"WRITE", "MAINTAIN", "ADMIN"}
-SKILLZ_REPO = "paulnsorensen/skillz-that-grillz"
+# These repositories build their default branch, dist, from main.
+# Their pull requests land on main. Add a repository here, never from PR content.
+SOURCE_REPOS = frozenset(
+    {"paulnsorensen/skillz-that-grillz", "paulnsorensen/easy-cheese"}
+)
 
 MAX_REVIEW_AGE = timedelta(days=1)
 SIGNIFICANT_LINES = 50
@@ -259,7 +263,7 @@ def recorded_review(repo: str, number: int, docs_only: bool) -> Review | None:
         if not isinstance(record, dict):
             return None
         # A record from before the source exception cannot prove its host.
-        legacy_host = None if repo.lower() == SKILLZ_REPO else "github.com"
+        legacy_host = None if repo.lower() in SOURCE_REPOS else "github.com"
         if record.get("host", legacy_host) != os.environ["GH_HOST"]:
             return None
         review = Review(parse_time(record["at"]), "affinage", record["head"])
@@ -489,12 +493,12 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
     started = datetime.now(UTC)
     repo, number, view = find_pull_request(selector)
     base, view_url = view["baseRefName"], str(view["url"])
-    # This repository publishes dist separately from its source history.
-    skillz = repo.lower() == SKILLZ_REPO
+    # A source repository publishes dist separately from its source history.
+    source_repo = repo.lower() in SOURCE_REPOS
     url = urlsplit(view_url)
     source_branch = (
         "main"
-        if skillz and url.scheme == "https" and url.netloc.lower() == "github.com"
+        if source_repo and url.scheme == "https" and url.netloc.lower() == "github.com"
         else None
     )
     policy_base = source_branch or base
@@ -542,7 +546,7 @@ def read_policy(selector: str | None, markers: Sequence[str]) -> dict[str, Any]:
         gate = "affinage" if stale else "clear"
 
     # `/cure` reviews its own fixes with /age, so affinage is wrong for docs.
-    pin_host = skillz or url.netloc.lower() != "github.com"
+    pin_host = source_repo or url.netloc.lower() != "github.com"
     target = view_url if pin_host else number
     affinage = None if docs_only else f"/affinage {target} --auto --plate"
     if affinage and gate == "bot-stamp":

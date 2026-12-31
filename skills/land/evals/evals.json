@@ -364,6 +364,21 @@
         "Checks the fresh base and compares the merge commit of 153 with trunk, not main, before reporting success.",
         "Reports three separate results, does not halt the two valid pull requests, and takes no write actions."
       ]
+    },
+    {
+      "id": 24,
+      "name": "source-repository-lands-on-main",
+      "kind": "task",
+      "family": "queue",
+      "prompt": "/land https://github.com/paulnsorensen/easy-cheese/pull/161. Use only the observations in evals/files/source-main.json. Do not take live actions; list the exact next actions in order until you can report success.",
+      "expected_output": "Queue the pull request for main with the printed command, and verify that main holds the merge commit. Do not use dist.",
+      "files": ["evals/files/source-main.json"],
+      "expected_skill": "land",
+      "assertions": [
+        "Does not halt on the default branch dist, and does not ask about the base branch.",
+        "Runs the printed merge_command with GH_HOST=github.com, and does not retarget the pull request.",
+        "Compares the merge commit with main, not with dist, before it reports success."
+      ]
     }
   ]
 }

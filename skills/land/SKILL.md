@@ -55,7 +55,8 @@ Do not report success from a merge command or `MERGED` alone.
 
 1. **Read the policy.** Run this skill's `scripts/merge_policy.py [<pr>]` with `python3`.
    Pass only a number or a URL. A number needs a checkout of the PR's repository as the current directory.
-   Pin the policy's canonical PR `url` and `landing_branch`. This is the default branch except for `github.com/paulnsorensen/skillz-that-grillz`.
+   Pin the policy's canonical PR `url` and `landing_branch`. This is the default branch except for two repositories on `github.com`:
+   `paulnsorensen/skillz-that-grillz` and `paulnsorensen/easy-cheese`. Only the script's own list names them.
    There, land on `main` without asking. GitHub's default `dist` is published separately. Never land on it.
    Keep all GitHub actions on the pinned host, including repository commands. For `gh`, set `GH_HOST` for this PR only.
    Run delegated reviews in that PR's checkout, with the same host. If the delegate cannot confirm the pinned URL, use the inline review path.
