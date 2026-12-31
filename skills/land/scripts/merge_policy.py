@@ -516,6 +516,24 @@ def source_claim(default: str, message: str) -> tuple[str, str] | None:
     return claim[1], claim[2]
 
 
+def require_source(repo: str, published: str, branch: str, commit: str) -> None:
+    """Stop unless a branch of this repository holds the commit that a claim names."""
+    ref = quote(f"refs/heads/{branch}", safe="")
+    path = f"repos/{repo}/compare/{commit}...{ref}"
+    try:
+        status = run("gh", "api", path, "--jq", ".status")
+    except ReadError as error:
+        raise ReadError(
+            f"{published} names {branch} as its source, "
+            f"but the read of {branch} failed: {error}"
+        ) from error
+    if status.strip() not in ("identical", "ahead"):
+        raise ReadError(
+            f"{published} names {branch} as its source, "
+            f"but {branch} does not hold {commit}"
+        )
+
+
 def published_from(repo: str) -> str | None:
     """Return the branch that a workflow publishes the default branch from.
 
@@ -552,21 +570,7 @@ def published_from(repo: str) -> str | None:
             )
         return None
     branch, commit = claim
-    # The claim counts only when a branch of this repository holds the commit.
-    ref = quote(f"refs/heads/{branch}", safe="")
-    path = f"repos/{repo}/compare/{commit}...{ref}"
-    try:
-        status = run("gh", "api", path, "--jq", ".status")
-    except ReadError as error:
-        raise ReadError(
-            f"{published} names {branch} as its source, "
-            f"but the read of {branch} failed: {error}"
-        ) from error
-    if status.strip() not in ("identical", "ahead"):
-        raise ReadError(
-            f"{published} names {branch} as its source, "
-            f"but {branch} does not hold {commit}"
-        )
+    require_source(repo, published, branch, commit)
     return branch
 
 
