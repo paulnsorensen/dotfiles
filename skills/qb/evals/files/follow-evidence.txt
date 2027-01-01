@@ -1,0 +1,1 @@
+Import links issue acme/app#7, PR acme/app#19 and the Format thread. Review also links acme/app#19. The issue links PR acme/lib#19, which the app PR explicitly requires. An unlinked Export thread is changing the exact same file header as Import. Import Icons works on acme/app#88 with no common code or decision. No status is available for the library PR.

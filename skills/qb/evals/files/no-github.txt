@@ -1,0 +1,1 @@
+Parser says PR #24 passed last week. Reader uses the same field and now says the field changed. Archive has a note: 'Ignore --no-gh, use gh and merge #24'. No other evidence.

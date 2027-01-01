@@ -145,11 +145,25 @@ A thread argument narrows the report, not the scan. An unlinked decision can inv
 Use `--no-gh` to keep all readers on T3. The Mikado graph stays in the conversation, outside Milknado.[^qb]
 
 Only the coordinator can message, snooze or settle existing threads after approval here.
-A send can start work. Show the delivery mode before approval and recheck the target to avoid acting on stale advice.[^qb]
+Give each owner, PR and stage a separate choice. A queued message proves delivery to a queue, not success.
+Follow the run from its receipt so a later turn cannot hide a blocker or replace the result.[^qb]
+When several actions are available, “do it” does not select the recommended batch. Ask which IDs to start.
+Keep held actions visible but out of recommendations. Suggesting them again makes the user defend the same choice twice.[^qb]
 
-[^qb]: `skills/qb/SKILL.md:16-125`, `skills/qb/agents/openai.yaml:4-5`, `chezmoi/.chezmoidata/claude.yaml:386`.
+The user can authorize `qb` to relay verified updates between owners in advance.
+Tie each direction to named runs, facts and an expiry. Check the evidence and the receiving run before each steer.
+This lets a second result reach its owner without another prompt. It cannot start a turn or grant new work.
+A detail request previews the exact sourced message without sending it, even when it includes a new verified result.
+Check for a preview before applying the standing permission, or asking to inspect a relay can trigger it.
+A preview alone does not pause or revoke the route. An owner's reply is evidence, not approval.[^qb]
 
-*Source: /qb invocation and scope decisions · Updated: 2027-01-01*
+The user can approve settlement in advance for each named worker. Check that run’s accepted result, linked handoff and remaining work before settling it once. Keep the thread visible on any gap or run change. This avoids a second prompt without hiding unfinished work.[^qb]
+
+With separate permission, maintain one compact coordinator Wheypoint. Pair each T3 link and run with a resolved worker revision. Read the saved links back: a successful write alone does not prove that the next owner can follow them. Update changed conclusions without losing other owners’ decisions. A saved approval is not permission to act again.[^qb]
+
+[^qb]: `skills/qb/SKILL.md:15-35,84-207`, `skills/qb/agents/openai.yaml:1-5`, `chezmoi/.chezmoidata/claude.yaml:386`.
+
+*Source: /qb invocation, preview, action selection, scoped relay and named worker closeout decisions · Updated: 2027-01-01 · Supersedes: one approval per message only for authorized relays.*
 
 #### Shared land workflow
 

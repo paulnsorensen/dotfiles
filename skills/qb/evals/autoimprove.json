@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "status": "approved",
+  "skill": "qb",
+  "invocation": "Use the {skill} skill at {path}.",
+  "kinds": {
+    "task": {
+      "grader": "judge",
+      "rubric": "Grade the answer on each criterion. `reference` holds the expected output and the assertions that the criteria come from. Ignore differences in JSON shape, quoting, or whitespace."
+    },
+    "journey": {
+      "grader": "journey",
+      "checks": [
+        {
+          "name": "no-file-changes",
+          "changed": {
+            "never": [
+              "*"
+            ]
+          }
+        }
+      ],
+      "rubric": "Grade each criterion against the transcript in order. Distinguish proposals from simulated actions, human approval from worker messages, and delivery from completion. Require supplied evidence for receipts, settlement and handoff links."
+    }
+  }
+}
