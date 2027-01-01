@@ -67,7 +67,7 @@ wt_physical_process_cwd() (
 # Append this user's denied processes to the caller's `denied`. Root can read
 # every cwd, so root omits no live process. The <uid> argument is for tests.
 wt_unreadable_cwd_is_ignorable() {
-    local dir="$1" uid="${2:-$EUID}" key value state='' threads='' name=''
+    local dir="$1" uid="${2:-$EUID}" key value state='' threads='' name='' error
     [[ -d "$dir" ]] || return 0
     [[ $uid -eq 0 || -O "$dir" ]] || return 0
     while read -r key value _; do
@@ -79,7 +79,11 @@ wt_unreadable_cwd_is_ignorable() {
     [[ -d "$dir" ]] || return 0
     # A process whose main thread exited also shows Z, but its other threads live.
     [[ "$state" == [ZX] && "$threads" == [01] ]] && return 0
-    [[ $uid -ne 0 && "$(LC_ALL=C readlink -v "$dir/cwd" 2>&1)" == *'Permission denied'* ]] || return 1
+    # A successful read means that the error had another cause.
+    if [[ $uid -eq 0 ]] || error="$(LC_ALL=C readlink -v "$dir/cwd" 2>&1)" ||
+        [[ "$error" != *'Permission denied' ]]; then
+        return 1
+    fi
     read -r name < "$dir/comm" || :
     denied+=" ${name//[^[:graph:]]/?}[${dir##*/}]"
 }
@@ -145,7 +149,8 @@ wt_process_cwds() {
                 [[ -n "$line" ]] || continue
                 [[ "$line" =~ $error_re ]] || return 1
                 wt_unreadable_cwd_is_ignorable "${BASH_REMATCH[1]}" || return 1
-                unread=$((unread - 1))
+                # An error for the process directory explains no link.
+                [[ -z "${BASH_REMATCH[2]}" ]] || unread=$((unread - 1))
             done <<< "$errors"
             # A link without an error has no explanation.
             [[ $unread -le 0 ]] || return 1
@@ -159,7 +164,9 @@ wt_process_cwds() {
 wt_load_process_cwds() {
     local cwds last
     WT_PROCESS_CWDS=
-    cwds="$(wt_process_cwds "$1" 2>/dev/null)" || return 1
+    # A process that exits during the scan can make one probe fail, so try twice.
+    cwds="$(wt_process_cwds "$1" 2>/dev/null)" ||
+        cwds="$(wt_process_cwds "$1" 2>/dev/null)" || return 1
     last="${cwds##*$'\n'}"
     if [[ "$last" == denied:* ]]; then
         cwds="${cwds%$'\n'*}"

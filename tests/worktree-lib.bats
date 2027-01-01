@@ -275,6 +275,15 @@ start_denied_process() {
   [ "$status" -eq 2 ]
 }
 
+@test "a readable cwd whose name contains Permission denied is not a denied cwd" {
+  [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
+  mkdir "$SCAN/Permission denied"
+  start_in "$SCAN/Permission denied" sleep 300
+  find() { printf '%s\0' "$SCAN" ''; find_error "$CHILD" 'Cannot allocate memory'; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+}
+
 @test "a denied link does not excuse another find error or an unexplained link" {
   [[ -d /proc/1 && ! -O /proc/1 ]] || skip "requires Linux procfs and a user other than root"
   start_in "$SCAN" sleep 300
@@ -286,6 +295,9 @@ start_denied_process() {
   find() { printf '%s\0' "$SCAN" ''; find_error 1 'Permission denied'; printf "find: '/proc/%s': Cannot allocate memory\n" "$CHILD" >&2; return 1; }
   if wt_load_process_cwds ""; then return 1; fi
   find() { printf '%s\0' "$SCAN" '' ''; find_error 1 'Permission denied'; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  # An error for a directory does not explain an empty link.
+  find() { printf '%s\0' "$SCAN" ''; printf "find: '/proc/999999999': No such file or directory\n" >&2; return 1; }
   if wt_load_process_cwds ""; then return 1; fi
   [ -z "$WT_PROCESS_CWDS" ]
 }
@@ -338,17 +350,26 @@ wait_for_zombie() {
 }
 
 @test "a live process whose main thread exited is uncertain, not a zombie" {
+  # A real process in this state would make the scans of parallel tests fail.
+  mkdir "$SCAN/42"
+  printf 'State:\tZ (zombie)\nThreads:\t1\n' > "$SCAN/42/status"
+  wt_unreadable_cwd_is_ignorable "$SCAN/42"
+  printf 'State:\tZ (zombie)\nThreads:\t2\n' > "$SCAN/42/status"
+  run wt_unreadable_cwd_is_ignorable "$SCAN/42"
+  [ "$status" -eq 1 ]
+}
+
+@test "a probe that fails once is tried again" {
   [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
-  command -v python3 >/dev/null || skip "requires python3"
-  start_in "$SCAN" python3 -c '
-import ctypes, platform, threading, time
-threading.Thread(target=time.sleep, args=(300,)).start()
-# SYS_exit ends only the calling thread.
-ctypes.CDLL(None).syscall({"x86_64": 60, "aarch64": 93}[platform.machine()], 0)
-'
-  wait_for_zombie "$CHILD"
-  if wt_load_process_cwds ""; then return 1; fi
-  [ -z "$WT_PROCESS_CWDS" ]
+  find() {
+    printf '%s\0' "$SCAN"
+    [[ ! -e "$SCAN/tried" ]] || return 0
+    : > "$SCAN/tried"
+    printf "find: '/proc/999999999/task': No such process\n" >&2
+    return 1
+  }
+  wt_load_process_cwds ""
+  wt_process_cwd_inside "$SCAN"
 }
 
 # ── wt_repo_name / wt_regen_select / wt_path_under ──────────────────────────
