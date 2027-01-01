@@ -33,7 +33,7 @@ Keep the real mount check in cleanup tests. Fixtures can add mounts but cannot h
 
 On macOS, `lsof` can exit successfully and omit entire processes. Verify the working directory of each process in the final `ps` list, including processes that started during the scan. Exclude only the `ps` command that the guard started and waited for. If a directory is missing or its identity is uncertain, `wt-sweep` keeps the worktree and `disk-guard` keeps its caches. Check directory identity as well as names: the same directory can appear under both `/Users` and `/System/Volumes/Data/Users`.[^native-probes]
 
-On Linux, the kernel denies the `cwd` link of every process of another user. It also denies some processes of the same user: `systemd --user`, `ssh-agent`, sshd sessions, and containers. The directory `/proc/<pid>` shows the effective user even for a non-dumpable process, so its owner does not identify these. From 2026-12-13 to 2027-01-01, one denied link made the full snapshot uncertain, and the nightly sweep on crabbot removed nothing. A denied read is now omitted, with one warning that names the processes of this user. Any other failure still keeps the files, and root omits no live process. The cost: an unprivileged sweep cannot see a denied process that works in an idle worktree.[^denied-cwds]
+On Linux, the kernel denies the `cwd` link of every process of another user. It also denies some processes of the same user: `systemd --user`, `ssh-agent`, sshd sessions, and containers. The directory `/proc/<pid>` shows the effective user even for a non-dumpable process, so its owner does not identify these. From 2026-12-13 to 2027-01-01, one denied link made the full snapshot uncertain, and an unprivileged nightly sweep removed nothing. A denied read is now omitted, with one warning that names the processes of this user. Any other failure still keeps the files, and root omits no live process. Check each error line of `find`, because its exit status 1 covers both a denied link and a truncated scan. State `Z` with more than one thread is a live process whose main thread exited. The cost: an unprivileged sweep cannot see a denied process that works in an idle worktree.[^denied-cwds]
 
 Refresh the weights from all four JUnit artifacts of the same CI run. Run 48938367573 reported 152.64 seconds of test time for analytics, which had a weight of 3. The scheduler adds these weights, not elapsed job times. Recheck them after changing fixture costs. It uses the median for a new file until the next refresh.[^weights-december]
 
@@ -42,7 +42,7 @@ Refresh the weights from all four JUnit artifacts of the same CI run. Run 489383
 [^denied-cwds]: bin/lib/worktree.sh (wt_unreadable_cwd_is_ignorable, wt_process_cwds); tests/worktree-lib.bats, "a denied cwd of an own process" and "unreadable processes of other users".
 [^weights-december]: tests/shard-weights.tsv; tests/lib/shard.sh:24-62; GitHub Actions run 48938367573, artifacts `bats-timings-1` through `bats-timings-4`.
 
-*Source: PR #1821, native macOS process checks · Updated: 2026-12-12*
+*Source: PR #1821, native macOS process checks; PR #2028, denied Linux links · Updated: 2027-01-01*
 
 ## CI gate coverage
 

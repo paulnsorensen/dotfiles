@@ -65,17 +65,21 @@ wt_physical_process_cwd() (
 # or denies the read to this user. systemd --user, ssh-agent, sshd sessions, and
 # containers always deny it, so a strict rule would keep every worktree forever.
 # Append this user's denied processes to the caller's `denied`. Root can read
-# every cwd, so root omits no live process.
+# every cwd, so root omits no live process. The <uid> argument is for tests.
 wt_unreadable_cwd_is_ignorable() {
-    local dir="$1" key state name=
+    local dir="$1" uid="${2:-$EUID}" key value state='' threads='' name=''
     [[ -d "$dir" ]] || return 0
-    [[ $EUID -eq 0 || -O "$dir" ]] || return 0
-    while read -r key state _; do
-        [[ "$key" == State: ]] && break
+    [[ $uid -eq 0 || -O "$dir" ]] || return 0
+    while read -r key value _; do
+        case "$key" in
+            State:) state="$value" ;;
+            Threads:) threads="$value"; break ;;
+        esac
     done < "$dir/status"
     [[ -d "$dir" ]] || return 0
-    [[ "$state" != [ZX] ]] || return 0
-    [[ $EUID -ne 0 && "$(LC_ALL=C readlink -v "$dir/cwd" 2>&1)" == *'Permission denied'* ]] || return 1
+    # A process whose main thread exited also shows Z, but its other threads live.
+    [[ "$state" == [ZX] && "$threads" == [01] ]] && return 0
+    [[ $uid -ne 0 && "$(LC_ALL=C readlink -v "$dir/cwd" 2>&1)" == *'Permission denied'* ]] || return 1
     read -r name < "$dir/comm" || :
     denied+=" ${name//[^[:graph:]]/?}[${dir##*/}]"
 }
@@ -84,7 +88,7 @@ wt_unreadable_cwd_is_ignorable() {
 # this user's processes that the output omits. The caller must check the exit
 # status before using any output.
 wt_process_cwds() {
-    local root="$1" dir cwd
+    local root="$1" dir cwd errors error_re="^find: '?(/proc/[1-9][0-9]*)(/cwd)?'?: "
     if [[ -n "$root" ]]; then
         # Metadata in procfs is not a process. The self link is mandatory.
         [[ -r "$root" && -x "$root" ]] || return 1
@@ -114,27 +118,37 @@ wt_process_cwds() {
         done <<< "$paths"
     else
         # Newlines can occur in directory names, so validate paths before
-        # emitting lines. find prints an empty %l and exits 1 for a link that it
-        # cannot read. Accept that status only when such a link explains it. The
-        # text after the last NUL is the exit status of find.
+        # emitting lines. The text after the last NUL is the exit status of find
+        # and then its errors. find exits 1 for each link that it cannot read, so
+        # accept that status only when every error names a process to omit.
         [[ -L /proc/self/cwd ]] || return 1
         {
-            find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%h\0%l\0'
-            printf '%s' "$?"
+            {
+                errors="$(LC_ALL=C find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\0' 2>&1 1>&3)"
+                printf '%s\n%s' "$?" "$errors"
+            } 3>&1
         } | {
-            local unread=0 found=0 denied=
-            while IFS= read -r -d '' dir; do
-                IFS= read -r -d '' cwd || return 1
+            local unread=0 found=0 denied='' line
+            while IFS= read -r -d '' cwd; do
                 if [[ -z "$cwd" ]]; then
-                    wt_unreadable_cwd_is_ignorable "$dir" || return 1
-                    unread=1
+                    unread=$((unread + 1))
                     continue
                 fi
                 [[ "$cwd" == /* && ! "$cwd" =~ [[:cntrl:]] ]] || return 1
                 printf '%s\n' "$cwd"
                 found=1
             done
-            [[ $found -eq 1 && ( "$dir" == 0 || ( "$dir" == 1 && $unread -eq 1 ) ) ]] || return 1
+            [[ $found -eq 1 && "$cwd" == [01]$'\n'* ]] || return 1
+            errors="${cwd#*$'\n'}"
+            [[ "$cwd" == 0* || -n "$errors" ]] || return 1
+            while IFS= read -r line; do
+                [[ -n "$line" ]] || continue
+                [[ "$line" =~ $error_re ]] || return 1
+                wt_unreadable_cwd_is_ignorable "${BASH_REMATCH[1]}" || return 1
+                unread=$((unread - 1))
+            done <<< "$errors"
+            # A link without an error has no explanation.
+            [[ $unread -le 0 ]] || return 1
             [[ -z "$denied" ]] || printf 'denied:%s\n' "$denied"
         }
     fi
@@ -143,14 +157,14 @@ wt_process_cwds() {
 # An empty snapshot means the probe could not establish complete coverage.
 # Warn once per run about processes that the snapshot cannot cover.
 wt_load_process_cwds() {
-    local cwds denied
+    local cwds last
     WT_PROCESS_CWDS=
     cwds="$(wt_process_cwds "$1" 2>/dev/null)" || return 1
-    denied="${cwds##*$'\n'denied:}"
-    if [[ "$denied" != "$cwds" ]]; then
-        cwds="${cwds%$'\n'denied:*}"
+    last="${cwds##*$'\n'}"
+    if [[ "$last" == denied:* ]]; then
+        cwds="${cwds%$'\n'*}"
         if [[ -z "${WT_DENIED_WARNED:-}" ]]; then
-            printf 'warning: cannot read the working directory of your processes:%s; ignoring them\n' "$denied" >&2
+            printf 'warning: cannot read the working directory of your processes:%s; ignoring them\n' "${last#denied:}" >&2
             WT_DENIED_WARNED=1
         fi
     fi

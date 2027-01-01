@@ -125,26 +125,30 @@ ROWS
   [ "$status" -eq 2 ]
 }
 
+# find_error PID MESSAGE — the error that GNU find prints for an unreadable cwd link.
+find_error() {
+  printf "find: '/proc/%s/cwd': %s\n" "$1" "$2" >&2
+}
 @test "the Linux process probe discards valid paths followed by failure or invalid data" {
   [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
-  find() { printf '%s\0' /proc/self "$SCAN"; }
+  find() { printf '%s\0' "$SCAN"; }
   wt_load_process_cwds ""
   wt_process_cwd_inside "$SCAN"
   local failure
-  # Status 1 without an unreadable link has no explanation.
+  # Status 1 without an error message has no explanation.
   for failure in 1 9; do
-    find() { printf '%s\0' /proc/self "$SCAN"; return "$failure"; }
+    find() { printf '%s\0' "$SCAN"; return "$failure"; }
     if wt_load_process_cwds ""; then return 1; fi
     [ -z "$WT_PROCESS_CWDS" ]
   done
-  find() { printf '%s\0%s' /proc/self "$SCAN"; }
+  find() { printf '%s' "$SCAN"; }
   if wt_load_process_cwds ""; then return 1; fi
   [ -z "$WT_PROCESS_CWDS" ]
-  find() { printf '%s\0' /proc/self "$SCAN"$'\n/second'; }
+  find() { printf '%s\0' "$SCAN"$'\n/second'; }
   if wt_load_process_cwds ""; then return 1; fi
   [ -z "$WT_PROCESS_CWDS" ]
   # An exited process explains the status, but the snapshot is empty.
-  find() { printf '%s\0' /proc/999999999 ''; return 1; }
+  find() { printf '\0'; find_error 999999999 'No such file or directory'; return 1; }
   if wt_load_process_cwds ""; then return 1; fi
   [ -z "$WT_PROCESS_CWDS" ]
 }
@@ -255,7 +259,7 @@ start_denied_process() {
   run wt_process_cwd_inside "$SCAN/idle"
   [ "$status" -eq 1 ]
   # A snapshot of denied processes only is empty.
-  find() { printf '%s\0' "/proc/$CHILD" ''; return 1; }
+  find() { printf '\0'; find_error "$CHILD" 'Permission denied'; return 1; }
   if wt_load_process_cwds ""; then return 1; fi
   [ -z "$WT_PROCESS_CWDS" ]
 }
@@ -263,7 +267,7 @@ start_denied_process() {
 @test "an own live process with an unreadable cwd for any other reason is uncertain" {
   [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
   start_in "$SCAN" sleep 300
-  find() { printf '%s\0' "/proc/$BASHPID" "$SCAN" "/proc/$CHILD" ''; return 1; }
+  find() { printf '%s\0' "$SCAN" ''; find_error "$CHILD" 'Input/output error'; return 1; }
   readlink() { printf 'readlink: cwd: Input/output error\n' >&2; return 1; }
   if wt_load_process_cwds ""; then return 1; fi
   [ -z "$WT_PROCESS_CWDS" ]
@@ -271,13 +275,44 @@ start_denied_process() {
   [ "$status" -eq 2 ]
 }
 
+@test "a denied link does not excuse another find error or an unexplained link" {
+  [[ -d /proc/1 && ! -O /proc/1 ]] || skip "requires Linux procfs and a user other than root"
+  start_in "$SCAN" sleep 300
+  find() { printf '%s\0' "$SCAN" ''; find_error 1 'Permission denied'; return 1; }
+  wt_load_process_cwds ""
+  find() { printf '%s\0' "$SCAN" ''; find_error 1 'Permission denied'; printf "find: '/proc': Input/output error\n" >&2; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  # find could not open the directory of a live process, so it printed no link.
+  find() { printf '%s\0' "$SCAN" ''; find_error 1 'Permission denied'; printf "find: '/proc/%s': Cannot allocate memory\n" "$CHILD" >&2; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  find() { printf '%s\0' "$SCAN" '' ''; find_error 1 'Permission denied'; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+}
+
 @test "root does not omit a process that denies its cwd" {
   start_denied_process
-  unshare -r true 2>/dev/null || skip "requires user namespaces"
+  local denied=
+  wt_unreadable_cwd_is_ignorable "/proc/$CHILD"
+  [ "$denied" = " sleep[$CHILD]" ]
+  run wt_unreadable_cwd_is_ignorable "/proc/$CHILD" 0
+  [ "$status" -eq 1 ]
   # In the namespace EUID is 0, but the kernel still denies the host process.
-  run unshare -r bash -c 'source "$1"; [[ $EUID -eq 0 ]] && ! wt_load_process_cwds "" && [[ -z "$WT_PROCESS_CWDS" ]]' \
-    _ "$DOTFILES_DIR/bin/lib/worktree.sh"
-  [ "$status" -eq 0 ]
+  if unshare -r true 2>/dev/null; then
+    run unshare -r bash -c 'source "$1"; [[ $EUID -eq 0 ]] && ! wt_load_process_cwds "" && [[ -z "$WT_PROCESS_CWDS" ]]' \
+      _ "$DOTFILES_DIR/bin/lib/worktree.sh"
+    [ "$status" -eq 0 ]
+  fi
+}
+
+# wait_for_zombie PID — wait until the main thread of PID has exited.
+wait_for_zombie() {
+  local attempt
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    grep -qs '^State:.Z' "/proc/$1/status" && return
+    sleep 0.1
+  done
+  return 1
 }
 
 @test "a process that exits during the scan and a zombie are not errors" {
@@ -286,15 +321,34 @@ start_denied_process() {
   start_in "$SCAN" bash -c 'sleep 0.5 & echo $! > zombie; exec sleep 300'
   local zombie attempt
   for ((attempt = 0; attempt < 50; attempt++)); do
-    zombie="$(cat "$SCAN/zombie" 2>/dev/null)" || :
-    [[ -n "$zombie" ]] && grep -qs '^State:.Z' "/proc/$zombie/status" && break
+    [[ -s "$SCAN/zombie" ]] && break
     sleep 0.1
   done
-  grep '^State:.Z' "/proc/$zombie/status"
+  zombie="$(cat "$SCAN/zombie")"
+  wait_for_zombie "$zombie"
   # No Linux PID can reach this number.
-  find() { printf '%s\0' "/proc/$CHILD" "$SCAN" /proc/999999999 '' "/proc/$zombie" ''; return 1; }
+  find() {
+    printf '%s\0' "$SCAN" '' ''
+    find_error 999999999 'No such file or directory'
+    find_error "$zombie" 'No such file or directory'
+    return 1
+  }
   wt_load_process_cwds ""
   wt_process_cwd_inside "$SCAN"
+}
+
+@test "a live process whose main thread exited is uncertain, not a zombie" {
+  [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
+  command -v python3 >/dev/null || skip "requires python3"
+  start_in "$SCAN" python3 -c '
+import ctypes, platform, threading, time
+threading.Thread(target=time.sleep, args=(300,)).start()
+# SYS_exit ends only the calling thread.
+ctypes.CDLL(None).syscall({"x86_64": 60, "aarch64": 93}[platform.machine()], 0)
+'
+  wait_for_zombie "$CHILD"
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
 }
 
 # ── wt_repo_name / wt_regen_select / wt_path_under ──────────────────────────
