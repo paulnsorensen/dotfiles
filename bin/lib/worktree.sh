@@ -88,11 +88,50 @@ wt_unreadable_cwd_is_ignorable() {
     denied+=" ${name//[^[:graph:]]/?}[${dir##*/}]"
 }
 
+# Newlines can occur in directory names, so validate paths before emitting
+# lines. The text after the last NUL is the exit status of find and then its
+# errors. find exits 1 for each link that it cannot read, so accept that status
+# only when every error names a process to omit.
+wt_linux_process_cwds() {
+    local cwd errors error_re="^find: '?(/proc/[1-9][0-9]*)(/cwd)?'?: "
+    [[ -L /proc/self/cwd ]] || return 1
+    {
+        {
+            errors="$(LC_ALL=C find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\0' 2>&1 1>&3)"
+            printf '%s\n%s' "$?" "$errors"
+        } 3>&1
+    } | {
+        local unread=0 found=0 denied='' line
+        while IFS= read -r -d '' cwd; do
+            if [[ -z "$cwd" ]]; then
+                unread=$((unread + 1))
+                continue
+            fi
+            [[ "$cwd" == /* && ! "$cwd" =~ [[:cntrl:]] ]] || return 1
+            printf '%s\n' "$cwd"
+            found=1
+        done
+        [[ $found -eq 1 && "$cwd" == [01]$'\n'* ]] || return 1
+        errors="${cwd#*$'\n'}"
+        [[ "$cwd" == 0* || -n "$errors" ]] || return 1
+        while IFS= read -r line; do
+            [[ -n "$line" ]] || continue
+            [[ "$line" =~ $error_re ]] || return 1
+            wt_unreadable_cwd_is_ignorable "${BASH_REMATCH[1]}" || return 1
+            # An error for the process directory explains no link.
+            [[ -z "${BASH_REMATCH[2]}" ]] || unread=$((unread - 1))
+        done <<< "$errors"
+        # A link without an error has no explanation.
+        [[ $unread -le 0 ]] || return 1
+        [[ -z "$denied" ]] || printf 'denied:%s\n' "$denied"
+    }
+}
+
 # Print one physical cwd per process, then at most one `denied:` line that names
 # this user's processes that the output omits. The caller must check the exit
 # status before using any output.
 wt_process_cwds() {
-    local root="$1" dir cwd errors error_re="^find: '?(/proc/[1-9][0-9]*)(/cwd)?'?: "
+    local root="$1" dir cwd
     if [[ -n "$root" ]]; then
         # Metadata in procfs is not a process. The self link is mandatory.
         [[ -r "$root" && -x "$root" ]] || return 1
@@ -121,41 +160,7 @@ wt_process_cwds() {
             wt_physical_process_cwd "$cwd" || return 1
         done <<< "$paths"
     else
-        # Newlines can occur in directory names, so validate paths before
-        # emitting lines. The text after the last NUL is the exit status of find
-        # and then its errors. find exits 1 for each link that it cannot read, so
-        # accept that status only when every error names a process to omit.
-        [[ -L /proc/self/cwd ]] || return 1
-        {
-            {
-                errors="$(LC_ALL=C find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\0' 2>&1 1>&3)"
-                printf '%s\n%s' "$?" "$errors"
-            } 3>&1
-        } | {
-            local unread=0 found=0 denied='' line
-            while IFS= read -r -d '' cwd; do
-                if [[ -z "$cwd" ]]; then
-                    unread=$((unread + 1))
-                    continue
-                fi
-                [[ "$cwd" == /* && ! "$cwd" =~ [[:cntrl:]] ]] || return 1
-                printf '%s\n' "$cwd"
-                found=1
-            done
-            [[ $found -eq 1 && "$cwd" == [01]$'\n'* ]] || return 1
-            errors="${cwd#*$'\n'}"
-            [[ "$cwd" == 0* || -n "$errors" ]] || return 1
-            while IFS= read -r line; do
-                [[ -n "$line" ]] || continue
-                [[ "$line" =~ $error_re ]] || return 1
-                wt_unreadable_cwd_is_ignorable "${BASH_REMATCH[1]}" || return 1
-                # An error for the process directory explains no link.
-                [[ -z "${BASH_REMATCH[2]}" ]] || unread=$((unread - 1))
-            done <<< "$errors"
-            # A link without an error has no explanation.
-            [[ $unread -le 0 ]] || return 1
-            [[ -z "$denied" ]] || printf 'denied:%s\n' "$denied"
-        }
+        wt_linux_process_cwds
     fi
 }
 

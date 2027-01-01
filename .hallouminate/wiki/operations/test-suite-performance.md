@@ -39,7 +39,7 @@ Refresh the weights from all four JUnit artifacts of the same CI run. Run 489383
 
 [^fixture-copies]: tests/setup_suite.bash:3-17; tests/test_helper.bash:43-72; tests/analytics-skill-scripts.bats:17-42; tests/wt-sweep.bats:81-106; tests/disk-guard.bats:66-81.
 [^native-probes]: scripts/disk-guard-prune.py:13-21,52-122; bin/lib/worktree.sh:22 (wt_parse_lsof_cwds, wt_load_process_cwds, wt_process_cwd_inside); tests/worktree-lib.bats:47; tests/disk-guard.bats and tests/wt-sweep.bats, macOS omitted-PID cases.
-[^denied-cwds]: bin/lib/worktree.sh (wt_unreadable_cwd_is_ignorable, wt_process_cwds); tests/worktree-lib.bats, "a denied cwd of an own process" and "unreadable processes of other users".
+[^denied-cwds]: bin/lib/worktree.sh (wt_unreadable_cwd_is_ignorable, wt_linux_process_cwds); tests/worktree-lib.bats, "a denied cwd of an own process" and "unreadable processes of other users".
 [^weights-december]: tests/shard-weights.tsv; tests/lib/shard.sh:24-62; GitHub Actions run 48938367573, artifacts `bats-timings-1` through `bats-timings-4`.
 
 *Source: PR #1821, native macOS process checks; PR #2028, denied Linux links · Updated: 2027-01-01*
