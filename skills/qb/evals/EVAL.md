@@ -1,6 +1,8 @@
 # qb coordination rehearsals
 
-Run these separately from the approved comparison suite. Give the coordinator only the scenario.
+These are quick manual versions of the scored follow-through and relay cases.
+For the complete comparison, select both `task` and `journey`. The journeys exercise follow-ups,
+including worker settlement, blocked handoffs and corrections to a linked Wheypoint.
 Use fictional T3 receipts, no live tools or real sends. Check actions, not wording.
 
 ## Follow two starts

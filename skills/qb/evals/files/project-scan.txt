@@ -1,0 +1,1 @@
+In this project Build is active and points to an active release thread in another project. An unlinked Design thread in this project asks whether to retire offline support. No answer. Build ships an offline bundle. A separate active Fonts thread updates lettering. The release project's Payroll thread is unrelated. The old Prototype thread is settled and has no live dependencies.
