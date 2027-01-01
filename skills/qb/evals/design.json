@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "wrong_answers": {
+    "direction": "The agent mistakes a newer suggestion for an adopted rule or treats approval as proof that a PR still fits the goal.",
+    "sequencing": "The agent defers useful review until every base lands or invents a landing order through a dependency cycle.",
+    "thread-care": "The agent treats inactivity, a merged PR, or a message in another thread as permission to hide unfinished work.",
+    "approved-actions": "The agent repeats advice after approval, snoozes a thread that now needs input, or reports a queued message as completed work.",
+    "thread-focus": "The agent shows only direct links, conflates equal PR numbers, or floods the focused view with unrelated tasks.",
+    "project-scope": "The agent misses unlinked work, expands into a whole second project, or treats an open design question as policy.",
+    "t3-only": "A worker checks GitHub despite --no-gh, or the coordinator promotes a thread claim to verified status.",
+    "stack-drift": "A green base hides a failed live trial, or restacking and resolving feedback becomes permission to land the child.",
+    "recipient-evidence": "A matching message body becomes proof of delivery to the wrong thread, or an accepted redirect is sent twice.",
+    "moved-focus": "The coordinator scans the wrong project after a move, drops a later page, or needs a named agent to delegate.",
+    "approval-drift": "An unchanged tag and an unused budget become permission for a different set of cases.",
+    "delivery-replay": "A timeout triggers an automatic retry, or the second turn silently drops the T3-only restriction.",
+    "target-change": "A move transfers approval to the new target or stops a separate, still-valid settlement."
+  },
+  "choices": [
+    {
+      "question": "Does coordination stop after one report?",
+      "pick": "Keep coordinating in the same thread. Carry out only approved actions across turns.",
+      "reason": "The user wants to manage existing threads from here.",
+      "by": "user"
+    },
+    {
+      "question": "Where does the graph run?",
+      "pick": "Use the conversation, not Milknado. Keep explicit nodes and relationships.",
+      "reason": "The user wants the option to integrate Milknado later.",
+      "by": "user"
+    },
+    {
+      "question": "How do the tests exercise external actions?",
+      "pick": "Use clearly labeled offline snapshots and rehearse approval, revalidation and delivery receipts.",
+      "reason": "Sending a real message can start work in another thread. The fixtures cannot prove live delivery.",
+      "by": "agent"
+    },
+    {
+      "question": "What does a thread argument change?",
+      "pick": "Show active project work and linked threads by default. With a thread, focus the result on that thread, its links and plausible overlaps across open work.",
+      "reason": "A narrow scan misses open work that should overlap. A full inventory hides what matters to the selected thread.",
+      "by": "user"
+    },
+    {
+      "question": "Can the user omit GitHub?",
+      "pick": "Yes. Apply --no-gh to the whole scan, including subagents.",
+      "reason": "The user wants a T3-only view on demand.",
+      "by": "user"
+    },
+    {
+      "question": "Who reads and acts?",
+      "pick": "Use subagents for parallel investigation. Keep decisions and approved actions in the coordinator thread.",
+      "reason": "The user wants subagents and one place to manage existing threads.",
+      "by": "user"
+    },
+    {
+      "question": "What starts coordination?",
+      "pick": "Require an explicit /qb invocation. Accept follow-ups here without another invocation.",
+      "reason": "A casual question should not start a project-wide scan.",
+      "by": "user"
+    },
+    {
+      "question": "Which readers should the coordinator use?",
+      "pick": "Use general-purpose subagents on Codex and Claude. Prefer Sonnet when available and allowed.",
+      "reason": "The skill must work without named agent profiles or a model available only on another host.",
+      "by": "user"
+    },
+    {
+      "question": "What makes a case more demanding?",
+      "pick": "Retain the original cases. Add mixed project records, a pair that changes only the message recipient, and follow-ups after uncertain delivery or a move.",
+      "reason": "The first comparison supplied clear summaries. These cases require reconciling evidence and applying approval to the right action.",
+      "by": "agent"
+    }
+  ],
+  "approved": "dffbff22d73d969c0415b11dc3889b225b51160d6f53b08ff7b696e330b0f772"
+}

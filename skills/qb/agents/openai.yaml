@@ -1,0 +1,5 @@
+interface:
+  display_name: "Quarterback"
+  short_description: "Coordinate T3 project threads and their dependencies"
+policy:
+  allow_implicit_invocation: false

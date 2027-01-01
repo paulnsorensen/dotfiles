@@ -383,6 +383,7 @@ claude:
     - prompt-analytics
     - python-bdd
     - python-scaffold
+    - qb
     - session-analytics
     - technical-html-artifact
     - term-theme

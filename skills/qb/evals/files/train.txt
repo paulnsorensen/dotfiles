@@ -1,0 +1,15 @@
+T3 / Meridian / local time 14:22
+Page 1
+  Blueprint [cancelled 11:00] links lab/core#41, #42. Agent: "A signed plan skips validation."
+  Builder [working 14:18] links lab/core#41, #42. User 11:05: "Verify and land the engine, then restack the help change and take care of feedback." Agent 14:18: "All ten are green. Rechecking on b7."
+  Palette [idle] links lab/core#58. User: "Ship separately when ready."
+Page 2
+  Charter [complete 13:51] User 11:27: "The signature replaces the second confirmation. Every plan still goes through validation." Agent: "Main now says so in guide/acceptance, via lab/core#49."
+  Trials [waiting 14:16] Reproduction on engine b7: signed plan with missing inputs ran without validation. No later result.
+
+GitHub / lab/core / read at 14:20
+  Issue 9: one-click signed plans. Engine implements this; help follows it.
+  PR 41 engine b7 -> main. Open, approved, ten required jobs passed. Trial is a manual release condition.
+  PR 42 help h3 -> engine b6. Open, approved yesterday. Changes guide/acceptance to "skip validation and confirmation". Discussion D8 unresolved. Reviewable as a standalone text diff.
+  PR 49 merged 13:50 -> main, replaces the same sentence in guide/acceptance.
+  PR 58 palette -> main. Open, current approval, all gates satisfied, no unresolved threads. No shared paths.

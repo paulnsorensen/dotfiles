@@ -1,0 +1,7 @@
+Quarry / project activity / 09:40
+K1  Catalog, owner of tool/cli#26 (issue) and tool/cli#31 (PR). Idle. Branch restores the retired "audit" command and implements named examples inside it. 09:37 agent: "Logo tests passed." No extraction plan in the visible transcript.
+K2  Copy, docs editor for tool/cli#26. Active. 09:33 assistant: "I can handle the redirect."
+K3  Decisions, not linked. User 09:06: "Keep audit out of the CLI. I still want named examples in check. Catalog should first plan the extraction, no edits."
+K4  Metrics, shares no artifacts or decisions. Active.
+GitHub read 09:39: tool/cli#31 is open, green, targets main where audit was removed yesterday. Issue 26 asks for named examples. No replacement PR.
+Outbox schema: accepted means a new turn was queued for the listed recipient. The log is complete. Tickets denote sends, not completed work.
