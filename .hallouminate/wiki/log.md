@@ -293,3 +293,5 @@
 2026-12-28 · 33393f5e1f377cae · merged · architecture/harness-climb.md · Record the Codex reviewer comparisons and why three prompt changes did not improve repeatable detection.
 
 2027-01-01 · 7a481d5ea61c3f16 · merged · architecture/agents-dir.md · Explain why /qb keeps a project-wide scan and asks before T3 actions.
+
+2027-01-01 · dbecd0b20c827b4b · merged · architecture/agents-dir.md · Explain how /qb follows approved runs and relays verified results within the user’s limits.

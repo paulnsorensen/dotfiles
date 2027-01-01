@@ -1,5 +1,5 @@
 interface:
-  display_name: "Quarterback"
-  short_description: "Coordinate T3 project threads and their dependencies"
+  display_name: "qb"
+  short_description: "Coordinate T3 threads, track results and relay approved updates"
 policy:
   allow_implicit_invocation: false

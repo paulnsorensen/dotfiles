@@ -145,11 +145,17 @@ A thread argument narrows the report, not the scan. An unlinked decision can inv
 Use `--no-gh` to keep all readers on T3. The Mikado graph stays in the conversation, outside Milknado.[^qb]
 
 Only the coordinator can message, snooze or settle existing threads after approval here.
-A send can start work. Show the delivery mode before approval and recheck the target to avoid acting on stale advice.[^qb]
+Give each owner, PR and stage a separate choice. A queued message proves delivery to a queue, not success.
+Follow the run from its receipt so a later turn cannot hide a blocker or replace the result.[^qb]
 
-[^qb]: `skills/qb/SKILL.md:16-125`, `skills/qb/agents/openai.yaml:4-5`, `chezmoi/.chezmoidata/claude.yaml:386`.
+The user can authorize `qb` to relay verified updates between owners in advance.
+Tie each direction to named runs, facts and an expiry. Check the evidence and the receiving run before each steer.
+This lets a second result reach its owner without another prompt. It cannot start a turn or grant new work.
+The user can pause or revoke the route. An owner's reply is evidence, not approval.[^qb]
 
-*Source: /qb invocation and scope decisions · Updated: 2027-01-01*
+[^qb]: `skills/qb/SKILL.md:15-35,84-172`, `skills/qb/agents/openai.yaml:1-5`, `chezmoi/.chezmoidata/claude.yaml:386`.
+
+*Source: /qb invocation, follow-through and scoped relay decisions · Updated: 2027-01-01 · Supersedes: one approval per message only for authorized relays.*
 
 #### Shared land workflow
 
