@@ -60,8 +60,29 @@ wt_physical_process_cwd() (
         printf '%s\n' "$PWD"
 )
 
-# Print one physical cwd per process. The caller must check the exit status
-# before using any output.
+# Exit 0 when the snapshot can omit <proc-dir>, whose cwd find could not read:
+# the process is gone, is a zombie (which has no cwd), belongs to another user,
+# or denies the read to this user. systemd --user, ssh-agent, sshd sessions, and
+# containers always deny it, so a strict rule would keep every worktree forever.
+# Append this user's denied processes to the caller's `denied`. Root can read
+# every cwd, so root omits no live process.
+wt_unreadable_cwd_is_ignorable() {
+    local dir="$1" key state name=
+    [[ -d "$dir" ]] || return 0
+    [[ $EUID -eq 0 || -O "$dir" ]] || return 0
+    while read -r key state _; do
+        [[ "$key" == State: ]] && break
+    done < "$dir/status"
+    [[ -d "$dir" ]] || return 0
+    [[ "$state" != [ZX] ]] || return 0
+    [[ $EUID -ne 0 && "$(LC_ALL=C readlink -v "$dir/cwd" 2>&1)" == *'Permission denied'* ]] || return 1
+    read -r name < "$dir/comm" || :
+    denied+=" ${name//[^[:graph:]]/?}[${dir##*/}]"
+}
+
+# Print one physical cwd per process, then at most one `denied:` line that names
+# this user's processes that the output omits. The caller must check the exit
+# status before using any output.
 wt_process_cwds() {
     local root="$1" dir cwd
     if [[ -n "$root" ]]; then
@@ -92,28 +113,47 @@ wt_process_cwds() {
             wt_physical_process_cwd "$cwd" || return 1
         done <<< "$paths"
     else
-        # Preserve both find's exit status and cwd boundaries. Newlines can
-        # occur in directory names, so validate paths before emitting lines.
-        (
-            set -o pipefail
-            [[ -L /proc/self/cwd ]] || return 1
-            find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\0' |
-                {
-                    while IFS= read -r -d '' cwd; do
-                        [[ "$cwd" == /* && ! "$cwd" =~ [[:cntrl:]] ]] || return 1
-                        printf '%s\n' "$cwd"
-                    done
-                    [[ -z "$cwd" ]]
-                }
-        )
+        # Newlines can occur in directory names, so validate paths before
+        # emitting lines. find prints an empty %l and exits 1 for a link that it
+        # cannot read. Accept that status only when such a link explains it. The
+        # text after the last NUL is the exit status of find.
+        [[ -L /proc/self/cwd ]] || return 1
+        {
+            find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%h\0%l\0'
+            printf '%s' "$?"
+        } | {
+            local unread=0 found=0 denied=
+            while IFS= read -r -d '' dir; do
+                IFS= read -r -d '' cwd || return 1
+                if [[ -z "$cwd" ]]; then
+                    wt_unreadable_cwd_is_ignorable "$dir" || return 1
+                    unread=1
+                    continue
+                fi
+                [[ "$cwd" == /* && ! "$cwd" =~ [[:cntrl:]] ]] || return 1
+                printf '%s\n' "$cwd"
+                found=1
+            done
+            [[ $found -eq 1 && ( "$dir" == 0 || ( "$dir" == 1 && $unread -eq 1 ) ) ]] || return 1
+            [[ -z "$denied" ]] || printf 'denied:%s\n' "$denied"
+        }
     fi
 }
 
 # An empty snapshot means the probe could not establish complete coverage.
+# Warn once per run about processes that the snapshot cannot cover.
 wt_load_process_cwds() {
-    local cwds
+    local cwds denied
     WT_PROCESS_CWDS=
     cwds="$(wt_process_cwds "$1" 2>/dev/null)" || return 1
+    denied="${cwds##*$'\n'denied:}"
+    if [[ "$denied" != "$cwds" ]]; then
+        cwds="${cwds%$'\n'denied:*}"
+        if [[ -z "${WT_DENIED_WARNED:-}" ]]; then
+            printf 'warning: cannot read the working directory of your processes:%s; ignoring them\n' "$denied" >&2
+            WT_DENIED_WARNED=1
+        fi
+    fi
     [[ -n "$cwds" ]] || return 1
     WT_PROCESS_CWDS=$'\n'"${cwds}"$'\n'
 }
