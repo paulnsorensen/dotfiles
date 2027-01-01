@@ -297,3 +297,5 @@
 2027-01-01 · dbecd0b20c827b4b · merged · architecture/agents-dir.md · Explain how /qb follows approved runs and relays verified results within the user’s limits.
 
 2027-01-01 · f6d78e66a93ed347 · merged · architecture/agents-dir.md · Explain why /qb verifies linked handoffs before using advance approval to settle each named worker.
+
+2027-01-01 · 60d6cec38a843250 · merged · architecture/agents-dir.md · Explain why /qb previews take precedence over relay approval and held actions stay out of recommendations.
