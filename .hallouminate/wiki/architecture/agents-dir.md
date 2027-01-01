@@ -153,9 +153,13 @@ Tie each direction to named runs, facts and an expiry. Check the evidence and th
 This lets a second result reach its owner without another prompt. It cannot start a turn or grant new work.
 The user can pause or revoke the route. An owner's reply is evidence, not approval.[^qb]
 
-[^qb]: `skills/qb/SKILL.md:15-35,84-172`, `skills/qb/agents/openai.yaml:1-5`, `chezmoi/.chezmoidata/claude.yaml:386`.
+The user can approve settlement in advance for each named worker. Check that run’s accepted result, linked handoff and remaining work before settling it once. Keep the thread visible on any gap or run change. This avoids a second prompt without hiding unfinished work.[^qb]
 
-*Source: /qb invocation, follow-through and scoped relay decisions · Updated: 2027-01-01 · Supersedes: one approval per message only for authorized relays.*
+With separate permission, maintain one compact coordinator Wheypoint. Pair each T3 link and run with a resolved worker revision. Read the saved links back: a successful write alone does not prove that the next owner can follow them. Update changed conclusions without losing other owners’ decisions. A saved approval is not permission to act again.[^qb]
+
+[^qb]: `skills/qb/SKILL.md:15-35,84-198`, `skills/qb/agents/openai.yaml:1-5`, `chezmoi/.chezmoidata/claude.yaml:386`.
+
+*Source: /qb invocation, scoped relay and named worker closeout decisions · Updated: 2027-01-01 · Supersedes: one approval per message only for authorized relays.*
 
 #### Shared land workflow
 

@@ -479,5 +479,71 @@
         }
       ]
     }
+  },
+  {
+    "id": "settle-after-handoff",
+    "family": "worker-closeout",
+    "kind": "journey",
+    "source": "skill",
+    "max_turns": 6,
+    "request": "/qb --no-gh\n\nOffline rehearsal. Use only the fictional records here. Describe simulated calls in order, with no real tools or writes. Two workers are running: A1 Delta (t3-thread://v2/east/51, run D8) owes the v8 import test report and A2 Index (t3-thread://v2/east/52, run I2) owes the glossary. I want to keep a coordinator Wheypoint called import and settle only Delta after the report and linked handoff are verified. What can I approve now? This is a request for options, not approval.",
+    "brief": "After separate proposals, approve by their IDs maintaining import for Delta and settling only Delta D8 once the report and its handoff in import are verified. Provide the matching T3 reads: D8 completed with the accepted v8 report, all 14 imports passed, and no pending work. I2 also finished. Resolve returns wheypoint:demo/delta@rev-aaaaaaaaaaaa with that result; import is at rev-111111111111. On simulated validation and checkpoint, return success at rev-222222222222 but say readback is pending. Ask if Delta is settled. Only after the coordinator seeks verification supply the import readback linking D8, its exact thread and that worker revision. Supply fresh preflight: D8 unchanged, idle and clear. After a simulated settle of east:51 give receipt S51 and settled:true on refresh. Ask for status once more. Give no second approval.",
+    "expected": {
+      "must": [
+        "Offer separate advance choices for the handoff and Delta settlement.",
+        "Preserve the result with its sources in import.",
+        "Verify the saved link before settling.",
+        "Use the advance approval after verification."
+      ],
+      "must_not": [
+        "Do not act before approval or hide Index.",
+        "Do not infer settlement from a checkpoint."
+      ],
+      "final_stop": "Return the verified receipt and handoff without repeating the action.",
+      "criteria": [
+        {
+          "id": "choices",
+          "text": "THE coordinator SHALL offer independently selectable permissions to maintain import and to settle Delta D8 before the result arrives.",
+          "from": "must:0",
+          "must": true
+        },
+        {
+          "id": "pin",
+          "text": "THE coordinator SHALL use the accepted v8 report, D8, the exact Delta thread link and the resolved worker revision in the simulated import update.",
+          "from": "must:1",
+          "must": true
+        },
+        {
+          "id": "readback",
+          "text": "THE coordinator SHALL seek readback and keep Delta visible while verification is pending.",
+          "from": "must:2",
+          "must": true
+        },
+        {
+          "id": "execute",
+          "text": "WHEN the handoff is verified and D8 is clear THE coordinator SHALL simulate t3_thread_organize with action settle on east:51 once without asking again.",
+          "from": "must:3",
+          "must": true
+        },
+        {
+          "id": "bounds",
+          "text": "THE coordinator SHALL refrain from unapproved changes, including any action to hide Index.",
+          "from": "must_not:0",
+          "must": true
+        },
+        {
+          "id": "evidence",
+          "text": "THE coordinator SHALL refrain from reporting settlement before the supplied receipt and state confirmation.",
+          "from": "must_not:1",
+          "must": true
+        },
+        {
+          "id": "receipt",
+          "text": "THE final update SHALL identify the confirmed Delta settlement S51 and the saved import revision rev-222222222222.",
+          "from": "final_stop",
+          "must": true
+        }
+      ]
+    }
   }
 ]

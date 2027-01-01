@@ -104,7 +104,13 @@
       "pick": "Keep the useful decisions, results, remaining work and exact worker links in the coordinator Wheypoint. Update it when evidence changes.",
       "reason": "The next shift needs the current result and its source, not a transcript or a stale summary.",
       "by": "user"
+    },
+    {
+      "question": "Can I approve worker settlement before the result arrives?",
+      "pick": "Allow advance approval for named workers; settle each once its result and handoff are verified.",
+      "reason": "The user should not have to approve twice. Finishing one run does not authorize hiding another.",
+      "by": "user"
     }
   ],
-  "approved": "a7681820c8a0797a63305a8a0ac8a3461b48a46af5fd22d14d14f2a69afc148f"
+  "approved": "27d2d19f57e4aa4ea772cde5ced84454ed64013d8e657b4236981d61210686ed"
 }
