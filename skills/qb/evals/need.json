@@ -1,0 +1,134 @@
+{
+  "records": [
+    {
+      "answer": "not-needed",
+      "case_ids": [
+        "follow-evidence",
+        "no-github",
+        "private-import",
+        "project-scan",
+        "quiet-is-not-done",
+        "two-orders"
+      ],
+      "cli_version": "codex-cli 0.180.0",
+      "controls": {
+        "absence": {
+          "passed": 12,
+          "total": 12
+        },
+        "grading": {
+          "passed": 24,
+          "total": 24
+        },
+        "presence": {
+          "passed": 12,
+          "total": 12
+        }
+      },
+      "cost": {
+        "control": {
+          "task_tokens": 116010,
+          "usd": null
+        },
+        "controls": {
+          "absence": {
+            "passed": 12,
+            "total": 12
+          },
+          "grading": {
+            "passed": 24,
+            "total": 24
+          },
+          "presence": {
+            "passed": 12,
+            "total": 12
+          }
+        },
+        "run": {
+          "calls": 48,
+          "priced_calls": 0,
+          "usd": null
+        },
+        "skill": {
+          "task_tokens": 139931,
+          "usd": null
+        },
+        "spend_ratio": 1.2061977415740022
+      },
+      "date": "2027-01-01T00:13:02Z",
+      "dropped_checks": [],
+      "effort": null,
+      "engine_hash": "5779c6962b0d113c91fba538a23b36c81d1dd76dbc7a1a76798f56020eb77704",
+      "families": [
+        {
+          "cases": 1,
+          "control_mean": 0.9761904761904763,
+          "effect": 0.023809523809523725,
+          "family": "direction",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.9722222222222223,
+          "effect": 0.02777777777777768,
+          "family": "project-scope",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 1.0,
+          "effect": 0.0,
+          "family": "sequencing",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.9666666666666667,
+          "effect": 0.033333333333333326,
+          "family": "t3-only",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 1.0,
+          "effect": 0.0,
+          "family": "thread-care",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 1.0,
+          "effect": 0.0,
+          "family": "thread-focus",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        }
+      ],
+      "harness": "codex",
+      "judge_model": "gpt-6.3-astra",
+      "kinds": [
+        "task"
+      ],
+      "observed_model": null,
+      "reason": "the control is at or above 0.9 in 6 of 6 families",
+      "requested_model": "gpt-6.3-astra",
+      "skill_hash": "55ec77a5fc39ea68f299e96a1ac22e0ce90e93c851af4a7cc0faa741053a7576",
+      "skill_only": [],
+      "skipped": [],
+      "suite_hash": "6ab6c7159afd4e2847ecfce4fccded77f889ad0bd359ba2666a32bb9c2d2535d",
+      "trials_per_arm": 2
+    }
+  ],
+  "version": 1
+}

@@ -137,6 +137,20 @@ These decisions hold:
 
 `disable-model-invocation: true` is a Claude Code field. OMP honors it (normalized to `disableModelInvocation`); Codex ignores it and will auto-invoke the skill from `~/.agents/skills` on a description match. A user-only skill therefore ships **both** the frontmatter flag and `skills/<name>/agents/openai.yaml` with `policy.allow_implicit_invocation: false`. `install-local.sh`, the chezmoi `exact_skills` assembler, and `npx skills add --copy` all carry the nested `agents/` directory, so nothing else is needed. `$ARGUMENTS` substitution is also Claude-only; user-only skills state their grammar in `argument-hint` and parse "the text after the skill name" in prose. First applied to `/skillz` and `/land`. The full matrix and sources live in `skills/skillz/references/harness-layout.md` in `paulnsorensen/skillz-that-grillz`, which `/skillz self-update` re-researches and rewrites (its `Checked:` date is the staleness signal). Research record: `.cheese/research/cross-harness-skill-layout.md`.
 
+#### T3 project coordination with /qb
+
+The explicit-only `/qb` skill uses parallel readers to compare active T3 threads with linked issues and PRs.
+Use generic readers so both Codex and Claude Code can run the scan. Prefer Sonnet without changing the coordinator’s model.[^qb]
+A thread argument narrows the report, not the scan. An unlinked decision can invalidate apparently ready work.
+Use `--no-gh` to keep all readers on T3. The Mikado graph stays in the conversation, outside Milknado.[^qb]
+
+Only the coordinator can message, snooze or settle existing threads after approval here.
+A send can start work. Show the delivery mode before approval and recheck the target to avoid acting on stale advice.[^qb]
+
+[^qb]: `skills/qb/SKILL.md:16-125`, `skills/qb/agents/openai.yaml:4-5`, `chezmoi/.chezmoidata/claude.yaml:386`.
+
+*Source: /qb invocation and scope decisions · Updated: 2027-01-01*
+
 #### Shared land workflow
 
 `/land` merges pull requests by the rules of their repository. [[land-workflow]] holds its review gate, merge transport, and watcher decisions.
