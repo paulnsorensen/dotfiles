@@ -18,6 +18,10 @@ setup() {
 }
 
 teardown() {
+  if [[ -n "${CHILD:-}" ]]; then
+    kill "$CHILD" 2>/dev/null || true
+    wait "$CHILD" 2>/dev/null || true
+  fi
   [[ -n "${SCAN:-}" ]] || return 0
   rm -rf "$SCAN"
 }
@@ -121,18 +125,30 @@ ROWS
   [ "$status" -eq 2 ]
 }
 
+# find_error PID MESSAGE — the error that GNU find prints for an unreadable cwd link.
+find_error() {
+  printf "find: '/proc/%s/cwd': %s\n" "$1" "$2" >&2
+}
 @test "the Linux process probe discards valid paths followed by failure or invalid data" {
   [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
   find() { printf '%s\0' "$SCAN"; }
   wt_load_process_cwds ""
   wt_process_cwd_inside "$SCAN"
-  find() { printf '%s\0' "$SCAN"; return 9; }
-  if wt_load_process_cwds ""; then return 1; fi
-  [ -z "$WT_PROCESS_CWDS" ]
+  local failure
+  # Status 1 without an error message has no explanation.
+  for failure in 1 9; do
+    find() { printf '%s\0' "$SCAN"; return "$failure"; }
+    if wt_load_process_cwds ""; then return 1; fi
+    [ -z "$WT_PROCESS_CWDS" ]
+  done
   find() { printf '%s' "$SCAN"; }
   if wt_load_process_cwds ""; then return 1; fi
   [ -z "$WT_PROCESS_CWDS" ]
   find() { printf '%s\0' "$SCAN"$'\n/second'; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+  # An exited process explains the status, but the snapshot is empty.
+  find() { printf '\0'; find_error 999999999 'No such file or directory'; return 1; }
   if wt_load_process_cwds ""; then return 1; fi
   [ -z "$WT_PROCESS_CWDS" ]
 }
@@ -175,24 +191,185 @@ ROWS
   [ "$status" -eq 2 ]
 }
 
-@test "the native process probe sees a real child or refuses to prove idleness" {
-  mkdir "$SCAN/live"
-  (cd "$SCAN/live" && touch "$SCAN/ready" && exec sleep 300) >/dev/null 2>&1 3>&- &
-  local child=$! attempt loaded=false
+# start_in DIR COMMAND... — run COMMAND with its cwd in DIR and set CHILD.
+# COMMAND must exec the long-lived process, so CHILD is that process.
+start_in() {
+  local dir="$1" attempt
+  shift
+  rm -f "$SCAN/ready"
+  (cd "$dir" && touch "$SCAN/ready" && exec "$@") >/dev/null 2>&1 3>&- &
+  CHILD=$!
   for ((attempt = 0; attempt < 50; attempt++)); do
     [[ -f "$SCAN/ready" ]] && break
     sleep 0.1
   done
+  [[ -f "$SCAN/ready" ]]
+}
+
+# A copy of sleep that this user can execute but not read. The kernel makes the
+# process non-dumpable and denies its cwd, as for ssh-agent and sshd sessions.
+start_denied_process() {
+  [[ -L /proc/self/cwd && $EUID -ne 0 ]] || skip "requires Linux procfs and a user other than root"
+  local attempt
+  mkdir "$SCAN/bin" "$SCAN/denied"
+  cp "$(readlink -f "$(command -v sleep)")" "$SCAN/bin/sleep"
+  chmod 0111 "$SCAN/bin/sleep"
+  start_in "$SCAN/denied" "$SCAN/bin/sleep" 300
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    readlink "/proc/$CHILD/cwd" >/dev/null || break
+    sleep 0.1
+  done
+  [ -O "/proc/$CHILD" ]
+  run readlink "/proc/$CHILD/cwd"
+  [ "$status" -ne 0 ]
+}
+
+@test "the native process probe sees a real child or refuses to prove idleness" {
+  mkdir "$SCAN/live"
+  start_in "$SCAN/live" sleep 300
+  local loaded=false
   if wt_load_process_cwds ""; then loaded=true; fi
   run wt_process_cwd_inside "$SCAN/live"
-  kill "$child"
-  wait "$child" || true
-  [ -f "$SCAN/ready" ]
   if $loaded; then
     [ "$status" -eq 0 ]
   else
     [ "$status" -eq 2 ]
   fi
+}
+
+@test "unreadable processes of other users do not make the Linux snapshot uncertain" {
+  [[ -d /proc/1 && ! -O /proc/1 ]] || skip "requires Linux procfs and a user other than root"
+  [[ ! -e /proc/1/cwd ]] || skip "requires an unreadable foreign process"
+  mkdir "$SCAN/live" "$SCAN/idle"
+  start_in "$SCAN/live" sleep 300
+  wt_load_process_cwds ""
+  wt_process_cwd_inside "$SCAN/live"
+  run wt_process_cwd_inside "$SCAN/idle"
+  [ "$status" -eq 1 ]
+}
+
+@test "a denied cwd of an own process is omitted with one warning that names it" {
+  start_denied_process
+  mkdir "$SCAN/idle"
+  wt_load_process_cwds "" 2> "$SCAN/first"
+  wt_load_process_cwds "" 2> "$SCAN/second"
+  grep -F " sleep[$CHILD]" "$SCAN/first"
+  [ ! -s "$SCAN/second" ]
+  [[ "$WT_PROCESS_CWDS" != *denied:* ]]
+  run wt_process_cwd_inside "$SCAN/idle"
+  [ "$status" -eq 1 ]
+  # A snapshot of denied processes only is empty.
+  find() { printf '\0'; find_error "$CHILD" 'Permission denied'; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+}
+
+@test "an own live process with an unreadable cwd for any other reason is uncertain" {
+  [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
+  start_in "$SCAN" sleep 300
+  find() { printf '%s\0' "$SCAN" ''; find_error "$CHILD" 'Input/output error'; return 1; }
+  readlink() { printf 'readlink: cwd: Input/output error\n' >&2; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+  run wt_process_cwd_inside "$SCAN"
+  [ "$status" -eq 2 ]
+}
+
+@test "a readable cwd whose name contains Permission denied is not a denied cwd" {
+  [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
+  mkdir "$SCAN/Permission denied"
+  start_in "$SCAN/Permission denied" sleep 300
+  find() { printf '%s\0' "$SCAN" ''; find_error "$CHILD" 'Cannot allocate memory'; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+}
+
+@test "a denied link does not excuse another find error or an unexplained link" {
+  [[ -d /proc/1 && ! -O /proc/1 ]] || skip "requires Linux procfs and a user other than root"
+  start_in "$SCAN" sleep 300
+  find() { printf '%s\0' "$SCAN" ''; find_error 1 'Permission denied'; return 1; }
+  wt_load_process_cwds ""
+  find() { printf '%s\0' "$SCAN" ''; find_error 1 'Permission denied'; printf "find: '/proc': Input/output error\n" >&2; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  # find could not open the directory of a live process, so it printed no link.
+  find() { printf '%s\0' "$SCAN" ''; find_error 1 'Permission denied'; printf "find: '/proc/%s': Cannot allocate memory\n" "$CHILD" >&2; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  find() { printf '%s\0' "$SCAN" '' ''; find_error 1 'Permission denied'; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  # An error for a directory does not explain an empty link.
+  find() { printf '%s\0' "$SCAN" ''; printf "find: '/proc/999999999': No such file or directory\n" >&2; return 1; }
+  if wt_load_process_cwds ""; then return 1; fi
+  [ -z "$WT_PROCESS_CWDS" ]
+}
+
+@test "root does not omit a process that denies its cwd" {
+  start_denied_process
+  local denied=
+  wt_unreadable_cwd_is_ignorable "/proc/$CHILD"
+  [ "$denied" = " sleep[$CHILD]" ]
+  run wt_unreadable_cwd_is_ignorable "/proc/$CHILD" 0
+  [ "$status" -eq 1 ]
+  # In the namespace EUID is 0, but the kernel still denies the host process.
+  if unshare -r true 2>/dev/null; then
+    run unshare -r bash -c 'source "$1"; [[ $EUID -eq 0 ]] && ! wt_load_process_cwds "" && [[ -z "$WT_PROCESS_CWDS" ]]' \
+      _ "$DOTFILES_DIR/bin/lib/worktree.sh"
+    [ "$status" -eq 0 ]
+  fi
+}
+
+# wait_for_zombie PID — wait until the main thread of PID has exited.
+wait_for_zombie() {
+  local attempt
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    grep -qs '^State:.Z' "/proc/$1/status" && return
+    sleep 0.1
+  done
+  return 1
+}
+
+@test "a process that exits during the scan and a zombie are not errors" {
+  [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
+  # The background child exits after the exec, and sleep never reaps it.
+  start_in "$SCAN" bash -c 'sleep 0.5 & echo $! > zombie; exec sleep 300'
+  local zombie attempt
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    [[ -s "$SCAN/zombie" ]] && break
+    sleep 0.1
+  done
+  zombie="$(cat "$SCAN/zombie")"
+  wait_for_zombie "$zombie"
+  # No Linux PID can reach this number.
+  find() {
+    printf '%s\0' "$SCAN" '' ''
+    find_error 999999999 'No such file or directory'
+    find_error "$zombie" 'No such file or directory'
+    return 1
+  }
+  wt_load_process_cwds ""
+  wt_process_cwd_inside "$SCAN"
+}
+
+@test "a live process whose main thread exited is uncertain, not a zombie" {
+  # A real process in this state would make the scans of parallel tests fail.
+  mkdir "$SCAN/42"
+  printf 'State:\tZ (zombie)\nThreads:\t1\n' > "$SCAN/42/status"
+  wt_unreadable_cwd_is_ignorable "$SCAN/42"
+  printf 'State:\tZ (zombie)\nThreads:\t2\n' > "$SCAN/42/status"
+  run wt_unreadable_cwd_is_ignorable "$SCAN/42"
+  [ "$status" -eq 1 ]
+}
+
+@test "a probe that fails once is tried again" {
+  [[ -L /proc/self/cwd ]] || skip "requires Linux procfs"
+  find() {
+    printf '%s\0' "$SCAN"
+    [[ ! -e "$SCAN/tried" ]] || return 0
+    : > "$SCAN/tried"
+    printf "find: '/proc/999999999/task': No such process\n" >&2
+    return 1
+  }
+  wt_load_process_cwds ""
+  wt_process_cwd_inside "$SCAN"
 }
 
 # ── wt_repo_name / wt_regen_select / wt_path_under ──────────────────────────

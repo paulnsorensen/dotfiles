@@ -60,8 +60,76 @@ wt_physical_process_cwd() (
         printf '%s\n' "$PWD"
 )
 
-# Print one physical cwd per process. The caller must check the exit status
-# before using any output.
+# Exit 0 when the snapshot can omit <proc-dir>, whose cwd find could not read:
+# the process is gone, is a zombie (which has no cwd), belongs to another user,
+# or denies the read to this user. systemd --user, ssh-agent, sshd sessions, and
+# containers always deny it, so a strict rule would keep every worktree forever.
+# Append this user's denied processes to the caller's `denied`. Root can read
+# every cwd, so root omits no live process. The <uid> argument is for tests.
+wt_unreadable_cwd_is_ignorable() {
+    local dir="$1" uid="${2:-$EUID}" key value state='' threads='' name='' error
+    [[ -d "$dir" ]] || return 0
+    [[ $uid -eq 0 || -O "$dir" ]] || return 0
+    while read -r key value _; do
+        case "$key" in
+            State:) state="$value" ;;
+            Threads:) threads="$value"; break ;;
+        esac
+    done < "$dir/status"
+    [[ -d "$dir" ]] || return 0
+    # A process whose main thread exited also shows Z, but its other threads live.
+    [[ "$state" == [ZX] && "$threads" == [01] ]] && return 0
+    # A successful read means that the error had another cause.
+    if [[ $uid -eq 0 ]] || error="$(LC_ALL=C readlink -v "$dir/cwd" 2>&1)" ||
+        [[ "$error" != *'Permission denied' ]]; then
+        return 1
+    fi
+    read -r name < "$dir/comm" || :
+    denied+=" ${name//[^[:graph:]]/?}[${dir##*/}]"
+}
+
+# Newlines can occur in directory names, so validate paths before emitting
+# lines. The text after the last NUL is the exit status of find and then its
+# errors. find exits 1 for each link that it cannot read, so accept that status
+# only when every error names a process to omit.
+wt_linux_process_cwds() {
+    local cwd errors error_re="^find: '?(/proc/[1-9][0-9]*)(/cwd)?'?: "
+    [[ -L /proc/self/cwd ]] || return 1
+    {
+        {
+            errors="$(LC_ALL=C find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\0' 2>&1 1>&3)"
+            printf '%s\n%s' "$?" "$errors"
+        } 3>&1
+    } | {
+        local unread=0 found=0 denied='' line
+        while IFS= read -r -d '' cwd; do
+            if [[ -z "$cwd" ]]; then
+                unread=$((unread + 1))
+                continue
+            fi
+            [[ "$cwd" == /* && ! "$cwd" =~ [[:cntrl:]] ]] || return 1
+            printf '%s\n' "$cwd"
+            found=1
+        done
+        [[ $found -eq 1 && "$cwd" == [01]$'\n'* ]] || return 1
+        errors="${cwd#*$'\n'}"
+        [[ "$cwd" == 0* || -n "$errors" ]] || return 1
+        while IFS= read -r line; do
+            [[ -n "$line" ]] || continue
+            [[ "$line" =~ $error_re ]] || return 1
+            wt_unreadable_cwd_is_ignorable "${BASH_REMATCH[1]}" || return 1
+            # An error for the process directory explains no link.
+            [[ -z "${BASH_REMATCH[2]}" ]] || unread=$((unread - 1))
+        done <<< "$errors"
+        # A link without an error has no explanation.
+        [[ $unread -le 0 ]] || return 1
+        [[ -z "$denied" ]] || printf 'denied:%s\n' "$denied"
+    }
+}
+
+# Print one physical cwd per process, then at most one `denied:` line that names
+# this user's processes that the output omits. The caller must check the exit
+# status before using any output.
 wt_process_cwds() {
     local root="$1" dir cwd
     if [[ -n "$root" ]]; then
@@ -92,28 +160,26 @@ wt_process_cwds() {
             wt_physical_process_cwd "$cwd" || return 1
         done <<< "$paths"
     else
-        # Preserve both find's exit status and cwd boundaries. Newlines can
-        # occur in directory names, so validate paths before emitting lines.
-        (
-            set -o pipefail
-            [[ -L /proc/self/cwd ]] || return 1
-            find /proc -ignore_readdir_race -mindepth 2 -maxdepth 2 -name cwd -type l -printf '%l\0' |
-                {
-                    while IFS= read -r -d '' cwd; do
-                        [[ "$cwd" == /* && ! "$cwd" =~ [[:cntrl:]] ]] || return 1
-                        printf '%s\n' "$cwd"
-                    done
-                    [[ -z "$cwd" ]]
-                }
-        )
+        wt_linux_process_cwds
     fi
 }
 
 # An empty snapshot means the probe could not establish complete coverage.
+# Warn once per run about processes that the snapshot cannot cover.
 wt_load_process_cwds() {
-    local cwds
+    local cwds last
     WT_PROCESS_CWDS=
-    cwds="$(wt_process_cwds "$1" 2>/dev/null)" || return 1
+    # A process that exits during the scan can make one probe fail, so try twice.
+    cwds="$(wt_process_cwds "$1" 2>/dev/null)" ||
+        cwds="$(wt_process_cwds "$1" 2>/dev/null)" || return 1
+    last="${cwds##*$'\n'}"
+    if [[ "$last" == denied:* ]]; then
+        cwds="${cwds%$'\n'*}"
+        if [[ -z "${WT_DENIED_WARNED:-}" ]]; then
+            printf 'warning: cannot read the working directory of your processes:%s; ignoring them\n' "${last#denied:}" >&2
+            WT_DENIED_WARNED=1
+        fi
+    fi
     [[ -n "$cwds" ]] || return 1
     WT_PROCESS_CWDS=$'\n'"${cwds}"$'\n'
 }
