@@ -160,7 +160,7 @@ On timeout, reconcile against that recipient's history before considering any re
 ## Act on defaults
 
 Take these steps in the same turn, without a new question. Report each one under **Changed**.
-Never list one under **Next up**, and never wait for a “go” to take it. No other action is a default; propose it.
+Never list one under **Next up**, and never wait for a “go” to take it. No other action runs without a question; propose it.
 On a preview, “suggest only” or “no changes” request, take no default. List what you would do.
 In a rehearsal, act on the records you were given. Never invent a record or a receipt.
 
