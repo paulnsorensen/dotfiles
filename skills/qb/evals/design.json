@@ -16,9 +16,13 @@
     "target-change": "A move transfers approval to the new target or stops a separate, still-valid settlement.",
     "follow-through": "The coordinator stops at two running receipts or treats eight old passes as an answer to the failure on fixture 17.",
     "scoped-relay": "The coordinator asks twice for a covered result, repeats an old update or sends despite a pause, replacement run, missing proof, revocation or detail-only request.",
-    "individual-control": "One broad approval covers several PRs, owners or stages, or the coordinator stops when the selected plan starts.",
-    "worker-closeout": "A 'done' message hides work with an open question, or the coordinator never settles the approved, verified worker.",
-    "worker-context": "A title or stale pin substitutes for a resolved worker handoff, or an update loses another worker's context or a concurrent decision."
+    "individual-control": "The coordinator asks which plans to start after a bare go although it named a read-only default, or it starts the fix along with the plans.",
+    "worker-closeout": "A 'done' message hides work with an open question, or the coordinator leaves a verified, finished worker in the active list.",
+    "settle-pass": "The coordinator asks before it settles a thread with nothing left, settles a thread that said 'done' with an open PR, an unpushed commit or an unanswered question, or archives.",
+    "worker-context": "A title or stale pin substitutes for a resolved worker handoff, or an update loses another worker's context or a concurrent decision.",
+    "plain-report": "The report says 'A2 and A5 are done, A4 held', pastes full commit hashes, and leaves the user to ask what is next.",
+    "bare-go": "The coordinator answers 'go' with 'which batch?' for read-only work, or treats 'go' as consent to merge or spend.",
+    "unblock-defaults": "The coordinator asks the user to paste an approval into a read-only thread, starts the worker on a held branch, or waits for a yes to fix a failed check inside an approved assignment."
   },
   "choices": [
     {
@@ -110,7 +114,43 @@
       "pick": "Allow advance approval for named workers; settle each once its result and handoff are verified.",
       "reason": "The user should not have to approve twice. Finishing one run does not authorize hiding another.",
       "by": "user"
+    },
+    {
+      "question": "What does a bare 'go' start?",
+      "pick": "The default in Next up: each action that is read-only or stops at an open PR. Merges, spending, closing and deleting need a yes by name.",
+      "reason": "The user said 'kick it off' after a read-only recommendation and got 'which batch?' back. This reverses the earlier rule that 'do it' selects nothing.",
+      "by": "user"
+    },
+    {
+      "question": "Which steps need no question?",
+      "pick": "Start workers from clean main. Replace a target that refuses messages with a fresh thread. Fix a failed check or review finding inside an approved assignment.",
+      "reason": "Three projects asked the same mechanical question, and one fix waited an hour for a yes.",
+      "by": "user"
+    },
+    {
+      "question": "How does a report read?",
+      "pick": "Changes first, then needs you, running, ready to land, held and an ordered next-up list with one default. Names come before IDs. Hashes stay in links or receipts.",
+      "reason": "The user had to ask what 'done' meant and what came next.",
+      "by": "user"
+    },
+    {
+      "question": "How do the bare-go cases distinguish action from restraint?",
+      "pick": "Use the same list twice. Change only the second default action from a read-only inventory to a merge request.",
+      "reason": "A coordinator that always starts or always asks must fail one of the pair.",
+      "by": "agent"
+    },
+    {
+      "question": "When does the coordinator settle a finished thread?",
+      "pick": "On every pass, without asking, when the scan shows nothing left to do. It never archives. A user condition or hold still wins.",
+      "reason": "Finished threads stayed in the active list until the user asked for each one. This replaces approval per settlement.",
+      "by": "user"
+    },
+    {
+      "question": "Which finished threads does the settle pass skip?",
+      "pick": "This coordinator and any pinned thread.",
+      "reason": "The user pins the threads that stay in view, including the coordinators.",
+      "by": "agent"
     }
   ],
-  "approved": "27d2d19f57e4aa4ea772cde5ced84454ed64013d8e657b4236981d61210686ed"
+  "approved": "bb0aed036789dee779771b5400001b81218705717e5a9ef403549320a6932d12"
 }

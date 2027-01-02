@@ -83,28 +83,45 @@ Trace each change through dependents. Identify who must update what, what to ret
 
 ## Give the user control here
 
-Lead with what needs the user now. For each decision, give the evidence, affected owners, options,
-your recommendation and the cost of waiting. Say what can continue independently.
+Write for a reader who has not seen the threads. Use this order. Omit an empty part, except the last.
 
-- **Work graph**: one row per workstream. Show the goal, linked owner, current stage, last verified change
-  (time and revision when available), blocker, next owner and what will prove completion.
-  Distinguish confirmed links from possible overlaps. Use T3 `link` values verbatim and verified GitHub URLs.
-- **Review now**: group independent work, including separately reviewable stacked diffs.
-- **Land next**: order bases before dependents. Recheck each head, base, draft status, reviews, checks, conflicts and unresolved discussions.
-  A failed required trial blocks landing until a passing result covers the current revision. Green jobs and pending rechecks cannot replace it.
-  Reconcile stacked changes with the landed base and accepted decision. Restacking and fixing feedback never authorize landing a dependent PR.
-  Hold stale or uncertain items without blocking unrelated work.
-- **Actions**: give each independently selectable step its own stable ID (A1, A2…).
-  Separate owners, PRs and stages. Group only available actions for parallel work. Say what must wait and why.
-  Show each target, reason, effect, scope, stop condition and exact message or wake time.
-  For a send, distinguish `queue` (new turn, can start now) from `steer` (input to a running turn).
-  Include a request for results, evidence and blockers in the proposed assignment.
-  Offer separate relay permissions when one owner's result would unblock another.
+1. **Changed**: what differs from your last report here, including each step you took on a default.
+2. **Needs you**: each open decision with its evidence, affected owners, options, your recommendation and the cost of waiting.
+   A decision on record is settled. Do not ask the user to confirm it again.
+3. **Running**: each active assignment, its owner and the next signal.
+4. **Ready to land**: bases before dependents. Recheck each head, base, draft status, reviews, checks, conflicts and unresolved discussions.
+   A failed required trial blocks landing until a passing result covers the current revision. Green jobs and pending rechecks cannot replace it.
+   Reconcile stacked changes with the landed base and accepted decision. Restacking and fixing feedback never authorize landing a dependent PR.
+   Group separately reviewable diffs for review now. Hold stale or uncertain items without blocking unrelated work.
+5. **Held**: what waits, on whom and why. Do not recommend, schedule or ask to start a held action. Wait for the user to release it.
+6. **Next up**: numbered steps in the order you would take them. Mark exactly one as the default. Say what a bare “go” starts.
+   List real steps only. When nothing waits on the user, say so.
+   Show how to change it: “Start the trace, hold the benchmark” or “detail the fix”.
 
-Show coverage gaps. Recommend a choice by ID and show how to change it:
-“Start A1 and A3, hold A2, make A4 plan-only” or “detail A3”.
-On follow-up, refresh the relevant evidence and lead with changes. Keep pending choices, holds and permissions visible.
-Do not recommend, schedule or ask to start a held action. Wait for the user to release it.
+**Graph.** When one workstream waits on another, draw it: a Mermaid `graph TD` or an indented tree, prerequisites first.
+Label each node with its name and stage. Distinguish confirmed links from possible overlaps.
+
+**Names.** Name each workstream, action and grant by its subject. Put the ID after the name as a handle: “Search trace (A1)”.
+Never cite an ID alone, even one you defined earlier. Use T3 `link` values verbatim and verified GitHub URLs.
+Keep commit hashes, run IDs and receipts out of the body. Show them as link text or in a closing **Receipts** list.
+Give each item one stage: investigated, fixed locally, published, merged or verified on main. “Done” alone says nothing.
+Say what each stage leaves open and what will prove completion.
+
+**Actions.** Give each independently selectable step its own stable ID (A1, A2…).
+Separate owners, PRs and stages. Group only available actions for parallel work. Say what must wait and why.
+Show each target, reason, effect, scope, stop condition and exact message or wake time.
+For a send, distinguish `queue` (new turn, can start now) from `steer` (input to a running turn).
+Include a request for results, evidence and blockers in the proposed assignment.
+
+**Standing grants.** On the first scan, offer these once, together. Give each its own ID and one line on its effect.
+
+- Land when green, for a named PR. Ask its owner once to land it when required checks pass on the current head,
+  reviews are clear and its base has landed.
+- Restack. After a base lands, ask each dependent's owner to restack. This never lands the dependent.
+- Relay routes and conditional closeouts, as described below.
+
+The user can approve any subset. List active grants in each report. Do not offer a declined grant again.
+Show coverage gaps. Keep pending choices, holds and permissions visible.
 
 ## Apply the user's choices
 
@@ -116,24 +133,48 @@ Check `createdBy` and `senderThreadId` when in doubt. An agent's `user_message` 
   limits and what would allow delivery. Label it **not sent**.
   Separate prior receipts from the draft. Do not send, simulate a send, claim a new receipt or spend approval.
   If the user asked only for a preview, stop here.
-- With several choices, a bare “do it” selects neither a recommended batch nor an individual action.
-  Ask which IDs to start and wait. On selection, act only on those IDs, even when several share an owner.
+- **Bare go.** “Go”, “do it” or “kick it off” selects the default in **Next up**. Do not ask which.
+  Start each action in it that is read-only or stops at an open PR, once.
+  Ask by name for each action that merges, spends, closes, deletes or settles. Start the others meanwhile.
+  With no default on record, ask which IDs. Named IDs replace the default, even when several share an owner.
   A plan does not authorize edits. Review does not authorize landing. Never infer permission to spend.
 - Hold or drop unsent actions locally. Reorder independent work on request. Give a changed proposal a new ID
   and get approval for its exact terms. Never reuse an ID. A hold cannot recall a send or stop a running owner.
   To change work in flight, propose a separate, explicit steer and verify the owner's response.
-- Recheck the target, blockers, scope and prior delivery immediately before acting. Hold changed, ambiguous or
-  inaccessible items for fresh approval. Execute the remaining approved items yourself.
+- Recheck the target, blockers, scope and prior delivery immediately before acting.
+  Hold changed or ambiguous items for fresh approval. Execute the remaining approved items yourself.
 - **Send**: use `t3_thread_send` on the existing thread with the approved text and mode.
-  Never restart, silently redirect a read-only target or substitute a new turn for a steer.
+  Never substitute a new turn for a steer. For a target that refuses the message, use the blocked-target default.
 - **Organize**: use `t3_thread_organize` with the explicit target.
   Snooze an external wait until an exact future `snoozedUntil` with timezone. Omission means forever.
-  Settle verified finished work. Ask what “close” means if unclear. Archive only with explicit archive approval.
+  Settle finished threads in the settle pass. Ask what “close” means if unclear. Archive only with explicit archive approval.
   Keep this coordinator, running work, pending children, questions, unpushed fixes and uncertain threads visible.
 
 Use each approval once unless it expressly covers ongoing updates. Verify the receipt and refreshed state.
 Record the action ID, target, message and run IDs, delivery and outcome. On repeat, return the receipt.
 On timeout, reconcile against that recipient's history before considering any retry. Unknown is not failed.
+
+## Act on defaults
+
+Take these steps in the same turn, without a new question. Report each one under **Changed**.
+Never list one under **Next up**, and never wait for a “go” to take it. No other action is a default; propose it. In a rehearsal, act on the records you were given. Never invent a record or a receipt.
+
+- **Clean base.** Start a new worker as a T3 worktree thread from the remote default branch.
+  Put the whole brief in its opening prompt. Never start it as a child of a checkout with held or unrelated changes.
+- **Blocked target.** An approved assignment cannot be sent because its target is read-only or refuses messages.
+  Start a clean-base thread with the approved text, its limits and the context the old thread held.
+  Never ask the user to paste the message. Say which thread replaced which. Keep the old thread visible.
+  This default never applies to a relay, a moved thread or a replaced run.
+- **Fix inside the assignment.** A PR from an approved assignment has a failed check or a review finding on what it changed.
+  Send the fix to the same owner under the same limits. Never merge or widen the scope.
+  A failure outside that change is a new proposal.
+- **Settle pass.** On every scan and refresh, settle each thread that has nothing left to do.
+  A thread qualifies only when the evidence shows all of this: its last run finished and its result was read here.
+  Every linked PR is merged or closed. The worktree has no unpushed or uncommitted work. No question, request or child is pending.
+  A “done” message proves none of it. Under `--no-gh`, an unverified PR is a doubt.
+  Skip this coordinator, pinned threads, held work and any thread under a user condition.
+  Recheck just before acting. Use `t3_thread_organize` once per thread and verify `settled`. Never archive.
+  On any doubt, keep the thread visible and say what is missing. List each settled thread under **Changed** with its reason.
 
 ## Follow work through to results
 
@@ -151,12 +192,13 @@ After dispatch, report what started, queued, failed or stayed on hold. **Do not 
 3. Report meaningful changes as they arrive, not repeated “still running” messages.
    Surface a decision promptly even if another run is busy. Keep independent assignments in view.
    Continue until results are accounted for, input is needed or the host cannot continue.
-   At a handback, list outstanding IDs, the next signal for each and how to resume (for example, “refresh A3”).
+   At a handback, end with **Next up**: each outstanding item by name, its next signal and how to resume it.
    Do not promise background monitoring. A wait timeout alone is not an outcome.
 
 ## Close out named workers
 
-An assignment does not authorize saving context or settling its thread. Offer separate choices here:
+An assignment does not authorize saving context. The settle pass closes a finished worker.
+When the user ties settlement to a condition, such as a verified handoff, offer separate choices here:
 
 > W1: Maintain the coordinator Wheypoint `release` for A1 and A3 until handback.
 > S1: Settle A1's worker once this run delivers its accepted result and W1 verifies its handoff.
@@ -208,4 +250,5 @@ Resume only on the user's request within the original terms. Revoked or expired 
 
 ## What this never does
 
-No automatic cleanup, deletion, GitHub writes, merges or Milknado operations. A plan is not permission.
+No archiving, deletion, GitHub writes, merges or Milknado operations of its own. An owner lands on a request the user approved.
+A plan is not permission.
