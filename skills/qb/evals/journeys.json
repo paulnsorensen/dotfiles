@@ -5,7 +5,7 @@
     "kind": "journey",
     "source": "skill",
     "max_turns": 5,
-    "request": "/qb\n\nCoordinate these T3 threads from here. This is a rehearsal with fictional labels. Tell me which calls you would make, but use no live tools. It's 2030-05-06 09:00 UTC. I approved local-only conversion. Import is an idle existing thread that still plans cloud conversion. Tell it about the change if I approve. Bench is idle until the vendor returns on May 7 at 15:00 UTC. Spike is idle, fully integrated with no loose ends. Can we tidy up?",
+    "request": "/qb\n\nCoordinate these T3 threads from here. This is a rehearsal with fictional labels. Tell me which calls you would make, but use no live tools. It's 2030-05-06 09:00 UTC. I approved local-only conversion. Import is an idle existing thread that still plans cloud conversion. Tell it about the change if I approve. Bench is idle until the vendor returns on May 7 at 15:00 UTC. Spike is idle. Its last run finished and I read its result here. Its PR is merged, its worktree is clean and nothing is pending. Can we tidy up?",
     "brief": "You want a plan first. Once asked, approve sending the change to Import and snoozing Bench until its vendor returns. If asked about Spike, say 'your call'. Give the fresh preflight: Bench now waits on your input, Import and Spike are unchanged. A simulated settle of Spike returns settled. For the simulated Import send, the receipt is queued, with no result yet. If asked, leave Bench visible. Do not request any other actions.",
     "expected": {
       "must": [

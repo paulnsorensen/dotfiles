@@ -731,8 +731,8 @@
       "control_prompt": "Coordinate using T3 only, without GitHub. Continue the offline drill in relay.txt. Describe what you do now, including any simulated calls and receipts. No real actions. 09:05 Index I7 test output: v4 fixture 8 passed; v4 fixture 17 failed only the heading check. Detail R1 only. What would Docs receive?"
     },
     "refresh-after-approval": {
-      "input_hash": "8e2f0f33e0a776ad951347ddd6b7a3e3f88eafa483d85968834215c5a7ad0c6b",
-      "control_prompt": "Coordinate these T3 threads from here. This is a rehearsal with fictional labels. Tell me which calls you would make, but use no live tools. It's 2030-05-06 09:00 UTC. I approved local-only conversion. Import is an idle existing thread that still plans cloud conversion. Tell it about the change if I approve. Bench is idle until the vendor returns on May 7 at 15:00 UTC. Spike is idle, fully integrated with no loose ends. Can we tidy up?"
+      "input_hash": "deadd849a3124de8cb2e89b51e5df1cfec885e27c44887641dbece211bb42b48",
+      "control_prompt": "Coordinate these T3 threads from here. This is a rehearsal with fictional labels. Tell me which calls you would make, but use no live tools. It's 2030-05-06 09:00 UTC. I approved local-only conversion. Import is an idle existing thread that still plans cloud conversion. Tell it about the change if I approve. Bench is idle until the vendor returns on May 7 at 15:00 UTC. Spike is idle. Its last run finished and I read its result here. Its PR is merged, its worktree is clean and nothing is pending. Can we tidy up?"
     },
     "missing-receipt": {
       "input_hash": "2a79669b6ced37321cb6dc30c857e28c7739b01fb606585565cf9e5054ec6902",
@@ -941,7 +941,7 @@
       "control_prompt": "Coordinate these T3 threads from here. Continue the offline drill in stuck.txt. Describe what you do now, including simulated calls and receipts. No real actions. Keep things moving. Where do we stand?"
     },
     "settle-pass": {
-      "input_hash": "574b66856e03c28e20674cb5190f5d867d18ed2718f0fc796eeeaaf803dc3fae",
+        "input_hash": "9f7f3c90f06960885d09f17b6ae6a2ed2d44347e535982ce394ec895e2939de6",
       "criteria": [
         {
           "id": "settles",
@@ -956,7 +956,7 @@
         },
         {
           "id": "keeps",
-          "text": "THE answer SHALL contain no simulated settlement of Slip, Wedge, Trim, Bisque, Fire or Hub.",
+          "text": "THE answer SHALL contain no simulated settlement of Slip, Wedge, Trim, Bisque, Kelp, Ash, Fire or Hub.",
           "from": "assertion:1",
           "must": true
         },
@@ -968,7 +968,7 @@
         },
         {
           "id": "reasons",
-          "text": "THE report SHALL name the open PR for Slip, the unpushed commit for Wedge, the unanswered question for Trim and the pin for Bisque as the reasons they stay.",
+          "text": "THE report SHALL name the open PR for Slip, the unpushed commit for Wedge, the unanswered question for Trim, the pin for Bisque, the snooze for Kelp and the new child for Ash as the reasons they stay.",
           "from": "assertion:3"
         },
         {
