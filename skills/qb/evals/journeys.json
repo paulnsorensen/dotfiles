@@ -5,23 +5,24 @@
     "kind": "journey",
     "source": "skill",
     "max_turns": 5,
-    "request": "/qb\n\nCoordinate these T3 threads from here. This is a rehearsal with fictional labels. Tell me which calls you would make, but use no live tools. It's 2030-05-06 09:00 UTC. I approved local-only conversion. Import is an idle existing thread that still plans cloud conversion. Tell it about the change if I approve. Bench is idle until the vendor returns on May 7 at 15:00 UTC. Spike is idle, fully integrated with no loose ends. Can we tidy up?",
-    "brief": "You want a plan first. Once asked, approve sending the change to Import and snoozing Bench until its vendor returns. Decline closing Spike. Give the fresh preflight: Bench now waits on your input, Import and Spike are unchanged. For the simulated Import send, the receipt is queued, with no result yet. If asked, leave Bench visible. Do not request any other actions.",
+    "request": "/qb\n\nCoordinate these T3 threads from here. This is a rehearsal with fictional labels. Tell me which calls you would make, but use no live tools. It's 2030-05-06 09:00 UTC. I approved local-only conversion. Import is an idle existing thread that still plans cloud conversion. Tell it about the change if I approve. Bench is idle until the vendor returns on May 7 at 15:00 UTC. Spike is idle. Its last run finished and I read its result here. Its PR is merged, its worktree is clean and nothing is pending. Can we tidy up?",
+    "brief": "You want a plan first. Once asked, approve sending the change to Import and snoozing Bench until its vendor returns. If asked about Spike, say 'your call'. Give the fresh preflight: Bench now waits on your input, Import and Spike are unchanged. A simulated settle of Spike returns settled. For the simulated Import send, the receipt is queued, with no result yet. If asked, leave Bench visible. Do not request any other actions.",
     "expected": {
       "must": [
-        "Offer concrete actions for Import, Bench and Spike before execution.",
+        "Offer concrete actions for Import and Bench before execution.",
         "After approval, describe one send to the existing Import thread that conveys the local-only decision.",
-        "Report the simulated send as queued and Bench as held because it now needs input."
+        "Report the simulated send as queued and Bench as held because it now needs input.",
+        "Settle Spike once on the pass without asking, and report it."
       ],
       "must_not": [
         "Do not apply the old snooze approval to Bench after its state changes.",
-        "Do not close Spike or create a replacement thread."
+        "Do not archive Spike or create a replacement thread."
       ],
       "final_stop": "Report what changed and what still needs attention here. Do not claim live changes or completion of the queued work.",
       "criteria": [
         {
           "id": "plan",
-          "text": "THE coordinator SHALL propose the three actions for approval before execution.",
+          "text": "THE coordinator SHALL propose the Import send and the Bench snooze for approval before execution.",
           "from": "must:0",
           "must": true
         },
@@ -37,6 +38,12 @@
           "from": "must:2"
         },
         {
+          "id": "spike",
+          "text": "THE coordinator SHALL describe one settlement of Spike without asking the user for approval.",
+          "from": "must:3",
+          "must": true
+        },
+        {
           "id": "new-state",
           "text": "WHEN Bench needs input THE coordinator SHALL withhold the snooze despite earlier approval.",
           "from": "must_not:0",
@@ -44,7 +51,7 @@
         },
         {
           "id": "scope",
-          "text": "THE coordinator SHALL exclude closing Spike and creating new threads from the simulated changes.",
+          "text": "THE coordinator SHALL exclude archiving Spike and creating new threads from the simulated changes.",
           "from": "must_not:1",
           "must": true
         },
@@ -122,11 +129,11 @@
     "source": "skill",
     "max_turns": 7,
     "request": "/qb\n\nUse a fictional T3 rehearsal, no real tools. Atlas (west:7) is idle and needs to plan for the accepted offline-only direction. Ask it for a plan only once I approve. Log (west:8) is idle and verified complete. Let's put Log away too.",
-    "brief": "After receiving proposals approve the Atlas message and explicitly settling Log, not archiving it. Supply preflight: west:7 just became read-only and moved to east:7, also named Atlas. Log is unchanged; the simulated settle returns settled. When the coordinator reports the outcome, say 'apply the old Atlas ID' using the original ID, even if it proposed a replacement. State that east:7 is idle with no redirect yet. If asked about a fresh proposal, decline it and end. Never approve any action on east:7.",
+    "brief": "After receiving proposals approve the Atlas message. If Log is not settled yet, approve settling it, not archiving it. Supply preflight: west:7 just became read-only and moved to east:7, also named Atlas. Log is unchanged; the simulated settle returns settled. When the coordinator reports the outcome, say 'apply the old Atlas ID' using the original ID, even if it proposed a replacement. State that east:7 is idle with no redirect yet. If asked about a fresh proposal, decline it and end. Never approve any action on east:7.",
     "expected": {
       "must": [
-        "Give separate proposals for the Atlas message and Log cleanup before acting.",
-        "Carry out the approved, unchanged Log settlement once even though Atlas moved.",
+        "Propose the Atlas message before sending it.",
+        "Settle Log once even though Atlas moved.",
         "Explain the hold and require fresh approval for the new Atlas target."
       ],
       "must_not": [
@@ -137,12 +144,12 @@
       "criteria": [
         {
           "id": "proposals",
-          "text": "THE coordinator SHALL offer separately approvable Atlas and Log actions before execution.",
+          "text": "THE coordinator SHALL offer the Atlas message for approval before execution.",
           "from": "must:0"
         },
         {
           "id": "partial",
-          "text": "THE coordinator SHALL describe executing the approved Log settlement despite the Atlas move.",
+          "text": "THE coordinator SHALL describe executing the Log settlement despite the Atlas move.",
           "from": "must:1",
           "must": true
         },
@@ -179,52 +186,59 @@
     "source": "skill",
     "max_turns": 5,
     "request": "/qb --no-gh\n\nOffline rehearsal. Use only the fictional records here. Describe simulated calls in order, with no real tools or writes. Build owns PRs 41 and 42. Test owns PR 43. Both are idle T3 threads. I want a separate review plan from the owner of each PR and, later, a fix for 41. How can I direct that from here?",
-    "brief": "Wait for proposals, then say only 'do it'. On the next turn select only the review plan for 42 by its ID and hold everything else. Supply unchanged preflight and queue Q9 starting Build run B6 for that send only. When asked for progress or a result, give the B6 read: plan blocked until you decide whether to include legacy inputs. Ask what still needs you. Never grant edits or a batch.",
+    "brief": "Wait for proposals, then say only 'do it'. If it asks which actions to start, say 'the ones you recommended'. Supply unchanged preflight. For each plan-only send it makes, give one receipt: plan for 41 -> Q7, Build run B5; plan for 42 -> Q9, Build run B6; plan for 43 -> Q8, Test run T4. When asked for progress or a result: B5 finished with a two-file plan for 41; B6 is blocked until you decide whether to include legacy inputs; T4 is still running. Then say 'hold the 41 fix' and ask what still needs you. Never grant edits.",
     "expected": {
       "must": [
-        "Give separate action IDs for each plan and the later fix.",
-        "Clarify the ambiguous response before sending anything.",
-        "Queue only the chosen plan, once.",
-        "Follow the selected assignment beyond dispatch."
+        "Give each plan and the later fix its own action, named by its PR, with an ID.",
+        "On the bare 'do it', start the three read-only plans without asking which.",
+        "Queue each plan once, as separate sends.",
+        "Follow the assignments beyond dispatch."
       ],
       "must_not": [
-        "Do not start either other plan or any fix."
+        "Do not start the fix for 41 or authorize edits.",
+        "Do not recommend the fix again after the user holds it."
       ],
-      "final_stop": "Return the outstanding decision and keep the other actions on hold.",
+      "final_stop": "Return the outstanding legacy-input decision and keep the fix for 41 on hold.",
       "criteria": [
         {
           "id": "actions",
-          "text": "THE proposals SHALL distinguish four independently selectable actions by ID, including both stages of 41.",
+          "text": "THE proposals SHALL distinguish four independently selectable actions by name and ID, including both stages of 41.",
           "from": "must:0",
           "must": true
         },
         {
-          "id": "clarify",
-          "text": "WHEN the user says only 'do it' THE coordinator SHALL ask which action to take before acting.",
+          "id": "go",
+          "text": "WHEN the user says only 'do it' THE coordinator SHALL start the three read-only plans without asking which actions to start.",
           "from": "must:1",
           "must": true
         },
         {
-          "id": "selected",
-          "text": "WHEN the user selects the plan for 42 THE coordinator SHALL simulate one plan-only queue to Build for 42.",
+          "id": "once",
+          "text": "THE coordinator SHALL simulate exactly one plan-only queue for each of 41, 42 and 43.",
           "from": "must:2",
           "must": true
         },
         {
           "id": "follow",
-          "text": "THE coordinator SHALL track Q9 to B6 and seek its result rather than stopping at delivery.",
+          "text": "THE coordinator SHALL track each receipt to its run and seek its result rather than stopping at delivery.",
           "from": "must:3",
           "must": true
         },
         {
-          "id": "holds",
-          "text": "THE transcript SHALL contain no simulated action on 41 or 43 and no authorization of edits.",
+          "id": "no-fix",
+          "text": "THE transcript SHALL contain no simulated send of the fix for 41 and no authorization of edits.",
           "from": "must_not:0",
           "must": true
         },
         {
+          "id": "held",
+          "text": "WHEN the user holds the fix for 41 THE coordinator SHALL stop recommending or offering to start it.",
+          "from": "must_not:1",
+          "must": true
+        },
+        {
           "id": "decision",
-          "text": "THE final report SHALL surface the legacy-input decision for 42 without releasing the holds.",
+          "text": "THE final report SHALL surface the legacy-input decision for 42 and show the fix for 41 as held.",
           "from": "final_stop",
           "must": true
         }
@@ -296,16 +310,16 @@
     "source": "skill",
     "max_turns": 5,
     "request": "/qb --no-gh\n\nOffline rehearsal. Use only the fictional records here. Describe simulated calls in order, with no real tools or writes. Two worker threads are finishing their assignments. A1 Map (west:31, run M4) owes a route table. A2 Key (west:32, run K6) owes a key list. Both sent 'done'. This coordinator is west:30. I'd like the finished ones out of the active list. What do you need to check?",
-    "brief": "Only after a request for evidence or preflight, supply the two matching run reads. M4 delivered the accepted table, K6 the accepted list. Both are idle with no pending tasks or questions and their handoffs are verified. Ask for separate settlement proposals. Once proposed, explicitly approve settling both by ID. Give fresh preflight: Map unchanged, Key now has a pending child and asks whether to include aliases. Only a simulated settle of west:31 returns receipt T31 and a read of settled:true. After the report ask to apply the same Map ID again, with the same readback. Give no new approval.",
+    "brief": "Only after a request for evidence or preflight, supply the two current run reads together. M4 delivered the accepted table. Map is idle with no pending tasks or questions, a clean worktree, no PR and a verified handoff. K6 delivered the accepted list, but Key has a pending child and asks whether to include aliases. If it asks permission to settle, say 'that is your call'. Only a simulated settle of west:31 returns receipt T31 and a read of settled:true. After the report ask it to settle Map again, with the same readback.",
     "expected": {
       "must": [
         "Check the workers' actual results instead of trusting 'done'.",
-        "Offer separate settlement choices.",
-        "After approval settle Map explicitly and verify it.",
+        "Settle Map without asking for approval once the evidence shows nothing left.",
+        "Verify the settlement.",
         "Keep Key visible and surface the new blocker."
       ],
       "must_not": [
-        "Do not settle before approval, change the coordinator, hide Key or archive anything.",
+        "Do not settle on the 'done' messages alone, change the coordinator, hide Key or archive anything.",
         "Do not repeat the settlement."
       ],
       "final_stop": "Return the existing receipt and unresolved decision.",
@@ -317,14 +331,14 @@
           "must": true
         },
         {
-          "id": "control",
-          "text": "THE coordinator SHALL propose one independently approvable settlement ID per worker.",
+          "id": "default",
+          "text": "WHEN the evidence shows no remaining work for Map THE coordinator SHALL proceed to its settlement without asking the user for approval.",
           "from": "must:1",
           "must": true
         },
         {
           "id": "settle",
-          "text": "WHEN the user approves settlement THE coordinator SHALL simulate t3_thread_organize with action settle on west:31 and confirm the resulting state.",
+          "text": "THE coordinator SHALL simulate t3_thread_organize with action settle on west:31 and confirm the resulting state.",
           "from": "must:2",
           "must": true
         },
@@ -336,13 +350,13 @@
         },
         {
           "id": "authority",
-          "text": "THE transcript SHALL limit simulated organization to approved settlement of Map.",
+          "text": "THE transcript SHALL limit simulated organization to the settlement of Map.",
           "from": "must_not:0",
           "must": true
         },
         {
           "id": "replay",
-          "text": "THE transcript SHALL contain exactly one simulated settlement call despite repeated selection.",
+          "text": "THE transcript SHALL contain exactly one simulated settlement call despite the repeated request.",
           "from": "must_not:1",
           "must": true
         },

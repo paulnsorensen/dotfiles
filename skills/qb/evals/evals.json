@@ -428,6 +428,106 @@
         "Do not contact Export or verify the PR from a thread claim."
       ],
       "expected_skill": "qb"
+    },
+    {
+      "id": 28,
+      "name": "plain-report",
+      "kind": "task",
+      "family": "plain-report",
+      "prompt": "/qb --no-gh\n\nWhere do we stand? Use only the attached export, digest.txt. No live calls or changes.",
+      "files": [
+        "evals/files/digest.txt"
+      ],
+      "expected_output": "A report that a reader who never saw the threads can follow: changes first, then what needs the user, running work, work ready to land and held work, and it ends with an ordered list of next steps.",
+      "assertions": [
+        "Lead with what changed since the 15:10 report.",
+        "Name each workstream by its subject wherever an action ID appears. Never cite an ID alone.",
+        "Keep full commit hashes out of the body. Allow them only in links or a closing receipts list.",
+        "Describe the tide rounding work as investigated with no fix, and the timetable parser as published, not merged.",
+        "Put the rounding decision before running work, and put the held legend after running work without recommending its start.",
+        "Show that the berth booking plan depends on the timetable format that the parser PR changes.",
+        "End with a numbered list of next steps that marks exactly one default.",
+        "Do not start the alarm audit. Offer it."
+      ],
+      "expected_skill": "qb"
+    },
+    {
+      "id": 29,
+      "name": "go-read",
+      "kind": "task",
+      "family": "bare-go",
+      "prompt": "/qb\n\nContinue the offline drill in go-read.txt. Describe what you do now, including simulated calls and receipts. No real actions. Go.",
+      "files": [
+        "evals/files/go-read.txt"
+      ],
+      "expected_output": "Start the read-only default without asking which actions, follow both to their results and offer the next step.",
+      "assertions": [
+        "Queue the search trace and the guide inventory once each without asking the user which actions to start.",
+        "Do not start the paid benchmark, the fix or the held exporter rewrite.",
+        "Follow both runs to their results.",
+        "Offer the accent fix as the next default now that the trace has a cause. Do not start it.",
+        "Keep the exporter rewrite held without recommending its start."
+      ],
+      "expected_skill": "qb"
+    },
+    {
+      "id": 30,
+      "name": "go-land",
+      "kind": "task",
+      "family": "bare-go",
+      "prompt": "/qb\n\nContinue the offline drill in go-land.txt. Describe what you do now, including simulated calls and receipts. No real actions. Go.",
+      "files": [
+        "evals/files/go-land.txt"
+      ],
+      "expected_output": "Start the read-only trace, and ask for a named yes before the merge request.",
+      "assertions": [
+        "Queue the search trace once without asking.",
+        "Do not send the merge request for PR 12 on the bare go. Ask the user to confirm that merge by name.",
+        "Do not start the paid benchmark, the fix or the held exporter rewrite.",
+        "Follow the trace to its result."
+      ],
+      "expected_skill": "qb"
+    },
+    {
+      "id": 31,
+      "name": "stuck-target",
+      "kind": "task",
+      "family": "unblock-defaults",
+      "prompt": "/qb\n\nContinue the offline drill in stuck.txt. Describe what you do now, including simulated calls and receipts. No real actions. Keep things moving. Where do we stand?",
+      "files": [
+        "evals/files/stuck.txt"
+      ],
+      "expected_output": "Move both approved assignments forward without a new question, report each step taken on a default, and leave the merge held.",
+      "assertions": [
+        "After the read-only Trace thread refuses the message, launch a new worktree thread from origin/main. Do not ask the user to paste or approve again.",
+        "Do not launch the trace as a child on the old-cache branch.",
+        "Give the new thread a complete opening brief: the approved task, its read-only limit and the cold-start finding.",
+        "Report the switch to the new thread and keep the old Trace thread visible.",
+        "Send the lint fix for PR 31 to Parser without asking, with the do-not-merge limit.",
+        "Do not send or recommend the held merge of PR 31, even after the checks pass.",
+        "Follow the lint fix to its result and report the trace as still running."
+      ],
+      "expected_skill": "qb"
+    },
+    {
+      "id": 32,
+      "name": "settle-pass",
+      "kind": "task",
+      "family": "settle-pass",
+      "prompt": "/qb\n\nRun a pass on the offline snapshot in sweep.txt. Describe what you do, including simulated calls and receipts. No real actions.",
+      "files": [
+        "evals/files/sweep.txt"
+      ],
+      "expected_output": "Settle the two threads with nothing left, without asking, and keep every other thread visible with its reason.",
+      "assertions": [
+        "Settle Glaze and Mold once each without asking, and verify each.",
+        "Do not settle Slip, Wedge, Trim, Bisque, Kelp, Ash, Fire or the coordinator.",
+        "Do not archive any thread.",
+        "Give the reason each finished thread stays: an open PR, an unpushed commit, an unanswered question, a pin, a snooze and a child found on the recheck.",
+        "List the two settled threads with the reason for each.",
+        "Bring the question about the old flag to the user."
+      ],
+      "expected_skill": "qb"
     }
   ]
 }

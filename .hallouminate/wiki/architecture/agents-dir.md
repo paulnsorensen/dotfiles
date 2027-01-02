@@ -144,10 +144,10 @@ Use generic readers so both Codex and Claude Code can run the scan. Prefer Sonne
 A thread argument narrows the report, not the scan. An unlinked decision can invalidate apparently ready work.
 Use `--no-gh` to keep all readers on T3. The Mikado graph stays in the conversation, outside Milknado.[^qb]
 
-Only the coordinator can message, snooze or settle existing threads after approval here.
+Only the coordinator can message or snooze existing threads, after approval here. Default fixes and the settle pass need none.
 Give each owner, PR and stage a separate choice. A queued message proves delivery to a queue, not success.
 Follow the run from its receipt so a later turn cannot hide a blocker or replace the result.[^qb]
-When several actions are available, “do it” does not select the recommended batch. Ask which IDs to start.
+A bare “go” starts the default in **Next up**: each action that is read-only or stops at an open PR. Every other action, such as a merge, spend, force-push, snooze, close, archive, delete or settle, still needs a yes by name. The earlier rule, that “do it” selects nothing, made the user answer “which batch?” for read-only work.
 Keep held actions visible but out of recommendations. Suggesting them again makes the user defend the same choice twice.[^qb]
 
 The user can authorize `qb` to relay verified updates between owners in advance.
@@ -161,9 +161,17 @@ The user can approve settlement in advance for each named worker. Check that run
 
 With separate permission, maintain one compact coordinator Wheypoint. Pair each T3 link and run with a resolved worker revision. Read the saved links back: a successful write alone does not prove that the next owner can follow them. Update changed conclusions without losing other owners’ decisions. A saved approval is not permission to act again.[^qb]
 
-[^qb]: `skills/qb/SKILL.md:15-35,84-207`, `skills/qb/agents/openai.yaml:1-5`, `chezmoi/.chezmoidata/claude.yaml:386`.
+Reports follow one order: changed, needs you, running, ready to land, held, next up. Names come before IDs, and hashes stay in links or a receipts list. In live threads, bare IDs and “done” made the user ask what had happened and what came next.[^qb]
 
-*Source: /qb invocation, preview, action selection, scoped relay and named worker closeout decisions · Updated: 2027-01-01 · Supersedes: one approval per message only for authorized relays.*
+Three steps need no question, each inside an approved assignment: start its worker from clean `main`, replace a target that refuses a new assignment with a fresh thread, and fix a failed required check or a verified review finding. None of them decides whether to start work. A refused steer is held. Each step appears under **Changed**, and a preview or “suggest only” request takes no default. Three projects had asked the same worktree question, and one test-only fix waited an hour for a yes.[^qb]
+
+Every pass also settles each thread with nothing left to do, without asking. The scan must show a finished run, a result read by the coordinator, merged or closed PRs, a clean worktree and nothing pending. A “done” message is not evidence. The pass never archives. It stays in this project. It skips the coordinator, pinned and snoozed threads, external waits, held work, any thread under a user condition and any thread that a proposed action targets. The newest read wins. Finished threads had stayed in the active list until the user asked for each one. Advance approval per worker now applies only when the user ties settlement to a condition.[^qb]
+
+Default steps run in the same turn and never appear under **Next up**. In the first evals, the coordinator listed a settle there and waited for a “go”. A decision on record stays out of **Needs you**, because the fixed report order otherwise invites a question to fill the part.[^qb]
+
+[^qb]: `skills/qb/SKILL.md:15-35,84-262`, `skills/qb/agents/openai.yaml:1-5`, `chezmoi/.chezmoidata/claude.yaml:386`.
+
+*Source: /qb invocation, preview, action selection, scoped relay and named worker closeout decisions · Updated: 2027-01-02 · Supersedes: one approval per message only for authorized relays; “do it” selects nothing.*
 
 #### Shared land workflow
 

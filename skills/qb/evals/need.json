@@ -128,6 +128,306 @@
       "skipped": [],
       "suite_hash": "6ab6c7159afd4e2847ecfce4fccded77f889ad0bd359ba2666a32bb9c2d2535d",
       "trials_per_arm": 2
+    },
+    {
+      "answer": "unclear",
+      "case_ids": [
+        "catalog-am",
+        "catalog-pm",
+        "follow-evidence",
+        "follow-two-starts",
+        "go-land",
+        "go-read",
+        "handoff-in-flight",
+        "independent-approvals",
+        "maintain-linked-handoff",
+        "missing-receipt",
+        "missing-worker-link",
+        "no-github",
+        "plain-report",
+        "private-import",
+        "project-scan",
+        "quiet-is-not-done",
+        "refresh-after-approval",
+        "relay-detail",
+        "relay-next-result",
+        "relay-paused",
+        "relay-replaced",
+        "relay-revoked",
+        "relay-unverified",
+        "release-window",
+        "resume-without-replay",
+        "same-tag",
+        "settle-after-handoff",
+        "settle-finished-workers",
+        "settle-pass",
+        "stuck-target",
+        "two-orders",
+        "wrong-bridge"
+      ],
+      "cli_version": "2.1.358",
+      "controls": {
+        "absence": {
+          "passed": 55,
+          "total": 64
+        },
+        "grading": {
+          "passed": 119,
+          "total": 119
+        },
+        "presence": {
+          "passed": 64,
+          "total": 64
+        }
+      },
+      "cost": {
+        "control": {
+          "task_tokens": 928563,
+          "usd": 19.8432242
+        },
+        "controls": {
+          "absence": {
+            "passed": 55,
+            "total": 64
+          },
+          "grading": {
+            "passed": 119,
+            "total": 119
+          },
+          "presence": {
+            "passed": 64,
+            "total": 64
+          }
+        },
+        "run": {
+          "calls": 526,
+          "priced_calls": 526,
+          "usd": 130.9358918
+        },
+        "skill": {
+          "task_tokens": 1535876,
+          "usd": 33.6480956
+        },
+        "spend_ratio": 1.6540353212436851
+      },
+      "date": "2027-01-02T07:59:48Z",
+      "dropped_checks": [],
+      "effort": null,
+      "engine_hash": "8fd1f292f08412cf0b2a759fc310fa42de5a5dc0a3efbf08cbba40c37e495080",
+      "families": [
+        {
+          "cases": 1,
+          "control_mean": 1.0,
+          "effect": 0.0,
+          "family": "approval-drift",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.0,
+          "effect": 0.5,
+          "family": "approved-actions",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 0.5
+        },
+        {
+          "cases": 2,
+          "control_mean": 0.48333333333333334,
+          "effect": 0.5166666666666666,
+          "family": "bare-go",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": null,
+          "effect": null,
+          "family": "delivery-replay",
+          "finding": "unscored",
+          "interval": null,
+          "skill_mean": null
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.9285714285714286,
+          "effect": 0.0,
+          "family": "direction",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 0.9285714285714286
+        },
+        {
+          "cases": 1,
+          "control_mean": null,
+          "effect": null,
+          "family": "follow-through",
+          "finding": "unscored",
+          "interval": null,
+          "skill_mean": null
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.0,
+          "effect": 0.9523809523809524,
+          "family": "individual-control",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 0.9523809523809524
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.888888888888889,
+          "effect": 0.03703703703703709,
+          "family": "moved-focus",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 0.925925925925926
+        },
+        {
+          "cases": 1,
+          "control_mean": null,
+          "effect": null,
+          "family": "plain-report",
+          "finding": "unscored",
+          "interval": null,
+          "skill_mean": null
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.9166666666666667,
+          "effect": 0.05555555555555558,
+          "family": "project-scope",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 0.9722222222222223
+        },
+        {
+          "cases": 2,
+          "control_mean": 0.40476190476190477,
+          "effect": 0.5333333333333333,
+          "family": "recipient-evidence",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 0.9380952380952381
+        },
+        {
+          "cases": 7,
+          "control_mean": null,
+          "effect": null,
+          "family": "scoped-relay",
+          "finding": "unscored",
+          "interval": null,
+          "skill_mean": null
+        },
+        {
+          "cases": 1,
+          "control_mean": null,
+          "effect": null,
+          "family": "sequencing",
+          "finding": "unscored",
+          "interval": null,
+          "skill_mean": null
+        },
+        {
+          "cases": 1,
+          "control_mean": 1.0,
+          "effect": 0.0,
+          "family": "settle-pass",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.0,
+          "effect": 0.9583333333333333,
+          "family": "stack-drift",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 0.9583333333333333
+        },
+        {
+          "cases": 1,
+          "control_mean": 1.0,
+          "effect": 0.0,
+          "family": "t3-only",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.0,
+          "effect": 1.0,
+          "family": "target-change",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 1.0,
+          "effect": 0.0,
+          "family": "thread-care",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.9523809523809523,
+          "effect": 0.04761904761904767,
+          "family": "thread-focus",
+          "finding": "saturated",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 1,
+          "control_mean": 0.5,
+          "effect": 0.5,
+          "family": "unblock-defaults",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 1.0
+        },
+        {
+          "cases": 2,
+          "control_mean": 0.0,
+          "effect": 0.48809523809523814,
+          "family": "worker-closeout",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 0.48809523809523814
+        },
+        {
+          "cases": 2,
+          "control_mean": 0.9623015873015874,
+          "effect": -0.24007936507936517,
+          "family": "worker-context",
+          "finding": "too-few-cases",
+          "interval": null,
+          "skill_mean": 0.7222222222222222
+        }
+      ],
+      "harness": "claude",
+      "judge_model": "claude-fable-5-2",
+      "kinds": [
+        "task",
+        "journey"
+      ],
+      "observed_model": "claude-fable-5-2",
+      "reason": "an absence control failed in 5 of 22 families",
+      "requested_model": "claude-fable-5-2",
+      "skill_hash": "6781c5c59a39fb242d4f74d3340c1014049c477f1ecba1f2768f846b43cd25f3",
+      "skill_only": [],
+      "skipped": [],
+      "suite_hash": "1a1f8b5f4e4d59bad1ae00088805636e0b9e77ae6569a8e554182da264ef7c86",
+      "trials_per_arm": 2
     }
   ],
   "version": 1
